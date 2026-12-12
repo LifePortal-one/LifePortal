@@ -63,14 +63,13 @@ export class SessionsService {
       return null;
     }
 
-    const state = await this.sessions
-      .findOne(filter)
-      .select('revokedAt expiresAt previousHash rotatedAt pendingPair')
-      .lean<SessionState>();
-    const failure = refreshFailure(state, input.presentedHash, now);
+    const readState = () =>
+      this.sessions.findOne(filter).select('revokedAt expiresAt previousHash rotatedAt pendingPair').lean<SessionState>();
+    const state = await readState();
+    let failure = refreshFailure(state, input.presentedHash, now);
     if (failure.code === 'ANSWER_LOST') {
       // LP-382: the same rotation again, for a phone that never got the first answer. The filter
-      // requires the pair to be still unused, so a use in between makes this a replay after all.
+      // requires the same pair, still unused: a use in between makes this a replay after all.
       const reissued = await this.sessions.findOneAndUpdate(
         { ...filter, previousHash: input.presentedHash, pendingPair: state?.pendingPair, revokedAt: null },
         { $set: { tokenHash: input.nextHash, rotatedAt: now, lastUsedAt: now, expiresAt: input.expiresAt, pendingPair: pairId(input.nextHash) } },
@@ -80,8 +79,10 @@ export class SessionsService {
         liveSessions.drop(input.userId, input.id);
         return null;
       }
-      await this.revoke(input.userId, input.id, 'replay');
-      return 'REFRESH_REUSED';
+      // LP-383: a miss is either that use, or a simultaneous refresh with the same token that was
+      // reissued first. Only the row as it is now tells them apart; the second is an ordinary race.
+      failure = refreshFailure(await readState(), input.presentedHash, now);
+      if (failure.code === 'ANSWER_LOST') return 'REFRESH_SUPERSEDED';
     }
     if (failure.revoke) await this.revoke(input.userId, input.id, 'replay');
     return failure.code;

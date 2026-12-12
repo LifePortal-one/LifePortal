@@ -6,7 +6,7 @@ User-visible changes. Newest first.
 
 - If the phone locked or the app was frozen while it was renewing your sign-in, the next renewal
   signed you out (it looked like a stolen sign-in). Now the app is signed in again instead
-  (LP-382).
+  (LP-382), also when two renewals arrive at the same moment (LP-383).
 
 ## 2026-12-12: The app does less work for every tap
 

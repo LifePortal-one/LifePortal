@@ -111,6 +111,22 @@ describe('refresh rotation', () => {
     expect((await refresh(winner.body.refreshToken)).status).toBe(200);
   });
 
+  it('lets one of two simultaneous refreshes win after a lost answer too (LP-383)', async () => {
+    const p = await person();
+    // Several rounds: the two must overlap for the race to happen, and one round may miss it.
+    for (let round = 0; round < 8; round++) {
+      const who = await signIn(p);
+      expect((await refresh(who.refreshToken)).status).toBe(200); // This answer is "lost".
+      await api.db.collection('auth_sessions').updateMany({ userId: who.id }, { $set: { rotatedAt: new Date(Date.now() - 10 * 60_000) } });
+
+      const [a, b] = await Promise.all([refresh(who.refreshToken), refresh(who.refreshToken)]);
+      expect([a.status, b.status].sort()).toEqual([200, 409]);
+      const [winner, loser] = a.status === 200 ? [a, b] : [b, a];
+      expect(loser.body.code).toBe('REFRESH_SUPERSEDED');
+      expect((await me({ ...who, ...winner.body })).status).toBe(200);
+    }
+  });
+
   it('gives every refresh token its own hash, however alike the payloads', async () => {
     const who = await signIn(await person());
     const tokens = new Set<string>([who.refreshToken]);

@@ -75,7 +75,10 @@ one write per rotation, never awaited). A rotation drops that session from the 3
 `live-sessions` memory, and a session whose pair is unused is not kept there, so that first use
 always reaches the database. While it is
 still set, the previous token coming back after the grace window gets a new pair instead of a
-revocation, by an atomic update that still requires `pendingPair` to be unused. Once the pair has
+revocation, by an atomic update that still requires `pendingPair` to be unused. When that update
+matches nothing, the session is read again and `refreshFailure()` decides once more (LP-383): a
+simultaneous refresh with the same token that was reissued first is `REFRESH_SUPERSEDED`, and a
+pair used in between is a replay. Once the pair has
 been used, the old token is a replay again. The trade: a stolen previous token works only until
 its owner's phone first uses the pair it lost the race to, and that next refresh of the owner's
 is then a replay that ends the session for both.
