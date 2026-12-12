@@ -362,6 +362,8 @@ navigation offline falls back to the same page with any query, then to `/`.
   - `RECOVERS` (`lib/hooks.ts`) reads again when the app becomes visible or the network returns,
     and retries dropped requests and 5xx with backoff (2, 4, 8, 16, 30 s) while visible. A 4xx
     is never retried.
+  - The feeds (`PostsList`: Home's two and a profile's) do the same (LP-386). For You otherwise
+    never reads again on its own; it does only while its last read failed.
   - **Home is intentionally not available offline.** `/dashboard` mixes money, stocks, loans and
     work with training and food, and only the last two may be kept on a device. Offline with
     nothing loaded, Home says so and links to Training and Food, which work offline.

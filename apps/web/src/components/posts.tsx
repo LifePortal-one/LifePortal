@@ -52,7 +52,8 @@ import { METRICS_KEY } from './for-you-preferences';
 import { MacroRings } from './macro-rings';
 import { UsePlanFromPost } from './meal-plans';
 import { CopyTrainingButton, TrainingAttachmentView } from './training/training-post';
-import { revalidate, useAction, useApi } from '../lib/hooks';
+import { RECOVERS, revalidate, useAction, useApi } from '../lib/hooks';
+import { LoadProblem } from './load-problem';
 import { ByPersonMark, PageMark } from './identity-switcher';
 import { recordPostView } from '../lib/post-views';
 import { OfficialMark, VerifiedMark } from './follow';
@@ -148,12 +149,17 @@ export function PostsList({
     const search = new URLSearchParams({ ...base, ...(cursor ? { cursor } : {}) }).toString();
     return search ? `${path}?${search}` : path;
   };
-  const live = useApi<PostPage>(
-    url(),
+  // LP-386: a feed that could not be read has no place to keep, so until it is read it comes back
+  // like the rest of Home: retried with backoff, and read when the app or its tab is opened.
+  const [failed, setFailed] = useState(false);
+  const live = useApi<PostPage>(url(), {
+    ...RECOVERS,
     // A ranked For You first page starts a new session (#9), so polling it would reshuffle the
     // feed under the reader and expire the pages below. It refreshes when asked.
-    feed === 'forYou' ? FOR_YOU_REFRESH : SOCIAL_REFRESH,
-  );
+    ...(feed === 'forYou' && !failed ? FOR_YOU_REFRESH : SOCIAL_REFRESH),
+  });
+  const unread = !!live.error;
+  useEffect(() => setFailed(unread), [unread]);
   // LP-147: Home's feeds (not a profile's) open with the posts kept from the last start, and the
   // fresh page replaces them when it arrives. The kept copy has no next page.
   const home = !authorId;
@@ -249,7 +255,7 @@ export function PostsList({
     return () => observer.disconnect();
   }, [cursor, loadMore]);
   if (result.error)
-    return <ErrorNote message={(result.error as Error).message} />;
+    return <LoadProblem error={result.error} onRetry={() => void mutateFirst()} />;
   if (!result.data || result.isLoading)
     return <PostsSkeleton />;
   if (result.data.expired)

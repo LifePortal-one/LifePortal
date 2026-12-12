@@ -128,3 +128,18 @@ test('Home keeps its place in the feed, and asks little, after half a minute awa
   await expect.poll(() => seen.take().includes('/posts/for-you') || undefined).toBe(true);
   expect(await page.evaluate(() => window.scrollY)).toBeLessThan(30);
 });
+
+test('LP-386: a feed that could not load comes back by itself, or when asked', async ({ page }) => {
+  const ana = await account('Ana');
+  await signIn(page, ana);
+  let down = true;
+  await page.route(/\/api\/posts\/for-you(\?.*)?$/, (route) => (down ? route.abort() : route.continue()));
+  await page.goto('/');
+  const home = page.locator('[data-tab-panel]:not([inert])');
+  const problem = home.getByRole('alert').filter({ hasText: 'Can’t reach' });
+  await expect(problem).toBeVisible();
+  await expect(problem.getByRole('button', { name: 'Try again' })).toBeVisible();
+  down = false;
+  await expect(problem).toHaveCount(0, { timeout: 20_000 });
+  await expect(home.getByRole('tabpanel', { name: 'For You' })).toBeVisible();
+});
