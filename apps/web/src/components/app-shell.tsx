@@ -6,10 +6,10 @@ import { isTeam } from '../lib/team';
 import { isCaptureRoute, lastCaptureMode } from '../lib/capture';
 import { BugReporter } from './bug-report';
 import { FolderSheet } from './folder-sheet';
+import { lazyPart } from './lazy-part';
 import { Avatar } from './avatar';
 import { useSocialApi } from '../lib/social-hooks';
 import type { SocialProfile } from '@life-portal/shared-types';
-import { PageLibrary } from './page-library';
 import { HealthSyncBridge } from './apple-health';
 
 import clsx from 'clsx';
@@ -66,6 +66,12 @@ import { NativeTabBar, TAB_SYMBOLS, useNativeTabBar, type NativeTabItem } from '
 import { NativeGlassButton } from './native-glass-button';
 import { PublicHeader } from './landing';
 import { isAppRoute } from '../lib/app-routes';
+
+/**
+ * LP-377: only a page's manager has this tab, and it brings every training and meal-plan editor
+ * with the charts: it loads when there is one.
+ */
+const PageLibrary = lazyPart(() => import('./page-library').then((m) => m.PageLibrary));
 
 /** Routes that render without the portal: signing in and creating an account. */
 const PUBLIC_PATHS = ['/login', '/register', '/forgot-password', '/reset-password', '/verify-email', '/auth/google', '/terms', '/privacy', '/rules', '/pricing', '/refunds', '/delete-account', '/support', '/for-trainers', '/join', '/creators'];
@@ -161,11 +167,13 @@ function Portal({ children }: { children: ReactNode }) {
     if (event.type === 'chat' || event.type === 'resync') void revalidateLive('/messages');
     if (event.type === 'training') workoutChangedElsewhere();
     if (event.type === 'activity' || event.type === 'resync') {
-      void revalidateLive('/notifications');
-      void revalidateLive('/social/requests');
+      // LP-376: only what it can have changed; without a `kind` (after a break, an older server), all.
+      const kind = event.type === 'activity' ? event.kind : undefined;
+      void revalidateLive('/notifications/activity');
+      if (!kind || kind === 'friend') void revalidateLive('/social/requests');
       // A like, comment or repost on a post on screen: its counts and comments at once (never a
       // feed, which stays still until pulled).
-      void revalidateLive(/^\/posts\/[^/]+\/(engagement|comments)/);
+      if (!kind || kind === 'post') void revalidateLive(/^\/posts\/[^/]+\/(engagement|comments)/);
     }
   });
   // Who you chat with is online, and typing (both of you showing it).

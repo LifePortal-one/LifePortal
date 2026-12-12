@@ -115,7 +115,8 @@ it('a For You on screen is not reordered by a retry after a failed refresh', asy
   show('forYou');
   await pass(6_000);
   answer = () => Promise.reject(new NetworkError());
-  await act(async () => void (await pull()?.catch?.(() => undefined)));
+  // LP-377: the small reads of a pull wait a moment for each other, so the clock has to move.
+  act(() => void pull().catch(() => undefined));
   await pass(100);
   expect(screen.getByText(/Showing what was last loaded/)).toBeTruthy();
   const read = feedReads();

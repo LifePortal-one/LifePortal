@@ -102,3 +102,47 @@ it('never replays a write for another account after a reload (spec 034)', async 
   ).rejects.toThrow(/another account/);
   expect(calls).toHaveLength(0);
 });
+
+describe('renewing before asking (LP-377)', () => {
+  const timed = (sub: string, life: number) => `h.${btoa(JSON.stringify({ sub, iat: 5_000, exp: 5_000 + life }))}.s`;
+  const server = (path: string, init?: RequestInit): Reply => {
+    if (path === '/auth/refresh') return { status: 200, body: { accessToken: timed('u1', 900), expiresIn: 900 } };
+    return headerOf(init, 'Authorization') === `Bearer ${timed('u1', 900)}` ? { status: 200, body: { ok: true } } : { status: 401, body: {} };
+  };
+
+  it('renews first when a reload left no token, once for everyone, and nothing is refused', async () => {
+    window.localStorage.setItem('lp.session', 'u1');
+    serve(server);
+    await Promise.all(['/a', '/b', '/c', '/d', '/e', '/f'].map((path) => request(path)));
+    expect(calls.map((call) => call.path)).toEqual(['/auth/refresh', '/a', '/b', '/c', '/d', '/e', '/f']);
+  });
+
+  it('renews a token about to end by how long ago it arrived, not by the clock it was made with', async () => {
+    const start = 1_900_000_000_000;
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(start);
+    tokens.set({ accessToken: timed('u1', 900) });
+    serve(server);
+    clock.mockReturnValue(start + 800_000);
+    await request('/a');
+    expect(calls.map((call) => call.path)).toEqual(['/a']);
+    clock.mockReturnValue(start + 880_000);
+    await request('/b');
+    expect(calls.map((call) => call.path)).toEqual(['/a', '/auth/refresh', '/b']);
+    // The clock was set back: not knowing, it asks and lets the server say.
+    clock.mockReturnValue(start - 10_000_000);
+    await request('/c');
+    expect(calls.map((call) => call.path).slice(3)).toEqual(['/c']);
+    clock.mockRestore();
+  });
+
+  it('never renews without a session, and keeps it when nobody answers', async () => {
+    serve(() => ({ status: 401, body: {} }));
+    await expect(request('/a')).rejects.toMatchObject({ status: 401 });
+    expect(calls[0].path).toBe('/a');
+    window.localStorage.setItem('lp.session', 'u1');
+    serve((path) => (path === '/auth/refresh' ? { status: 503, body: {} } : { status: 401, body: {} }));
+    await expect(request('/a')).rejects.toMatchObject({ name: 'NetworkError' });
+    expect(calls.map((call) => call.path)).toEqual(['/auth/refresh']);
+    expect(window.localStorage.getItem('lp.session')).toBe('u1');
+  });
+});

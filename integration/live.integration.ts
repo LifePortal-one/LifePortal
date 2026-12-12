@@ -52,6 +52,12 @@ it('tells the other member about a message at once, and the sender when it is re
   expect(await until(() => beka.events.some((e) => e['type'] === 'chat' && e['conversationId'] === conversation))).toBe(true);
   // Nothing private on the socket: no text, no sender.
   expect(JSON.stringify(beka.events)).not.toContain('Hi');
+  // LP-376: a message is not in Activity, so the bell is left alone; a like says it is about a post.
+  await new Promise((r) => setTimeout(r, 300));
+  expect(beka.events.filter((e) => e['type'] === 'activity')).toEqual([]);
+  const post = (await api.call<{ id: string }>(b, 'POST', '/posts', { requestId: randomUUID(), title: '', caption: 'Lunch', audience: 'friends' })).body.id;
+  expect((await api.call(a, 'PUT', `/posts/${post}/like`)).status).toBeLessThan(300);
+  expect(await until(() => beka.events.some((e) => e['type'] === 'activity' && e['kind'] === 'post'))).toBe(true);
 
   ana.events.length = 0;
   await api.call(b, 'POST', `/messages/conversations/${conversation}/sync`, {});

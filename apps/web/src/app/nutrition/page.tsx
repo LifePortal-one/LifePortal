@@ -81,7 +81,7 @@ import {
 } from '../../components/ui';
 import { WeekBalancePanel } from '../../components/week-balance';
 import { WeighInPanel } from '../../components/weigh-in-panel';
-import { WeightTrend } from '../../components/weight-trend';
+import { lazyPart } from '../../components/lazy-part';
 import { api } from '../../lib/api';
 import {
   discardFoodWrite,
@@ -97,6 +97,9 @@ import { revalidate, useAction, useApi } from '../../lib/hooks';
 import { mealContextNow } from '../../lib/local-day';
 import { ShareItemSheet } from '../../components/share-item';
 import { WIDGET_LOG_EVENT, takeWidgetLog } from '../../lib/native-widgets';
+
+// LP-377: the chart's library loads when there is a chart to draw.
+const WeightTrend = lazyPart(() => import('../../components/weight-trend').then((m) => m.WeightTrend));
 
 const SLOT_LABELS: Record<MealSlot, string> = {
   breakfast: 'Breakfast',

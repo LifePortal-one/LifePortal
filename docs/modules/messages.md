@@ -141,7 +141,9 @@ header (back, the person, mute) is the only header.
 
 ## Limits and open questions
 
-- The inbox runs one unread count per conversation (at most 50, each stopping at 99). A read
+- Unread and "new since delivered" are one query for all of a person's conversations
+  (`newFor()`, LP-376), shown as at most 99. The inbox asks only about chats whose last message is
+  newer than what was read. A read
   model at Tier 1 replaces it, which needs a constitution amendment.
 - "Seen" can't be turned off yet.
 - Out of scope for now: groups, message requests from non-friends, reactions, photos and voice,

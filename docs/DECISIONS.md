@@ -4832,3 +4832,26 @@ code ran, and that the same few answers were read again and again.
 - **No timer on social reads.** A profile, a feed or a friends list changes when someone does
   something, and the live connection says so for what matters (messages, the bell, presence). Comments
   still ask once a minute, because their live event goes only to the people they notify.
+
+## 2026-12-12: The bell and the unread number are counted in one go (LP-376)
+
+- **A push may show an icon number whose Activity part is a minute old.** Counting it reads every
+  source, and a lively chat paid for that with each message although a message never changes it.
+  Anything that does change it drops the kept number. The app corrects it on opening.
+- **Reading in bulk fills the request's memory, not a second code path.** `prepare(ids)` reads many
+  accounts' features or settings at once and leaves them where `forUser()` and `get()` look. Each
+  rule is still written once and asked per person.
+- **`post_media`'s clean-up index was never there.** MongoDB refuses a partial index on an absent
+  field. It is now a plain one on `createdAt`.
+
+## 2026-12-12: The app's frame is one answer (LP-377)
+
+- **`GET /shell` is made of the routes' own answers, not a new shape.** Parts are keyed by path, so
+  the app hands them to whoever asked, the routes stay, and a test can say they are equal. What one
+  route refuses is missing, never explained here.
+- **The badge check on opening runs once a day per account and device.** It ran on every start, and
+  again whenever the Food profile was read. Writes that can earn a badge, and opening the
+  collection, still check at once.
+- **The website's pages are made in Frankfurt (`fra1`)**, beside the API; Vercel's default was Washington.
+- **The live connection's first "ready" still reads the counters again**, one request more: something
+  may have arrived between the first answer and the connection.

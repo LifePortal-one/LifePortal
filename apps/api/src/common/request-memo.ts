@@ -44,6 +44,12 @@ export function perRequestAlways<T>(key: string, read: () => Promise<T>): Promis
   return memo && Date.now() - memo.startedAt < SHARED_FOR_MS ? shared(memo, key, read) : read();
 }
 
+/** Puts an answer read in bulk where `perRequest()` will look for it, unless it is there already. */
+export function keepForRequest<T>(key: string, value: T): void {
+  const memo = store.getStore();
+  if (memo && Date.now() - memo.startedAt < SHARED_FOR_MS && !memo.kept.has(key)) memo.kept.set(key, Promise.resolve(value));
+}
+
 /** Drops an answer this request already has, after changing what it was read from. */
 export function forgetRequest(key: string): void {
   store.getStore()?.kept.delete(key);

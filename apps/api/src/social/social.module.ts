@@ -1,3 +1,4 @@
+import { perRequestCopy } from '../common/request-memo';
 import {
   Body,
   CallHandler,
@@ -345,6 +346,12 @@ export class SocialService implements OnModuleInit {
       .lean();
     return new Set(rows.map((row) => row.userId));
   }
+  /** What this person shows of themselves (never a page), in one read. */
+  async showing(userId: string): Promise<{ online: boolean; typing: boolean }> {
+    const profile = await this.own(userId);
+    const person = profile.kind !== 'page';
+    return { online: person && !profile.hideOnline, typing: person && !profile.hideTyping };
+  }
   /** Of these people (never pages), those who show when they are typing. */
   async showingTyping(userIds: string[]): Promise<Set<string>> {
     if (!userIds.length) return new Set();
@@ -411,7 +418,11 @@ export class SocialService implements OnModuleInit {
     if (!isValidObjectId(id)) throw new NotFoundException('Profile not found.');
     return id;
   }
-  async own(userId: string) {
+  /** LP-377: once per GET request; the frame's parts each ask for it. */
+  own(userId: string) {
+    return perRequestCopy(`own-profile:${userId}`, () => this.readOwn(userId));
+  }
+  private async readOwn(userId: string) {
     const existing = await this.profiles.findOne({ userId }).lean();
     if (existing) return existing;
     const user = await this.users.findById(userId).select('name').lean();
@@ -753,13 +764,21 @@ export class SocialService implements OnModuleInit {
     if (query.kind !== 'blocked' && (await this.profiles.exists({ userId, kind: 'page' })))
       return { people: [], hasMore: false, nextSkip: 0 };
     const rows = await this.graph.list(userId, query.kind, query.skip);
+    if (!rows.length) return { people: [], hasMore: false, nextSkip: query.skip + 20 };
     const viewer = await this.access.forUser(userId);
+    // LP-376: the page's people are read together; every rule below is still asked per person.
+    const targets = rows.slice(0, 20).map((row) => (row.lowId === userId ? row.highId : row.lowId));
+    const withWidgets = query.kind === 'friends' && query.widgets !== 'none';
+    const [profiles] = await Promise.all([
+      this.profiles.find({ userId: { $in: targets } }).lean(),
+      this.access.prepare(targets),
+      withWidgets ? this.shared.prepare(targets) : undefined,
+    ]);
+    const profileOf = new Map(profiles.map((profile) => [profile.userId, profile]));
     const people = await Promise.all(
       rows.slice(0, 20).map(async (row) => {
         const targetId = row.lowId === userId ? row.highId : row.lowId;
-        const profile = await this.profiles
-          .findOne({ userId: targetId })
-          .lean();
+        const profile = profileOf.get(targetId);
         // Someone blocked before they ever made a profile is still listed, by their account
         // name, so the block can be lifted.
         if (!profile && query.kind === 'blocked') {
@@ -779,7 +798,7 @@ export class SocialService implements OnModuleInit {
             relationshipFor(row, userId, targetId),
             row.mutedBy.includes(userId),
           )),
-          ...(query.kind === 'friends' && query.widgets !== 'none'
+          ...(withWidgets
             ? {
                 widgets: await this.shared.forViewer(
                   targetId,
@@ -798,6 +817,20 @@ export class SocialService implements OnModuleInit {
       hasMore: rows.length > 20,
       nextSkip: query.skip + 20,
     };
+  }
+  /** The badge on friend requests: how many of the first twenty can be shown (LP-376: no cards built). */
+  async requestCount(userId: string): Promise<{ count: number; more: boolean }> {
+    const rows = await this.graph.list(userId, 'incoming', 0);
+    if (!rows.length) return { count: 0, more: false };
+    const ids = rows.slice(0, 20).map((row) => (row.lowId === userId ? row.highId : row.lowId));
+    const [profiles, access] = await Promise.all([
+      this.profiles.find({ userId: { $in: [...ids, userId] } }).select('userId kind').lean(),
+      this.access.forUsers(ids),
+    ]);
+    // Spec 040: a page has no friends or requests.
+    if (profiles.some((profile) => profile.userId === userId && profile.kind === 'page')) return { count: 0, more: false };
+    const known = new Set(profiles.map((profile) => profile.userId));
+    return { count: ids.filter((id) => known.has(id) && access.get(id)?.social).length, more: rows.length > 20 };
   }
   async act(userId: string, targetId: string, dto: ConnectionDto) {
     this.oid(targetId);
@@ -883,16 +916,8 @@ export class SocialController {
   ) {
     return this.social.search(userId, query);
   }
-  @Get('requests/count') async requestCount(
-    @CurrentUser('userId') userId: string,
-    @Today() today: string,
-  ) {
-    const page = await this.social.connections(
-      userId,
-      { kind: 'incoming', skip: 0 },
-      today,
-    );
-    return { count: page.people.length, more: page.hasMore };
+  @Get('requests/count') requestCount(@CurrentUser('userId') userId: string) {
+    return this.social.requestCount(userId);
   }
   @Get('connections') connections(
     @CurrentUser('userId') userId: string,

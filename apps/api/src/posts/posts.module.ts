@@ -492,6 +492,6 @@ class PublicPostsController {
   controllers: [PostsController, PublicPostsController, PageInsightsController, PublicPortalController],
   providers: [PostsService, PostEngagementService, ForYouService, FeedMetricsService, PostModerationService, PageInsightsService],
   // Messages renders shared posts through the same read authorization as opening one.
-  exports: [PostsService, PostEngagementService, ForYouService, PageInsightsService],
+  exports: [PostsService, PostEngagementService, ForYouService, FeedMetricsService, PageInsightsService],
 })
 export class PostsModule {}

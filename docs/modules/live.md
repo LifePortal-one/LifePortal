@@ -10,7 +10,7 @@ Only "this changed", never content:
 | Event | Sent to | When |
 |---|---|---|
 | `{type: 'chat', conversationId}` | the other member, and the sender's other devices | a message sent, a message unsent, a chat read by the other member (only when something of theirs was unread) |
-| `{type: 'activity'}` | the recipient | every `notify()` (likes, comments, requests, messages, …), whether or not a push is sent |
+| `{type: 'activity', kind?}` | the recipient | every `notify()` except a message's (LP-376; a message has its `chat` event), whether or not a push is sent. `kind` is `friend`, `post` or `other`: the app reads the bell again, and friend requests or the posts on screen only when it says so; without it, all of them |
 | `{type: 'training'}` | the person's own open apps | their workout changed: any write under `/training/sessions` or `/training/sets`, the lock screen's included (LP-374) |
 | `{type: 'ready'}` | the socket itself | after it proved itself |
 
@@ -68,7 +68,7 @@ With the live connection up, the app polls less:
 
 - a post's counts (`/posts/:id/engagement`) only while the post is on screen (`useInView`), every
   60 s; an `activity` event re-reads the counts and comments of posts on screen at once;
-- friend requests (`/social/requests/count`) every 5 minutes, re-read on every `activity` event;
+- friend requests (`/social/requests/count`) every 5 minutes, re-read on an `activity` event about friends;
   every 30 s when the connection is down;
 - the open workout (`/training/sessions/current`) not at all: it is read on a `training` event, and
   once a minute only when the connection is down (LP-374; it was every 10 s);

@@ -1,0 +1,80 @@
+/**
+ * LP-377: `GET /shell` answers for the app's frame in one go. Every part must be exactly what its
+ * own route answers, for a person and for a page they manage, and a part must be missing whenever
+ * that route refuses: the merged read can never say more than its parts.
+ */
+import type { ShellAnswer } from '@life-portal/shared-types';
+import { startApi, type Account, type TestApi } from './harness';
+
+let api: TestApi;
+let ana: Account;
+let plain: Account;
+let pageId: string;
+beforeAll(async () => {
+  api = await startApi();
+  ana = await api.account('ana');
+  plain = await api.account('plain');
+  await api.call(ana, 'PUT', '/training/profile', { weightUnit: 'lb' });
+  // A profile is made on its first read.
+  for (const who of [ana, plain]) await api.call(who, 'GET', '/social/me');
+  pageId = (await api.call<{ id: string }>(ana, 'POST', '/pages', { name: 'Iron House', username: 'ironhouse', bio: '' })).body.id;
+});
+afterAll(() => api?.close());
+
+const TODAY = '2026-12-12';
+const PARTS = [
+  '/auth/me',
+  '/themes/active',
+  '/notifications/config',
+  '/notifications/activity/unseen',
+  '/messages/presence',
+  '/messages/unread',
+  '/portal',
+  '/social/me?preview=normal&widgets=none',
+  '/social/requests/count',
+  '/posts/for-you/metrics',
+  '/ai/plan',
+  '/nutrition/profile',
+  '/training/profile',
+];
+
+const routeAnswers = async (who: Account, headers?: Record<string, string>) => {
+  const answers: Record<string, unknown> = {};
+  for (const part of PARTS) {
+    const own = await api.call(who, 'GET', `${part}${part.includes('?') ? '&' : '?'}today=${TODAY}`, undefined, headers);
+    if (own.status === 200) answers[part] = own.body;
+    else expect(own.status).toBe(403);
+  }
+  return answers;
+};
+
+it('is exactly its routes, as a person, as a page, and with features off', async () => {
+  for (const [who, headers] of [
+    [ana, undefined],
+    [plain, undefined],
+    [ana, { 'x-lp-act-as': pageId }],
+  ] as const) {
+    const own = await routeAnswers(who, headers);
+    const shell = await api.call<ShellAnswer>(who, 'GET', `/shell?today=${TODAY}`, undefined, headers);
+    expect(shell.status).toBe(200);
+    expect(shell.body.today).toBe(TODAY);
+    expect(shell.body.parts).toEqual(own);
+  }
+  // As a page, what is only a person's is not there.
+  const asPage = (await api.call<ShellAnswer>(ana, 'GET', `/shell?today=${TODAY}`, undefined, { 'x-lp-act-as': pageId })).body.parts;
+  for (const personal of ['/nutrition/profile', '/training/profile', '/ai/plan']) expect(asPage).not.toHaveProperty([personal]);
+  expect((asPage['/auth/me'] as { id: string }).id).toBe(ana.id);
+});
+
+it('is refused without a session, and to somebody who does not manage the page', async () => {
+  expect((await fetch(`${api.url}/shell`)).status).toBe(401);
+  expect((await api.call(plain, 'GET', '/shell', undefined, { 'x-lp-act-as': pageId })).status).toBe(403);
+});
+
+it('reads what its parts share once', async () => {
+  const separate = await api.counted(() => routeAnswers(ana));
+  const together = await api.counted(() => api.call<ShellAnswer>(ana, 'GET', `/shell?today=${TODAY}`));
+  const of = (commands: string[]) => commands.filter((command) => !command.endsWith('.createIndexes')).length;
+  expect(of(together.commands)).toBeLessThan(of(separate.commands));
+  expect(of(together.commands)).toBeLessThanOrEqual(24);
+});

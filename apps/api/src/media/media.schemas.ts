@@ -33,7 +33,6 @@ export class MediaUploadRecord {
 export const MediaUploadSchema = SchemaFactory.createForClass(MediaUploadRecord);
 MediaUploadSchema.index({ userId: 1, createdAt: -1 });
 MediaUploadSchema.index({ postId: 1 }, { sparse: true });
-MediaUploadSchema.index(
-  { createdAt: 1 },
-  { partialFilterExpression: { postId: { $exists: false } } },
-);
+// The hourly clean-up of uploads never attached. Not partial: Mongo refuses an index on a field
+// being absent, so the partial one written here before was never built (LP-376).
+MediaUploadSchema.index({ createdAt: 1 });

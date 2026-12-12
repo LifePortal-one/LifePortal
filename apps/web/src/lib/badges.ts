@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import type { BadgeCheckResult } from '@life-portal/shared-types';
-import { api, onSuccessfulWrite } from './api';
+import { api, onSuccessfulWrite, tokens } from './api';
 import { revalidate, useApi } from './hooks';
 import { todayLocal } from './local-day';
 
@@ -49,9 +49,25 @@ export function checkBadges(): void {
     .catch(() => undefined);
 }
 
+/** The account and day of the last check on starting, so opening the app again asks nothing. */
+const STARTED_KEY = 'lp.badges.started';
+
+/** Whether today's check on starting is still to be made here; noted as made. */
+function firstStartToday(): boolean {
+  const now = `${tokens.subject ?? ''}:${todayLocal(dayStartHour)}`;
+  try {
+    if (window.localStorage.getItem(STARTED_KEY) === now) return false;
+    window.localStorage.setItem(STARTED_KEY, now);
+  } catch {
+    // Without storage it is asked on every start, as before.
+  }
+  return true;
+}
+
 /**
  * Mounted once by the shell: learns the Food day-start hour (default 4 without Food) and checks
- * once when the app starts, which also picks up meals logged through MCP or a Shortcut.
+ * on the day's first start (LP-377), which also picks up meals logged through MCP or a Shortcut;
+ * opening the collection checks too.
  */
 export function useBadgeCheckOnStart(enabled: boolean, hasFood: boolean): void {
   const { data, error } = useApi<{ profile: { dayStartHour: number } }>(
@@ -59,11 +75,12 @@ export function useBadgeCheckOnStart(enabled: boolean, hasFood: boolean): void {
     { shouldRetryOnError: false },
   );
   const ready = enabled && (!hasFood || !!data || !!error);
+  const hour = data?.profile.dayStartHour;
   useEffect(() => {
     if (!ready) return;
-    if (data) dayStartHour = data.profile.dayStartHour;
-    checkBadges();
-  }, [ready, data]);
+    if (hour !== undefined) dayStartHour = hour;
+    if (firstStartToday()) checkBadges();
+  }, [ready, hour]);
 }
 
 /**

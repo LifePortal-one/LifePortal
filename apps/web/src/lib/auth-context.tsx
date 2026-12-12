@@ -3,6 +3,8 @@
 import { takeArrival } from '../components/visit-counter';
 import { forgetHeldTrybeVid, trybeSignupFields } from './trybe';
 import { mutate } from './mutate';
+import { openShellAgain, readShell } from './shell-read';
+import { forgetFreshness } from './fresh-for';
 
 import { useRouter } from 'next/navigation';
 import {
@@ -106,7 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setLoading(false);
       }
       try {
-        const me = await api.get<User>('/auth/me');
+        const me = (await (readShell('/auth/me') ?? api.get<User>('/auth/me'))) as User;
         rememberUser(me);
         if (!cancelled) {
           setUser(me);
@@ -161,6 +163,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     async (session: AuthSession, to = '/') => {
       tokens.set(session);
       rememberUser(session.user);
+      openShellAgain();
+      forgetFreshness();
       // Every read is emptied and its "just asked" mark dropped (LP-243): SWR keeps that mark per
       // address for two seconds, and only a revalidating clear removes it, so a sign-in within two
       // seconds of the last account's reads fetched nothing and the shell waited forever. The
@@ -220,6 +224,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setBadge(0);
     forgetKeptInMemory();
     forgetShownChats();
+    openShellAgain();
+    forgetFreshness();
     forgetPresence();
     if (user) forgetHealthHere(user.id);
     setOfflineSession(false);

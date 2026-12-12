@@ -88,6 +88,10 @@ const PER_SOURCE = 50;
 const MAX_DEVICES = 10;
 const OFFER_PAUSE_MS = 14 * 24 * 60 * 60 * 1000;
 
+/** How long a push may reuse the Activity part of the icon's number, and for how many accounts. */
+const COUNT_FOR_MS = 60_000;
+const COUNTS_KEPT = 5_000;
+
 @Injectable()
 export class NotificationsService {
   private readonly logger = new Logger(NotificationsService.name);
@@ -311,7 +315,12 @@ export class NotificationsService {
   async notify(event: NotificationEvent): Promise<void> {
     if (this.types.get(event.type)?.personal) return;
     // Live: the recipient's open apps refresh their bell, whatever push does.
-    if (event.recipientId !== event.actorId) this.live?.publish([event.recipientId], { type: 'activity' });
+    // LP-376: not for a message, which is not in Activity: its own `chat` event refreshes the
+    // chats and the unread number.
+    if (event.type !== 'message') {
+      this.keptCounts.delete(event.recipientId);
+      if (event.recipientId !== event.actorId) this.live?.publish([event.recipientId], { type: 'activity', kind: activityKind(event.type) });
+    }
     try {
       await this.deliver(event);
     } catch (error) {
@@ -581,19 +590,41 @@ export class NotificationsService {
     return groupActivity(rows, seenAt).filter((item) => item.unseen).length;
   }
 
-  /** The app icon's number: Activity not seen plus unread messages (the badge sources). */
+  /**
+   * The app icon's number: Activity not seen plus unread messages (the badge sources). For a push:
+   * the Activity part may be a minute old (LP-376), since working it out reads every source and a
+   * conversation would pay for it with every message. `notify()` drops it for whoever it tells.
+   */
   async badgeCount(userId: string): Promise<number> {
-    const [activity, ...extra] = await Promise.all([
-      this.activityCount(userId),
-      ...this.badgeSources.map((source) => source.unseen(userId)),
+    const kept = this.keptCounts.get(userId);
+    const [activity, others] = await Promise.all([
+      kept && this.now().getTime() - kept.at < COUNT_FOR_MS ? kept.count : this.keepCount(userId),
+      this.otherUnseen(userId),
     ]);
-    return activity + extra.reduce((sum, n) => sum + n, 0);
+    return activity + others;
   }
+
+  private async otherUnseen(userId: string): Promise<number> {
+    const counts = await Promise.all(this.badgeSources.map((source) => source.unseen(userId)));
+    return counts.reduce((sum, n) => sum + n, 0);
+  }
+
+  /** Reads the Activity count now, and keeps it for the pushes of the next minute. */
+  private keepCount(userId: string): Promise<number> {
+    const entry = { at: this.now().getTime(), count: this.activityCount(userId) };
+    if (this.keptCounts.size >= COUNTS_KEPT) this.keptCounts.clear();
+    this.keptCounts.set(userId, entry);
+    entry.count.catch(() => {
+      if (this.keptCounts.get(userId) === entry) this.keptCounts.delete(userId);
+    });
+    return entry.count;
+  }
+  private readonly keptCounts = new Map<string, { at: number; count: Promise<number> }>();
 
   /** `GET /activity/unseen`: the bell's count, and the app icon's (which adds unread messages). */
   async unseen(userId: string): Promise<{ count: number; badge: number }> {
-    const [count, badge] = await Promise.all([this.activityCount(userId), this.badgeCount(userId)]);
-    return { count, badge };
+    const [count, others] = await Promise.all([this.keepCount(userId), this.otherUnseen(userId)]);
+    return { count, badge: count + others };
   }
 
   async markSeen(userId: string) {
@@ -604,6 +635,13 @@ export class NotificationsService {
     );
     return this.unseen(userId);
   }
+}
+
+/** What on screen a new Activity item can change (LP-376), so the app reads only that again. */
+function activityKind(type: NotificationType): 'friend' | 'post' | 'other' {
+  if (type === 'friendRequest' || type === 'friendAccepted') return 'friend';
+  if (type === 'postLike' || type === 'postRepost' || type === 'postComment' || type === 'commentReply' || type === 'commentLike') return 'post';
+  return 'other';
 }
 
 /**

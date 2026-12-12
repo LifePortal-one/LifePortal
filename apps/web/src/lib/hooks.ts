@@ -11,6 +11,8 @@ import { mutate } from './mutate';
 import { nativePlatform } from './native';
 import { seenReadKey } from './offline/seen-reads';
 import { waitForOfflineCache } from './offline/runtime';
+import { isDeviceCopy } from './offline/device-copies';
+import { isFresh, noteAnswer } from './fresh-for';
 
 /**
  * SWR bound to the API client.
@@ -25,7 +27,13 @@ export function useApi<T>(path: string | null, options?: SWRConfiguration<T> & {
   const scope = useContext(RefreshScope);
   useEffect(() => (path ? registerRefreshKey(scope, path, onReturn) : undefined), [scope, path, onReturn]);
   // Spec 028: the reads offline screens need are kept on the device (`offline/reads.ts`).
-  const result = useSWR<T>(path, async (key: string) => answerOf(await getWithOfflineCopy<T>(key)), {
+  const read = async (key: string) => {
+    const answer = answerOf(await getWithOfflineCopy<T>(key));
+    // A copy kept on the device is no answer: the next chance to ask is taken.
+    if (!isDeviceCopy(key)) noteAnswer(key);
+    return answer;
+  };
+  const result = useSWR<T>(path, read, {
     revalidateOnFocus: false,
     shouldRetryOnError: false,
     ...config,
@@ -33,7 +41,7 @@ export function useApi<T>(path: string | null, options?: SWRConfiguration<T> & {
     // was answering five tabs' polling at once). It reads again when it opens (`tab-host.tsx`).
     // So for a hidden tab: no timers and no focus reads, and no second read of what is known.
     isVisible: () => isRefreshScopeActive(scope) && document.visibilityState !== 'hidden',
-    revalidateIfStale: isRefreshScopeActive(scope) && (config.revalidateIfStale ?? true),
+    revalidateIfStale: isRefreshScopeActive(scope) && (config.revalidateIfStale ?? true) && !(path && isFresh(path)),
     // LP-364: SWR asks only the component that read a key first to read it again, and that one may
     // be in a hidden tab while the screen in front shows the same thing: a like on a post opened
     // from Home never showed. So it answers when the key is on screen anywhere. SWR calls this on
