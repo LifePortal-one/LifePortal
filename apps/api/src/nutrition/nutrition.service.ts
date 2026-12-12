@@ -1134,6 +1134,12 @@ export class NutritionService {
     return this.applyPlans(withActivity, profile, plans, day);
   }
 
+  /** What `GET /nutrition/profile` answers. */
+  async profileAndTargets(userId: string, today: string): Promise<{ profile: NutritionProfileDto; targets: NutritionTargets }> {
+    const [profile, targets] = await Promise.all([this.profile(userId), this.targets(userId, today)]);
+    return { profile, targets };
+  }
+
   async targets(userId: string, today: string): Promise<NutritionTargets> {
     // LP-325: the Food card, the portal and the summary each asked; one read per GET request.
     return copyOf(await perRequest(`nutrition-targets:${userId}:${today}`, () => this.readTargets(userId, today)));

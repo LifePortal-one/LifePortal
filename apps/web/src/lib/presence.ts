@@ -2,6 +2,7 @@
 
 import { useEffect, useSyncExternalStore } from 'react';
 import { api } from './api';
+import { readShell } from './shell-read';
 import { sendLive, useLiveEvents } from './live';
 
 /**
@@ -31,7 +32,7 @@ const snapshot = () => version;
 
 export async function loadPresence(): Promise<void> {
   try {
-    const answer = await api.get<{ show: boolean; showTyping: boolean; online: string[] }>('/messages/presence');
+    const answer = (await (readShell('/messages/presence') ?? api.get('/messages/presence'))) as { show: boolean; showTyping: boolean; online: string[] };
     show = answer.show;
     showTyping = answer.showTyping;
     online = new Set(answer.online);

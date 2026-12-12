@@ -182,3 +182,13 @@ export const FEATURES: { id: FeatureId; name: string }[] = [
   { id: 'pages', name: 'Pages' },
   { id: 'groups', name: 'Groups and challenges' },
 ];
+
+/**
+ * `GET /shell` (LP-377): what the app's frame reads when it opens, in one answer. `parts` is keyed
+ * by the path of the route that answers the same thing; a part that route would refuse is absent.
+ */
+export interface ShellAnswer {
+  /** The day the parts that depend on one were read for. */
+  today: string;
+  parts: Record<string, unknown>;
+}

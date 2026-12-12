@@ -661,6 +661,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 
 #### PERF-025 A cold start of Home is 19 requests; a refresh is 26
 
+**Fixed (LP-377, 2026-12-12).** One `GET /shell` for the frame. Measured in the built app: 8 requests on the day's first start (19 before), 4 on a pull (26 before).
+
 - **Where:** the shell (`apps/web/src/components/app-shell.tsx`, `portal-shell.tsx`, `notifications.tsx`, `messages.tsx`), Home (`home-dashboard.tsx`, `posts.tsx`), `lib/badges.ts:43`, `lib/hooks.ts:156-162` (`refreshAll`).
 - **Evidence (measured, local browser):** cold start: `/auth/me`, `/themes/active`, `/portal` ×2, `/notifications/config`, `/ai/plan`, `/pages`, `/nutrition/profile`, `/social/requests/count`, `/social/me?widgets=none`, `/training/sessions/current`, `/dashboard`, `/messages/unread`, `/messages/presence`, `/posts/for-you/metrics`, `/training/profile`, `POST /badges/check`, `/follows/suggested`, `/posts/for-you`: 223 operations. A refresh repeats 16 of them and adds 10 engagement reads: 346 operations. Seven of the cold-start requests return under 150 bytes.
 - **Impact:** on 0.15 CPU the 19 requests queue behind each other: estimated 2.3–3.6 s of CPU for the batch. Browsers also allow only six HTTP/1.1 connections per host, so some wait for a slot if the API is not served over HTTP/2 (part 2 checks). **Any hardware** for the round trips; severe on the free tier.
@@ -854,6 +856,8 @@ Line numbers in PERF-031 and later are at commit `e69dab68`.
 
 #### PERF-041 In the phone apps every new address costs an extra request first
 
+**Fixed (LP-377, 2026-12-12).** Through PERF-025: the phone apps ask for 7 or 8 addresses on opening, so as many permissions.
+
 - **Where:** `apps/api/src/app/configure-app.ts:51`; the apps call `life-portal.onrender.com` from `capacitor://localhost` (iOS) or `https://localhost` (Android) with an `Authorization` header, so the browser engine asks permission first (a preflight). The website does not: Vercel forwards `/api` on the same address.
 - **Evidence (measured, local, `preflights.mjs` in Chromium, and a `WKWebView` on macOS for the iPhone's engine):** both engines send one preflight per distinct address, query string included, and none for the same address again; another header (`x-lp-act-as`) asks again. After 11 minutes WebKit asked for all of them again although the API allows 2 hours, so on an iPhone the permission lasts about 10 minutes (measured, macOS). A new browser profile asks for everything again, so a restarted app should too (estimated: not tried on a phone). An `OPTIONS` costs the API 0.10 ms of CPU against 1.33 ms for `GET /auth/me` (measured, local). One round trip to Render from Tbilisi is about 73 ms (measured).
 - **Impact:** a cold start, and on an iPhone any return after 10 minutes, with 19 different addresses is about 19 extra requests and one more round trip before each answer; ten posts' engagement is ten more. On the free tier each also waits for a CPU slice. **Any hardware** for the round trip.
@@ -1018,6 +1022,8 @@ are at commit `227d72ec`.
 
 #### PERF-052 Answers that hardly change are read again on every screen
 
+**Fixed (LP-377, 2026-12-12).** `lib/fresh-for.ts`: 5 minutes, an hour for the theme and the two configs.
+
 - **Where:** `apps/web/src/lib/hooks.ts:26-33` (`useApi` leaves SWR's defaults: every component that mounts reads its key again when the last answer is over 2 s old). The keys: `/portal`, `/training/profile`, `/nutrition/profile`, `/training/plans`, `/training/exercises/offline`, `/nutrition/brands`, `/notifications/config`, `/themes/active`, `/posts/for-you/metrics`, `/ai/plan`, `/pages`, `/media/config`, `/follows/suggested`.
 - **Evidence (measured, local browser and tracer):** in one evening of 32 steps these were 104 of 446 requests and 528 operations. `/portal` alone 18 times; scrolling the feed reads it again for each new page, because every card mounts with it (`post-engagement.tsx:70`). Two reads of each, a second apart, are identical, except `/nutrition/profile`, whose `updatedAt` moves because reading it writes (PERF-013).
 - **Impact:** small requests, but each is two or more database operations of checks (PERF-001, PERF-002), a preflight in the apps after ten minutes, and it delays the one that matters. **Any hardware.**
@@ -1050,6 +1056,8 @@ are at commit `227d72ec`.
 
 #### PERF-055 Every page downloads the page manager's library, with the charts
 
+**Fixed (LP-377, 2026-12-12).** The page manager's library and the charts load when opened. The root layout is 226 KB compressed by `bundle-size.mjs` (355 before).
+
 - **Where:** `apps/web/src/components/app-shell.tsx:12` (`import { PageLibrary }`), used only for a tab that people acting as a page have (`:938`). Through it come `training/exercise-library.tsx` → `exercise-detail.tsx` → `exercise-history.tsx` (recharts), `meal-plans.tsx`, `programmes.tsx`, `plans.tsx` and their editors.
 - **Evidence:** the real build (measured, local): every page, `/login` included, loads about 1.9 MB of JavaScript in 16–18 files, 576–611 KB compressed, and runs 23–29% of it. Production's `/login` is 631 KB with brotli (measured). What the root layout asks for, without React and Next.js, is 1,117 KB, 355 KB compressed; without `page-library.tsx` it is 613 KB, **207 KB compressed** (measured, `bundle-size.mjs`).
 - **Impact:** a first visit on a phone downloads and reads 148 KB (compressed; about 500 KB of code) that only a page's manager ever uses. In the apps there is no download, but every start still reads it. **Any hardware.**
@@ -1059,6 +1067,8 @@ are at commit `227d72ec`.
 - **Effort / priority:** S / P1.
 
 #### PERF-056 The website's pages are made in Washington for readers in Europe
+
+**Fixed (LP-377, 2026-12-12).** `regions: ["fra1"]`. To be confirmed in production with `x-vercel-id`.
 
 - **Where:** `apps/web/vercel.json` has no `regions`, so Vercel runs the page function in its default, `iad1`. Every page needs the function, because the layout reads the request's nonce (`apps/web/src/app/layout.tsx:71-73`).
 - **Evidence (measured, production, 12 requests each on one open connection):** `x-vercel-id: fra1::iad1::…` on pages: the request enters in Frankfurt and is answered in Washington. Median wait: `/login` 225 ms, `/pricing` 221 ms; a static file from the same entry point 68–80 ms; `/api/health`, which goes to Render in Frankfurt, 120 ms.
@@ -1331,6 +1341,8 @@ as in production (`cookie-start.mjs`), and in two days of production's own log.
 - **Effort / priority:** S for (1), M for (2) / P1 for (1), P2 for (2).
 
 #### PERF-076 Opening the website sends its first 17 requests twice
+
+**Fixed (LP-377, 2026-12-12).** The session is renewed first. Measured with `cookie-start.mjs`: 5 requests and none refused (36 and 17 before).
 
 - **Where:** `apps/web/src/lib/api.ts:274-307` (a request without a valid token goes out, is refused, and only then the session is renewed), `:46` (`memoryAccess`: on the website the token lives only in memory, so every page load starts without one).
 - **Evidence (measured, local, the website as production serves it, 130 ms per request):** 36 requests on Home, of which 17 are refused (401), then one renewal, then the same 17 again. The first useful answer comes after 620–680 ms, and the renewal was asked for only at 182–237 ms. Three loads in a row gave the same counts. Production's log shows renewals of 0.4 to 2.9 s, one per page load. The apps do the same whenever they were closed for more than 15 minutes, the token's life (from the code: nothing reads `exp`). Part 3's 19 requests were measured with the token in storage, so they leave this out.

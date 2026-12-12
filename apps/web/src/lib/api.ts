@@ -41,9 +41,12 @@ const REFRESH_KEY = 'lp.refreshToken';
  */
 export const cookieSession = API_URL.startsWith('/');
 const SESSION_HINT_KEY = 'lp.session';
+/** When the access token arrived, by this device's clock (LP-377). Not a credential. */
+const ACCESS_AT_KEY = 'lp.accessAt';
 /** Sent with every request in cookie mode; the API keeps the refresh token in the cookie. */
 const SESSION_HEADERS: Record<string, string> = cookieSession ? { 'x-lp-session': 'cookie' } : {};
 let memoryAccess: string | null = null;
+let memoryAccessAt = 0;
 
 /** The account a token was issued to (`sub`), without verifying it. */
 export function subjectOf(token: string | null | undefined): string | undefined {
@@ -101,6 +104,8 @@ export const tokens = {
     return subjectOf(this.access) ?? (cookieSession ? storage.get(SESSION_HINT_KEY) ?? undefined : subjectOf(this.refresh));
   },
   set(next: { accessToken: string; refreshToken?: string }): void {
+    if (cookieSession) memoryAccessAt = Date.now();
+    else storage.set(ACCESS_AT_KEY, String(Date.now()));
     if (cookieSession) {
       memoryAccess = next.accessToken;
       const subject = subjectOf(next.accessToken);
@@ -118,6 +123,7 @@ export const tokens = {
     storage.remove(ACCESS_KEY);
     storage.remove(REFRESH_KEY);
     storage.remove(SESSION_HINT_KEY);
+    storage.remove(ACCESS_AT_KEY);
   },
 };
 
@@ -246,6 +252,53 @@ async function tokensReplaced(sent: string, waitMs = 2000): Promise<boolean> {
   return false;
 }
 
+/** One renewal at a time, shared by everyone who needs it. */
+function renewSession(): Promise<'ok' | 'refused' | 'unreachable'> {
+  return (refreshPromise ??= refreshSession().finally(() => {
+    refreshPromise = null;
+  }));
+}
+
+/** A token this close to its end is renewed before it is used. */
+const RENEW_BEFORE_MS = 30_000;
+
+/**
+ * LP-377: whether the token is missing (the website after every reload) or about to end, so the
+ * session is renewed first instead of after every request was refused. The token's life is measured
+ * from when it arrived, never against the clock it was made by: a phone set to another time must
+ * not renew all day. Not knowing means no, and the refusal decides as before.
+ */
+function needsRenewal(now = Date.now()): boolean {
+  const access = tokens.access;
+  if (!access) return tokens.present;
+  const life = lifeOf(access);
+  const arrived = cookieSession ? memoryAccessAt : Number(storage.get(ACCESS_AT_KEY));
+  if (!life || !arrived || now < arrived) return false;
+  return now - arrived > life - RENEW_BEFORE_MS;
+}
+
+/** How long a token lasts from when it was made, in milliseconds. */
+function lifeOf(token: string): number | undefined {
+  try {
+    const { exp, iat } = JSON.parse(atob((token.split('.')[1] ?? '').replace(/-/g, '+').replace(/_/g, '/'))) as { exp?: unknown; iat?: unknown };
+    return typeof exp === 'number' && typeof iat === 'number' && exp > iat ? (exp - iat) * 1000 : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** For the live connection: an access token to say who is there, renewing the session if needed. */
+export async function currentAccess(): Promise<string | null> {
+  if (needsRenewal()) await renewSession();
+  return tokens.access;
+}
+
+function sessionEnded(): ApiError {
+  tokens.clear();
+  // Let the auth context redirect; throwing here keeps SWR from caching a bad result.
+  return new ApiError('Your session has expired. Please sign in again.', 401);
+}
+
 /** No answer from the server at all (offline, DNS, a dropped connection). Never an `ApiError`. */
 export class NetworkError extends Error {
   constructor(
@@ -284,6 +337,15 @@ interface RequestOptions {
 export async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { method = 'GET', body, anonymous, isRetry } = options;
 
+  // Spec 031: with no network at all, say so without trying, so the outbox knows nothing was sent.
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new NetworkError(undefined, true);
+  if (!anonymous && !isRetry && needsRenewal()) {
+    const renewed = await renewSession();
+    if (renewed === 'refused') throw sessionEnded();
+    // Nobody answered: a token that may still hold is tried all the same.
+    if (renewed === 'unreachable' && !tokens.access) throw new NetworkError();
+  }
+
   const headers: Record<string, string> = { ...SESSION_HEADERS, ...options.headers };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   // Spec 040: while acting as a page, every request says so. The server decides what it means.
@@ -293,8 +355,6 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     if (access) headers['Authorization'] = `Bearer ${access}`;
   }
 
-  // Spec 031: with no network at all, say so without trying, so the outbox knows nothing was sent.
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new NetworkError(undefined, true);
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
@@ -309,17 +369,12 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
   serverAnswered();
 
   if (response.status === 401 && !anonymous && !isRetry) {
-    refreshPromise ??= refreshSession().finally(() => {
-      refreshPromise = null;
-    });
-    const refreshed = await refreshPromise;
+    const refreshed = await renewSession();
     if (refreshed === 'ok') {
       return request<T>(path, { ...options, isRetry: true });
     }
     if (refreshed === 'unreachable') throw new NetworkError();
-    tokens.clear();
-    // Let the auth context redirect; throwing here keeps SWR from caching a bad result.
-    throw new ApiError('Your session has expired. Please sign in again.', 401);
+    throw sessionEnded();
   }
 
   if (!response.ok) {

@@ -4,6 +4,7 @@
  */
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { SubscriptionEventsService } from '../apps/api/src/billing/subscription-events';
+import { USAGE_TIMEZONE } from '../apps/api/src/usage/usage.module';
 import { startApi, type TestApi } from './harness';
 
 let api: TestApi;
@@ -13,6 +14,8 @@ beforeAll(async () => {
 afterAll(() => api?.close());
 
 const today = new Date().toISOString().slice(0, 10);
+/** Accounts are counted by the day in Tbilisi, already tomorrow from 20:00 UTC. */
+const until = new Date().toLocaleDateString('sv-SE', { timeZone: USAGE_TIMEZONE });
 
 describe('growth analytics', () => {
   it('follows a campaign from the visit to the payment, for the developer only', async () => {
@@ -24,7 +27,7 @@ describe('growth analytics', () => {
     await api.app.get(SubscriptionEventsService).record(ana.id, 'paddle', ['trial', 'paid'], { interval: 'month', currency: 'usd' });
     await new Promise((resolve) => setTimeout(resolve, 200));
 
-    const path = `/usage/analytics?from=${today}&to=${today}&today=${today}`;
+    const path = `/usage/analytics?from=${today}&to=${until}&today=${until}`;
     expect((await api.call(ana, 'GET', path)).status).toBe(403);
     const report = await api.call<{
       funnel: Record<string, number>;

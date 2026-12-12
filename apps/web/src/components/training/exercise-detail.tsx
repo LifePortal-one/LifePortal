@@ -10,8 +10,11 @@ import { api, ApiError } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { MEASURE_LABELS, humanise, revalidateTraining } from '../../lib/training';
 import { ExerciseForm } from './exercise-form';
-import { ExerciseHistory } from './exercise-history';
+import { lazyPart } from '../lazy-part';
 import { ShareTrainingLink } from './share-training';
+
+// LP-377: the charts load when a history is opened, not with every page of the app.
+const ExerciseHistory = lazyPart(() => import('./exercise-history').then((m) => m.ExerciseHistory));
 
 export type ExerciseDetailTab = 'about' | 'progress' | 'rank' | 'history';
 

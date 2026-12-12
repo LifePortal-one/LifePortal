@@ -265,5 +265,6 @@ export class ThemesController {
   ],
   controllers: [ThemesController],
   providers: [ThemesService],
+  exports: [ThemesService],
 })
 export class ThemesModule {}

@@ -1,0 +1,130 @@
+import type { ShellAnswer } from '@life-portal/shared-types';
+import { api, ApiError, onSuccessfulWrite } from './api';
+import { todayLocal } from './local-day';
+
+/**
+ * LP-377: the small reads the app's frame needs (who is signed in, what they may use, the theme,
+ * the counters) come in one answer, `GET /shell`, instead of one request each. Each part is what
+ * its own route answers, so whoever asks for that path gets the part and nothing else changes.
+ *
+ * One answer is asked for when the app opens, and when several of these are wanted at the same
+ * moment (a pull, coming back to the app). A part is handed out once: asking for it again means
+ * somebody wants it fresh. A part that is missing is asked of its own route, which says why.
+ */
+const PARTS = new Set([
+  '/auth/me',
+  '/themes/active',
+  '/notifications/config',
+  '/notifications/activity/unseen',
+  '/messages/presence',
+  '/messages/unread',
+  '/portal',
+  '/social/me?preview=normal&widgets=none',
+  '/social/requests/count',
+  '/posts/for-you/metrics',
+  '/ai/plan',
+  '/nutrition/profile',
+  '/training/profile',
+]);
+
+/** An answer older than this no longer serves a part nobody took yet. */
+const GOOD_FOR_MS = 10_000;
+/** Long enough to gather one pull's reads, too short to see. */
+const GATHER_MS = 10;
+/** From this many wanted together, one answer costs less than asking for each. */
+const TOGETHER = 3;
+
+interface Frame {
+  today: string;
+  startedAt: number;
+  taken: Set<string>;
+  answer: Promise<ShellAnswer['parts']>;
+}
+interface Waiting {
+  path: string;
+  part: string;
+  resolve: (value: unknown) => void;
+  reject: (error: unknown) => void;
+}
+let frame: Frame | null = null;
+let waiting: Waiting[] = [];
+/** Nothing has been asked yet: the app is opening, and the rest of the frame follows this read. */
+let opening = true;
+/** An API from before this address existed. */
+let unknownHere = false;
+
+/** The part that answers `path`, if it is one and for today. */
+function partOf(path: string, today: string): string | undefined {
+  const asked = path.match(/[?&]today=(\d{4}-\d{2}-\d{2})/);
+  if (asked && asked[1] !== today) return undefined;
+  const part = path.replace(/([?&])today=\d{4}-\d{2}-\d{2}(&|$)/, (_all, before: string, after: string) => (after ? before : ''));
+  return PARTS.has(part) ? part : undefined;
+}
+
+let listening = false;
+/** Writes the app makes by itself while opening; no part says anything about them. */
+const CHANGES_NO_PART = /^\/(badges\/check|posts\/views|auth\/arrival)(\?|$)/;
+
+function ask(today: string): Frame {
+  // What a write changed may be among the parts not handed out yet.
+  if (!listening)
+    onSuccessfulWrite((_method, path) => {
+      if (!CHANGES_NO_PART.test(path)) forgetShell();
+    });
+  listening = true;
+  const answer = api.get<ShellAnswer>(`/shell?today=${today}`).then((shell) => shell?.parts ?? {});
+  // Whoever waits for a part hears of a failure; with nobody waiting it must not be an unhandled one.
+  answer.catch((error: unknown) => {
+    if (error instanceof ApiError && error.status === 404) unknownHere = true;
+    forgetShell();
+  });
+  return (frame = { today, startedAt: Date.now(), taken: new Set(), answer });
+}
+
+/** Answers one of the frame's reads; undefined for any other path. */
+export function readShell(path: string): Promise<unknown> | undefined {
+  if (unknownHere) return undefined;
+  const today = todayLocal();
+  const part = partOf(path, today);
+  if (!part) return undefined;
+  if (opening) {
+    opening = false;
+    ask(today);
+  }
+  if (frame && frame.today === today && !frame.taken.has(part) && Date.now() - frame.startedAt < GOOD_FOR_MS) return take(frame, part, path);
+  return new Promise((resolve, reject) => {
+    if (!waiting.length) setTimeout(send, GATHER_MS);
+    waiting.push({ path, part, resolve, reject });
+  });
+}
+
+async function take(from: Frame, part: string, path: string): Promise<unknown> {
+  from.taken.add(part);
+  let parts: ShellAnswer['parts'];
+  try {
+    parts = await from.answer;
+  } catch (error) {
+    // The session is over, or nothing answered: its own route would say the same.
+    if (!(error instanceof ApiError) || error.status === 401) throw error;
+    return api.get(path);
+  }
+  return part in parts ? parts[part] : api.get(path);
+}
+
+function send() {
+  const asked = waiting;
+  waiting = [];
+  const together = new Set(asked.map(({ part }) => part)).size >= TOGETHER && !unknownHere ? ask(todayLocal()) : undefined;
+  for (const { path, part, resolve, reject } of asked) (together ? take(together, part, path) : api.get(path)).then(resolve, reject);
+}
+
+/** Parts nobody took are no longer handed out: something changed, or another account is here. */
+export function forgetShell() {
+  frame = null;
+}
+
+/** Another account signed in: its frame is asked for as one again. */
+export function openShellAgain() {
+  forgetShell();
+  opening = true;
+}

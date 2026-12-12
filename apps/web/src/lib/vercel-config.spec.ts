@@ -28,7 +28,9 @@ describe('vercel.json', () => {
   it('installs from the root lockfile and builds the native apps\' bundle before the website', () => {
     // Without this, Vercel installs nothing in apps/web (it has no package.json) and every
     // dependency comes from the build cache; a build without the cache fails with NEXT_NO_VERSION.
-    expect(Object.keys(web).sort()).toEqual(['$schema', 'buildCommand', 'git', 'installCommand', 'routes']);
+    expect(Object.keys(web).sort()).toEqual(['$schema', 'buildCommand', 'git', 'installCommand', 'regions', 'routes']);
+    // LP-377: pages are made beside the API and the people reading them, not in Washington.
+    expect(web.regions).toEqual(['fra1']);
     // LP-130: the bundle lands in public/, so the website's own build publishes it.
     expect(web.buildCommand).toBe('node scripts/build-native-bundle.mjs && npx next build');
     expect(web.installCommand).toMatch(/^cd \.\.\/\.\. && npm ci\b/);

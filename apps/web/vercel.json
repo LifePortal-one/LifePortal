@@ -5,6 +5,9 @@
       "claude/**": false
     }
   },
+  "regions": [
+    "fra1"
+  ],
   "installCommand": "cd ../.. && npm ci --no-audit --no-fund",
   "routes": [
     {

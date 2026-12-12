@@ -284,12 +284,8 @@ export class NutritionController {
   // ---------------------------------------------------------------- profile
 
   @Get('profile')
-  async profile(@CurrentUser('userId') userId: string, @Today() today: string) {
-    const [profile, targets] = await Promise.all([
-      this.nutrition.profile(userId),
-      this.nutrition.targets(userId, today),
-    ]);
-    return { profile, targets };
+  profile(@CurrentUser('userId') userId: string, @Today() today: string) {
+    return this.nutrition.profileAndTargets(userId, today);
   }
 
   @Put('profile')

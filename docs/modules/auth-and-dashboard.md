@@ -577,3 +577,12 @@ sized from the card's own width (container units in `global.css`). Under 230px a
 own layout: a smaller header; food shows one calories ring with the three macros as bars beside
 it (`widget-food-compact`, rendered in every card and shown by a container query); other cards
 show two figures with the third as one line under them.
+
+## The session is renewed before asking (LP-377)
+
+The website keeps the access token in memory only, so after every page load there is none. `request()`
+renews the session first when the token is missing and a session may exist, or when it ends within
+30 seconds, instead of sending every request to be refused. All waiting requests share one renewal.
+The token's age is counted from when it arrived on this device (`lp.accessAt` outside cookie mode,
+a time and not a credential); not knowing, or a clock set back, means asking as before. A refusal
+still signs out, and no answer never does.

@@ -45,6 +45,9 @@ User-visible changes. Newest first.
 - The bell, unread messages and the friends list cost the same with two friends as with fifty. A
   message that arrives no longer makes the app read your Activity and friend requests again, and a
   phone no longer loads the desktop's hidden list of chats (LP-376).
+- The app opens with 8 requests instead of 19 (7 after the day's first start), a pull on Home with 4 instead of 26, and the
+  website no longer sends its first requests twice. Every page downloads about a third less code; the
+  charts load when you open one (LP-377).
 
 ## 2026-12-12: Food → Today reads better on a phone
 

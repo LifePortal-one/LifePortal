@@ -76,3 +76,22 @@ production and on for internal/developer, and never appears in selectedModules.
 ## Food posts flag (007)
 
 `foodPosts` is a separate feature switch alongside `social`; publishing and reads additionally require `nutrition`. It defaults off for production and on for internal/developer accounts. The wall appears on Home when all three are enabled; there is no separate Wall navigation tab. Turning any dependency off revokes server access to that user's posts and import actions; widget selection/visibility does not automatically publish or withdraw intentional snapshots. See [food posts](posts.md).
+
+## Opening the app: one answer for the frame (LP-377)
+
+`GET /shell?today=` (`apps/api/src/shell`) answers what the app's frame reads when it opens: who is
+signed in, `/portal`, the theme, the notification config, the counters, presence, the plan, and the
+Food and Training profiles. `parts` is keyed by the path of the route that answers the same thing,
+and each part is exactly that route's answer. A part its route would refuse, or that failed, is
+left out. As a page, the person's own parts are the person's and Food, Training and the plan are
+absent. `integration/shell.integration.ts` compares every part with its route: a part added here
+needs the same checks as its route.
+
+On the web `lib/shell-read.ts` sits under `getWithOfflineCopy()`: whoever reads one of those paths
+gets the part, so no component knows about it. It asks when the app opens and when three or more
+are wanted at the same moment (a pull, coming back). Each part is handed out once, and a write
+throws away those not handed out yet. An API without the route (404) is asked route by route.
+
+`lib/fresh-for.ts` lists the answers that hardly change (5 minutes; an hour for the theme and the
+notification and media config): drawing one again does not read it again. A write, a pull or coming
+back still does.

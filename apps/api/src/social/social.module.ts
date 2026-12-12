@@ -1,3 +1,4 @@
+import { perRequestCopy } from '../common/request-memo';
 import {
   Body,
   CallHandler,
@@ -345,6 +346,12 @@ export class SocialService implements OnModuleInit {
       .lean();
     return new Set(rows.map((row) => row.userId));
   }
+  /** What this person shows of themselves (never a page), in one read. */
+  async showing(userId: string): Promise<{ online: boolean; typing: boolean }> {
+    const profile = await this.own(userId);
+    const person = profile.kind !== 'page';
+    return { online: person && !profile.hideOnline, typing: person && !profile.hideTyping };
+  }
   /** Of these people (never pages), those who show when they are typing. */
   async showingTyping(userIds: string[]): Promise<Set<string>> {
     if (!userIds.length) return new Set();
@@ -411,7 +418,11 @@ export class SocialService implements OnModuleInit {
     if (!isValidObjectId(id)) throw new NotFoundException('Profile not found.');
     return id;
   }
-  async own(userId: string) {
+  /** LP-377: once per GET request; the frame's parts each ask for it. */
+  own(userId: string) {
+    return perRequestCopy(`own-profile:${userId}`, () => this.readOwn(userId));
+  }
+  private async readOwn(userId: string) {
     const existing = await this.profiles.findOne({ userId }).lean();
     if (existing) return existing;
     const user = await this.users.findById(userId).select('name').lean();

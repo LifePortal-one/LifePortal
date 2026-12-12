@@ -8,7 +8,7 @@ import { TrainingProfile } from './training.schemas';
 const DEFAULTS: Pick<TrainingProfileDto, 'weightUnit' | 'defaultRestSeconds'> = { weightUnit: 'kg', defaultRestSeconds: 90 };
 
 /**
- * Training preferences, one row per user, created on first read.
+ * Training preferences, one row per user, made by the first change; until then, the defaults.
  *
  * Upserts seed only the defaults the caller did not send: a field in both `$set` and
  * `$setOnInsert` makes Mongo reject the whole update (CLAUDE.md).
@@ -25,8 +25,9 @@ export class TrainingProfileService {
     return copyOf(await perRequest(`training-profile:${userId}`, async () => toDto(await this.profiles.findOne({ userId }).lean())));
   }
 
+  /** LP-377: a plain read; the row is made by the first change. */
   get(userId: string): Promise<TrainingProfileDto> {
-    return this.upsert(userId, {});
+    return this.read(userId);
   }
 
   update(userId: string, patch: Partial<TrainingProfileDto>): Promise<TrainingProfileDto> {

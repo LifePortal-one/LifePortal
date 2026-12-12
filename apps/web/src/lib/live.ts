@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useSyncExternalStore } from 'react';
-import { api, externalApiUrl, tokens } from './api';
+import { currentAccess, externalApiUrl } from './api';
 
 /**
  * Live updates: one websocket per open app to the API (`/api/live`, `apps/api/src/live/live.ts`).
@@ -54,8 +54,7 @@ async function open() {
   if (socket || !account || document.visibilityState !== 'visible' || typeof WebSocket === 'undefined') return;
   setStatus('connecting');
   // After a reload on the website the access token is only in memory once a request refreshed it.
-  if (!tokens.access) await api.get('/auth/me').catch(() => undefined);
-  const token = tokens.access;
+  const token = await currentAccess();
   if (!token || !account) {
     setStatus('off');
     return schedule();

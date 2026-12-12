@@ -52,6 +52,7 @@ import { StorageModule } from '../storage/storage.module';
 import { MediaModule } from '../media/media.module';
 import { IdempotencyModule } from '../idempotency/idempotency.module';
 import { LiveModule } from '../live/live';
+import { ShellModule } from '../shell/shell.module';
 
 @Module({
   imports: [
@@ -71,6 +72,7 @@ import { LiveModule } from '../live/live';
     AuthModule,
     IdempotencyModule,
     LiveModule,
+    ShellModule,
     AccessModule,
     SocialGraphModule,
     FollowsModule,

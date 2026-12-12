@@ -8,6 +8,7 @@ import { keptSeen, seenReadKey } from './seen-reads';
 import { nativePlatform } from '../native';
 import { setFromDevice } from './device-copies';
 import { readEngagement } from '../engagement';
+import { readShell } from '../shell-read';
 
 /**
  * Which reads are kept on the device for offline use (specs 028 and 029), and under what cache
@@ -110,7 +111,7 @@ export async function getWithOfflineCopy<T>(path: string): Promise<T> {
   const filtered = offlineReadKey(path) || seen ? undefined : filteredRead(path);
   const key = offlineReadKey(path) ?? seen ?? filtered?.key;
   try {
-    const data = (await (readEngagement(path) ?? api.get<T>(path))) as T;
+    const data = (await (readShell(path) ?? readEngagement(path) ?? api.get<T>(path))) as T;
     setFromDevice(path, undefined);
     if (seen && !offlineReadKey(path)) {
       void waitForOfflineCache()

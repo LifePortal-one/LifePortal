@@ -16,6 +16,7 @@ import {
 import { CHAT_IMAGE_MATCHER } from '../moderation/image-checker';
 import { KnownMatchesService } from '../moderation/known-matches';
 import type { PhotoDnaMatcher } from '../moderation/photodna';
+import { perRequest } from '../common/request-memo';
 import { MediaService } from '../media/media.service';
 import { LiveHub } from '../live/live';
 import { MealScansService } from '../nutrition/meal-scans';
@@ -807,10 +808,7 @@ export class MessagesService implements OnModuleInit {
    * it: someone who hides it is never shown and sees no one (owner, 2026-12-03). Never pages.
    */
   async presence(userId: string): Promise<{ show: boolean; showTyping: boolean; online: string[] }> {
-    const [show, showTyping] = await Promise.all([
-      this.social.showingOnline([userId]).then((set) => set.has(userId)),
-      this.social.showingTyping([userId]).then((set) => set.has(userId)),
-    ]);
+    const { online: show, typing: showTyping } = await this.social.showing(userId);
     if (!show || !this.live) return { show, showTyping, online: [] };
     const live = this.live;
     const candidates = (await this.partners(userId)).filter((id) => live.isOnline(id));
@@ -1164,9 +1162,12 @@ export class MessagesService implements OnModuleInit {
   }
 
   /** Conversations with at least one unread message: the header icon and badge. Changes nothing. */
-  private async countUnread(userId: string): Promise<number> {
-    const rows = await this.conversations.find({ memberIds: userId }).limit(500).lean();
-    return (await this.unread(userId, rows)).size;
+  private countUnread(userId: string): Promise<number> {
+    // LP-377: the frame's answer needs it for Messages and for the app icon.
+    return perRequest(`unread:${userId}`, async () => {
+      const rows = await this.conversations.find({ memberIds: userId }).limit(500).lean();
+      return (await this.unread(userId, rows)).size;
+    });
   }
 }
 
