@@ -170,3 +170,42 @@ test('LP-387: a failed read on return keeps the posts and the place', async ({ p
   await expect(bar).toHaveCount(0, { timeout: 20_000 });
   expect(Math.abs((await place()) - at)).toBeLessThan(5);
 });
+
+test('LP-388: the offline bar does not move the posts in a browser without scroll anchoring', async ({ page }) => {
+  // As in Safari: no scroll anchoring, and the browser says so.
+  await page.addInitScript(() => {
+    const supports = CSS.supports.bind(CSS) as (...args: string[]) => boolean;
+    CSS.supports = ((...args: string[]) => args[0] !== 'overflow-anchor' && supports(...args)) as typeof CSS.supports;
+    document.addEventListener('DOMContentLoaded', () => document.documentElement.style.setProperty('overflow-anchor', 'none'));
+  });
+  const ana = await account('Ana');
+  for (let at = 0; at < 12; at += 1) await post(ana, `LP-388 post ${at}`);
+  await signIn(page, ana);
+  await page.goto('/profile');
+  const cards = page.locator('[data-tab-panel]:not([inert]) article').filter({ hasText: /LP-388 post \d+/ });
+  await expect(cards.first()).toBeVisible();
+  // Past SWR's five quiet seconds after a focus read, and with the copies kept on the device.
+  await page.waitForTimeout(6_000);
+  await page.evaluate(() => window.scrollTo(0, 1400));
+  await page.waitForTimeout(500);
+  const place = () => cards.nth(4).evaluate((card) => Math.round(card.getBoundingClientRect().top));
+  const at = await place();
+  // Only the posts fail; every other read waits, since any answer at all takes the bar away.
+  let up = () => undefined as void;
+  const connected = new Promise<void>((resolve) => (up = resolve));
+  let down = true;
+  await page.route(/\/api\//, async (route) => {
+    if (down && /\/api\/posts\?/.test(route.request().url())) return route.abort();
+    await connected;
+    await route.continue().catch(() => undefined);
+  });
+  await page.evaluate(() => void window.dispatchEvent(new Event('focus')));
+  const bar = page.getByRole('status').filter({ hasText: 'Offline · last updated' });
+  await expect(bar).toHaveCount(1);
+  expect(Math.abs((await place()) - at)).toBeLessThan(5);
+  down = false;
+  up();
+  await page.evaluate(() => void window.dispatchEvent(new Event('focus')));
+  await expect(bar).toHaveCount(0, { timeout: 40_000 });
+  expect(Math.abs((await place()) - at)).toBeLessThan(5);
+});

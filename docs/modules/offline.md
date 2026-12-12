@@ -421,3 +421,6 @@ device (`device-copies.ts`). A read falls back only when its request got no answ
 on iOS also happens when the app is backgrounded mid-request. So `api.ts` calls
 `serverAnswered()` on every answer of any status: the marks are cleared and those reads are
 fetched again (each at most every 30 s, so a read that keeps failing on its own does not loop).
+The bar sits above every screen and Safari has no scroll anchoring, so it is wrapped in `KeepsPlace`
+(`components/keeps-place.tsx`, shared with `LoadProblemBarAbove`): below the top of the page, the
+scroll moves by the bar's height as it comes and goes (LP-388).

@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { CloudOff } from 'lucide-react';
 import { oldestDeviceCopy, onDeviceCopies } from '../lib/offline/device-copies';
+import { KeepsPlace } from './keeps-place';
 
 function when(at: number): string {
   const date = new Date(at);
@@ -17,6 +18,7 @@ function when(at: number): string {
 /**
  * LP-137: says so when what is on screen came from the phone, not the server: "Offline · last
  * updated today 10:42" (the oldest copy shown). Gone as soon as fresh answers replace them.
+ * It sits above every screen, so it keeps the reader's place as it comes and goes (LP-388).
  */
 export function OfflineCopyBar() {
   const [oldest, setOldest] = useState<number | undefined>(undefined);
@@ -27,9 +29,11 @@ export function OfflineCopyBar() {
   }, []);
   if (oldest === undefined) return null;
   return (
-    <p role="status" className="mx-auto mb-3 flex max-w-2xl items-center gap-2 rounded-xl bg-surface-raised px-3 py-2 text-xs text-ink-muted">
-      <CloudOff size={14} className="shrink-0" />
-      <span>Offline · last updated {when(oldest)}</span>
-    </p>
+    <KeepsPlace>
+      <p role="status" className="mx-auto mb-3 flex max-w-2xl items-center gap-2 rounded-xl bg-surface-raised px-3 py-2 text-xs text-ink-muted">
+        <CloudOff size={14} className="shrink-0" />
+        <span>Offline · last updated {when(oldest)}</span>
+      </p>
+    </KeepsPlace>
   );
 }
