@@ -8,6 +8,8 @@ User-visible changes. Newest first.
   signed you out (it looked like a stolen sign-in). Now the app is signed in again instead
   (LP-382), also when two renewals arrive at the same moment (LP-383).
 - On the website, two renewals arriving together no longer sign you out a while later (LP-384).
+- When many people share one network, the server's "too many attempts" no longer signs you out. The app
+  keeps your sign-in and renews it later (LP-385).
 
 ## 2026-12-12: The app does less work for every tap
 

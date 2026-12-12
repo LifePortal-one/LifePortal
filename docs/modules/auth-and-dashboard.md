@@ -91,7 +91,8 @@ the `lp.refresh` Web Lock. A tab that gets the lock after another tab refreshed 
 stored tokens. Without Web Locks, a `REFRESH_SUPERSEDED` makes it wait up to 2 s for the other
 tab's tokens to land in storage. If none arrive the tokens are kept and the request fails as
 offline (LP-382): this device probably lost its own answer, and its next try, past the grace
-window, is reissued. `LEGACY_SESSION` leaves `lp.signedOutReason`,
+window, is reissued. A 429 (the per-address limit, which people behind one address share) or a 5xx
+also keeps the tokens and fails the request as offline (LP-385). `LEGACY_SESSION` leaves `lp.signedOutReason`,
 so the login page can say why everyone had to sign in again once. Writes still in the outbox stay
 on the device and are sent after the same account signs in (spec 027).
 

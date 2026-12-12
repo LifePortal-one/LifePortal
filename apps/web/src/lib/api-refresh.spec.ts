@@ -50,6 +50,24 @@ describe('refreshing a session', () => {
     expect(tokens.refresh).toBe('r1');
   });
 
+  it('keeps the session when refreshing is rate limited, and refreshes later (LP-385)', async () => {
+    let limited = true;
+    serve((path, init) => {
+      if (path === '/auth/refresh') {
+        return limited
+          ? { status: 429, body: { code: 'RATE_LIMITED', retryAfter: 60 } }
+          : { status: 200, body: { accessToken: 'a2', refreshToken: 'r2', expiresIn: 900 } };
+      }
+      const auth = (init?.headers as Record<string, string>)['Authorization'];
+      return auth === 'Bearer a2' ? { status: 200, body: { ok: true } } : { status: 401, body: {} };
+    });
+    await expect(request('/me')).rejects.toBeInstanceOf(NetworkError);
+    expect(tokens.refresh).toBe('r1');
+    limited = false;
+    await expect(request('/me')).resolves.toEqual({ ok: true });
+    expect(tokens.refresh).toBe('r2');
+  });
+
   it('signs out with a reason when the session predates #27', async () => {
     serve((path) =>
       path === '/auth/refresh' ? { status: 401, body: { code: 'LEGACY_SESSION' } } : { status: 401, body: {} },

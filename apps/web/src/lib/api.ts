@@ -188,7 +188,8 @@ async function refreshWith(sent: string | null): Promise<'ok' | 'refused' | 'unr
   } catch {
     return 'unreachable';
   }
-  if (response.status >= 500) return 'unreachable';
+  // LP-385: 429 is the limit of an address many people may share; it says nothing about this session.
+  if (response.status >= 500 || response.status === 429) return 'unreachable';
   if (response.ok) {
     tokens.set((await response.json()) as AuthTokens);
     return 'ok';

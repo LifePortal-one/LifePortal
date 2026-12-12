@@ -85,6 +85,14 @@ it('signs out completely when the cookie is refused', async () => {
   expect(tokens.present).toBe(false);
 });
 
+it('stays signed in when the refresh is rate limited (LP-385)', async () => {
+  window.localStorage.setItem('lp.session', 'u1');
+  serve((path) => (path === '/auth/refresh' ? { status: 429, body: { code: 'RATE_LIMITED' } } : { status: 401, body: {} }));
+  await expect(request('/me')).rejects.toThrow(/no connection/i);
+  expect(tokens.present).toBe(true);
+  expect(tokens.subject).toBe('u1');
+});
+
 it('never replays a write for another account after a reload (spec 034)', async () => {
   window.localStorage.setItem('lp.session', 'u2');
   serve(() => ({ status: 200, body: {} }));
