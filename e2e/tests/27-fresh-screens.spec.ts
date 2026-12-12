@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { account, type Account, call, expect, signIn, test, today } from '../support';
+import { account, type Account, call, expect, signIn, snap, test, today } from '../support';
 
 /** LP-364: what is on screen is fresh, and what is not on screen asks for nothing. */
 
@@ -249,4 +249,38 @@ test('LP-389: a read with no answer leaves your portal’s widgets alone; opened
   await page.evaluate(() => void window.dispatchEvent(new Event('focus')));
   await expect(food).toBeVisible({ timeout: 40_000 });
   await expect(portal.getByText('Your widgets need a connection.')).toHaveCount(0);
+});
+
+test('LP-390: a server error leaves your portal on screen, and View as keeps its way back', async ({ page }) => {
+  const ana = await account('Ana');
+  await post(ana, 'LP-390 post');
+  await signIn(page, ana);
+  await page.goto('/profile');
+  const portal = page.locator('[data-tab-panel]:not([inert])');
+  const name = portal.getByRole('heading', { name: 'Ana', level: 1 });
+  await expect(name).toBeVisible();
+  // Past SWR's five quiet seconds after a focus read.
+  await page.waitForTimeout(6_000);
+  const me = /\/api\/social\/me\?preview=normal&today/;
+  let busy = true;
+  await page.route(me, (route) => (busy ? route.fulfill({ status: 503, contentType: 'application/json', body: '{"message":"Busy"}' }) : route.continue()));
+  await page.evaluate(() => void window.dispatchEvent(new Event('focus')));
+  const bar = portal.getByRole('status').filter({ hasText: 'Showing what was last loaded' });
+  await expect(bar).toHaveCount(1);
+  await expect(name).toBeVisible();
+  await expect(portal.locator('article').filter({ hasText: 'LP-390 post' })).toBeVisible();
+  await snap(page, '27-portal-server-error');
+  // Comes back without being touched.
+  busy = false;
+  await expect(bar).toHaveCount(0, { timeout: 20_000 });
+  await expect(name).toBeVisible();
+
+  await page.route(/\/api\//, (route) => route.abort());
+  await portal.getByRole('button', { name: 'View my profile as' }).click();
+  await page.getByRole('menuitemradio', { name: /friend/i }).or(page.getByRole('menuitem', { name: /friend/i })).first().click();
+  await expect(portal.getByRole('alert').filter({ hasText: 'Can’t reach' })).toBeVisible();
+  await expect(portal.getByText('It may be private')).toHaveCount(0);
+  await snap(page, '27-portal-view-as-unreachable');
+  await portal.getByRole('button', { name: 'Done' }).click();
+  await expect(name).toBeVisible();
 });

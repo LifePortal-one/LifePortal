@@ -16,7 +16,7 @@ const full = { userId: 'u1', displayName: 'Ana', bio: '', wallpaper: { id: 'auro
 const copy = keptOwnProfile(full) as SocialProfile;
 const unanswered = () => setFromDevice(`${PATH}&today=${day}`, Date.now());
 const show = (data: SocialProfile | undefined) =>
-  renderHook((props: { path: string; data?: SocialProfile; failed?: boolean }) => useShownProfile(props.path, props.data, !!props.failed), {
+  renderHook((props: { path: string; data?: SocialProfile; refused?: boolean }) => useShownProfile(props.path, props.data, !!props.refused), {
     initialProps: { path: PATH, data },
   });
 
@@ -63,7 +63,7 @@ it.each([
 
 it('forgets the profile once a read is refused', () => {
   const { result, rerender } = show(full);
-  rerender({ path: PATH, data: full, failed: true });
+  rerender({ path: PATH, data: full, refused: true });
   expect(result.current.data).toBe(full);
   rerender({ path: PATH, data: copy });
   expect(result.current.data).toBe(copy);

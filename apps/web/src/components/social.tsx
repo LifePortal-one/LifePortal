@@ -50,7 +50,9 @@ import { PostsList } from './posts';
 import { badgeDefinition, type PortalState } from '@life-portal/shared-types';
 import { api } from '../lib/api';
 import { actingPageId } from '../lib/identity';
-import { revalidate, useAction, useApi } from '../lib/hooks';
+import { RECOVERS, revalidate, useAction, useApi } from '../lib/hooks';
+import { refusedForGood, takesAwayLoaded } from '../lib/load-error';
+import { LoadProblem, LoadProblemBarAbove } from './load-problem';
 import { PageMark } from './identity-switcher';
 import { FollowToggle, OfficialMark, PageFollow, VerifiedMark } from './follow';
 import { ErrorNote, Input, Spinner } from './ui';
@@ -427,21 +429,35 @@ export function ProfileView({ userId }: { userId?: string }) {
   const path = own
     ? `/social/me?preview=${preview}`
     : `/social/profiles/${userId}`;
-  const profileLive = useSocialApi<SocialProfile>(path);
+  // LP-390: a failure that may pass is tried again by itself, like a feed's.
+  const profileLive = useSocialApi<SocialProfile>(path, RECOVERS);
   // Your own portal opens at once with the header and wallpaper kept from the last start, the same
   // copy Home, Messages and Search draw (LP-147), and is replaced when the fresh answer arrives.
   const startupOwn = own && preview === 'normal';
   const kept = useOfflineCopy(startupOwn ? 'social:me:startup' : 'social:me:none', profileLive, startupOwn ? { startup: true, keep: keptStartupProfile } : { write: false });
-  // LP-389: a later read that gets no answer leaves the profile on screen as it was.
-  const shownLive = useShownProfile(path, profileLive.data, !!profileLive.error);
+  // LP-389, LP-390: a later read that gets no answer, or a server error, leaves the profile on screen
+  // as it was. Only a refusal takes it away.
+  const refused = takesAwayLoaded(profileLive.error);
+  const shownLive = useShownProfile(path, profileLive.data, refused);
   const profile = { ...profileLive, data: shownLive.data ?? (startupOwn ? kept.data : undefined) };
-  if (profile.error)
+  const retry = () => void profileLive.mutate();
+  const viewingAs = own && preview !== 'normal' && <ViewingAsBar preview={preview} onDone={() => setPreview('normal')} />;
+  if (profile.error && (!profile.data || refused))
     return (
       <div className="mx-auto max-w-2xl">
-        <ErrorNote message="This profile isn’t available. It may be private or the connection may have changed." />
-        <Link href="/friends" className="btn-ghost mt-4">
-          Back to friends
-        </Link>
+        {own || !refusedForGood(profile.error) ? (
+          <>
+            <LoadProblem error={profile.error} onRetry={retry} />
+            {viewingAs}
+          </>
+        ) : (
+          <>
+            <ErrorNote message="This profile isn’t available. It may be private." />
+            <Link href="/friends" className="btn-ghost mt-4">
+              Back to friends
+            </Link>
+          </>
+        )}
       </div>
     );
   if (!profile.data)
@@ -467,6 +483,7 @@ export function ProfileView({ userId }: { userId?: string }) {
   const canChooseWallpaper = own && preview === 'normal';
   return (
     <div className="mx-auto max-w-3xl">
+      {profile.error && <LoadProblemBarAbove error={profile.error} onRetry={retry} />}
       {wallpaper && <PortalWallpaperLayer wallpaper={wallpaper} own={own && !person.isPage} />}
       <section className={wallpaper ? 'portal-glass relative rounded-xl border border-border/60 bg-surface-raised/55 backdrop-blur-xl' : 'card relative'}>
         {/* Without a wallpaper, the coloured band runs behind the name and username and ends above
@@ -549,24 +566,7 @@ export function ProfileView({ userId }: { userId?: string }) {
       {canChooseWallpaper && (
         <WallpaperPicker open={choosingWallpaper} current={person.wallpaper} onClose={() => setChoosingWallpaper(false)} />
       )}
-      {own && preview !== 'normal' && (
-        <div
-          role="status"
-          className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-accent/30 bg-accent/10 px-4 py-2 text-sm"
-        >
-          <span className="flex items-center gap-2">
-            <Eye size={16} className="shrink-0 text-accent" />
-            Viewing as {preview === 'friend' ? 'a friend' : 'someone else'}
-          </span>
-          <button
-            type="button"
-            className="shrink-0 font-medium text-accent"
-            onClick={() => setPreview('normal')}
-          >
-            Done
-          </button>
-        </div>
-      )}
+      {viewingAs}
       {tabs.length > 1 && (
         <div
           className="glass-tabs relative mt-3 inline-flex gap-1 rounded-full border p-1"
@@ -612,7 +612,7 @@ export function ProfileView({ userId }: { userId?: string }) {
       ) : (
         // The portal's spacing is tight throughout, in step with its 8 px edge.
         <div className="mt-2">
-          {!person.widgets.length && widgetsWithheld(person) && shownLive.widgetsUnanswered ? (
+          {!person.widgets.length && widgetsWithheld(person) && (shownLive.widgetsUnanswered || profile.error) ? (
             // LP-389: asked for and not answered. A page has no widgets to wait for.
             actingPageId() ? null : (
               <div className="card p-4 text-sm text-ink-muted">{own ? 'Your widgets need a connection.' : 'These widgets need a connection.'}</div>
@@ -648,6 +648,24 @@ export function ProfileView({ userId }: { userId?: string }) {
           {!posts && !person.widgets.length && !own && <div className="card p-6 text-sm text-ink-muted">Nothing on this portal is shared with you.</div>}
         </div>
       )}
+    </div>
+  );
+}
+
+/** Which view of your portal this is, and the way back to your own (also when it could not load). */
+function ViewingAsBar({ preview, onDone }: { preview: Preview; onDone: () => void }) {
+  return (
+    <div
+      role="status"
+      className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-accent/30 bg-accent/10 px-4 py-2 text-sm"
+    >
+      <span className="flex items-center gap-2">
+        <Eye size={16} className="shrink-0 text-accent" />
+        Viewing as {preview === 'friend' ? 'a friend' : 'someone else'}
+      </span>
+      <button type="button" className="shrink-0 font-medium text-accent" onClick={onDone}>
+        Done
+      </button>
     </div>
   );
 }

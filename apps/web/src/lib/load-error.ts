@@ -45,6 +45,12 @@ export function loadErrorMessage(kind: LoadErrorKind, error: unknown): string {
  */
 export const takesAwayLoaded = (error: unknown) => error instanceof ApiError && [401, 403, 404].includes(error.status);
 
+/**
+ * LP-390: whether the server answered that this cannot be had (gone, private, not a real address),
+ * as opposed to being in trouble or asking to wait (5xx, 429), or not answering at all.
+ */
+export const refusedForGood = (error: unknown) => error instanceof ApiError && error.status < 500 && error.status !== 429;
+
 /** Retried on its own: a failure the next attempt may not repeat. */
 export const retriesOnItsOwn = (kind: LoadErrorKind) => kind === 'unreachable' || kind === 'server';
 

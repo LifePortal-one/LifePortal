@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { mealContextNow } from './local-day';
+import type { SWRConfiguration } from 'swr';
 import { useApi } from './hooks';
 export const SOCIAL_REFRESH = {
   revalidateOnFocus: true,
@@ -8,7 +9,7 @@ export const SOCIAL_REFRESH = {
   // when the app comes back, when pulled, and after what you do; nobody sits watching them change.
   dedupingInterval: 1000,
 };
-export function useSocialApi<T>(path: string | null) {
+export function useSocialApi<T>(path: string | null, options?: SWRConfiguration) {
   const [today, setToday] = useState<string | null>(null);
   useEffect(() => {
     const update = () => setToday(mealContextNow().day);
@@ -20,6 +21,6 @@ export function useSocialApi<T>(path: string | null) {
     path && today
       ? `${path}${path.includes('?') ? '&' : '?'}today=${today}`
       : null,
-    SOCIAL_REFRESH,
+    { ...(options as SWRConfiguration<T>), ...SOCIAL_REFRESH },
   );
 }

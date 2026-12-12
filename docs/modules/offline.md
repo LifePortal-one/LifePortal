@@ -370,6 +370,10 @@ navigation offline falls back to the same page with any query, then to `/`.
     never reads again on its own; it does only while it has never been read.
   - A feed that was read stays on screen when a later read fails (LP-387), with the bar above it and
     the reader's place kept. Only a refusal (401, 403, 404: `takesAwayLoaded`) replaces it.
+  - A portal (`ProfileView`) does the same (LP-390): a server error leaves it on screen with the bar
+    above it. With nothing to show it says what went wrong and tries again by itself; in "View my
+    profile as" the way back to your own view stays. "This profile isn't available" is only for
+    someone else's profile that the server refused (`refusedForGood`).
   - **Home is intentionally not available offline.** `/dashboard` mixes money, stocks, loans and
     work with training and food, and only the last two may be kept on a device. Offline with
     nothing loaded, Home says so and links to Training and Food, which work offline.

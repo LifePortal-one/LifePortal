@@ -23,6 +23,8 @@ User-visible changes. Newest first.
   goes away (LP-388).
 - Coming back to a portal on a bad connection no longer swaps its widgets for two empty cards. They
   stay as they were. Opened offline, the portal says its widgets need a connection (LP-389).
+- A server error no longer replaces your own portal with "This profile isn't available". It stays on
+  screen and reads again by itself, and "View my profile as" keeps its way back (LP-390).
 
 ## 2026-12-12: The app does less work for every tap
 
