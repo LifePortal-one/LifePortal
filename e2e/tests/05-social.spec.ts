@@ -271,7 +271,8 @@ test('a waiting friend request opens on Requests, with its count on the tab', as
   await call(ben, 'PUT', `/social/connections/${ana.id}`, { action: 'request' });
   await signIn(page, ana);
   await page.goto('/profile');
-  await page.getByRole('link', { name: /pending friend request/ }).first().click();
+  // The one on the page: the tab bar's Portal link says the same, and has its number first.
+  await page.getByRole('main').getByRole('link', { name: /pending friend request/ }).first().click();
   await expect(page.getByRole('tab', { name: /Requests/, selected: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: /Requests/ })).toContainText('1');
   await expect(page.getByText('Ben').first()).toBeVisible();
