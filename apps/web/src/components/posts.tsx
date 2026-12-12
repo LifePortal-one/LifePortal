@@ -75,6 +75,8 @@ import {
   Textarea,
 } from './ui';
 // LP-364: and it stays as it was when the reader comes back to its tab (`OnReturn`).
+/** LP-380: how long the feed must rest before its posts are kept on the phone. */
+const FEED_KEPT_AFTER_MS = 2000;
 const FOR_YOU_REFRESH = { ...SOCIAL_REFRESH, refreshInterval: 0, revalidateOnFocus: false, onReturn: 'feed' } as const;
 
 
@@ -197,9 +199,15 @@ export function PostsList({
   const freshFirst = live.data;
   useEffect(() => {
     if (!inApp || !home || !freshFirst || !loaded) return;
-    void offlineCache()
-      ?.put(feedKey, { posts: loaded } satisfies PostPage)
-      .catch(() => undefined);
+    // LP-380: once the scrolling rests, not the whole list again for every page it loads.
+    const timer = setTimeout(
+      () =>
+        void offlineCache()
+          ?.put(feedKey, { posts: loaded } satisfies PostPage)
+          .catch(() => undefined),
+      FEED_KEPT_AFTER_MS,
+    );
+    return () => clearTimeout(timer);
   }, [inApp, home, freshFirst, loaded, feedKey]);
   // LP-373: a fresh page corrects the counts already on screen, so no card asks for its own.
   useEffect(() => {
@@ -289,13 +297,14 @@ export function PostsList({
     {result.error && <LoadProblemBarAbove error={result.error} onRetry={() => void mutateFirst()} />}
     <div className="space-y-5">
       <div className="-mx-[var(--page-gutter,1rem)] space-y-0.5 sm:mx-0 sm:space-y-5">
-        {posts.map((post) => {
+        {posts.map((post, position) => {
           const key = post.repost?.id ?? post.id;
           const hiddenBy = hiddenAuthors[post.author.userId];
           return (
             <PostCard
               key={key}
               post={post}
+              eagerPhoto={position < 2}
               forYou={
                 feed === 'forYou'
                   ? {
@@ -414,6 +423,7 @@ export function PostCard({
   openShare = false,
   forYou,
   focusCommentId,
+  eagerPhoto = true,
 }: {
   post: FoodPost;
   detail?: boolean;
@@ -426,6 +436,8 @@ export function PostCard({
   focusCommentId?: string;
   /** Open with the share sheet showing (a post just made by sharing from Food or Training). */
   openShare?: boolean;
+  /** False below the first posts of a list, whose photos are fetched as they come near (LP-380). */
+  eagerPhoto?: boolean;
   /** Present on For You cards: enables Not interested / Hide author (issue #3, task A). */
   forYou?: {
     /** Another card on this page hid this post's author. */
@@ -693,7 +705,7 @@ export function PostCard({
       {post.media.length > 0 && !hasFood && (
         // Bleeds by the card's own padding (p-4), so a photo runs edge to edge of the card.
         <div className={embedded ? 'mt-3 overflow-hidden rounded-xl' : 'post-media -mx-4 mt-4 sm:mx-0'}>
-          <PostMediaCarousel media={post.media} />
+          <PostMediaCarousel media={post.media} eager={eagerPhoto} />
         </div>
       )}
       {hasFood && (
@@ -702,7 +714,7 @@ export function PostCard({
         className="mt-4 overflow-hidden rounded-xl border border-border/60 bg-surface"
         data-post-kind={post.kind}
       >
-        {post.media.length > 0 && <PostMediaCarousel media={post.media} className="" />}
+        {post.media.length > 0 && <PostMediaCarousel media={post.media} className="" eager={eagerPhoto} />}
         <div className="p-3 sm:p-4">
         <div className="flex items-center gap-3">
           <span

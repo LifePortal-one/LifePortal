@@ -13,6 +13,11 @@ export class MediaUploadRecord {
   @Prop({ required: true }) key!: string;
   @Prop() posterKey?: string;
   @Prop() posterBytes?: number;
+  /** LP-380: a photo's smaller copies, uploaded beside it. Deleted with it. */
+  @Prop() feedKey?: string;
+  @Prop() feedBytes?: number;
+  @Prop() tileKey?: string;
+  @Prop() tileBytes?: number;
   @Prop({ required: true }) contentType!: string;
   @Prop({ required: true }) bytes!: number;
   @Prop({ required: true }) width!: number;

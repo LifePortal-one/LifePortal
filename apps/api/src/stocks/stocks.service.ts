@@ -328,7 +328,12 @@ export class StocksService {
     return [...new Set([...lotSymbols, ...esppSymbols])].filter(Boolean).map((s) => String(s).toUpperCase());
   }
 
+  /** Once per GET request (LP-380): every loan asks what the shares would bring. */
   async positions(userId: string, today: string): Promise<StockPosition[]> {
+    return perRequestCopy(`stock-positions:${userId}:${today}`, () => this.readPositions(userId, today));
+  }
+
+  private async readPositions(userId: string, today: string): Promise<StockPosition[]> {
     const [lots, targets] = await Promise.all([this.listLots(userId), this.listTargets(userId)]);
     const symbols = [...new Set(lots.map((l) => l.symbol.toUpperCase()))];
 

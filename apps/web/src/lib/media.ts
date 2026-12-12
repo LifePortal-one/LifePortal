@@ -3,13 +3,16 @@ import {
   MAX_IMAGE_EDGE,
   MAX_VIDEO_SECONDS,
   MEDIA_LIMITS,
+  PHOTO_SIZES,
+  PHOTO_SIZE_EDGE,
   type MediaKind,
   type MediaUploadRequest,
   type MediaUploadTicket,
+  type PhotoSize,
   type SignedUpload,
 } from '@life-portal/shared-types';
 import { fitWithin } from '@life-portal/shared-domain';
-import { api } from './api';
+import { api, ApiError } from './api';
 import { videoWithoutLocation } from './video-metadata';
 
 /** A photo or video ready to upload: re-encoded, measured, and with a local preview. */
@@ -59,6 +62,7 @@ async function drawJpeg(
   height: number,
   maxEdge: number,
   mirror = false,
+  quality = 0.85,
 ) {
   const size = fitWithin(width, height, maxEdge);
   const canvas = document.createElement('canvas');
@@ -71,7 +75,7 @@ async function drawJpeg(
     context.scale(-1, 1);
   }
   context.drawImage(source, 0, 0, size.width, size.height);
-  return { blob: await toJpeg(canvas, 0.85), ...size };
+  return { blob: await toJpeg(canvas, quality), ...size };
 }
 
 /**
@@ -87,11 +91,11 @@ export async function prepareImage(file: Blob): Promise<PreparedMedia> {
   return { kind: 'image', ...result, previewUrl: URL.createObjectURL(result.blob) };
 }
 
-/** A profile photo's edge. Small enough to sit beside every post in a feed. */
-const AVATAR_EDGE = 512;
+/** A profile photo's edge: the largest one on screen is 96 points, so this is sharp on every phone (LP-380: was 512). */
+const AVATAR_EDGE = 320;
 
 /**
- * Re-encodes a profile photo: the centre square, at most 512 px. Re-drawing strips EXIF the same
+ * Re-encodes a profile photo: the centre square, at most `AVATAR_EDGE`. Re-drawing strips EXIF the same
  * way `prepareImage` does, so the location never reaches storage.
  */
 export async function prepareAvatar(file: Blob): Promise<PreparedMedia> {
@@ -372,13 +376,41 @@ function baseType(blob: Blob, kind: MediaKind): string {
   return type === 'video/webm' || type === 'video/quicktime' ? type : 'video/mp4';
 }
 
-/** Uploads straight to storage and returns the upload's id for the post. */
+/**
+ * LP-380: the smaller copies of a post's photo, made when it is uploaded (so a waiting draft keeps
+ * only the one photo). None for a photo that is already about that small, and never a reason for the
+ * post not to go: without them the full photo is shown.
+ */
+async function smallerPhotos(item: PreparedMedia): Promise<{ size: PhotoSize; blob: Blob }[]> {
+  if (item.kind !== 'image') return [];
+  const made: { size: PhotoSize; blob: Blob }[] = [];
+  try {
+    const image = await decode(item.blob);
+    for (const size of PHOTO_SIZES) {
+      const edge = PHOTO_SIZE_EDGE[size];
+      if (Math.max(item.width, item.height) < edge * 1.2) continue;
+      // A very long strip would become too thin for the picture check to read.
+      const small = fitWithin(item.width, item.height, edge);
+      if (Math.min(small.width, small.height) < 200) continue;
+      const { blob } = await drawJpeg(image, item.width, item.height, edge, false, 0.8);
+      if (blob.size < item.blob.size && blob.size <= MEDIA_LIMITS[size].maxBytes) made.push({ size, blob });
+    }
+    if ('close' in image) image.close();
+  } catch {
+    /* the full photo is enough */
+  }
+  return made;
+}
+
+/** Uploads straight to storage and returns the upload's id for the post. `sizes` for a post's photos. */
 export async function uploadMedia(
   item: PreparedMedia,
   onProgress: (fraction: number) => void,
   signal: AbortSignal,
+  options: { sizes?: boolean } = {},
 ): Promise<string> {
   const contentType = baseType(item.blob, item.kind);
+  let smaller = options.sizes ? await smallerPhotos(item) : [];
   const request: MediaUploadRequest = {
     kind: item.kind,
     contentType,
@@ -388,7 +420,13 @@ export async function uploadMedia(
     ...(item.durationMs !== undefined ? { durationMs: item.durationMs } : {}),
     ...(item.poster ? { poster: { bytes: item.poster.size } } : {}),
   };
-  const ticket = await api.post<MediaUploadTicket>('/media', request);
+  const sizes = Object.fromEntries(smaller.map(({ size, blob }) => [size, { bytes: blob.size }]));
+  const ticket = await api.post<MediaUploadTicket>('/media', { ...request, ...sizes }).catch((error: unknown) => {
+    // A server from before the smaller copies (the website is out a few minutes earlier) refuses them.
+    if (!smaller.length || !(error instanceof ApiError) || error.status !== 400) throw error;
+    smaller = [];
+    return api.post<MediaUploadTicket>('/media', request);
+  });
   const total = item.blob.size + (item.poster?.size ?? 0);
   let posterDone = 0;
   if (item.poster && ticket.poster) {
@@ -403,6 +441,14 @@ export async function uploadMedia(
     (loaded) => onProgress((posterDone + loaded) / total),
     signal,
   );
+  // After the photo itself; one that does not get through is simply not used.
+  await Promise.all(
+    smaller.map(({ size, blob }) => {
+      const upload = ticket[size];
+      return upload && put(upload, blob, 'image/jpeg', () => undefined, signal).catch(() => undefined);
+    }),
+  );
+  if (signal.aborted) throw new DOMException('Upload cancelled.', 'AbortError');
   onProgress(1);
   return ticket.id;
 }

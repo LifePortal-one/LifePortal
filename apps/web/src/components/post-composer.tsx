@@ -243,7 +243,7 @@ export function PostComposer({
     );
   const startUpload = useCallback((item: Attachment) => {
     update(item.localId, { status: 'uploading', progress: 0, error: undefined });
-    uploadMedia(item.media, (progress) => update(item.localId, { progress }), item.abort.signal)
+    uploadMedia(item.media, (progress) => update(item.localId, { progress }), item.abort.signal, { sizes: true })
       .then((id) => update(item.localId, { status: 'done', progress: 1, id }))
       .catch((e: unknown) => {
         if ((e as Error).name === 'AbortError') return;

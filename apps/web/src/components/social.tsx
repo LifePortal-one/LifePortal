@@ -436,7 +436,7 @@ export function ProfileView({ userId }: { userId?: string }) {
   const [choosingWallpaper, setChoosingWallpaper] = useState(false);
   // Spec 033: offline, the shell's kept portal state still says the Posts tab exists.
   const portalLive = useApi<PortalState>('/portal');
-  const portal = { data: useOfflineCopy('shell:portal', portalLive).data };
+  const portal = { data: useOfflineCopy('shell:portal', portalLive, { write: false }).data };
   const path = own
     ? `/social/me?preview=${preview}`
     : `/social/profiles/${userId}`;

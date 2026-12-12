@@ -16,6 +16,8 @@ interface Memo {
   /** A GET or HEAD: `perRequest()` may share. */
   reads: boolean;
   startedAt: number;
+  /** How long `perRequestAlways()` shares; `SHARED_FOR_MS` when not said. */
+  sharedForMs?: number;
   kept: Map<string, Promise<unknown>>;
 }
 
@@ -41,13 +43,24 @@ export function perRequest<T>(key: string, read: () => Promise<T>): Promise<T> {
  */
 export function perRequestAlways<T>(key: string, read: () => Promise<T>): Promise<T> {
   const memo = store.getStore();
-  return memo && Date.now() - memo.startedAt < SHARED_FOR_MS ? shared(memo, key, read) : read();
+  return memo && stillShared(memo) ? shared(memo, key, read) : read();
+}
+
+const stillShared = (memo: Memo) => Date.now() - memo.startedAt < (memo.sharedForMs ?? SHARED_FOR_MS);
+
+/**
+ * LP-380: one answer of the coach, which only reads (its cards are saved by a later tap) though it
+ * runs inside a POST, for up to a few minutes: everything it reads is read once. Nothing that
+ * changes what `perRequest()` keeps may run inside.
+ */
+export function readingOnce<T>(body: () => T): T {
+  return store.run({ reads: true, startedAt: Date.now(), sharedForMs: 5 * 60_000, kept: new Map() }, body);
 }
 
 /** Puts an answer read in bulk where `perRequest()` will look for it, unless it is there already. */
 export function keepForRequest<T>(key: string, value: T): void {
   const memo = store.getStore();
-  if (memo && Date.now() - memo.startedAt < SHARED_FOR_MS && !memo.kept.has(key)) memo.kept.set(key, Promise.resolve(value));
+  if (memo && stillShared(memo) && !memo.kept.has(key)) memo.kept.set(key, Promise.resolve(value));
 }
 
 /** Drops an answer this request already has, after changing what it was read from. */

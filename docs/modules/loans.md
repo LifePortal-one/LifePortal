@@ -103,6 +103,9 @@ PATCH  /api/loans/plans/:planId      amount writes through to the linked expense
 DELETE /api/loans/plans/:planId      ?keepExpense=true to keep the budget line
 ```
 
+`GET /loans` reads every loan's payments and plans in one query each, and what the cash flow,
+items and shares would bring once for all loans (LP-380): 12 reads however many loans there are.
+
 ## Cross-links
 
 - **← cashflow** — `linkedExpenseAmounts` supplies recurring plan amounts, and the same figures

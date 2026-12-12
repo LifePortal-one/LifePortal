@@ -17,6 +17,9 @@ export interface AttachedMedia {
   kind: MediaKind;
   key: string;
   posterKey?: string;
+  /** LP-380: the smaller copies of a photo, when they arrived. */
+  feedKey?: string;
+  tileKey?: string;
   contentType: string;
   width: number;
   height: number;

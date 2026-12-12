@@ -2,6 +2,7 @@ import {
   MAX_POST_MEDIA,
   MAX_VIDEO_SECONDS,
   MEDIA_LIMITS,
+  PHOTO_SIZES,
   type MediaUploadRequest,
 } from '@life-portal/shared-types';
 
@@ -52,8 +53,11 @@ export function mediaLimitError(request: MediaUploadRequest): string | null {
     if (!request.poster) return 'A video needs a still.';
     if (request.poster.bytes < 1 || request.poster.bytes > MEDIA_LIMITS.poster.maxBytes)
       return 'The video still is too large.';
+    if (PHOTO_SIZES.some((size) => request[size])) return 'A video has no smaller photos.';
   } else if (request.durationMs !== undefined || request.poster)
     return 'Photos have no duration or still.';
+  else if (PHOTO_SIZES.some((size) => request[size] && (request[size].bytes < 1 || request[size].bytes > MEDIA_LIMITS[size].maxBytes)))
+    return 'The smaller photo is too large.';
   return null;
 }
 

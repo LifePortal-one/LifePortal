@@ -1,6 +1,7 @@
 import { perRequestCopy } from '../common/request-memo';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { plainRow } from '../common/mongoose';
 import { Model, isValidObjectId } from 'mongoose';
 import type {
   BudgetProposal,
@@ -72,6 +73,9 @@ const DUPLICATE_WINDOW_MS = 120_000;
  * the same run.
  */
 const SUGGESTION_WINDOW_DAYS = 200;
+
+/** The schema's defaults, for a row read with `lean()` (`plainRow`). */
+const PAYMENT_DEFAULTS: Partial<SpendPaymentDto> = { currency: 'GEL', direction: 'out', source: 'manual', status: 'recorded' };
 
 @Injectable()
 export class SpendingService {
@@ -220,9 +224,22 @@ export class SpendingService {
         };
       }
       if (status) filter['status'] = status;
-      const rows = await this.payments.find(this.scoped(userId, filter)).sort({ at: -1 });
-      return rows.map((r) => r.toJSON() as unknown as SpendPaymentDto);
+      const rows = await this.payments.find(this.scoped(userId, filter)).sort({ at: -1 }).batchSize(1000).lean();
+      return rows.map((r) => plainRow<SpendPaymentDto>(r, PAYMENT_DEFAULTS));
     });
+  }
+
+  /** LP-380: the payments of the newest `days` days that have any, for a list read day by day. */
+  async newestDays(userId: string, days: number): Promise<SpendPaymentDto[]> {
+    const [oldest] = await this.payments.aggregate<{ _id: string }>([
+      { $match: this.scoped(userId, {}) },
+      { $group: { _id: '$day' } },
+      { $sort: { _id: -1 } },
+      { $limit: days },
+      { $sort: { _id: 1 } },
+      { $limit: 1 },
+    ]);
+    return oldest ? this.list(userId, oldest._id) : [];
   }
 
   async create(userId: string, today: string, dto: CreatePaymentDto): Promise<SpendPaymentDto> {
@@ -474,9 +491,11 @@ export class SpendingService {
   async overview(userId: string, today: string) {
     const result = await this.run(userId, today);
     const ladder = result.ladderFor(today);
-    const payments = await this.list(userId, addDays(today, -30), today);
-    const gaps = await this.gapsFor(await this.list(userId));
-    const unparsed = await this.list(userId, undefined, undefined, 'unparsed');
+    // Everything is read already (the waterfall needs it), so the window is taken from it (LP-380).
+    const every = await this.list(userId);
+    const payments = every.filter((payment) => payment.day >= addDays(today, -30) && payment.day <= today);
+    const gaps = await this.gapsFor(every);
+    const unparsed = every.filter((payment) => payment.status === 'unparsed');
 
     const spent = ladder.tiers.reduce((sum, t) => sum + t.consumedCents, 0) + ladder.extraCents;
     const saved = ladder.tiers.reduce((sum, t) => sum + t.savingCents, 0);

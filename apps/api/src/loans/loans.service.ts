@@ -1,4 +1,4 @@
-import { perRequest } from '../common/request-memo';
+import { perRequest, perRequestCopy } from '../common/request-memo';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
@@ -51,8 +51,10 @@ export class LoansService {
   // ---------------------------------------------------------------- loans
 
   async list(userId: string): Promise<LoanDto[]> {
-    const rows = await this.loans.find({ userId }).sort({ status: 1, priority: 1, createdAt: 1 });
-    return rows.map((r) => r.toJSON() as unknown as LoanDto);
+    return perRequestCopy(`loans:${userId}`, async () => {
+      const rows = await this.loans.find({ userId }).sort({ status: 1, priority: 1, createdAt: 1 });
+      return rows.map((r) => r.toJSON() as unknown as LoanDto);
+    });
   }
 
   async create(userId: string, dto: CreateLoanDto): Promise<LoanDto> {
@@ -106,10 +108,12 @@ export class LoansService {
   // ---------------------------------------------------------------- payments
 
   async listPayments(userId: string, loanId?: string): Promise<LoanPaymentDto[]> {
-    const rows = await this.payments
-      .find({ userId, ...(loanId ? { loanId } : {}) })
-      .sort({ date: -1, createdAt: -1 });
-    return rows.map((r) => r.toJSON() as unknown as LoanPaymentDto);
+    return perRequestCopy(`loan-payments:${userId}:${loanId ?? ''}`, async () => {
+      const rows = await this.payments
+        .find({ userId, ...(loanId ? { loanId } : {}) })
+        .sort({ date: -1, createdAt: -1 });
+      return rows.map((r) => r.toJSON() as unknown as LoanPaymentDto);
+    });
   }
 
   async addPayment(userId: string, loanId: string, dto: CreatePaymentDto, today: string): Promise<LoanPaymentDto> {
@@ -165,8 +169,10 @@ export class LoansService {
   // ---------------------------------------------------------------- plans
 
   async listPlans(userId: string, loanId?: string): Promise<RepaymentPlanDto[]> {
-    const rows = await this.plans.find({ userId, ...(loanId ? { loanId } : {}) }).sort({ createdAt: 1 });
-    return rows.map((r) => r.toJSON() as unknown as RepaymentPlanDto);
+    return perRequestCopy(`loan-plans:${userId}:${loanId ?? ''}`, async () => {
+      const rows = await this.plans.find({ userId, ...(loanId ? { loanId } : {}) }).sort({ createdAt: 1 });
+      return rows.map((r) => r.toJSON() as unknown as RepaymentPlanDto);
+    });
   }
 
   /**
@@ -260,12 +266,22 @@ export class LoansService {
   async detail(userId: string, loanId: string, today: string): Promise<LoanDetail> {
     const loanDoc = await this.loans.findOne({ _id: this.oid(loanId, 'Loan'), userId });
     if (!loanDoc) throw new NotFoundException(`Loan ${loanId} not found`);
-    const loan = loanDoc.toJSON() as unknown as LoanDto;
+    return this.detailOf(userId, loanDoc.toJSON() as unknown as LoanDto, today);
+  }
+
+  /** `rows`: this loan's payments and plans, when the caller read everybody's at once (LP-380). */
+  private async detailOf(
+    userId: string,
+    loan: LoanDto,
+    today: string,
+    rows?: { payments: LoanPaymentDto[]; plans: RepaymentPlanDto[] },
+  ): Promise<LoanDetail> {
+    const loanId = loan.id;
 
     const settings = await this.settings.get(userId);
     const [payments, plans, linkedExpenseAmounts, itemsProceeds, stocksProceeds] = await Promise.all([
-      this.listPayments(userId, loanId),
-      this.listPlans(userId, loanId),
+      rows?.payments ?? this.listPayments(userId, loanId),
+      rows?.plans ?? this.listPlans(userId, loanId),
       this.cashflow.linkedExpenseAmounts(userId),
       this.items.proceedsForLoan(userId, loanId),
       this.stocks.proceedsForLoan(userId, loanId, today, settings.capitalGainsTaxRate),
@@ -353,7 +369,7 @@ export class LoansService {
         this.cashflow.linkedExpenseAmounts(userId),
         this.items.proceedsForLoan(userId, focusLoan.id),
         this.stocks.proceedsForLoan(userId, focusLoan.id, today, settings.capitalGainsTaxRate),
-        this.listPlans(userId, focusLoan.id),
+        this.listPlans(userId).then((all) => all.filter((plan) => plan.loanId === focusLoan.id)),
       ]);
 
       const scenarios = buildLoanScenarios({
@@ -389,12 +405,16 @@ export class LoansService {
 
   /** Every loan with its full detail, for the widget's index page. */
   async listWithDetail(userId: string, today: string): Promise<LoanDetail[]> {
-    const loans = await this.list(userId);
-    const details: LoanDetail[] = [];
-    for (const loan of loans) {
-      details.push(await this.detail(userId, loan.id, today));
-    }
-    return details;
+    // LP-380: the payments and plans of every loan in one read each, not one per loan.
+    const [loans, payments, plans] = await Promise.all([this.list(userId), this.listPayments(userId), this.listPlans(userId)]);
+    return Promise.all(
+      loans.map((loan) =>
+        this.detailOf(userId, loan, today, {
+          payments: payments.filter((payment) => payment.loanId === loan.id),
+          plans: plans.filter((plan) => plan.loanId === loan.id),
+        }),
+      ),
+    );
   }
 
   /** Records the proceeds of a sold item against the loan it was earmarked for. */

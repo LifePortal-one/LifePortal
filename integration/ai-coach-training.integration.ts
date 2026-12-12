@@ -8,6 +8,7 @@ import type { AiChatMessage, AiChatSendResult, AiChatView, AiExerciseCard, AiMea
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { AiChatService } from '../apps/api/src/ai/ai-chat';
 import type { ChatProvider } from '../apps/api/src/ai/chat-providers';
+import { LiveHub } from '../apps/api/src/live/live';
 import { startApi, type Account, type TestApi } from './harness';
 
 let api: TestApi;
@@ -393,4 +394,35 @@ it('LP-123: the weekly look-back, on Plus: asked by the app, once a week, on Mon
   await api.call(plus, 'PUT', '/ai/chat/review', { on: false });
   expect(await chat.weeklyReviews(new Date('2026-12-14T05:30:00Z'))).toBe(0);
   expect((await api.call<AiChatView>(plus, 'GET', `/ai/chat?today=${today()}`)).body.weeklyReview).toEqual({ available: true, on: false });
+});
+
+it('LP-380: a long answer reads the profile and the plan once, and tells its steps over the live connection', async () => {
+  const ana = await api.account('coach-cost');
+  const view = (await api.call<AiChatView>(ana, 'GET', `/ai/chat?today=${today()}`)).body;
+  await api.call(ana, 'POST', '/ai/chat/consent', { provider: view.provider });
+  const press = (await api.call<{ id: string }>(ana, 'POST', '/training/exercises', { name: 'Cost press', primaryMuscles: ['chest'], equipmentType: 'barbell', measure: 'weight_reps' })).body.id;
+  const sessionId = await workout(ana, press, 60);
+  const published: unknown[] = [];
+  const publish = jest.spyOn(api.app.get(LiveHub), 'publish').mockImplementation((ids, event) => void published.push({ ids, event }));
+  const answers: string[] = [];
+  const ask = async (tools: [string, unknown][]) => {
+    script = async (execute) => {
+      for (const [name, input] of tools) answers.push(await execute(name, input));
+      return 'Here is what I see.';
+    };
+    const { commands } = await api.counted(() => send(ana, 'How did my training go?'));
+    return commands.filter((command) => !command.endsWith('.createIndexes'));
+  };
+  const plain = await ask([]);
+  const busy = await ask([['get_training', { days: 14 }], ['get_workout', { id: sessionId }], ['get_exercise', { name: 'cost press' }], ['get_day', { day: today() }]]);
+  publish.mockRestore();
+  expect(answers.map((answer) => answer.length > 0)).toEqual([true, true, true, true]);
+  expect([plain.length <= 38, plain]).toEqual([true, expect.anything()]);
+  expect([busy.length <= 60, busy]).toEqual([true, expect.anything()]);
+  // However many tools ask: the profile and the plan it is on once, what the app may be used for once.
+  for (const each of ['training_profiles.find', 'entitlements.find', 'nutrition_profiles.find']) expect([each, busy.filter((command) => command === each).length <= 1]).toEqual([each, true]);
+  const steps = published.filter((each) => (each as { event: { type: string } }).event.type === 'coachStep') as { ids: string[]; event: { steps: string[] } }[];
+  expect(steps.length).toBeGreaterThanOrEqual(2);
+  expect(steps.every((each) => each.ids.length === 1 && each.ids[0] === ana.id)).toBe(true);
+  expect(steps[0].event.steps).toEqual(['Reading your training']);
 });

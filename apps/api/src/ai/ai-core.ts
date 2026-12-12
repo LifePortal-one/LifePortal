@@ -28,7 +28,7 @@ import {
 } from '@life-portal/shared-types';
 import { addDays, coachCredits, creditLotExpiry, currentPlus, effectiveTier, flaggedPhotoDays, plusGrants, netRevenueCents, nextMonthStart, offerTrialNow, photoDayStop, photoRate, trialEnd, usageWarning, withinAllowance, type CoachCredits, type EntitlementFacts, type UsageWarning } from '@life-portal/shared-domain';
 import { AccessService } from '../access/access.module';
-import { copyOf, perRequest } from '../common/request-memo';
+import { copyOf, forgetRequest, perRequest, perRequestAlways } from '../common/request-memo';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { User } from '../auth/schemas/user.schema';
@@ -569,8 +569,8 @@ export class AiCoreService implements OnModuleInit {
   // ---- entitlements
 
   private async facts(userId: string): Promise<EntitlementFacts | undefined> {
-    // LP-378: shared within one GET; a guess or a message is a POST and reads it afresh.
-    return copyOf((await perRequest(`entitlement:${userId}`, async () => this.entitlements.findOne({ userId }).lean())) ?? undefined);
+    // Once per request (LP-380: a message to the coach asked four times); every write here forgets it.
+    return copyOf((await perRequestAlways(`entitlement:${userId}`, async () => this.entitlements.findOne({ userId }).lean())) ?? undefined);
   }
 
   /** This month's usage row, read once per GET request. */
@@ -616,6 +616,7 @@ export class AiCoreService implements OnModuleInit {
     if (facts?.trialStartedOn) throw new BadRequestException({ code: 'TRIAL_USED', message: 'The free week has already been used on this account.' });
     if (effectiveTier(facts, today) === 'plus') throw new BadRequestException({ code: 'ALREADY_PLUS', message: 'You already have Plus.' });
     await this.entitlements.updateOne({ userId }, { $set: { trialStartedOn: today, trialUntil: trialEnd(today, settings.trialDays) } }, { upsert: true });
+    forgetRequest(`entitlement:${userId}`);
     return this.plan(userId, today);
   }
 
@@ -640,11 +641,13 @@ export class AiCoreService implements OnModuleInit {
    */
   async markTrialUsed(userId: string, day: string): Promise<void> {
     await this.entitlements.updateOne({ userId, trialStartedOn: { $exists: false } }, { $set: { trialStartedOn: day } });
+    forgetRequest(`entitlement:${userId}`);
   }
 
   /** The reminder card was shown (or dismissed): counted, so it stays rare. */
   async trialOfferSeen(userId: string, today: string): Promise<MyPlan> {
     await this.entitlements.updateOne({ userId }, { $inc: { trialOffers: 1 }, $set: { lastTrialOfferOn: today } }, { upsert: true });
+    forgetRequest(`entitlement:${userId}`);
     return this.plan(userId, today);
   }
 
@@ -703,6 +706,7 @@ export class AiCoreService implements OnModuleInit {
     else delete sources[source];
     const plus = currentPlus({ plusSources: sources }, new Date().toISOString().slice(0, 10));
     await this.entitlements.updateOne({ userId }, { $set: { plusSources: sources, ...(plus ? { plus } : {}) }, ...(plus ? {} : { $unset: { plus: '' } }) }, { upsert: true });
+    forgetRequest(`entitlement:${userId}`);
   }
 
   // ---- settings

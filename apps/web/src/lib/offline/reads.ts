@@ -68,16 +68,17 @@ function filteredRead(path: string): { key: string; keep: (data: unknown) => unk
 
 /** Days of Food kept on the device, counting back from today (owner's choice on #18). */
 export const NUTRITION_DAYS_KEPT = 14;
+/** LP-380: which kept day is the newest (`{ latest: 'YYYY-MM-DD' }`). Before that, the whole day a second time. */
 const LATEST_NUTRITION = 'nutrition:day:latest';
 
 /**
- * What is kept for a Food day: nothing for a day more than 14 days back. The newest copy is also kept as `latest`, for a day never opened.
+ * What is kept for a Food day: nothing for a day more than 14 days back. `latest` names the newest copy, for a day never opened.
  */
 async function keepNutritionDay(match: RegExpMatchArray, data: NutritionDay, put: (key: string, value: unknown) => Promise<void>) {
   const [, today, day] = match;
   if (day < addDays(today, -NUTRITION_DAYS_KEPT)) return;
   await put(`nutrition:day:${day}`, data);
-  await put(LATEST_NUTRITION, data);
+  await put(LATEST_NUTRITION, { latest: day });
 }
 
 /**
@@ -153,7 +154,11 @@ export async function getWithOfflineCopy<T>(path: string): Promise<T> {
     if (kept === undefined && day) {
       // A day never opened on this device (a new day, say): the latest copy's foods, meals and
       // targets with nothing eaten yet, so food can still be logged.
-      const latest = await cache?.getEntry<NutritionDay>(LATEST_NUTRITION).catch(() => undefined);
+      const named = await cache?.getEntry<NutritionDay | { latest: string }>(LATEST_NUTRITION).catch(() => undefined);
+      const latest =
+        named && 'latest' in named.value
+          ? await cache?.getEntry<NutritionDay>(`nutrition:day:${named.value.latest}`).catch(() => undefined)
+          : (named as { value: NutritionDay; savedAt: number } | undefined);
       if (latest) {
         kept = emptyDayFrom(latest.value, day[2]) as Awaited<T>;
         savedAt = latest.savedAt;

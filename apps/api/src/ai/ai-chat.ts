@@ -1,4 +1,4 @@
-import { BadRequestException, OnModuleInit, Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Inject, Injectable, Logger, NotFoundException, Param, Post, Put, Query, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, OnModuleInit, Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Inject, Injectable, Logger, NotFoundException, Optional, Param, Post, Put, Query, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { isValidObjectId, Types, type Model } from 'mongoose';
@@ -32,6 +32,8 @@ import { chatWindow, cleanJpeg, coachMention, coachRoleLine, cleanMemory, meanin
 import { RequireModule } from '../access/access.module';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { StorageService } from '../storage/storage.module';
+import { readingOnce } from '../common/request-memo';
+import { LiveHub } from '../live/live';
 import { CONFIG, type AppConfig } from '../config/configuration';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { Today } from '../common/today';
@@ -379,6 +381,7 @@ export class AiChatService implements OnModuleInit {
     @Inject(CONFIG) private readonly config: AppConfig,
     anthropic: AnthropicChat,
     openai: OpenAiChat,
+    @Optional() private readonly live?: LiveHub,
   ) {
     this.providers = { anthropic, openai };
   }
@@ -517,41 +520,50 @@ export class AiChatService implements OnModuleInit {
     let result;
     this.progress.set(userId, { steps: [], at: Date.now() });
     try {
-      const context = await this.context(userId, today);
-      // Spec 058: lookups are capped per answer (a card is never refused, so a capped answer can
-      // still end in one). Past the cap the model is told in text, never by an error.
-      const lookupCap = grant.settings.lookupsPerAnswer ?? 10;
-      let lookups = 0;
-      const ask = (turnHistory: typeof history) =>
-        this.providers[model.provider].turn(
-          model,
-          { system: SYSTEM, context: `${coachRoleLine(coach, grant.headResting, mention.coach)}\n${context}`, history: turnHistory, tools: TOOLS, maxReplyTokens: grant.settings.maxReplyTokens, effort: grant.settings.chatEffort, webSearches: grant.settings.webSearchesPerMessage ?? 0 },
-          async (name, input) => {
-            if (!isCardTool(name) && ++lookups > lookupCap) return LOOKUP_LIMIT;
-            used.push(name);
-            const label = stepLabel(name, input);
-            const steps = this.progress.get(userId)?.steps ?? [];
-            if (steps.at(-1) !== label) this.progress.set(userId, { steps: [...steps, label].slice(-12), at: Date.now() });
-            return this.runTool(userId, today, name, input, cards);
-          },
-        );
-      result = await ask(history);
-      // LP-104: an answer that says a card is ready when none was made (out of tool rounds, or
-      // just wrong) is sent back once: make the card now, or say plainly that none was made.
-      if (!cards.length && !result.refused && claimsCard(result.text)) {
-        const first = result;
-        const retry = await ask([
-          ...history,
-          { role: 'assistant', text: first.text },
-          { role: 'user', text: REPAIR_NOTE },
-        ]);
-        // Made now: the first answer is true and says it best. Not made: the second says why.
-        const onlyEarlier = /^ok\.?$/i.test(retry.text.trim());
-        result = { ...retry, ...(first.sources && !retry.sources ? { sources: first.sources } : {}), searches: (first.searches ?? 0) + (retry.searches ?? 0), text: cards.length || onlyEarlier ? first.text : retry.text, usage: { inputTokens: first.usage.inputTokens + retry.usage.inputTokens, outputTokens: first.usage.outputTokens + retry.usage.outputTokens, costMicros: first.usage.costMicros + retry.usage.costMicros, ...(first.usage.meteredTokens !== undefined || retry.usage.meteredTokens !== undefined ? { meteredTokens: (first.usage.meteredTokens ?? first.usage.inputTokens + first.usage.outputTokens) + (retry.usage.meteredTokens ?? retry.usage.inputTokens + retry.usage.outputTokens) } : {}) } };
-        if (!cards.length && !onlyEarlier && claimsCard(result.text)) result = { ...result, text: `${result.text}\n\n(No card was made this time. Ask again and I will try once more.)` };
-      }
-      // Which tools ran, by name only: never an input, a result or the person.
-      this.logger.log(`AI chat turn: ${used.length ? used.join(', ') : 'no tools'}; ${cards.length} card(s); ${result.searches ?? 0} web search(es)`);
+      // LP-380: the tools read the same plan, profile and training again and again: once per answer.
+      result = await readingOnce(async () => {
+        const context = await this.context(userId, today);
+        // Spec 058: lookups are capped per answer (a card is never refused, so a capped answer can
+        // still end in one). Past the cap the model is told in text, never by an error.
+        const lookupCap = grant.settings.lookupsPerAnswer ?? 10;
+        let lookups = 0;
+        const ask = (turnHistory: typeof history) =>
+          this.providers[model.provider].turn(
+            model,
+            { system: SYSTEM, context: `${coachRoleLine(coach, grant.headResting, mention.coach)}\n${context}`, history: turnHistory, tools: TOOLS, maxReplyTokens: grant.settings.maxReplyTokens, effort: grant.settings.chatEffort, webSearches: grant.settings.webSearchesPerMessage ?? 0 },
+            async (name, input) => {
+              if (!isCardTool(name) && ++lookups > lookupCap) return LOOKUP_LIMIT;
+              used.push(name);
+              const label = stepLabel(name, input);
+              const steps = this.progress.get(userId)?.steps ?? [];
+              if (steps.at(-1) !== label) {
+                const now = [...steps, label].slice(-12);
+                this.progress.set(userId, { steps: now, at: Date.now() });
+                // LP-380: told, so the phone need not keep asking.
+                this.live?.publish([userId], { type: 'coachStep', steps: now });
+              }
+              return this.runTool(userId, today, name, input, cards);
+            },
+          );
+        let result = await ask(history);
+        // LP-104: an answer that says a card is ready when none was made (out of tool rounds, or
+        // just wrong) is sent back once: make the card now, or say plainly that none was made.
+        if (!cards.length && !result.refused && claimsCard(result.text)) {
+          const first = result;
+          const retry = await ask([
+            ...history,
+            { role: 'assistant', text: first.text },
+            { role: 'user', text: REPAIR_NOTE },
+          ]);
+          // Made now: the first answer is true and says it best. Not made: the second says why.
+          const onlyEarlier = /^ok\.?$/i.test(retry.text.trim());
+          result = { ...retry, ...(first.sources && !retry.sources ? { sources: first.sources } : {}), searches: (first.searches ?? 0) + (retry.searches ?? 0), text: cards.length || onlyEarlier ? first.text : retry.text, usage: { inputTokens: first.usage.inputTokens + retry.usage.inputTokens, outputTokens: first.usage.outputTokens + retry.usage.outputTokens, costMicros: first.usage.costMicros + retry.usage.costMicros, ...(first.usage.meteredTokens !== undefined || retry.usage.meteredTokens !== undefined ? { meteredTokens: (first.usage.meteredTokens ?? first.usage.inputTokens + first.usage.outputTokens) + (retry.usage.meteredTokens ?? retry.usage.inputTokens + retry.usage.outputTokens) } : {}) } };
+          if (!cards.length && !onlyEarlier && claimsCard(result.text)) result = { ...result, text: `${result.text}\n\n(No card was made this time. Ask again and I will try once more.)` };
+        }
+        // Which tools ran, by name only: never an input, a result or the person.
+        this.logger.log(`AI chat turn: ${used.length ? used.join(', ') : 'no tools'}; ${cards.length} card(s); ${result.searches ?? 0} web search(es)`);
+        return result;
+      });
     } catch (error) {
       void this.ai.record(userId, today, 'chat', model, { inputTokens: 0, outputTokens: 0, costMicros: 0 }, true, coach);
       throw new ServiceUnavailableException({ code: 'AI_CHAT_FAILED', message: error instanceof Error ? error.message : 'The AI could not answer. Try again.' });

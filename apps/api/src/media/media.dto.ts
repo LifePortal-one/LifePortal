@@ -30,4 +30,12 @@ export class MediaUploadDto implements MediaUploadRequest {
   @ValidateNested()
   @Type(() => PosterDto)
   poster?: PosterDto;
+  @ValidateIf((_, v: unknown) => v !== undefined)
+  @ValidateNested()
+  @Type(() => PosterDto)
+  feed?: PosterDto;
+  @ValidateIf((_, v: unknown) => v !== undefined)
+  @ValidateNested()
+  @Type(() => PosterDto)
+  tile?: PosterDto;
 }

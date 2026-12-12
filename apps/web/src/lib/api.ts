@@ -48,17 +48,21 @@ const SESSION_HEADERS: Record<string, string> = cookieSession ? { 'x-lp-session'
 let memoryAccess: string | null = null;
 let memoryAccessAt = 0;
 
-/** The account a token was issued to (`sub`), without verifying it. */
-export function subjectOf(token: string | null | undefined): string | undefined {
+function claimOf(token: string | null | undefined, name: 'sub' | 'sid'): string | undefined {
   const payload = token?.split('.')[1];
   if (!payload) return undefined;
   try {
-    const sub = (JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as { sub?: unknown }).sub;
-    return typeof sub === 'string' ? sub : undefined;
+    const claim = (JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/'))) as Record<string, unknown>)[name];
+    return typeof claim === 'string' ? claim : undefined;
   } catch {
     return undefined;
   }
 }
+
+/** The account a token was issued to (`sub`), without verifying it. */
+export const subjectOf = (token: string | null | undefined) => claimOf(token, 'sub');
+/** LP-380: the sign-in it belongs to (`sid`): the same through every renewal, another after signing in again. */
+export const sessionOf = (token: string | null | undefined) => claimOf(token, 'sid');
 
 const isVaultKey = (key: string) => vaultOpen() && (VAULT_KEYS as readonly string[]).includes(key);
 /** LP-142: in the native app the tokens themselves go to the Keychain / Keystore (`token-vault.ts`). */
@@ -185,21 +189,27 @@ async function refreshWith(sent: string | null): Promise<'ok' | 'refused' | 'unr
   // Cookie mode sends no token, except one left in storage from before #29, once.
   const bodyToken = cookieSession ? tokens.refresh : sent;
   let response: Response;
+  // LP-380: everything the app asks waits for this one answer, so it may not take for ever.
+  const limit = timeLimit(ANSWER_WITHIN_MS);
   try {
     response = await fetch(`${API_URL}/auth/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...SESSION_HEADERS },
       body: JSON.stringify(bodyToken ? { refreshToken: bodyToken } : {}),
+      signal: limit.signal,
     });
+    if (response.ok) {
+      tokens.set((await response.json()) as AuthTokens);
+      return 'ok';
+    }
   } catch {
+    // Also when the new pair was lost on its way: the server reissues it (LP-382).
     return 'unreachable';
+  } finally {
+    limit.done();
   }
   // LP-385: 429 is the limit of an address many people may share; it says nothing about this session.
   if (response.status >= 500 || response.status === 429) return 'unreachable';
-  if (response.ok) {
-    tokens.set((await response.json()) as AuthTokens);
-    return 'ok';
-  }
 
   const code = await response
     .json()
@@ -229,17 +239,21 @@ async function refreshWith(sent: string | null): Promise<'ok' | 'refused' | 'unr
 /** Cookie mode: another tab's refresh rotated the cookie under this one; try once with the new one. */
 async function retryWithCookie(): Promise<boolean> {
   await new Promise((resolve) => setTimeout(resolve, 300));
+  const limit = timeLimit(ANSWER_WITHIN_MS);
   try {
     const response = await fetch(`${API_URL}/auth/refresh`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...SESSION_HEADERS },
       body: '{}',
+      signal: limit.signal,
     });
     if (!response.ok) return false;
     tokens.set((await response.json()) as AuthTokens);
     return true;
   } catch {
     return false;
+  } finally {
+    limit.done();
   }
 }
 
@@ -250,6 +264,45 @@ async function tokensReplaced(sent: string, waitMs = 2000): Promise<boolean> {
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
   return false;
+}
+
+/**
+ * LP-380: how long a request may go without its answer. A connection that died without saying so
+ * (a lift, the gym) used to hold the sign-in's renewal, and every write waiting behind the first,
+ * for as long as the browser cared to wait: minutes. Running out means "no answer", as offline
+ * does: a queued write is sent again with its own key, which answers it once however often it came.
+ */
+export const ANSWER_WITHIN_MS = 30_000;
+/** What is really slow: a model that thinks, an import, a report. A person is watching these. */
+const SLOW_ANSWER_WITHIN_MS = 180_000;
+const BODY_WITHIN_MS = 60_000;
+
+/** Reports read everybody's history; the rest of what is read is small. */
+const SLOW_READS = /^\/(usage|sync-health|errors)\b/;
+/** Keyed, and still a model reading a photo. */
+const SLOW_WRITES = /^\/nutrition\/meal-guess\b/;
+
+/** A write from the outbox carries a key, so it can be sent again; another cannot, and gets the long wait. */
+function answerWithin(method: string, path: string, headers: Record<string, string> | undefined): number {
+  const short = method === 'GET' ? !SLOW_READS.test(path) : !!headers?.['Idempotency-Key'] && !SLOW_WRITES.test(path);
+  return short ? ANSWER_WITHIN_MS : SLOW_ANSWER_WITHIN_MS;
+}
+
+/**
+ * A signal that ends a request after `ms`. Once the answer has begun, `more()` gives its body time
+ * of its own (a long list on a slow line), and `done()` ends the watch: a connection can die halfway.
+ */
+function timeLimit(ms: number): { signal: AbortSignal; more(): void; done(): void } {
+  const stop = new AbortController();
+  let timer = setTimeout(() => stop.abort(), ms);
+  return {
+    signal: stop.signal,
+    more: () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => stop.abort(), BODY_WITHIN_MS);
+    },
+    done: () => clearTimeout(timer),
+  };
 }
 
 /** One renewal at a time, shared by everyone who needs it. */
@@ -355,13 +408,28 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     if (access) headers['Authorization'] = `Bearer ${access}`;
   }
 
+  const limit = timeLimit(answerWithin(method, path, options.headers));
+  try {
+    return await answerTo<T>(path, options, headers, limit);
+  } catch (error) {
+    if (limit.signal.aborted && !(error instanceof ApiError)) throw new NetworkError();
+    throw error;
+  } finally {
+    limit.done();
+  }
+}
+
+async function answerTo<T>(path: string, options: RequestOptions, headers: Record<string, string>, limit: ReturnType<typeof timeLimit>): Promise<T> {
+  const { method = 'GET', body, anonymous, isRetry } = options;
   let response: Response;
   try {
     response = await fetch(`${API_URL}${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: limit.signal,
     });
+    limit.more();
   } catch {
     throw new NetworkError();
   }

@@ -55,7 +55,7 @@ const SIZE_SHARE: Record<WidgetSize, string> = { half: '50%', wide: '75%', full:
 export function Dashboard() {
   // Issue #34: Home reads again on its own after a failure (resume, reconnect, backoff).
   const portalLive = useApi<PortalState>('/portal');
-  const portal = { ...portalLive, data: useOfflineCopy('shell:portal', portalLive, { startup: true }).data };
+  const portal = { ...portalLive, data: useOfflineCopy('shell:portal', portalLive, { startup: true, write: false }).data };
   // The same read as the tab bar's photo, so the wallpaper costs no extra request.
   const desktop = useIsDesktop();
   const meLive = useSocialApi<SocialProfile>(portal.data?.access.social ? '/social/me?preview=normal&widgets=none' : null);

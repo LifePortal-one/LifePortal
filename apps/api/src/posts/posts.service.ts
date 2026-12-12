@@ -326,7 +326,7 @@ export class PostsService {
       // The post's own copies of any exercise photos: all of them, or the publish fails.
       training = await this.training.withOwnPhotos(userId, snapshot);
     }
-    const media = await this.media.reserve(userId, dto.requestId, mediaIds);
+    const media = await this.media.reserve(userId, dto.requestId, mediaIds, { sizes: true });
     await this.social.own(userId);
     // Spec 045: a person writing as a page run with AI is marked, so nobody takes it for the AI.
     const byPerson = !!options.byHand && (await this.social.postAuthor(userId))?.aiManaged === true;

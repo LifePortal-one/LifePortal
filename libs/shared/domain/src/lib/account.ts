@@ -5,7 +5,7 @@
 
 /** Field names that never leave in an export: credentials, hashes and where files are stored. */
 const SECRET_NAME = /(hash|secret|token|fingerprint)/i;
-const STORAGE_FIELDS = new Set(['key', 'posterKey', 'avatarKey', 'wallpaperKey']);
+const STORAGE_FIELDS = new Set(['key', 'posterKey', 'feedKey', 'tileKey', 'avatarKey', 'wallpaperKey']);
 const DROPPED_FIELDS = new Set(['linkKey', 'linkViewers', '__v']);
 
 /** A file's place in storage, as every upload and copy names it (see `MediaService`). */

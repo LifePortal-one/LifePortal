@@ -165,7 +165,7 @@ function ExploreTile({ post, index }: { post: FoodPost; index: number }) {
   const shell = 'relative mb-1.5 block break-inside-avoid overflow-hidden rounded-xl press';
 
   if (picture) {
-    const src = picture.kind === 'video' ? picture.posterUrl : picture.url;
+    const src = picture.kind === 'video' ? picture.posterUrl : (picture.tileUrl ?? picture.url);
     // Portrait pictures stay tall and landscape ones short, within 4:5 and 1:1.
     const ratio = Math.min(1.25, Math.max(1, picture.height / Math.max(1, picture.width)));
     const label = post.recipe ? 'Recipe' : post.kind ? FOOD[post.kind].label : post.training ? TRAINING_LABEL[post.training.kind] : '';

@@ -2,7 +2,7 @@
 
 import { useEffect } from 'react';
 import { registerPlugin } from '@capacitor/core';
-import { API_URL, api } from './api';
+import { API_URL, api, sessionOf, tokens } from './api';
 import { nativePluginAvailable } from './native';
 import { outboxItems, subscribeOutbox } from './offline/runtime';
 import { POST_DRAFT_KIND } from './offline/post-drafts';
@@ -48,6 +48,33 @@ export function mirrorable(items: readonly OutboxItem[]): MirroredWrite[] {
   return out;
 }
 
+const KEY_GIVEN = 'lp.outbox.key';
+const KEY_GOOD_FOR_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Whose key and for which sign-in and server; undefined when the token does not say. */
+function keyMark(userId: string): string | undefined {
+  const session = sessionOf(tokens.access);
+  return session && `${userId}:${session}:${API_URL}`;
+}
+
+export function keyStillGood(mark: string, now = Date.now()): boolean {
+  try {
+    const given = JSON.parse(localStorage.getItem(KEY_GIVEN) ?? 'null') as { mark?: string; at?: number } | null;
+    return given?.mark === mark && typeof given.at === 'number' && now >= given.at && now - given.at < KEY_GOOD_FOR_MS;
+  } catch {
+    return false;
+  }
+}
+
+export function rememberKey(mark: string | null): void {
+  try {
+    if (mark) localStorage.setItem(KEY_GIVEN, JSON.stringify({ mark, at: Date.now() }));
+    else localStorage.removeItem(KEY_GIVEN);
+  } catch {
+    /* asked again on the next start */
+  }
+}
+
 /** Mounted by the shell: in the app, keeps the phone's copy of the outbox and its key. */
 export function useNativeOutbox(userId: string | undefined) {
   useEffect(() => {
@@ -63,13 +90,20 @@ export function useNativeOutbox(userId: string | undefined) {
     };
     push();
     const stop = subscribeOutbox(push);
-    // The key belongs to this sign-in; asked on each start, so one that ended with its session
-    // (signed out elsewhere, a new password) is replaced the next time the app opens.
+    // The key belongs to this sign-in, so it is asked for once per sign-in (LP-380), and again once a
+    // week in case the phone lost it. One that ended with its session (signed out elsewhere, a new
+    // password) is replaced the next time the app opens signed in again.
+    const mark = keyMark(userId);
+    if (mark && keyStillGood(mark)) return () => {
+      live = false;
+      stop();
+    };
     void api
       .post<{ key: string }>('/sync/device-key')
       .then(async ({ key }) => {
         if (!live) return;
         await LpOutbox.setKey({ tokenUrl: `${API_URL}/sync/token`, apiBase: API_URL, key, userId });
+        if (mark) rememberKey(mark);
         // The phone takes a copy only for the account it holds a key for: send it now.
         last = '';
         push();
@@ -85,5 +119,6 @@ export function useNativeOutbox(userId: string | undefined) {
 
 /** Sign-out: the phone forgets the key and everything it was holding to send. */
 export async function clearNativeOutbox(): Promise<void> {
+  rememberKey(null);
   if (nativePluginAvailable('LpOutbox')) await LpOutbox.clear().catch(() => undefined);
 }

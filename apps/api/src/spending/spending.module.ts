@@ -112,7 +112,11 @@ export class SpendingController {
     @Query('from') from?: string,
     @Query('to') to?: string,
     @Query('status') status?: string,
+    /** LP-380: only the newest so many days that have payments. */
+    @Query('days') days?: string,
   ) {
+    const newest = Math.floor(Number(days));
+    if (newest >= 1) return this.spending.newestDays(userId, Math.min(newest, 400));
     return this.spending.list(userId, from, to, status);
   }
 

@@ -29,6 +29,8 @@ export type LiveEvent =
   | { type: 'activity'; kind?: 'friend' | 'post' | 'other' }
   /** The person's own workout changed, perhaps on another of their devices (LP-374). */
   | { type: 'training' }
+  /** What the coach is doing in this person's answer now (LP-380): labels, never content. */
+  | { type: 'coachStep'; steps: string[] }
   /** Someone you chat with came online or went away (only between people who both show it). */
   | { type: 'presence'; userId: string; online: boolean }
   /** The other member is typing in this conversation (same rule). */
@@ -168,9 +170,9 @@ export class LiveHub implements OnModuleDestroy {
   private async deliver(accountIds: readonly string[], event: LiveEvent) {
     const ids = new Set(accountIds.filter((id) => typeof id === 'string' && id));
     if (!ids.size || !this.sockets.size) return;
-    // A workout is a person's own: nobody manages it, so there is nobody else to look for.
+    // A workout (or a coach's answer) is a person's own: nobody manages it, so there is nobody else to look for.
     // Nor does anyone with a socket of their own need looking up: a page never has one (LP-376).
-    const unknown = event.type === 'training' ? [] : [...ids].filter((id) => !this.sockets.has(id) && isValidObjectId(id));
+    const unknown = event.type === 'training' || event.type === 'coachStep' ? [] : [...ids].filter((id) => !this.sockets.has(id) && isValidObjectId(id));
     const pages = !unknown.length ? [] : await this.users
       .find({ _id: { $in: unknown }, kind: 'page' })
       .select('managers')

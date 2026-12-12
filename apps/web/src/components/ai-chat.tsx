@@ -31,6 +31,7 @@ import { api, ApiError, NetworkError } from '../lib/api';
 import { revalidate, useApi } from '../lib/hooks';
 import { actingPageId } from '../lib/identity';
 import { todayLocal } from '../lib/local-day';
+import { useLiveConnected, useLiveEvents } from '../lib/live';
 import { PROVIDER_NAME } from '../lib/meal-guess';
 import { mealPhotoBase64 } from '../lib/media';
 import { ChooseChat, Composer, DESK_CHAT_FRAME } from './messages';
@@ -1257,27 +1258,36 @@ function ChatPlusOffer() {
 
 /**
  * LP-198: what the coach is doing while you wait, like "Reading your training" → "Finding bench
- * press, row" → "Building Push/Pull". Polls `GET /ai/chat/progress` while the answer is on its
- * way (and only while the page is shown); finished steps get a tick, the current one pulses.
+ * press, row" → "Building Push/Pull". The server tells each step over the live connection; only
+ * while that is down does it ask `GET /ai/chat/progress` (LP-380), after 1 s, 2 s, then every 4 s
+ * and only while the page is shown. Finished steps get a tick, the current one pulses.
  */
-function CoachProgress() {
+export function CoachProgress() {
   const [steps, setSteps] = useState<string[]>([]);
+  const live = useLiveConnected();
+  const keep = (next: string[]) => setSteps((before) => (next.length >= before.length ? next : before));
+  useLiveEvents((event) => {
+    if (event.type === 'coachStep') keep(event.steps);
+  });
   useEffect(() => {
+    if (live) return;
     let alive = true;
+    let asked = 0;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const poll = async () => {
       if (document.visibilityState === 'visible') {
         const now = await api.get<AiChatProgress>('/ai/chat/progress').catch(() => null);
-        if (alive && now) setSteps((before) => (now.steps.length >= before.length ? now.steps : before));
+        if (alive && now) keep(now.steps);
       }
-      if (alive) timer = setTimeout(() => void poll(), 900);
+      asked += 1;
+      if (alive) timer = setTimeout(() => void poll(), asked === 1 ? 1000 : 4000);
     };
-    timer = setTimeout(() => void poll(), 600);
+    timer = setTimeout(() => void poll(), 1000);
     return () => {
       alive = false;
       clearTimeout(timer);
     };
-  }, []);
+  }, [live]);
   const shown = steps.slice(-4);
   return (
     <div className="space-y-1 px-1 text-sm text-ink-muted" role="status" aria-live="polite">

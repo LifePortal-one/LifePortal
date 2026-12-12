@@ -197,7 +197,7 @@ dismissal on.
 | Method | Path | Notes |
 | --- | --- | --- |
 | `POST` | `/api/spending/ingest` | Token-authenticated. Always 2xx. |
-| `GET` | `/api/spending/payments` | `?from=&to=&status=` |
+| `GET` | `/api/spending/payments` | `?from=&to=&status=`, or `?days=n`: the newest n days that have payments (LP-380; "See all" reads 14 more at a time) |
 | `POST` `PATCH` `DELETE` | `/api/spending/payments[/:id]` | Manual entry; PATCH also completes an unparsed row |
 | `PUT` | `/api/spending/payments/:id/decision` | `confirmed` (a list, possibly partial) · `custom` · `none` |
 | `POST` | `/api/spending/payments/:id/promote` | Custom purpose → budget line, via `CashflowService` |

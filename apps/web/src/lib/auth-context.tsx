@@ -29,7 +29,7 @@ import { clearNativeOutbox } from './native-outbox';
 import { forgetKeptInMemory } from './hooks';
 import { forgetPresence } from './presence';
 import { claimHealthPhone, forgetHealthHere } from './native-health';
-import { clearWidgets, refreshWidgets } from './native-widgets';
+import { clearWidgets, refreshOldWidgets } from './native-widgets';
 import { forgetUser, rememberedUser, rememberUser } from './offline/account';
 import { deleteOfflineData, endOffline, outbox, startOffline } from './offline/runtime';
 import { PendingLogout } from '../components/pending-logout';
@@ -83,8 +83,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // deleted the Health key every time iOS started the app in the background. A real sign-out
     // deletes it itself (`forget`, a refused session).
     if (!loading && (user || !vaultOpenedEmpty())) claimHealthPhone(user?.id ?? null);
-    // LP-143: a confirmed sign-in (or another account) refreshes the widgets.
-    if (!loading && user) void refreshWidgets();
+    // LP-143: a sign-in (or another account) refreshes the widgets; one already read on this start does not.
+    if (!loading && user) refreshOldWidgets();
   }, [user, loading]);
 
   // On mount, a stored token is verified against the server rather than trusted: it may have

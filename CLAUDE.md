@@ -238,8 +238,9 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   the browser (that is what strips GPS), so don't add a path that uploads the original file. The
   one exception is an assistant's upload (spec 041, `viaAssistant`): the server reads that file
   once, requires a real JPEG and strips its metadata with `cleanJpeg()` before `checkedAt` is set;
-  never attach one without `checkedAt`. See
-  `docs/modules/posts.md`.
+  never attach one without `checkedAt`. The smaller copies of a post's photo (LP-380,
+  `feedKey`/`tileKey`) are separate uploads, so anything that checks or deletes a photo goes through
+  `pictureUrls()` and `mediaFileKeys()`, never `key` alone. See `docs/modules/posts.md`.
 - **`GET /api/public/portals/:username` (spec 046) is the one other open read**: a visitor's view
   of a portal, only for a person who is `discoverable` (or a page), with the modules set to
   public and the two newest public posts in the preview's narrow form. Don't add fields to it or

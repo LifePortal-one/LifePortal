@@ -90,7 +90,7 @@ export async function runAfterFinish(
       let withoutPhoto = false;
       if (after.photo && after.post.includePhoto) {
         try {
-          mediaIds = [await uploadMedia(await prepareImage(after.photo.file), () => undefined, new AbortController().signal)];
+          mediaIds = [await uploadMedia(await prepareImage(after.photo.file), () => undefined, new AbortController().signal, { sizes: true })];
         } catch {
           withoutPhoto = true;
         }

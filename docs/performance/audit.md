@@ -1026,6 +1026,8 @@ are at commit `227d72ec`.
 
 #### PERF-051 The phone's storage is written far more than the app saves
 
+**Fixed (LP-380, 2026-12-12).** An equal answer is not written again for ten minutes, reading writes nothing, the food day is kept once, the startup copy is written in one place and the feed two seconds after scrolling rests. Not done: gathering writes into one transaction, which could write after a sign-out.
+
 - **Where:** `apps/web/src/lib/offline/cache.ts:42` (a *read* writes the whole value back to move `touchedAt`) and `:46-50`; `lib/offline/reads.ts:73-79` (the food day is written twice, as its day and as `latest`), `:105-125` (every answer, polled or unchanged); `lib/offline/use-offline-copy.ts:34-39` (each component that uses a copy writes it again: `shell:portal` from `app-shell.tsx:111`, `home-dashboard.tsx:57` and `social.tsx:424`; `social:me:startup` from four); `components/posts.tsx:184-189` (the whole loaded feed, again for every page added).
 - **Evidence (measured, local browser):**
 
@@ -1072,6 +1074,8 @@ are at commit `227d72ec`.
 
 #### PERF-054 A request that gets no answer holds up everything behind it
 
+**Fixed (LP-380, 2026-12-12).** 30 s for reads, keyed writes and the session renewal, 60 s more for the body; three minutes for a write without a key and the known slow ones. No answer is `NetworkError` with `notSent` false.
+
 - **Where:** `apps/web/src/lib/api.ts:290` (every request), `:178` and `:217` (the session refresh): no `AbortSignal`, no time limit. The outbox sends one write at a time under a lock shared by tabs (`lib/offline/outbox.ts:207`, `:216-270`).
 - **Evidence:** code path (verified by reading). Not measured on a phone. A browser gives up on its own after about a minute on iOS and up to five in Chromium (estimated from their defaults).
 - **Impact:** on a bad connection (a lift, the gym) the first write that hangs keeps every later set and meal on "Syncing", and a hung session refresh holds every request of the app, since they share its promise (`:302`). **Any hardware.**
@@ -1106,6 +1110,8 @@ are at commit `227d72ec`.
 
 #### PERF-057 Photos are sent at full size wherever they are shown
 
+**Fixed (LP-380, 2026-12-12).** 1,200 px and 480 px copies for posts' new photos, all checked by moderation; only the first two posts load theirs at once; profile photos are 320 px (the largest shown is 96 points). Older posts and chats keep the full photo. Not done: `Cache-Control` (needs the bucket's CORS settings).
+
 - **Where:** `apps/web/src/lib/media.ts:81-88` with `MAX_IMAGE_EDGE = 2048` (`libs/shared/types/src/lib/posts.ts:405`) is the only size stored; it is drawn in the feed (`post-media.tsx:60`), the Search wall (`explore.tsx:174`), a chat's shared post (`messages.tsx:1013`, where `thumbnailUrl` is the full photo: `messages.service.ts:375`) and a chat's photo grid (`chat-options.tsx:235`). `post-media.tsx:63` marks the first photo of **every** post `eager`. A profile photo is 512 px for a 44 px circle (`media.ts:91`, `avatar.tsx`). Links are signed for the hour (`storage.module.ts:67-80`) and files are stored without `Cache-Control` (`:48-62`).
 - **Evidence:** the seeded posts have no photos, so this is **estimated** from re-encoding the nine food photos in `apps/web/public/meal-tests` the way the app does (measured: 1.3–2.3 bits per pixel at 1,024 px): a 2048 × 1536 photo is about 500–900 KB. A phone needs 1,170 px in the feed (about 150–300 KB) and 570 px on the Search wall (about 50–100 KB). A profile photo is 35–81 KB where 4–8 KB would do (measured).
 - **Impact:** a first page of ten photo posts is about 5–9 MB, all started at once and competing with the requests for data; the Search wall is similar. After an hour the address changes, so the browser downloads them all again. **Any hardware**; a matter of the person's network.
@@ -1116,6 +1122,8 @@ are at commit `227d72ec`.
 
 #### PERF-058 The apps download each photo twice, and again although they have it
 
+**Fixed (LP-380, 2026-12-12).** A kept photo is drawn from its file first, so it is not downloaded again when its link changes, and the list is written every 5 s at most. Not done: the first save is still a second download; a native one needs a new app version and a real phone.
+
 - **Where:** `apps/web/src/lib/media-cache.ts:71-107` (after a photo has loaded on screen, `CapacitorHttp.get` fetches the same file again and passes it to the page as base64, then back to be written), `:109-141` (the kept file is used only after an error or offline); `:55-69` (the index of up to 500 photos is read and written as one JSON string in `localStorage` for every photo shown).
 - **Evidence:** code path (verified by reading); not measured on a phone.
 - **Impact:** twice the data for every new photo, and the whole photo again each hour when its link changes, although the phone has the file. The base64 trip through the bridge is work on the page's own thread while the feed scrolls. **Any hardware.**
@@ -1125,6 +1133,8 @@ are at commit `227d72ec`.
 - **Effort / priority:** M / P2.
 
 #### PERF-059 The widgets' numbers are read when the app closes, opens, and after every save
+
+**Fixed (LP-380, 2026-12-12).** Read on opening when over 15 minutes old or on another day, 4 s after a save, and on leaving only after a save; sets wait for the finish or for leaving. The key is asked for once per sign-in and after a week.
 
 - **Where:** `apps/web/src/lib/native-widgets.ts:72` (start), `:82-83` (every `visibilitychange`, hidden **and** visible), `:84-87` (4 s after a food or training write); `apps/web/src/lib/auth-context.tsx:85` (again when the session is confirmed). `apps/web/src/lib/native-outbox.ts:68-69` (`POST /sync/device-key` on every start).
 - **Evidence:** code path (verified by reading); the read is 25 operations (part 1), 32 in production. The browser run has no widgets, so it is **not** in any count above.
@@ -1430,6 +1440,8 @@ as in production (`cookie-start.mjs`), and in two days of production's own log.
 
 #### PERF-080 A coach answer costs about as much in "what is it doing" questions as in work
 
+**Fixed (LP-380, 2026-12-12).** The steps come over the live connection; asked only while it is down, every 4 s. One answer reads the plan, the profiles and shared training once. A plain message is 35 operations (42), one with four lookups 57 (99 at most before).
+
 - **Where:** `apps/web/src/components/ai-chat.tsx:1265-1280` (asks every 0.9 s), `apps/api/src/ai/ai-chat.ts:360` and `:1253` (the answer is in memory, the sign-in and module checks are not). Repeated reads in one answer: `apps/api/src/ai/ai-core.ts:571` (the plan, 3–4 times), `apps/api/src/training/summary.service.ts:57-139`, `apps/api/src/training/plans.service.ts:92-151`, `apps/api/src/training/progress.service.ts:94-113`, `apps/api/src/ai/coach-training.ts:333`, `:366`, `:479`.
 - **Evidence (measured, suite; the waiting time is from the code):** one question about the steps is 3 operations. An answer of 20 to 60 s is about 20 to 60 questions: 60 to 180 operations. The message itself is 42 in the middle and 99 at most; the largest reads the training profile four times, access three times and the training summary once per tool.
 - **Impact:** every message to the coach, on a server that shares 100 operations a second. **Any hardware.**
@@ -1439,6 +1451,8 @@ as in production (`cookie-start.mjs`), and in two days of production's own log.
 - **Effort / priority:** S / P2.
 
 #### PERF-081 The money page reads the same rows up to seven times, and all payments ever
+
+**Fixed (LP-380, 2026-12-12).** `GET /cashflow` 10 operations (35), `GET /loans` 12 for three loans (50), `/spending` 4 (14), `/spending/savings` 9 (23); the same figures, compared field by field. The list of every payment comes 14 days at a time.
 
 - **Where:** `apps/api/src/cashflow/cashflow.module.ts:57` (the parts run side by side and share nothing), `apps/api/src/cashflow/cashflow.service.ts:81` (all payments), `:88`, `:104`, `:138`, `:169`, `:288-310`, `:331-332`, `:382`; `apps/api/src/spending/spending.service.ts:221`, `:373`, `:427-451`, `:474`, `:795`; `apps/api/src/loans/loans.service.ts:260-265`, `:312-346`, `:386` (loans one by one); `apps/api/src/fx/fx.module.ts:47` (the whole archive per question); `apps/web/src/app/cashflow/page.tsx:143-147`, `apps/web/src/components/payments-panel.tsx:186` (the list without dates).
 - **Evidence (measured, local, 3 loans, a year of payments):**

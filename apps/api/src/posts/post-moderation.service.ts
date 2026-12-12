@@ -8,7 +8,7 @@ import { AccessService } from '../access/access.module';
 import { postRemovedEmail, reviewNeededEmail, supportAddress } from '../auth/emails';
 import { CONFIG, type AppConfig } from '../config/configuration';
 import { MAILER, type Mailer } from '../mail/mailer';
-import { MediaService } from '../media/media.service';
+import { MediaService, mediaFileKeys, pictureUrls } from '../media/media.service';
 import { IMAGE_CHECKER, type ImageChecker } from '../moderation/image-checker';
 import { KnownMatchesService } from '../moderation/known-matches';
 import { SocialService } from '../social/social.module';
@@ -88,8 +88,7 @@ export class PostModerationService {
       const row = await this.posts.findOne({ _id: postId, heldReason: 'checking', deleted: { $ne: true } }).lean();
       if (!row) return;
       const signed = await this.media.sign(row.media);
-      // A video is judged by its still: the service reads images only.
-      const urls = signed.flatMap((item) => (item.kind === 'video' ? (item.posterUrl ? [item.posterUrl] : []) : [item.url]));
+      const urls = pictureUrls(signed);
       const verdict = urls.length ? await this.checker.check(urls) : { flagged: [] };
       const hold = imageHoldCategories(verdict.flagged);
       const record = { checkedAt: new Date(), ...(verdict.scores && Object.keys(verdict.scores).length ? { checkScores: verdict.scores } : {}) };
@@ -105,7 +104,7 @@ export class PostModerationService {
             userId: row.userId,
             where: 'post',
             postId,
-            keys: row.media.flatMap((item) => [item.key, ...(item.posterKey ? [item.posterKey] : [])]),
+            keys: row.media.flatMap(mediaFileKeys),
             matches: verdict.known,
             developerEmail: () => this.access.developerEmail(),
           });

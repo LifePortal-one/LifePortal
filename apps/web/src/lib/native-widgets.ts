@@ -8,8 +8,9 @@ import { nativePluginAvailable } from './native';
 
 /**
  * LP-143: the phone's home-screen and lock-screen widgets. They draw what the app last handed
- * over and never call the API, so the app refreshes them: when it opens or comes back, when it
- * goes to the background, and a few seconds after anything is saved. Signing out clears them.
+ * over and never call the API, so the app refreshes them a few seconds after a meal or a workout is
+ * saved, and otherwise only when what they show may be old (LP-380): on opening, on coming back after
+ * a quarter of an hour, and on leaving with something saved since. Signing out clears them.
  */
 interface LpWidgetsPlugin {
   update(options: { snapshot: string }): Promise<void>;
@@ -41,17 +42,42 @@ export function takeWidgetLog(): boolean {
 let running: Promise<void> | null = null;
 let timer: ReturnType<typeof setTimeout> | undefined;
 
+/** The numbers the widgets have: when they were read, for which day, and whether something was saved since. */
+let readAt = 0;
+let readDay = '';
+let saved = false;
+const FRESH_FOR_MS = 15 * 60 * 1000;
+
 /** Reads today's numbers and hands them to the widgets. Never throws. */
 export function refreshWidgets(): Promise<void> {
   if (!available() || !tokens.present) return Promise.resolve();
-  running ??= api
-    .get<WidgetSnapshot>(`/widgets/today?today=${todayLocal()}`)
-    .then((snapshot) => LpWidgets.update({ snapshot: JSON.stringify({ ...snapshot, colours: themeColours() }) }))
-    .catch(() => undefined)
+  if (running) return running;
+  const day = todayLocal();
+  // What is saved while this is on its way is not in the answer, so it marks them old again.
+  saved = false;
+  const whose = tokens.subject;
+  running = api
+    .get<WidgetSnapshot>(`/widgets/today?today=${day}`)
+    .then(async (snapshot) => {
+      // Signed out, or somebody else, while it was on its way: not theirs to show.
+      if (tokens.subject !== whose) return;
+      await LpWidgets.update({ snapshot: JSON.stringify({ ...snapshot, colours: themeColours() }) });
+      readAt = Date.now();
+      readDay = day;
+    })
+    .catch(() => {
+      saved = true;
+    })
     .finally(() => {
       running = null;
     });
   return running;
+}
+
+/** Only when the widgets may show something old. `leaving`: the app is going out of sight. */
+export function refreshOldWidgets(leaving = false): void {
+  const age = Date.now() - readAt;
+  if (saved || readDay !== todayLocal() || (!leaving && !(age >= 0 && age < FRESH_FOR_MS))) void refreshWidgets();
 }
 
 /** After a write: once things settle, so a meal of five foods refreshes once. */
@@ -63,13 +89,18 @@ function soon() {
 /** Signing out: the widgets stop showing this account's numbers at once. */
 export function clearWidgets(): void {
   clearTimeout(timer);
+  readAt = 0;
+  readDay = '';
   if (available()) void LpWidgets.clear().catch(() => undefined);
 }
+
+/** Sets, rests, notes and exercises of an open workout. Starting, finishing and deleting one are not here. */
+const DURING_A_WORKOUT = /^\/training\/(sets|live-workout|sessions\/[^/]+\/(exercises|rest-alarm|pause|resume))\b/;
 
 /** Starts the refreshing; returns the way to stop it. Mounted once by the native shell. */
 export function startWidgetSync(open: (path: string) => void): () => void {
   if (!available()) return () => undefined;
-  void refreshWidgets();
+  refreshOldWidgets();
   const handles = [
     LpWidgets.addListener('widgetLogged', () => {
       void revalidate('/nutrition');
@@ -79,11 +110,15 @@ export function startWidgetSync(open: (path: string) => void): () => void {
       if (path.startsWith('/') && !path.startsWith('//')) open(path);
     }),
   ];
-  const visibility = () => void refreshWidgets();
+  const visibility = () => refreshOldWidgets(document.visibilityState === 'hidden');
   document.addEventListener('visibilitychange', visibility);
   const stopWrites = onSuccessfulWrite((_method, path) => {
     // Food and training, and the coach's cards (a logged meal, a weigh-in, a plan).
-    if (/^\/(nutrition|training|programmes|ai\/chat\/messages\/[^/]+\/cards)\b/.test(path)) soon();
+    if (!/^\/(nutrition|training|programmes|ai\/chat\/messages\/[^/]+\/cards)\b/.test(path)) return;
+    saved = true;
+    // LP-380: a set changes nothing the widgets say until the workout is finished (a record it made
+    // shows then, or when the app is left), so a workout is not a read after every set.
+    if (!DURING_A_WORKOUT.test(path)) soon();
   });
   return () => {
     clearTimeout(timer);

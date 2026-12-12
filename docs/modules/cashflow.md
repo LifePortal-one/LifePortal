@@ -42,6 +42,12 @@ past day with nothing captured keeps its whole budget, because silence is not ev
 Captured *credits* never feed the projection at all — the salary arrives as a bank message too,
 and counting both it and the budgeted income source would double every payday.
 
+**Reads (LP-380).** One `GET /cashflow` costs about 10 database reads whatever is on the page:
+balances, incomes, expenses, items, lots, settings and rates are each read once per request
+(`perRequest`). What was really spent is added up from four fields of each payment, not in Mongo:
+every payment is converted and rounded by itself, as the waterfall does, or the two would differ by a
+cent. `integration/money-reads.integration.ts` holds the figures and the budgets.
+
 ## Projection
 
 **`currentBalanceCents` is derived, not read.** `summary()` returns the projection's closing

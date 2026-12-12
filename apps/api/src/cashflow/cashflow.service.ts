@@ -75,15 +75,27 @@ export class CashflowService {
    * as "nothing captured, keep the budget", never as "nothing spent". Each payment converts at
    * the rate in force on its own day, and money the owner marked as paid back is not spending.
    */
-  private async actualOutByDay(
+  private actualOutByDay(
     userId: string,
     displayCurrency: Currency,
   ): Promise<Record<string, number>> {
-    const rows = await this.spendPayments.find({
-      userId,
-      direction: 'out',
-      status: 'recorded',
-    });
+    return perRequest(`spent-by-day:${userId}:${displayCurrency}`, () => this.readOutByDay(userId, displayCurrency));
+  }
+
+  /**
+   * LP-380: every payment ever, so only the four facts it needs of each and no document. Not added up
+   * in Mongo: each payment is converted and rounded by itself, as the waterfall does, or the two
+   * would differ by a cent here and there.
+   */
+  private async readOutByDay(
+    userId: string,
+    displayCurrency: Currency,
+  ): Promise<Record<string, number>> {
+    const rows = await this.spendPayments
+      .find({ userId, direction: 'out', status: 'recorded' })
+      .select('day amountCents notReallySpentCents currency')
+      .batchSize(1000)
+      .lean();
     if (!rows.length) return {};
 
     const archive = await this.fx.archive();
@@ -224,12 +236,8 @@ export class CashflowService {
 
   /** Amounts of loan-linked expenses, keyed by expense id — the loan engine's source of truth. */
   async linkedExpenseAmounts(userId: string): Promise<Record<string, number>> {
-    const rows = await this.expenses.find({
-      userId,
-      linkedLoanId: { $exists: true, $ne: null },
-      active: true,
-    });
-    return Object.fromEntries(rows.map((r) => [String(r._id), r.amountCents]));
+    const rows = (await this.listExpenses(userId)).filter((expense) => expense.linkedLoanId && expense.active);
+    return Object.fromEntries(rows.map((expense) => [expense.id, expense.amountCents]));
   }
 
   /** The active loan-repayment expenses for one loan. */

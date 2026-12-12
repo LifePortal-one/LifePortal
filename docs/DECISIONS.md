@@ -4887,3 +4887,24 @@ code ran, and that the same few answers were read again and again.
   before idempotency keys existed. A repeat while it is being saved waits for it.
 - **No answer may be kept by a browser or proxy unless its route says so.** They are private, and an
   ETag on an answer nobody keeps was CPU for nothing.
+
+## 2026-12-13: Photos, waiting and the phone's storage (LP-380)
+
+- **The device makes the smaller photos, not the server.** It already re-draws every photo, and
+  photos never pass through the API. A modified app could upload another picture as the small copy, so
+  the automatic check looks at every size. That is three pictures checked per photo instead of one;
+  the checks are free and the post waits a little longer before others see it. Older posts and the
+  assistants' keep one size.
+- **Chats keep one size.** A chat photo is checked while the sender waits, and three sizes would make
+  that three times as long.
+- **`Cache-Control` on stored photos was not added.** It must be a signed upload header, and the
+  bucket's CORS rules may refuse a header they do not list, which would break every upload. The
+  phones no longer need it (kept photos are drawn first). Worth doing with the bucket's settings open.
+- **The kept photo is still saved by a second download in the apps.** Doing it natively needs a new
+  app version and a real phone to test on.
+- **A request is given up after 30 seconds**, more than the slowest real answer seen, not the 20 the
+  audit proposed. Giving up too early would send a write twice as often, not save time.
+- **The phone's cache writes are skipped, not gathered into one.** Gathering them for half a second
+  could write one account's data after it signed out.
+- **Payments are still added up in the API.** Adding in Mongo per day and currency would round once
+  per sum instead of once per payment, so the page's figures could differ by a cent.

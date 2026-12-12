@@ -183,8 +183,9 @@ function AllPaymentsModal({
   onEdit: (payment: SpendPayment) => void;
   onChanged: () => Promise<unknown>;
 }) {
-  const all = useApi<SpendPayment[]>('/spending/payments');
   const [visibleDays, setVisibleDays] = useState(DAY_PAGE);
+  // One more day than shown says whether there are earlier ones; the rest stays on the server (LP-380).
+  const all = useApi<SpendPayment[]>(`/spending/payments?days=${visibleDays + 1}`, { keepPreviousData: true });
 
   // The waterfall only decomposes the recent window, so an older payment is shown without a
   // reading rather than with a made-up one.

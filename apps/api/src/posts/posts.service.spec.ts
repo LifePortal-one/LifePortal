@@ -309,7 +309,7 @@ describe('posts without food (spec 014)', () => {
     f.media.reserve.mockResolvedValue([attached]);
     f.stored['media'] = [attached];
     await f.service.create('owner', { ...textOnly, mediaIds: [id] });
-    expect(f.media.reserve).toHaveBeenCalledWith('owner', 'text-request', [id]);
+    expect(f.media.reserve).toHaveBeenCalledWith('owner', 'text-request', [id], { sizes: true });
     expect(f.posts.updateOne.mock.calls[0][1].$setOnInsert.media).toEqual([attached]);
     expect(f.media.claim).toHaveBeenCalledWith('owner', 'text-request', String(f.row._id));
   });

@@ -400,7 +400,16 @@ export const MEDIA_LIMITS = {
     types: ['video/mp4', 'video/webm', 'video/quicktime'],
   },
   poster: { maxBytes: 2 * 1024 * 1024, types: ['image/jpeg'] },
+  feed: { maxBytes: 2 * 1024 * 1024, types: ['image/jpeg'] },
+  tile: { maxBytes: 512 * 1024, types: ['image/jpeg'] },
 } as const;
+/**
+ * LP-380: the smaller copies of a post's photo, made on the device beside the full one: `feed` for
+ * a post on a phone, `tile` for a wall of small pictures. The longest edge of each, in pixels.
+ */
+export const PHOTO_SIZES = ['feed', 'tile'] as const;
+export type PhotoSize = (typeof PHOTO_SIZES)[number];
+export const PHOTO_SIZE_EDGE: Record<PhotoSize, number> = { feed: 1200, tile: 480 };
 /** The longest edge a photo is resized to on the device. */
 export const MAX_IMAGE_EDGE = 2048;
 
@@ -413,6 +422,9 @@ export interface PostMedia {
   url: string;
   /** A still for a video, shown before it loads. */
   posterUrl?: string;
+  /** LP-380: smaller copies of a post's photo. Absent on older photos, videos and in chats: use `url`. */
+  feedUrl?: string;
+  tileUrl?: string;
 }
 export interface MediaConfig {
   available: boolean;
@@ -427,6 +439,8 @@ export interface MediaUploadRequest {
   height: number;
   durationMs?: number;
   poster?: { bytes: number };
+  feed?: { bytes: number };
+  tile?: { bytes: number };
 }
 export interface SignedUpload {
   url: string;
@@ -436,6 +450,8 @@ export interface MediaUploadTicket {
   id: string;
   upload: SignedUpload;
   poster?: SignedUpload;
+  feed?: SignedUpload;
+  tile?: SignedUpload;
 }
 
 /**

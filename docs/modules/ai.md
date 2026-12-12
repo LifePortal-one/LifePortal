@@ -384,11 +384,15 @@ person's Training screens show them and nothing of anyone else's.
   zone at once, and has three answers on the way at most (LP-379).
 - **Progress while waiting** (LP-198): each tool call adds a short label (`stepLabel()`: "Reading
   your training", "Finding bench press, row", "Building Push/Pull") to an in-memory entry for the
-  person's turn, removed when the turn ends. `GET /ai/chat/progress` (no-store) returns `{ steps }`;
-  the chat polls it every 0.9 s while an answer is pending and the page is visible, showing
-  finished steps with a tick. No tokens are spent on it; with more than one server it would show
+  person's turn, removed when the turn ends. Each step is told over the live
+  connection (`coachStep`, to the person's own sockets only); while that is down the chat asks
+  `GET /ai/chat/progress` (no-store, `{ steps }`) at 1 s, 2 s, then every 4 s (LP-380; it was every
+  0.9 s always, as much work as the answer itself). Finished steps get a tick. No tokens are spent on it; with more than one server it would show
   "Thinking…" only. Labels hold tool names and the coach's own search words or plan name, never
   a tool's result.
+- **One answer reads once** (LP-380): the context and every tool run inside `readingOnce()`
+  (`common/request-memo.ts`), so the plan, profiles and training they share are read once per answer.
+  A tool that writes what another reads must not run there; cards write nothing until they are tapped.
 - **Markdown** (LP-198): the coach's answers are parsed by `lib/chat-markdown.ts` (bold, italic,
   code, lists, headings, rules, small tables) into React elements by `ChatMarkdown`; never HTML,
   and links stay text. The brief allows bold, lists and a small table, no headings in short

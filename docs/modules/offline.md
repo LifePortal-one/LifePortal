@@ -64,7 +64,7 @@ the UI draws while pending), `dependsOn?`, `label?`, `state`, `attempts`, `nextA
 
 ## Cache (`lib/offline/cache.ts`, `use-offline-copy.ts`)
 
-`get` / `put` / `remove` / `prune`. Reading or writing refreshes `touchedAt`; entries untouched for
+`get` / `put` / `remove` / `prune`. Writing refreshes `touchedAt`, reading once a day; entries untouched for
 30 days (`CACHE_TTL_MS`) are pruned when the account's store opens. Unsynced writes are never
 pruned. `useOfflineCopy(key, swrResult)` keeps every successful answer and, only when the request
 got **no answer at all**, returns the kept copy with `offlineCopy: true` (a server refusal is never
@@ -105,8 +105,19 @@ owner's decision of 2026-12-03 (`docs/DECISIONS.md`):
   again from the first page and the copy shrinks to it. The website still keeps eight posts.
 - **Chats:** the list, and a conversation's first page (newest 30) as last opened.
 - **Photos** seen on screen are kept as files in the app's data folder (`lib/media-cache.ts`),
-  known by their address without the signature, and drawn from the file when the network cannot
-  load them. At most 500 per account, least recently shown first. Videos are never kept.
+  known by their address without the signature. A photo that is kept is drawn from its file first,
+  online too (LP-380): its link changes every hour but its file never does, so the phone does not
+  download it again. The network is used when the file is missing or broken, before the "no photo"
+  tile (`image-fallback.ts`) hears of it. The list of kept photos is in memory, written every 5 s at
+  most and on leaving. At most 500 per account, least recently shown first. Videos are never kept.
+- **Written only when something changed** (LP-380, `cache.ts`): an answer equal to the one written
+  last is skipped for ten minutes (the time it was confirmed is kept in memory), and a read moves
+  `touchedAt` only when it is a day old. The food day's `nutrition:day:latest` is a pointer to the
+  day, not a second copy, and the feed is written two seconds after scrolling rests.
+- **A request is given up after 30 s without an answer** (`lib/api.ts`, LP-380), as `NetworkError`
+  with `notSent` false: it may have arrived, so the outbox sends it again with the same key. A write
+  without a key, a photo guess and the admin's slow reports get three minutes. Sign-in renewals have
+  the same limit, so a dead connection no longer holds up everything behind it.
 - **Limits:** at most 800 kept reads per account (`CACHE_MAX_ENTRIES`, least recently used go
   first) besides the 30-day expiry.
 - **Encryption at rest** is the phone's: iOS data protection and Android's file-based encryption
@@ -119,7 +130,7 @@ owner's decision of 2026-12-03 (`docs/DECISIONS.md`):
   outbox on the phone (`lib/native-outbox.ts`, `mirrorable()`: the pending writes in order, up to
   the first one the phone may not send: a post draft, whose photos have their own sender, or one
   refused, held or signed out). The phone holds a key from `POST /sync/device-key`, an HMAC over
-  the person and the sign-in session, asked again on every start. When the connection returns,
+  the person and the sign-in session, asked for once per sign-in and again after a week (LP-380). When the connection returns,
   Android's WorkManager (`LpOutboxWorker`, network constraint) or iOS's BGTaskScheduler (a
   processing task with a connection and a refresh task; iOS decides when) trades the key at
   `POST /sync/token` for a ten-minute access token with `scope: 'outbox'`, which `JwtStrategy`
@@ -208,7 +219,7 @@ Module-level request ids (training's `requestId`) remain; the header is the gene
   creates a meal, a pure overlay (`nutrition-overlay.ts`), and `settling.ts` (shared by both) to
   keep acknowledged writes applied until the refetch lands.
 - The Food day `GET /nutrition?today=&day=` is the one read kept with a query string: one copy per
-  day within 14 days of today, plus `nutrition:day:latest` for a day never opened. The
+  day within 14 days of today, plus `nutrition:day:latest` (which day was opened last) for a day never opened. The
   foods, recipes and weigh-ins are kept once, as `nutrition:library` (LP-378), with at most 2,000
   foods; waiting meals carry their own provisional facts, so the cap never drops
   one they need.

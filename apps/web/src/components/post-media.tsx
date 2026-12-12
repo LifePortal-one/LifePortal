@@ -14,10 +14,13 @@ import { usePostMetrics } from '../lib/feed-metrics';
 export function PostMediaCarousel({
   media,
   className = 'sm:rounded-xl',
+  eager = true,
 }: {
   media: PostMedia[];
   /** Rounding: none when the carousel is the top of a merged food card. */
   className?: string;
+  /** False for a post further down a list: its photo is fetched when it comes near. */
+  eager?: boolean;
 }) {
   const track = useRef<HTMLDivElement>(null);
   const [index, setIndex] = useState(0);
@@ -58,9 +61,9 @@ export function PostMediaCarousel({
               />
             ) : (
               <img
-                src={item.url}
+                src={item.feedUrl ?? item.url}
                 alt={`Photo ${position + 1} of ${media.length}`}
-                loading={position === 0 ? 'eager' : 'lazy'}
+                loading={eager && position === 0 ? 'eager' : 'lazy'}
                 decoding="async"
                 className="h-full w-full object-cover"
               />

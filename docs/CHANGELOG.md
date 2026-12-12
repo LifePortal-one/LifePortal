@@ -61,6 +61,11 @@ User-visible changes. Newest first.
   third of its old size, and checking badges no longer goes through every meal you ever logged (LP-378).
 - Somebody signing in no longer makes everybody else wait. Saving anything answers sooner, and the
   server sends 1 command to the database at a start instead of 426 (LP-379).
+- New photos in posts arrive in the size the screen needs: about a third of the download in the feed and
+  a tenth on the Search wall. In the iPhone and Android apps, a photo you have already seen is not downloaded
+  again. When a connection dies, the app gives up after 30 seconds and tries again, so one stuck save
+  no longer holds up the ones behind it. The coach's steps appear as they happen, and the money pages
+  do a third of the work (LP-380).
 
 ## 2026-12-12: Food → Today reads better on a phone
 

@@ -1,6 +1,6 @@
 import { BadRequestException, HttpException } from '@nestjs/common';
 import { Types } from 'mongoose';
-import { MediaService } from './media.service';
+import { MediaService, mediaFileKeys, pictureUrls } from './media.service';
 
 function fixture() {
   const id = String(new Types.ObjectId());
@@ -116,6 +116,50 @@ describe('MediaService', () => {
       url: `https://r2/${f.row.key}?signed`,
       posterUrl: `https://r2/${f.row.posterKey}?signed`,
     });
+  });
+});
+
+describe('smaller copies of a photo (LP-380)', () => {
+  function photo() {
+    const f = fixture();
+    const key = `media/owner/${f.id}.jpg`;
+    const row = { _id: f.row._id, userId: 'owner', kind: 'image', key, contentType: 'image/jpeg', bytes: 900_000, width: 1536, height: 2048, requestId: 'request', feedKey: `media/owner/${f.id}-feed.jpg`, feedBytes: 250_000, tileKey: `media/owner/${f.id}-tile.jpg`, tileBytes: 45_000 };
+    f.media.find.mockReturnValue({ lean: jest.fn().mockResolvedValue([row]) });
+    f.objects[key] = { bytes: 900_000, contentType: 'image/jpeg' };
+    f.objects[row.feedKey] = { bytes: 250_000, contentType: 'image/jpeg' };
+    f.objects[row.tileKey] = { bytes: 45_000, contentType: 'image/jpeg' };
+    return { ...f, row };
+  }
+  it('signs an upload for each, of its own size', async () => {
+    const f = fixture();
+    const ticket = await f.service.ticket('owner', { kind: 'image', contentType: 'image/jpeg', bytes: 900_000, width: 1536, height: 2048, feed: { bytes: 250_000 }, tile: { bytes: 45_000 } });
+    expect(ticket.feed?.url).toMatch(/-feed\.jpg$/);
+    expect(ticket.tile?.url).toMatch(/-tile\.jpg$/);
+    expect(f.storage.presignPut).toHaveBeenCalledWith(expect.stringMatching(/-tile\.jpg$/), 'image/jpeg', 45_000);
+    expect(f.media.create).toHaveBeenCalledWith(expect.objectContaining({ feedBytes: 250_000, tileBytes: 45_000, feedKey: expect.any(String), tileKey: expect.any(String) }));
+    await expect(f.service.ticket('owner', { kind: 'image', contentType: 'image/jpeg', bytes: 10, width: 10, height: 10, tile: { bytes: 5_000_000 } })).rejects.toThrow(/smaller photo/);
+  });
+  it('a post takes them, without one that did not arrive; a chat never does', async () => {
+    const f = photo();
+    expect((await f.service.reserve('owner', 'request', [f.id], { sizes: true }))[0]).toMatchObject({ feedKey: f.row.feedKey, tileKey: f.row.tileKey });
+    f.objects[f.row.feedKey].bytes = 99;
+    delete f.objects[f.row.tileKey];
+    const [partly] = await f.service.reserve('owner', 'request', [f.id], { sizes: true });
+    expect(partly).not.toHaveProperty('feedKey');
+    expect(partly).not.toHaveProperty('tileKey');
+    const other = photo();
+    const [chat] = await other.service.reserve('owner', 'request', [other.id]);
+    expect(chat).not.toHaveProperty('feedKey');
+    expect(chat).not.toHaveProperty('tileKey');
+  });
+  it('every size shown is checked, and every file is deleted with the post', async () => {
+    const f = photo();
+    const signed = await f.service.sign(await f.service.reserve('owner', 'request', [f.id], { sizes: true }));
+    expect(pictureUrls(signed)).toEqual([f.row.key, f.row.feedKey, f.row.tileKey].map((key) => `https://r2/${key}?signed`));
+    expect(mediaFileKeys(f.row)).toEqual([f.row.key, f.row.feedKey, f.row.tileKey]);
+    Object.assign(f.media, { deleteOne: jest.fn() });
+    await f.service.removeForPost('post');
+    for (const key of mediaFileKeys(f.row)) expect(f.storage.delete).toHaveBeenCalledWith(key);
   });
 });
 

@@ -33,6 +33,7 @@ export function sendPostDraft(item: OutboxItem, save: (body: unknown) => Promise
         { kind: 'image', blob: photo.blob, width: photo.width, height: photo.height, previewUrl: '' },
         onProgress,
         new AbortController().signal,
+        { sizes: true },
       ),
     preview: async (source) =>
       (await request<PostPreview>('/posts/preview', { method: 'POST', body: { source } })).previewHash,

@@ -17,7 +17,7 @@ import { CHAT_IMAGE_MATCHER } from '../moderation/image-checker';
 import { KnownMatchesService } from '../moderation/known-matches';
 import type { PhotoDnaMatcher } from '../moderation/photodna';
 import { perRequest } from '../common/request-memo';
-import { MediaService } from '../media/media.service';
+import { MediaService, mediaFileKeys, pictureUrls } from '../media/media.service';
 import { LiveHub } from '../live/live';
 import { MealScansService } from '../nutrition/meal-scans';
 import type { AttachedMedia } from '../posts/posts.schemas';
@@ -375,7 +375,7 @@ export class MessagesService implements OnModuleInit {
           ? { totalKcal: post.totalKcal }
           : {}),
         ...(post.media[0]
-          ? { thumbnailUrl: post.media[0].posterUrl ?? post.media[0].url }
+          ? { thumbnailUrl: post.media[0].posterUrl ?? post.media[0].tileUrl ?? post.media[0].url }
           : {}),
       };
     } catch {
@@ -501,7 +501,7 @@ export class MessagesService implements OnModuleInit {
    */
   private async checkChatMedia(userId: string, conversationId: string, requestId: string, media: AttachedMedia[]): Promise<void> {
     const signed = await this.mediaFiles.sign(media);
-    const urls = signed.flatMap((item) => (item.kind === 'video' ? (item.posterUrl ? [item.posterUrl] : []) : [item.url]));
+    const urls = pictureUrls(signed);
     if (!urls.length) return;
     let matches;
     try {
@@ -514,7 +514,7 @@ export class MessagesService implements OnModuleInit {
       userId,
       where: 'message',
       conversationId,
-      keys: media.flatMap((item) => [item.key, ...(item.posterKey ? [item.posterKey] : [])]),
+      keys: media.flatMap(mediaFileKeys),
       matches,
       developerEmail: () => this.access.developerEmail(),
     });

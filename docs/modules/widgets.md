@@ -24,8 +24,10 @@ GET /widgets/today?today=  →  web app (lib/native-widgets.ts)  →  LpWidgets 
 
 - **The widgets never call the API.** They hold no token and draw only what the app last handed
   over (`WidgetSnapshot`, `libs/shared/types/src/lib/widgets.ts`). The app refreshes them when it
-  opens or comes back, when it goes to the background, a few seconds after a write to food,
-  training, programmes or a coach card (`onSuccessfulWrite`), and after a confirmed sign-in.
+  opens or comes back and they are over 15 minutes old or from another day, and a few seconds after
+  a write to food, training, programmes or a coach card (`onSuccessfulWrite`). A set or a pause in a
+  workout waits for the finish or for the app to be left, and leaving asks only when something was
+  saved since the last read (LP-380).
   Signing out (and a revoked session) clears them.
 - **The day rolls over in the widget.** The snapshot carries `day` and `dayStartHour`; once the
   diary day has moved on, the food part shows an empty day (yesterday's streak kept if yesterday

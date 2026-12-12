@@ -14,6 +14,7 @@ import {
   MAX_POST_MEDIA,
   MAX_VIDEO_SECONDS,
   MEDIA_LIMITS,
+  PHOTO_SIZES,
   type MediaConfig,
   type MediaKind,
   type MediaUploadTicket,
@@ -48,6 +49,22 @@ const EXTENSIONS: Record<string, string> = {
  * before a post or food can use it, signs short-lived read links (only after the caller's own
  * authorization) and deletes files with whatever owned them.
  */
+/** Every stored file of one upload: the file, a video's still, a photo's smaller copies. */
+export function mediaFileKeys(item: { key: string; posterKey?: string; feedKey?: string; tileKey?: string }): string[] {
+  return [item.key, item.posterKey, item.feedKey, item.tileKey].filter((key): key is string => !!key);
+}
+
+/**
+ * Every picture somebody may be shown of these, for a check of images. All the sizes of a photo:
+ * they are separate uploads, so one that was not looked at could hold another picture (LP-380).
+ * A video is judged by its still.
+ */
+export function pictureUrls(media: PostMedia[]): string[] {
+  return media.flatMap((item) =>
+    (item.kind === 'video' ? [item.posterUrl] : [item.url, item.feedUrl, item.tileUrl]).filter((url): url is string => !!url),
+  );
+}
+
 @Injectable()
 export class MediaService {
   private readonly log = new Logger(MediaService.name);
@@ -90,6 +107,7 @@ export class MediaService {
     const id = new Types.ObjectId();
     const key = `media/${userId}/${String(id)}.${EXTENSIONS[dto.contentType]}`;
     const posterKey = dto.poster ? `media/${userId}/${String(id)}-poster.jpg` : undefined;
+    const sizes = PHOTO_SIZES.filter((size) => dto[size]).map((size) => ({ size, key: `media/${userId}/${String(id)}-${size}.jpg`, bytes: dto[size]!.bytes }));
     await this.media.create({
       _id: id,
       userId,
@@ -101,6 +119,7 @@ export class MediaService {
       height: dto.height,
       ...(dto.durationMs !== undefined ? { durationMs: dto.durationMs } : {}),
       ...(posterKey ? { posterKey, posterBytes: dto.poster!.bytes } : {}),
+      ...Object.fromEntries(sizes.flatMap(({ size, key: sizeKey, bytes }) => [[`${size}Key`, sizeKey], [`${size}Bytes`, bytes]])),
     });
     return {
       id: String(id),
@@ -108,6 +127,7 @@ export class MediaService {
       ...(posterKey
         ? { poster: await this.storage.presignPut(posterKey, 'image/jpeg', dto.poster!.bytes) }
         : {}),
+      ...Object.fromEntries(await Promise.all(sizes.map(async ({ size, key: sizeKey, bytes }) => [size, await this.storage.presignPut(sizeKey, 'image/jpeg', bytes)]))),
     };
   }
 
@@ -115,8 +135,11 @@ export class MediaService {
    * Reserves the uploads for one publish request and checks each file is in storage with the
    * declared size and type. Reserving by `requestId` first means two posts can never claim the
    * same upload, and a retried publish finds its own reservation again.
+   *
+   * `sizes` (LP-380, posts only) also takes a photo's smaller copies. One that did not arrive is left
+   * out and the full photo is shown instead; a chat never takes them, so it can never show one.
    */
-  async reserve(userId: string, requestId: string, ids: string[]): Promise<AttachedMedia[]> {
+  async reserve(userId: string, requestId: string, ids: string[], options: { sizes?: boolean } = {}): Promise<AttachedMedia[]> {
     if (!ids.length) return [];
     await this.requireAvailable(userId);
     const problem = mediaListError(ids);
@@ -138,9 +161,12 @@ export class MediaService {
       // Spec 032: coded, so a post draft sent later can upload the photo again.
       if (!row)
         throw new BadRequestException({ code: 'MEDIA_GONE', message: 'One of the photos can no longer be used.' });
-      const [file, poster] = await Promise.all([
+      const sized = (key?: string) => (options.sizes && key ? this.storage.head(key) : null);
+      const [file, poster, feed, tile] = await Promise.all([
         this.storage.head(row.key),
         row.posterKey ? this.storage.head(row.posterKey) : null,
+        sized(row.feedKey),
+        sized(row.tileKey),
       ]);
       const fits = (
         object: { bytes: number; contentType: string } | null,
@@ -158,6 +184,8 @@ export class MediaService {
         kind: row.kind,
         key: row.key,
         ...(row.posterKey ? { posterKey: row.posterKey } : {}),
+        ...(row.feedKey && fits(feed, row.feedBytes ?? -1, 'image/jpeg') ? { feedKey: row.feedKey } : {}),
+        ...(row.tileKey && fits(tile, row.tileBytes ?? -1, 'image/jpeg') ? { tileKey: row.tileKey } : {}),
         contentType: row.contentType,
         width: row.width,
         height: row.height,
@@ -186,6 +214,8 @@ export class MediaService {
         ...(item.posterKey
           ? { posterUrl: await this.storage.presignGet(item.posterKey, now) }
           : {}),
+        ...(item.feedKey ? { feedUrl: await this.storage.presignGet(item.feedKey, now) } : {}),
+        ...(item.tileKey ? { tileUrl: await this.storage.presignGet(item.tileKey, now) } : {}),
       })),
     );
   }
@@ -203,10 +233,7 @@ export class MediaService {
   private async purge(rows: MediaUploadRecord[]) {
     if (!this.storage.configured) return;
     for (const row of rows) {
-      const removed = await Promise.all([
-        this.storage.delete(row.key),
-        row.posterKey ? this.storage.delete(row.posterKey) : true,
-      ]);
+      const removed = await Promise.all(mediaFileKeys(row).map((key) => this.storage.delete(key)));
       // A row is only dropped once its files are gone, so a failed delete is retried next hour.
       if (removed.every(Boolean))
         await this.media.deleteOne({ _id: (row as MediaUploadRecord & { _id: unknown })._id });
