@@ -143,3 +143,30 @@ test('LP-386: a feed that could not load comes back by itself, or when asked', a
   await expect(problem).toHaveCount(0, { timeout: 20_000 });
   await expect(home.getByRole('tabpanel', { name: 'For You' })).toBeVisible();
 });
+
+test('LP-387: a failed read on return keeps the posts and the place', async ({ page }) => {
+  const ana = await account('Ana');
+  for (let at = 0; at < 12; at += 1) await post(ana, `LP-387 post ${at}`);
+  await signIn(page, ana);
+  await page.goto('/');
+  await page.getByRole('tab', { name: 'Following' }).click();
+  const home = page.locator('[data-tab-panel]:not([inert])');
+  const cards = home.getByRole('tabpanel', { name: 'Following' }).locator('article').filter({ hasText: /LP-387 post \d+/ });
+  await expect(cards.first()).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 1800));
+  // Past SWR's five quiet seconds after a focus read.
+  await page.waitForTimeout(6_000);
+  const before = await cards.count();
+  const place = () => cards.nth(5).evaluate((card) => Math.round(card.getBoundingClientRect().top));
+  const at = await place();
+  let down = true;
+  await page.route(/\/api\/posts\?/, (route) => (down ? route.abort() : route.continue()));
+  await page.evaluate(() => void window.dispatchEvent(new Event('focus')));
+  const bar = home.getByRole('status').filter({ hasText: 'Showing what was last loaded' });
+  await expect(bar).toHaveCount(1);
+  expect(await cards.count()).toBe(before);
+  expect(Math.abs((await place()) - at)).toBeLessThan(5);
+  down = false;
+  await expect(bar).toHaveCount(0, { timeout: 20_000 });
+  expect(Math.abs((await place()) - at)).toBeLessThan(5);
+});

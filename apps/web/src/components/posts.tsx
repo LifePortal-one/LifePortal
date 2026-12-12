@@ -53,7 +53,8 @@ import { MacroRings } from './macro-rings';
 import { UsePlanFromPost } from './meal-plans';
 import { CopyTrainingButton, TrainingAttachmentView } from './training/training-post';
 import { RECOVERS, revalidate, useAction, useApi } from '../lib/hooks';
-import { LoadProblem } from './load-problem';
+import { LoadProblem, LoadProblemBarAbove } from './load-problem';
+import { takesAwayLoaded } from '../lib/load-error';
 import { ByPersonMark, PageMark } from './identity-switcher';
 import { recordPostView } from '../lib/post-views';
 import { OfficialMark, VerifiedMark } from './follow';
@@ -151,14 +152,19 @@ export function PostsList({
   };
   // LP-386: a feed that could not be read has no place to keep, so until it is read it comes back
   // like the rest of Home: retried with backoff, and read when the app or its tab is opened.
+  // LP-387: once it was read, a failed read leaves it on screen. A For You that is on screen is then
+  // not retried either: the answer would be a new order under the reader. They can ask for it.
   const [failed, setFailed] = useState(false);
+  const read = useRef(false);
   const live = useApi<PostPage>(url(), {
     ...RECOVERS,
     // A ranked For You first page starts a new session (#9), so polling it would reshuffle the
     // feed under the reader and expire the pages below. It refreshes when asked.
     ...(feed === 'forYou' && !failed ? FOR_YOU_REFRESH : SOCIAL_REFRESH),
+    ...(feed === 'forYou' ? { shouldRetryOnError: () => !read.current } : {}),
   });
-  const unread = !!live.error;
+  read.current = !!live.data;
+  const unread = !!live.error && !live.data;
   useEffect(() => setFailed(unread), [unread]);
   // LP-147: Home's feeds (not a profile's) open with the posts kept from the last start, and the
   // fresh page replaces them when it arrives. The kept copy has no next page.
@@ -254,7 +260,7 @@ export function PostsList({
     observer.observe(node);
     return () => observer.disconnect();
   }, [cursor, loadMore]);
-  if (result.error)
+  if (result.error && (!result.data || takesAwayLoaded(result.error)))
     return <LoadProblem error={result.error} onRetry={() => void mutateFirst()} />;
   if (!result.data || result.isLoading)
     return <PostsSkeleton />;
@@ -278,6 +284,9 @@ export function PostsList({
   const posts = loaded ?? [];
   return (
     <FeedMetricsContext.Provider value={tracker}>
+    {/* One box, so a parent's spacing adds nothing when the bar comes. */}
+    <div>
+    {result.error && <LoadProblemBarAbove error={result.error} onRetry={() => void mutateFirst()} />}
     <div className="space-y-5">
       <div className="-mx-[var(--page-gutter,1rem)] space-y-0.5 sm:mx-0 sm:space-y-5">
         {posts.map((post) => {
@@ -323,6 +332,7 @@ export function PostsList({
           )}
         </div>
       )}
+    </div>
     </div>
     </FeedMetricsContext.Provider>
   );

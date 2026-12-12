@@ -12,6 +12,8 @@ User-visible changes. Newest first.
   keeps your sign-in and renews it later (LP-385).
 - A feed that could not load comes back by itself when the connection does, and its message has a
   "Try again" button. It used to stay on "No connection." (LP-386).
+- Coming back to the app on a bad connection no longer takes away the posts you were reading. They
+  stay where they were, and a small bar above them offers "Try again" (LP-387).
 
 ## 2026-12-12: The app does less work for every tap
 

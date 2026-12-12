@@ -38,6 +38,13 @@ export function loadErrorMessage(kind: LoadErrorKind, error: unknown): string {
   }
 }
 
+/**
+ * LP-387: whether a failed read also takes away what was loaded before. Only a refusal does (the
+ * session ended, or this is no longer theirs to see); a dropped connection, a 5xx or a 429 says
+ * nothing about what is already on screen.
+ */
+export const takesAwayLoaded = (error: unknown) => error instanceof ApiError && [401, 403, 404].includes(error.status);
+
 /** Retried on its own: a failure the next attempt may not repeat. */
 export const retriesOnItsOwn = (kind: LoadErrorKind) => kind === 'unreachable' || kind === 'server';
 
