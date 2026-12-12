@@ -68,6 +68,25 @@ test('a portal address opens for a visitor, then asks them to join', async ({ pa
   await snap(page, '05-public-portal-gate');
 });
 
+// LP-394: "this audience" read like a setting; an empty portal now says who sees nothing.
+test('an empty portal says so plainly, to a visitor, to its owner and under View as', async ({ page }) => {
+  const ana = await account('Ana');
+  const beka = await account('Beka');
+  await call(beka, 'PUT', '/social/me', { username: `e2e-${randomUUID().slice(0, 8)}`, displayName: 'Beka', bio: '', discoverable: true });
+  await signIn(page, ana);
+  await page.goto(`/people/${beka.id}`);
+  await expect(page.getByText('No posts to see here yet.')).toBeVisible();
+  await snap(page, '05-empty-portal-visitor');
+  await page.goto('/profile');
+  await expect(page.getByText('You haven’t shared any posts yet.')).toBeVisible();
+  await expect(page.getByText(/this audience/)).toHaveCount(0);
+  await snap(page, '05-empty-portal-own');
+  await page.getByRole('button', { name: /View my profile as/ }).click();
+  await page.getByRole('menuitemradio', { name: 'A friend' }).click();
+  await expect(page.getByText('Friends see no posts here yet.')).toBeVisible();
+  await snap(page, '05-empty-portal-view-as');
+});
+
 test('your portal shows Food as a large widget, and you can arrange it', async ({ page }) => {
   const ana = await account('Ana');
   const day = today();

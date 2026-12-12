@@ -6,6 +6,8 @@ User-visible changes. Newest first.
 
 - A portal opened without an account shows the same food day as for everyone else. Between midnight
   and 4 a.m. it showed 0 kcal (LP-393).
+- A portal with nothing to show says so plainly: "No posts to see here yet." on someone else's, your
+  own wording on yours, and who sees nothing under "View my profile as" (LP-394).
 
 ## 2026-12-12: Creator videos fill the phone-shaped player
 

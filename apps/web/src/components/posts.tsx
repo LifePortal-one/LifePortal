@@ -314,9 +314,7 @@ export function PostsList({
       {posts.length === 0 && empty}
       {posts.length === 0 && !empty && (
         <div className="card p-6 text-sm text-ink-muted">
-          {authorId
-            ? 'No posts shared with this audience yet.'
-            : 'No posts here yet. Share something, find friends, or follow a page.'}
+          No posts here yet. Share something, find friends, or follow a page.
         </div>
       )}
       {moreError && <ErrorNote message={moreError} />}

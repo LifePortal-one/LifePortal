@@ -340,6 +340,17 @@ const PREVIEW_LABEL: Record<Preview, string> = {
   friend: 'A friend',
   stranger: 'Someone else',
 };
+/** LP-394: an empty portal says who sees nothing: you, or the people "View my profile as" shows. */
+const NO_POSTS: Record<Preview, string> = {
+  normal: 'You haven’t shared any posts yet.',
+  friend: 'Friends see no posts here yet.',
+  stranger: 'People who aren’t your friends see no posts here yet.',
+};
+const NO_WIDGETS: Record<Preview, string> = {
+  normal: 'You don’t share any widgets yet. Choose who sees each module below.',
+  friend: 'Friends see no widgets here yet.',
+  stranger: 'People who aren’t your friends see no widgets here yet.',
+};
 /**
  * The header photo overlaps the band. The letter fallback's tint is see-through, so it sits on a
  * disc of the card's own colour (or the gradient would show through) ringed off from the band.
@@ -464,6 +475,9 @@ export function ProfileView({ userId }: { userId?: string }) {
     return <Spinner label="Opening profile…" />;
   const person = profile.data;
   const viewAs = own ? preview : 'normal';
+  const noPosts = (
+    <div className="card p-6 text-sm text-ink-muted">{own ? NO_POSTS[viewAs] : 'No posts to see here yet.'}</div>
+  );
   const posts =
     !!portal.data?.access.foodPosts &&
     portal.data.access.nutrition &&
@@ -605,7 +619,7 @@ export function ProfileView({ userId }: { userId?: string }) {
       )}
       {shown === 'posts' ? (
         <div className="mt-2">
-          <PostsList authorId={person.userId} preview={viewAs} />
+          <PostsList authorId={person.userId} preview={viewAs} empty={noPosts} />
         </div>
       ) : shown === 'badges' ? (
         <BadgeCollection open={openBadge} onOpened={() => setOpenBadge(null)} />
@@ -629,7 +643,7 @@ export function ProfileView({ userId }: { userId?: string }) {
               <PortalGrid widgets={person.widgets} arrangeable={own && viewAs === 'normal' && !actingPageId()} own={own && !actingPageId()} ownerId={person.userId} viewAs={viewAs} />
             </>
           ) : own ? (
-            <div className="card p-6 text-sm text-ink-muted">Your portal shows no widgets to this audience yet. Choose who sees each module below.</div>
+            <div className="card p-6 text-sm text-ink-muted">{NO_WIDGETS[viewAs]}</div>
           ) : null}
           {/* Spec 046: on your own portal, the way to who sees each widget and what it shows. */}
           {own && viewAs === 'normal' && !actingPageId() && (
@@ -642,7 +656,7 @@ export function ProfileView({ userId }: { userId?: string }) {
           )}
           {posts && (
             <div className={person.widgets.length || own ? 'mt-3' : ''}>
-              <PostsList authorId={person.userId} preview={viewAs} />
+              <PostsList authorId={person.userId} preview={viewAs} empty={noPosts} />
             </div>
           )}
           {!posts && !person.widgets.length && !own && <div className="card p-6 text-sm text-ink-muted">Nothing on this portal is shared with you.</div>}
