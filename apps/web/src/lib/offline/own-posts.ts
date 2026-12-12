@@ -46,3 +46,7 @@ export function keptOwnProfile(profile: SocialProfile | null | undefined): Socia
     widgetsWithheld: true,
   } as SocialProfile;
 }
+
+/** Whether this is a kept copy, whose widgets were left out: it says nothing about which there are. */
+export const widgetsWithheld = (profile: SocialProfile | null | undefined): boolean =>
+  !!(profile as { widgetsWithheld?: boolean } | null | undefined)?.widgetsWithheld;

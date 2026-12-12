@@ -5,6 +5,8 @@ import { mutate } from '../mutate';
 const fromDevice = new Map<string, number>();
 const deviceListeners = new Set<() => void>();
 export const isDeviceCopy = (path: string) => fromDevice.has(path);
+/** The same, for a read whose address ends in something the caller does not know (the day). */
+export const isDeviceCopyUnder = (prefix: string) => [...fromDevice.keys()].some((path) => path.startsWith(prefix));
 
 export function setFromDevice(path: string, savedAt: number | undefined) {
   const had = fromDevice.get(path);

@@ -16,6 +16,8 @@ User-visible changes. Newest first.
   stay where they were, and a small bar above them offers "Try again" (LP-387).
 - On iPhone, the "Offline · last updated" bar no longer moves what you are reading when it appears or
   goes away (LP-388).
+- Coming back to a portal on a bad connection no longer swaps its widgets for two empty cards. They
+  stay as they were. Opened offline, the portal says its widgets need a connection (LP-389).
 
 ## 2026-12-12: The app does less work for every tap
 

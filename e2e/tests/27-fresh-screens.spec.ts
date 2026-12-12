@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import type { Page } from '@playwright/test';
-import { account, type Account, call, expect, signIn, test } from '../support';
+import { account, type Account, call, expect, signIn, test, today } from '../support';
 
 /** LP-364: what is on screen is fresh, and what is not on screen asks for nothing. */
 
@@ -208,4 +208,45 @@ test('LP-388: the offline bar does not move the posts in a browser without scrol
   await page.evaluate(() => void window.dispatchEvent(new Event('focus')));
   await expect(bar).toHaveCount(0, { timeout: 40_000 });
   expect(Math.abs((await place()) - at)).toBeLessThan(5);
+});
+
+test('LP-389: a read with no answer leaves your portal’s widgets alone; opened offline, it says they need a connection', async ({ page }) => {
+  const ana = await account('Ana');
+  const day = today();
+  await call(ana, 'PUT', '/nutrition/profile', { sex: 'female', heightCm: 165, birthDate: '1992-01-01', goal: 'maintain', shareMeals: true, shareTargets: true, shareDiary: true });
+  await call(ana, 'PUT', `/nutrition/weigh-ins?today=${day}`, { day, weightGrams: 62_000 });
+  const oats = await call<{ id: string }>(ana, 'POST', '/nutrition/foods', { name: 'E2E oats', unit: 'g', servingSize: 100, entryMode: 'per_100', energyKcal: 380, proteinMg: 13000, fatMg: 7000, carbMg: 60000 });
+  await call(ana, 'POST', '/nutrition/entries', { foodId: oats.id, amount: 150, slot: 'breakfast', day });
+  await call(ana, 'PUT', '/portal', { moduleVisibility: { nutrition: 'friends' } });
+  await post(ana, 'LP-389 post');
+  await signIn(page, ana);
+  await page.goto('/profile');
+  const portal = page.locator('[data-tab-panel]:not([inert])');
+  const food = portal.getByRole('button', { name: 'Open Food' }).filter({ visible: true }).first();
+  const card = portal.locator('article').filter({ hasText: 'LP-389 post' });
+  await expect(food).toBeVisible();
+  await expect(card).toBeVisible();
+  // Past SWR's quiet seconds after a focus read, and with the copies kept on the device.
+  await page.waitForTimeout(6_000);
+  const gap = async () => Math.round((await card.boundingBox())!.y - (await food.boundingBox())!.y);
+  const before = await gap();
+  let refused = 0;
+  await page.route(/\/api\/(social\/me|posts)\?/, (route) => {
+    refused += 1;
+    return route.abort();
+  });
+  await page.evaluate(() => void window.dispatchEvent(new Event('focus')));
+  await expect.poll(() => refused).toBeGreaterThan(1);
+  await page.waitForTimeout(1_500);
+  await expect(food).toBeVisible();
+  expect(Math.abs((await gap()) - before)).toBeLessThan(5);
+  // A new start with nothing in memory: the kept copy has no widgets, by rule.
+  await page.reload();
+  await expect(portal.getByText('Your widgets need a connection.')).toBeVisible();
+  await page.unroute(/\/api\/(social\/me|posts)\?/);
+  // SWR takes no focus in the first five seconds after a start.
+  await page.waitForTimeout(6_000);
+  await page.evaluate(() => void window.dispatchEvent(new Event('focus')));
+  await expect(food).toBeVisible({ timeout: 40_000 });
+  await expect(portal.getByText('Your widgets need a connection.')).toHaveCount(0);
 });

@@ -60,6 +60,8 @@ import { useAuth } from '../lib/auth-context';
 import { prepareAvatar, uploadMedia } from '../lib/media';
 import { useOfflineCopy } from '../lib/offline/use-offline-copy';
 import { keptStartupProfile } from '../lib/offline/startup';
+import { widgetsWithheld } from '../lib/offline/own-posts';
+import { useShownProfile } from '../lib/shown-profile';
 import { WidgetSkeleton } from './skeletons';
 import { requestNotificationOffer } from './notifications';
 import { messagingAvailable, openConversation } from './messages';
@@ -430,7 +432,9 @@ export function ProfileView({ userId }: { userId?: string }) {
   // copy Home, Messages and Search draw (LP-147), and is replaced when the fresh answer arrives.
   const startupOwn = own && preview === 'normal';
   const kept = useOfflineCopy(startupOwn ? 'social:me:startup' : 'social:me:none', profileLive, startupOwn ? { startup: true, keep: keptStartupProfile } : { write: false });
-  const profile = { ...profileLive, data: profileLive.data ?? (startupOwn ? kept.data : undefined) };
+  // LP-389: a later read that gets no answer leaves the profile on screen as it was.
+  const shownLive = useShownProfile(path, profileLive.data, !!profileLive.error);
+  const profile = { ...profileLive, data: shownLive.data ?? (startupOwn ? kept.data : undefined) };
   if (profile.error)
     return (
       <div className="mx-auto max-w-2xl">
@@ -608,7 +612,12 @@ export function ProfileView({ userId }: { userId?: string }) {
       ) : (
         // The portal's spacing is tight throughout, in step with its 8 px edge.
         <div className="mt-2">
-          {!person.widgets.length && (person as { widgetsWithheld?: boolean }).widgetsWithheld ? (
+          {!person.widgets.length && widgetsWithheld(person) && shownLive.widgetsUnanswered ? (
+            // LP-389: asked for and not answered. A page has no widgets to wait for.
+            actingPageId() ? null : (
+              <div className="card p-4 text-sm text-ink-muted">{own ? 'Your widgets need a connection.' : 'These widgets need a connection.'}</div>
+            )
+          ) : !person.widgets.length && widgetsWithheld(person) ? (
             // LP-156: the copy kept on the phone has no widgets by rule; they are on their way.
             <div className="grid gap-2 sm:grid-cols-2" aria-busy="true">
               <WidgetSkeleton />

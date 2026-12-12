@@ -263,7 +263,11 @@ author to open and review. It is never published as something they did not see.
   reads:
   - an own post (`/posts/<id>`, kept only when `isOwner` and not a repost);
   - the first page of the person's profile, with own posts only;
-  - the own profile header, with its widgets dropped, since a shared widget can show money.
+  - the own profile header, with its widgets dropped, since a shared widget can show money. That copy
+    never replaces a full profile already on screen (LP-389, `useShownProfile`): when a later read gets
+    no answer the screen keeps the last full answer, in memory only and for the same account, view and
+    day. With nothing to keep, it says "Your widgets need a connection."; the placeholder cards are
+    only for an answer that is on its way.
 - **How copies go away.** An answer with nothing to keep, or a refusal from the server, removes the
   copy. No photo is copied: the kept signed links expire within 2 hours. The one exception is in the
   native app: your own uploaded wallpaper is kept as a file for the first frame (LP-78,
