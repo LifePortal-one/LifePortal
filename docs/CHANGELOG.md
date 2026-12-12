@@ -9,6 +9,11 @@ User-visible changes. Newest first.
 - A portal with nothing to show says so plainly: "No posts to see here yet." on someone else's, your
   own wording on yours, and who sees nothing under "View my profile as" (LP-394).
 
+## 2026-12-13: The "waiting" note in the header keeps to one line
+
+- Offline on a screen with a back arrow, the note of unsent changes no longer breaks onto two lines and
+  touches the LifePortal title. It says "1 waiting" there (LP-396).
+
 ## 2026-12-12: Creator videos fill the phone-shaped player
 
 - A landscape video in the creator video viewer is now cropped to fill the 9:16 frame, as Trybe

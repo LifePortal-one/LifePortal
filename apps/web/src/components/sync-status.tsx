@@ -19,8 +19,10 @@ import { Modal, Textarea } from './ui';
  * The header's sync pill (spec 027, issue #16). It says only what is true: nothing at all while
  * no write is waiting, and never "saved" for a write the server has not acknowledged. Tapping it
  * opens the list of waiting writes, each retryable and discardable (with a confirmation).
+ * `short` is for where the title leaves little room (a back arrow beside it, "Plus" in the title):
+ * fewer words on screen, the same ones read aloud (LP-396).
  */
-export function SyncStatus() {
+export function SyncStatus({ short = false }: { short?: boolean }) {
   const snapshot = useOutbox();
   const [open, setOpen] = useState(false);
   // Spec 030: a weigh-in choice can be put back once, while the sheet is open.
@@ -35,19 +37,17 @@ export function SyncStatus() {
   const attention = items.filter(
     (item) => item.state === 'error' || item.state === 'conflict' || item.state === 'held' || item.state === 'incompatible',
   ).length;
-  const label = notices.lost
-    ? `${notices.lost} change${notices.lost === 1 ? '' : 's'} lost`
+  const [label, shortLabel] = notices.lost
+    ? [`${notices.lost} change${notices.lost === 1 ? '' : 's'} lost`, `${notices.lost} lost`]
     : auth
-      ? 'Sign in to sync'
+      ? ['Sign in to sync', 'Sign in']
       : attention
-        ? `${attention} need${attention === 1 ? 's' : ''} attention`
+        ? [`${attention} need${attention === 1 ? 's' : ''} attention`, `${attention} to fix`]
         : snapshot.syncing
-          ? `Syncing ${items.length}`
-          : snapshot.offline
-            ? `Offline · ${items.length} waiting`
-            : items.length
-              ? `${items.length} waiting`
-              : 'Other account';
+          ? [`Syncing ${items.length}`, `Syncing ${items.length}`]
+          : items.length
+            ? [`${snapshot.offline ? 'Offline · ' : ''}${items.length} waiting`, `${items.length} waiting`]
+            : ['Other account', 'Other'];
   const tone =
     notices.lost || auth || attention
       ? 'border-danger-solid/50 text-danger'
@@ -60,12 +60,12 @@ export function SyncStatus() {
           type="button"
           onClick={() => setOpen(true)}
           className={clsx(
-            'rounded-full border px-2.5 py-1 text-[11px] font-medium',
+            'shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[11px] font-medium',
             tone,
           )}
           aria-label={`Sync status: ${label}`}
         >
-          {label}
+          {short ? shortLabel : label}
         </button>
       )}
       {/* In a portal: the header's backdrop blur makes it the containing block for `fixed`,

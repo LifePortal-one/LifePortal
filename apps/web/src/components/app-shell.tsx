@@ -258,7 +258,7 @@ function Portal({ children }: { children: ReactNode }) {
                   </button>
                 </NativeGlassButton>
               )}
-              <SyncStatus />
+              <SyncStatus short={current < 0 || plan.data?.tier === 'plus'} />
             </div>
             <Link href="/" aria-label="LifePortal, Home" data-wordmark className="desk:invisible">
               <Wordmark className="wordmark-title" plus={plan.data?.tier === 'plus'} />

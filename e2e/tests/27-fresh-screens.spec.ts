@@ -319,3 +319,35 @@ test('LP-392: opened without a connection, your portal and Home keep your wallpa
   await page.waitForTimeout(3_000);
   await expect(picture).toHaveCount(1);
 });
+
+test('LP-396: the sync pill stays on one line and clear of the title, beside a back arrow and on a tab', async ({ page }) => {
+  const ana = await account('Ana');
+  const mine = await post(ana, 'LP-396 post');
+  await signIn(page, ana);
+  await page.goto(`/posts/${mine.id}`);
+  const like = page.locator('button[aria-pressed]').filter({ hasText: /^\s*Like/, visible: true }).first();
+  await expect(like).toBeVisible();
+  await page.route(/\/api\//, (route) => route.abort());
+  await page.context().setOffline(true);
+  await like.click();
+  const pill = page.getByRole('button', { name: 'Sync status: Offline · 1 waiting' });
+  await expect(pill).toBeVisible();
+  const fits = async () => {
+    const left = (await pill.boundingBox())!;
+    const title = (await page.locator('[data-wordmark]').first().boundingBox())!;
+    expect(left.height).toBeLessThan(30);
+    expect(title.x - (left.x + left.width)).toBeGreaterThanOrEqual(4);
+  };
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    await fits();
+  }
+  await snap(page, '27-sync-pill-back');
+  await tab(page, '/').click();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(pill).toHaveText('Offline · 1 waiting');
+  for (const width of [390, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    await fits();
+  }
+});

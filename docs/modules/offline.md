@@ -368,7 +368,9 @@ navigation offline falls back to the same page with any query, then to `/`.
 ## UI
 - `components/sync-status.tsx`: the header pill (left of the title). Nothing when the outbox is
   empty; otherwise "N waiting", "Offline · N waiting", "Syncing N", "N need attention" or "Sign in
-  to sync"; "N changes lost" or "Other account" when only a notice remains. Tapping opens the list with Retry and Discard (confirmed) per item and "Sync now". A
+  to sync"; "N changes lost" or "Other account" when only a notice remains. Always on one line: beside a
+  back arrow, or with Plus in the title, it uses fewer words ("N waiting", "N to fix", "Sign in", "N lost",
+  "Other") and is still read aloud in full (LP-396). Tapping opens the list with Retry and Discard (confirmed) per item and "Sync now". A
   workout refused with `SESSION_CONFLICT` also offers "Finish the other, send this" (spec 028).
   An edit refused with `STALE_EDIT` or `ROW_DELETED` shows yours against theirs and the choices
   above instead of Retry (spec 030).
