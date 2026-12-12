@@ -1636,6 +1636,38 @@ about 60 ms each. With several requests at once they are longer today, and that 
 | **Open the app on Home** | **19 requests, 222 → 8, 70** | **13 → 4** | 1–6 |
 | **Pull to refresh on Home** | **26 requests, 346 → 8, 80** | **21 → 5** | 1–6 |
 
+### What came out (measured again on 2026-12-13, after all nine packages)
+
+The same heavy test account and the same scripts as the first measurement. Operations are exact; seconds
+still need production.
+
+| | Operations before | After | Aimed at |
+|---|---|---|---|
+| **Open the app on Home** | 222 in 19 requests | **108–113 in 6** | 70 in 8 |
+| **Pull to refresh on Home** | 346 in 26 requests | **69 in 4** | 80 in 8 |
+| Home left alone for a minute | 173 in 10 requests | 24 in 3 | |
+| For You, first page | 80–96 | 29–30 | 30 |
+| Search (Explore) | 53 | 14 | 16 |
+| Friends feed | 31 | 13 | 14 |
+| Comments of a post | 22–70 | 10 | 10 |
+| Start a workout (the save) | 41 | 14 | 16 |
+| Log a set, with what follows | 107 | 28 | 20 |
+| Finish a workout, with what follows | 193 | 89 | 50 |
+| Your portal | 51–95 | 24 | 20 |
+| Home's cards | 21 | 15 | 12 |
+| The bell | 38 | 16 | 12 |
+| Friends list | 65 | 6 | 9 |
+| Unread messages | 15 | 3–5 | 5 |
+| Cash flow | 35 | 10 | |
+| Debts | 50 | 12 | |
+
+**Not reached:** opening Home, finishing a workout, logging a set and the bell. Opening still reads the whole
+frame (about 42), For You (30), the cards (15), the open workout (11) and the badges (10). Finishing is 13
+requests, some of them for the screen before and after it.
+
+This measurement found one more waste: when the live connection opened, the app asked for the whole frame
+again to get three counters. `GET /shell?parts=` now reads only the parts named (LP-380).
+
 ### The packages, in order
 
 Each is one task on the board, one or two sessions, and ships on its own. Each begins by checking its findings

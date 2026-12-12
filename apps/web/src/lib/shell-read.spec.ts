@@ -39,10 +39,12 @@ it('asks once again when several are wanted together, as on a pull', async () =>
   await Promise.all(['/auth/me', '/portal', '/messages/unread'].map((path) => shell.readShell(path)));
   asked.length = 0;
   await Promise.all(['/auth/me', '/portal', '/messages/unread'].map((path) => shell.readShell(path)));
-  expect(asked).toEqual([`/shell?today=${day()}`]);
+  expect(asked).toEqual([`/shell?today=${day()}&parts=${encodeURIComponent('/auth/me,/portal,/messages/unread')}`]);
+  // Those parts only: what was not asked for is not looked for in that answer.
   asked.length = 0;
-  await Promise.all(['/portal', '/messages/unread'].map((path) => shell.readShell(path)));
-  expect(asked.sort()).toEqual(['/messages/unread', '/portal']);
+  await expect(shell.readShell('/ai/plan')).resolves.toEqual({ tier: 'free' });
+  await expect(shell.readShell('/ai/plan')).resolves.toEqual({ own: '/ai/plan' });
+  expect(asked).toEqual(['/ai/plan']);
 });
 
 it('hands out nothing from before a change, or of another account', async () => {

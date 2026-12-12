@@ -7,8 +7,10 @@ import { todayLocal } from './local-day';
  * the counters) come in one answer, `GET /shell`, instead of one request each. Each part is what
  * its own route answers, so whoever asks for that path gets the part and nothing else changes.
  *
- * One answer is asked for when the app opens, and when several of these are wanted at the same
- * moment (a pull, coming back to the app). A part is handed out once: asking for it again means
+ * The whole answer is asked for when the app opens. Afterwards, when several of these are wanted at
+ * the same moment (a pull, the live connection opening, coming back to the app), one request names
+ * just those parts (LP-380): the whole frame is three times the work of its counters. A part is
+ * handed out once: asking for it again means
  * somebody wants it fresh. A part that is missing is asked of its own route, which says why.
  */
 const PARTS = new Set([
@@ -31,8 +33,8 @@ const PARTS = new Set([
 const GOOD_FOR_MS = 10_000;
 /** Long enough to gather one pull's reads, too short to see. */
 const GATHER_MS = 10;
-/** From this many wanted together, one answer costs less than asking for each. */
-const TOGETHER = 3;
+/** From this many wanted together, one request asks for them all: one sign-in check, not one each. */
+const TOGETHER = 2;
 
 interface Frame {
   today: string;
@@ -65,20 +67,25 @@ let listening = false;
 /** Writes the app makes by itself while opening; no part says anything about them. */
 const CHANGES_NO_PART = /^\/(badges\/check|posts\/views|auth\/arrival)(\?|$)/;
 
-function ask(today: string): Frame {
+/** Asks for the frame, or for the parts of it named in `only`. */
+function ask(today: string, only?: string[]): Frame {
   // What a write changed may be among the parts not handed out yet.
   if (!listening)
     onSuccessfulWrite((_method, path) => {
       if (!CHANGES_NO_PART.test(path)) forgetShell();
     });
   listening = true;
-  const answer = api.get<ShellAnswer>(`/shell?today=${today}`).then((shell) => shell?.parts ?? {});
+  const parts = only ? `&parts=${encodeURIComponent(only.join(','))}` : '';
+  const answer = api.get<ShellAnswer>(`/shell?today=${today}${parts}`).then((shell) => shell?.parts ?? {});
   // Whoever waits for a part hears of a failure; with nobody waiting it must not be an unhandled one.
   answer.catch((error: unknown) => {
     if (error instanceof ApiError && error.status === 404) unknownHere = true;
     forgetShell();
   });
-  return (frame = { today, startedAt: Date.now(), taken: new Set(), answer });
+  const asked: Frame = { today, startedAt: Date.now(), taken: new Set(), answer };
+  // Only a whole answer may serve what is read next.
+  if (!only) frame = asked;
+  return asked;
 }
 
 /** Answers one of the frame's reads; undefined for any other path. */
@@ -114,7 +121,8 @@ async function take(from: Frame, part: string, path: string): Promise<unknown> {
 function send() {
   const asked = waiting;
   waiting = [];
-  const together = new Set(asked.map(({ part }) => part)).size >= TOGETHER && !unknownHere ? ask(todayLocal()) : undefined;
+  const wanted = [...new Set(asked.map(({ part }) => part))];
+  const together = wanted.length >= TOGETHER && !unknownHere ? ask(todayLocal(), wanted) : undefined;
   for (const { path, part, resolve, reject } of asked) (together ? take(together, part, path) : api.get(path)).then(resolve, reject);
 }
 

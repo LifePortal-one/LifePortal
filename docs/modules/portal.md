@@ -88,8 +88,10 @@ absent. `integration/shell.integration.ts` compares every part with its route: a
 needs the same checks as its route.
 
 On the web `lib/shell-read.ts` sits under `getWithOfflineCopy()`: whoever reads one of those paths
-gets the part, so no component knows about it. It asks when the app opens and when three or more
-are wanted at the same moment (a pull, coming back). Each part is handed out once, and a write
+gets the part, so no component knows about it. It asks for everything when the app opens. When two
+or more are wanted at the same moment later (the live connection opening, a pull, coming back), one
+request names them: `&parts=/messages/unread,/social/requests/count` reads only those (LP-380; the
+whole frame is three times the work of its counters). Each part is handed out once, and a write
 throws away those not handed out yet. An API without the route (404) is asked route by route.
 
 `lib/fresh-for.ts` lists the answers that hardly change (5 minutes; an hour for the theme and the

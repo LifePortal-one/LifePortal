@@ -1,4 +1,4 @@
-import { Controller, Get, Header, Injectable, Module } from '@nestjs/common';
+import { Controller, Get, Header, Injectable, Module, Query } from '@nestjs/common';
 import type { FeatureId, ShellAnswer } from '@life-portal/shared-types';
 import { AccessService } from '../access/access.module';
 import { AiCoreModule } from '../ai/ai-core.module';
@@ -49,8 +49,11 @@ export class ShellService {
     private readonly training: TrainingProfileService,
   ) {}
 
-  /** `userId` is who is using the app (a page, when acting as one); `actorId` is the person. */
-  async read(userId: string, actorId: string, today: string): Promise<ShellAnswer> {
+  /**
+   * `userId` is who is using the app (a page, when acting as one); `actorId` is the person. `only`
+   * names the parts wanted, by path; without it, all of them. A name that is no part is ignored.
+   */
+  async read(userId: string, actorId: string, today: string, only?: Set<string>): Promise<ShellAnswer> {
     const asPage = userId !== actorId;
     const [{ access }, person] = await Promise.all([
       this.access.forUser(userId),
@@ -77,6 +80,7 @@ export class ShellService {
     };
     const answered = await Promise.all(
       Object.entries(parts).map(async ([path, part]) => {
+        if (only && !only.has(path)) return [];
         try {
           const read = part();
           return read ? [[path, await read] as const] : [];
@@ -96,8 +100,14 @@ export class ShellController {
 
   @Get()
   @Header('Cache-Control', 'private, no-store')
-  get(@CurrentUser('userId') userId: string, @CurrentUser('actorId') actorId: string | undefined, @Today() today: string) {
-    return this.shell.read(userId, actorId ?? userId, today);
+  get(
+    @CurrentUser('userId') userId: string,
+    @CurrentUser('actorId') actorId: string | undefined,
+    @Today() today: string,
+    @Query('parts') parts?: string | string[],
+  ) {
+    const only = parts ? new Set(String(parts).split(',')) : undefined;
+    return this.shell.read(userId, actorId ?? userId, today, only);
   }
 }
 

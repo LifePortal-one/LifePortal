@@ -77,4 +77,14 @@ it('reads what its parts share once', async () => {
   const of = (commands: string[]) => commands.filter((command) => !command.endsWith('.createIndexes')).length;
   expect(of(together.commands)).toBeLessThan(of(separate.commands));
   expect(of(together.commands)).toBeLessThanOrEqual(24);
+
+  // LP-380: named parts cost only themselves, and are the same answers.
+  const counters = ['/messages/unread', '/social/requests/count', '/messages/presence'];
+  let some: ShellAnswer | undefined;
+  const named = await api.counted(async () => {
+    some = (await api.call<ShellAnswer>(ana, 'GET', `/shell?today=${TODAY}&parts=${encodeURIComponent([...counters, '/no/such'].join(','))}`)).body;
+  });
+  const own = await routeAnswers(ana);
+  expect(some?.parts).toEqual(Object.fromEntries(counters.map((part) => [part, own[part]])));
+  expect(of(named.commands)).toBeLessThanOrEqual(9);
 });
