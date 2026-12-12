@@ -385,6 +385,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 
 #### PERF-003 A keyed write pays three more operations, two of them in sequence
 
+**Fixed (LP-379, 2026-12-12).** the answer goes out first and is kept behind it; a repeat waits for that, and a shutdown waits for all.
+
 - **Where:** `apps/api/src/idempotency/idempotency.interceptor.ts:118` (`claim`, an insert before the handler), `:126` and `:186` (`finish`, an update awaited before the response), `:98-110` (`counted` → `sync-health` `bulkWrite`).
 - **Evidence (measured, local):** `POST /nutrition/entries` is 5 operations without a key and 9 with one; at 45 ms per round trip 271 ms against 449 ms. A logged set is 11 against 16.
 - **Impact:** every write the native app and the offline outbox send (they always carry a key): +2 round trips. **Any hardware** with a distant database.
@@ -702,6 +704,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 
 #### PERF-028 The boot line "database round trip" does not measure the database
 
+**Fixed (LP-379, 2026-12-12).** measured 10 s after the start; the line has the quickest and the middle of the pings.
+
 - **Where:** `apps/api/src/app/request-timing.ts:58` (`logDatabaseDistance`), started from `apps/api/src/app/configure-app.ts:24` while the app is still starting.
 - **Evidence (measured, local):** 303.6 ms and 315.7 ms against a Mongo on the same machine, where a query takes about 1 ms; production prints 700–1,807 ms. The pings share the event loop with module start-up, index creation for 159 models and the catalogue seeders.
 - **Impact:** a misleading number in every deploy's log; the "45 ms per query" figure cannot be confirmed from it. No runtime cost.
@@ -777,6 +781,8 @@ Line numbers in PERF-031 and later are at commit `e69dab68`.
 
 #### PERF-034 Every start sends 426 index commands that do nothing
 
+**Fixed (LP-379, 2026-12-12).** one read at a normal start (`app/schema-sync.ts`), tested in `integration/schema-sync.integration.ts`.
+
 - **Where:** `apps/api/src/app/app.module.ts:59-65` (Mongoose options: `autoIndex` and `autoCreate` left on).
 - **Evidence (measured, local, the server's own log):** a start against a complete database runs 133 `create` and 293 `createIndexes` in about 0.5 s. Turning both off saves 0.20–0.24 s of the 1.8 s of start-up CPU.
 - **Impact:** about 15 starts a day. On M0, 426 commands are over 4 s of the whole database allowance (estimated: ÷ 100 a second) at the moment the first requests arrive. **Free tier** mostly; on a larger database it is tidiness.
@@ -787,6 +793,8 @@ Line numbers in PERF-031 and later are at commit `e69dab68`.
 
 #### PERF-035 The API takes 28 seconds to start in production
 
+**Fixed (LP-379, 2026-12-12).** (b), (c) and (d). Render already had a build filter that leaves the website, the docs and the tests out.
+
 - **Where:** `apps/api/src/main.ts:15`; imports at `apps/api/src/billing/billing.ts:6` (Stripe, switched off), `ai/chat-providers.ts:2` and `nutrition/meal-guess.ts:3` (Anthropic), `notifications/push-sender.ts:4-5`, `auth/google/google-oidc.ts:2`.
 - **Evidence:** 28–29 s from "Running node" to "listening" on three starts (measured, Render logs), 16 s of it before Nest logs anything, spent loading 2,723 files. Locally the same start is 1.8 s of CPU (measured). Loading costs, local: Anthropic 60 ms, Stripe 42 ms, the MCP SDK 42 ms, `libphonenumber-js` 21 ms, Google 11 ms, web push 9 ms. A start writes 727 log lines.
 - **Impact:** 15 times a day the new instance competes for CPU and then answers with unoptimised code: the first call of each hot read takes 1.5–2.4 times its later ones (measured, local). **Free tier** for the 28 s (about 4 s at 1 CPU, estimated); cold code is **any hardware**.
@@ -796,6 +804,8 @@ Line numbers in PERF-031 and later are at commit `e69dab68`.
 - **Effort / priority:** S / P1.
 
 #### PERF-036 A read of more than 101 rows costs a second command nobody counts
+
+**Fixed (LP-379, 2026-12-12).** the four reads, and the tests now count `getMore`.
 
 - **Where:** `training/progress.service.ts:104-109` (sets, workout exercises), `nutrition/nutrition.service.ts:1146` (`readEntries`), `posts/for-you.service.ts` (the pool of 400).
 - **Evidence (measured, local, the server's log):** MongoDB's first batch is 101 documents; the rest comes with `getMore`. 918 commands of the hot requests included 39 `getMore`s (21 for sets, 14 for workout exercises), which neither `request-timing.ts` nor part 1's tracer counts.
@@ -830,6 +840,8 @@ Line numbers in PERF-031 and later are at commit `e69dab68`.
 
 #### PERF-038 Thirty-one indexes only cost
 
+**Fixed (LP-379, 2026-12-12).** removed from the schemas and dropped by name at the next start.
+
 - **Where:** the collections and indexes are listed in section 5. Most come from `@Prop({ index: true }) userId` on a schema that also declares `{userId, …}`.
 - **Evidence (measured, local):** 24 indexes are the beginning of another index of the same collection, so Mongo can use the longer one. Seven more serve no query in the code: `meal_entries {foodId}`, `{savedMealId}`, `{cheatMealId}`, `{mealLogId}`, `foods {archived}`, `food_posts {deleted}`, `social_profiles {discoverable}` (each query on those fields also names `userId`). `meal_entries` carries 455 KB of indexes for 352 KB of data, and logging one food updates nine of them.
 - **Impact:** less work per write, less of M0's 0.5 GB, faster builds. Too small to feel. **Any hardware.**
@@ -840,6 +852,8 @@ Line numbers in PERF-031 and later are at commit `e69dab68`.
 
 #### PERF-039 Hot reads build whole Mongoose documents to send a few fields
 
+**Fixed (LP-379, 2026-12-12).** foods, the diary, recipes, weigh-ins and the rates. `GET /auth/me` is one small row and stays as it was.
+
 - **Where:** `nutrition/nutrition.service.ts:240` (every food), `:965` (every weigh-in), `:1146` (diary rows), `:1285`, `:1320` (recipes); `auth/auth.service.ts` `findById` behind `GET /auth/me`; `badges/badges.service.ts:87`; `fx/fx.module.ts:47`, `:126`; `common/owned-crud.service.ts:32` (money lists).
 - **Evidence (measured, local):** 500 rows: 6.66 ms as documents turned into JSON, 2.30 ms with `lean()`, 1.51 ms with `lean()` and three fields. Reading the source: 508 reads are already lean (188 with a projection) and 161 are not.
 - **Impact:** about 4 ms of local CPU per 500 rows, so roughly a quarter of a second on the free tier (estimated: 4 ms × 9 ÷ 0.15); the Food day reads that much. **Any hardware**, modest.
@@ -849,6 +863,8 @@ Line numbers in PERF-031 and later are at commit `e69dab68`.
 - **Effort / priority:** M / P2.
 
 #### PERF-040 The connection pool is left at 100 and starts empty
+
+**Fixed (LP-379, 2026-12-12).** 5 to 20 connections.
 
 - **Where:** `apps/api/src/app/app.module.ts:59-65`.
 - **Evidence (measured, local):** defaults: at most 100, at least 0. A start opens 29, mostly for the index commands. M0 and Flex allow 500 in all, and during a deploy two instances are connected.
@@ -873,6 +889,8 @@ Line numbers in PERF-031 and later are at commit `e69dab68`.
 
 #### PERF-042 Private answers leave without a cache rule, and every answer is hashed
 
+**Fixed (LP-379, 2026-12-12).** a default `private, no-store`, no ETag.
+
 - **Where:** `apps/api/src/app/configure-app.ts` (no default); 23 API files set `no-store` themselves.
 - **Evidence:** `/dashboard`, `/nutrition` and `/loans` answer with an `ETag` and no `Cache-Control` (measured, local). Through the website, Vercel then adds `public, max-age=0, must-revalidate` (measured, production, on `/health`, which has no rule of its own either). The browser may keep those answers on disk and must ask each time; Vercel's own cache did not keep it (`x-vercel-cache: MISS`).
 - **Impact:** a privacy gap rather than a speed one: money and food answers may lie in a browser's disk cache, which this project forbids for the service worker. The hash is spent on every body, and a 304 saves bytes but none of the database work. **Any hardware.**
@@ -895,6 +913,8 @@ Line numbers in PERF-031 and later are at commit `e69dab68`.
 - **Effort / priority:** S / P0.
 
 #### PERF-044 Small costs on every request
+
+**Fixed (LP-379, 2026-12-12).** the key object is made once, the sync counters wait in memory.
 
 - **Where and fix:**
   - `auth/jwt.strategy.ts:32`: the secret is a string, so `jsonwebtoken` first tries to read it as a public key on every request: 24.6 µs against 5.1 µs with `createSecretKey(Buffer.from(secret))` (measured, local). Pass the key object there and at `live/live.ts:84`.
@@ -1241,6 +1261,8 @@ accounts through the traced integration suite. The cause behind many of the coun
 
 #### PERF-068 Batches are saved one row at a time
 
+**Fixed (LP-379, 2026-12-12).** views, feed events, Health hours and other workouts are one write each; the app sends views every 15 s.
+
 - **Where:** `apps/api/src/posts/page-insights.service.ts:93-110` (views: an insert and an update per post), `apps/api/src/posts/feed-metrics.service.ts:140` and `:199-201` (an upsert per event, an `exists` per like, comment or repost), `apps/api/src/training/external-workouts.ts:80-89` (an upsert per workout), `apps/api/src/nutrition/health.service.ts:207` (an update per day), `apps/api/src/training/workout-import.ts:84-137` (per workout: a check, a session, then per exercise a row and its sets).
 - **Evidence:** measured, local: `POST /posts/views` with 10 posts, 6 of them by pages, is 12 operations when all were counted before and up to 18 the first time (6 + 2 per new view, from the code). The rest from the code.
 - **Impact:** views are the one that matters: sent 2 s after a new post is seen, all the way down the feed. Feed measurement runs every 15 s while it is switched on. The others are rare: the first Health sync (90 days is 90 updates in a row), a file import. **Any hardware.**
@@ -1327,6 +1349,8 @@ as in production (`cookie-start.mjs`), and in two days of production's own log.
 
 #### PERF-074 One sign-in stops the whole server for everybody
 
+**Fixed (LP-379, 2026-12-12).** (1) and (2). The cost stays 12: lowering it is the owner's decision (docs/DECISIONS.md).
+
 - **Where:** `bcryptjs` (a JavaScript copy of bcrypt) with cost 12: `apps/api/src/auth/auth.service.ts:37` (the cost), `:49`, `:116`, `:141`, `:254`, `:341`, `:346`, `:349`, `:367`, `apps/api/src/auth/password-reset.service.ts:76`, `apps/api/src/account/account.service.ts:323`. The same hash guards the phone's bank-message token: `apps/api/src/spending/ingest-token.service.ts:63` and `:99`.
 - **Evidence:** production (log, 2026-12-11 and 12): all nine sign-ins took **2.2 to 2.7 s**, a wrong password too, and both sign-ups 2.6 and 2.7 s. Measured locally: one password check is 286 ms of CPU on the main thread, in pieces of about 100 ms. Another request normally takes 0.7 ms; during one sign-in it waits up to 203 ms, during five up to 505 ms. Changing a password hashes three times: 918 ms. Every bank message costs the same for its token: about 285 of the 290 ms of CPU of the route (7 operations).
 - **Impact:** every person in the app waits about two seconds behind each sign-in, sign-up or password change in production. The limit of 30 sign-ins per address in 15 minutes still allows about 70 seconds of a frozen server (estimated: 30 × 2.3 s), so wrong passwords alone can slow the app for everyone. **Any hardware:** on one whole core it is still 0.3 to 0.5 s of nothing else.
@@ -1336,6 +1360,8 @@ as in production (`cookie-start.mjs`), and in two days of production's own log.
 - **Effort / priority:** S / **P0**. Security review.
 
 #### PERF-075 The Numbers and Growth pages would stop the server at 10,000 accounts
+
+**Fixed (LP-379, 2026-12-12).** part (1), one report at a time, kept five minutes. Part (2), the days people were active as rows of their own, is for before about 2,000 accounts.
 
 - **Where:** `apps/api/src/usage/usage.module.ts:208` (`pairs`), `:250` (`rowsPerDay`), `:282-286`, `apps/api/src/analytics/analytics.module.ts:54-66`.
 - **Evidence (measured, local, 10,028 accounts, 90 days):**
@@ -1392,6 +1418,8 @@ as in production (`cookie-start.mjs`), and in two days of production's own log.
 
 #### PERF-079 The weekly look-back reads everybody's food profile every hour
 
+**Fixed (LP-379, 2026-12-12).** all four points but (3), which would save nothing after (1).
+
 - **Where:** `apps/api/src/ai/ai-chat.ts:444-470`.
 - **Evidence (from the code):** every hour, all week, it loads every coach settings row and, for each person who said yes, `nutrition.profile()`, which writes the profile and reads all weigh-ins (PERF-013, PERF-014), only to learn the time zone. Then it finds that it is not Monday morning. The answers are written one after another inside the same loop.
 - **Impact:** today a handful of rows. At 10,000 people with the coach: at least 20,000 operations every hour, over three minutes of M0's whole allowance (estimated). **Grows with users.**
@@ -1432,6 +1460,8 @@ as in production (`cookie-start.mjs`), and in two days of production's own log.
 
 #### PERF-082 Two timers work when nothing changed
 
+**Fixed (LP-379, 2026-12-12).** both.
+
 - **Where:** `apps/api/src/team/team.module.ts:581-613` (`pollRender`), `apps/api/src/live/live.ts:199-206` (`recheckSessions`).
 - **Evidence (from the code):** every two minutes the board asks Render for the last 20 deploys and saves all of them, one after another, changed or not: about 22 operations, 15,000 a day. It also runs where schedules are switched off (`disableSchedules`). Every five minutes the live connection asks the database once per open connection, one after another: 1,000 people online are 1,000 reads.
 - **Fix:** (1) keep the last seen state per commit in memory and save only what changed; stop polling while the newest deploy is finished and no push came (the GitHub webhook says so); honour `disableSchedules`. (2) One `find({_id: {$in}})` per 500 sessions.
@@ -1440,6 +1470,8 @@ as in production (`cookie-start.mjs`), and in two days of production's own log.
 - **Effort / priority:** S / P2.
 
 #### PERF-083 Calls to the photo storage and to Render have no time limit
+
+**Fixed (LP-379, 2026-12-12).** 10 s and 30 s for the photo storage, 10 s for Render.
 
 - **Where:** `apps/api/src/storage/storage.module.ts:83`, `:94`, `:108`, `:118`, `:128`; `apps/api/src/team/team.module.ts:586` and the list of services at `:568`.
 - **Evidence (from the code):** every other outside call has a limit (the AI providers 60 s, Trybe, the food databases, the National Bank). These use `fetch` alone, which waits up to five minutes for an answer.

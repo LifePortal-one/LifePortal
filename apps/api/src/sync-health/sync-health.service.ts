@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, type BeforeApplicationShutdown, type OnModuleDestroy } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import {
@@ -19,6 +19,8 @@ export const SYNC_HEALTH_RETENTION_DAYS = 90;
 const DAY_MS = 86_400_000;
 /** LP-359: the most of one storage event a device may report in one send. */
 export const STORAGE_EVENTS_MAX = 50;
+/** LP-379: counts wait in memory this long, so a busy minute is one write. A crash loses them. */
+export const FLUSH_EVERY_MS = 30_000;
 
 /**
  * One counter (issue #22): a day, a metric, a bounded key, a count. Deliberately nothing else —
@@ -46,13 +48,26 @@ export interface SyncOutcome {
 }
 
 @Injectable()
-export class SyncHealthService {
+export class SyncHealthService implements OnModuleDestroy, BeforeApplicationShutdown {
   private readonly logger = new Logger(SyncHealthService.name);
 
   constructor(
     @InjectModel(SyncHealthDaily.name) private readonly daily: Model<SyncHealthDaily>,
     private readonly access: AccessService,
-  ) {}
+  ) {
+    this.timer = setInterval(() => void this.flush(), FLUSH_EVERY_MS);
+    this.timer.unref?.();
+  }
+  private readonly timer: NodeJS.Timeout;
+  /** `day|metric|key` → how many since the last write. Nothing about who. */
+  private waiting = new Map<string, number>();
+
+  onModuleDestroy() {
+    clearInterval(this.timer);
+  }
+  beforeApplicationShutdown(): Promise<void> {
+    return this.flush();
+  }
 
   /**
    * Counts one write. Never awaited by the request and never throws: a counter must not slow or
@@ -81,25 +96,35 @@ export class SyncHealthService {
 
   private add(counts: [SyncHealthMetric, string, number][], now: Date): void {
     const day = now.toISOString().slice(0, 10);
-    const expiresAt = new Date(Date.parse(`${day}T00:00:00Z`) + (SYNC_HEALTH_RETENTION_DAYS + 1) * DAY_MS);
-    void this.daily
+    for (const [metric, key, count] of counts) {
+      const name = `${day}|${metric}|${key}`;
+      this.waiting.set(name, (this.waiting.get(name) ?? 0) + count);
+    }
+  }
+
+  /** Writes what was counted since the last time, as one write. */
+  async flush(): Promise<void> {
+    const counts = [...this.waiting];
+    if (!counts.length) return;
+    this.waiting = new Map();
+    await this.daily
       .bulkWrite(
-        counts.map(([metric, key, count]) => ({
-          updateOne: {
-            filter: { day, metric, key },
-            update: { $inc: { count }, $setOnInsert: { expiresAt } },
-            upsert: true,
-          },
-        })),
+        counts.map(([name, count]) => {
+          const [day, metric, key] = name.split('|');
+          const expiresAt = new Date(Date.parse(`${day}T00:00:00Z`) + (SYNC_HEALTH_RETENTION_DAYS + 1) * DAY_MS);
+          return { updateOne: { filter: { day, metric, key }, update: { $inc: { count }, $setOnInsert: { expiresAt } }, upsert: true } };
+        }),
         { ordered: false },
       )
-      .catch((error: unknown) => this.logger.warn(`could not count a write: ${(error as Error).message}`));
+      .catch((error: unknown) => this.logger.warn(`could not write the counts: ${(error as Error).message}`));
   }
 
   /** The team (spec 049). */
   async report(userId: string, range: number, now = new Date()): Promise<SyncHealthReport> {
     await this.access.requireTeam(userId);
     if (!SYNC_HEALTH_RANGES.includes(range as SyncHealthRange)) throw new BadRequestException('Unknown range.');
+    // What this server counted in the last half minute belongs on the page too.
+    await this.flush();
     const to = now.toISOString().slice(0, 10);
     const from = addDays(to, -(range - 1));
     const rows = await this.daily

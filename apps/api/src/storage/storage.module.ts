@@ -3,6 +3,10 @@ import { AwsClient } from 'aws4fetch';
 import { CONFIG, type AppConfig } from '../config/configuration';
 
 /** How long an upload link works. The browser starts the upload straight away. */
+/** LP-379: the longest to wait for the storage, so a save never hangs with it: a question, and a file. */
+const ASK_MS = 10_000;
+const MOVE_MS = 30_000;
+const within = (ms: number) => AbortSignal.timeout(ms);
 const UPLOAD_SECONDS = 15 * 60;
 /** Read links live 1–2 hours: signed at the start of the hour, valid for two. */
 const READ_SECONDS = 2 * 60 * 60;
@@ -80,7 +84,7 @@ export class StorageService {
   }
   /** The stored object's size and type, or null when it does not exist. */
   async head(key: string): Promise<StoredObject | null> {
-    const response = await this.require().fetch(this.url(key), { method: 'HEAD' });
+    const response = await this.require().fetch(this.url(key), { method: 'HEAD', signal: within(ASK_MS) });
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`Storage HEAD failed with ${response.status}.`);
     return {
@@ -93,6 +97,7 @@ export class StorageService {
     const { bucket } = this.config.storage!;
     const response = await this.require().fetch(this.url(to), {
       method: 'PUT',
+      signal: within(ASK_MS),
       headers: {
         'x-amz-copy-source': `/${bucket}/${from.split('/').map(encodeURIComponent).join('/')}`,
       },
@@ -105,7 +110,7 @@ export class StorageService {
    * before and while reading, so a larger object is refused rather than loaded.
    */
   async read(key: string, maxBytes: number): Promise<Uint8Array | null> {
-    const response = await this.require().fetch(this.url(key), { method: 'GET' });
+    const response = await this.require().fetch(this.url(key), { method: 'GET', signal: within(MOVE_MS) });
     if (response.status === 404) return null;
     if (!response.ok) throw new Error(`Storage GET failed with ${response.status}.`);
     if (Number(response.headers.get('content-length') ?? 0) > maxBytes) throw new Error('Stored object is larger than allowed.');
@@ -117,6 +122,7 @@ export class StorageService {
   async write(key: string, contentType: string, bytes: Uint8Array): Promise<void> {
     const response = await this.require().fetch(this.url(key), {
       method: 'PUT',
+      signal: within(MOVE_MS),
       headers: { 'content-type': contentType, 'content-length': String(bytes.length) },
       body: Buffer.from(bytes) as unknown as BodyInit,
     });
@@ -125,7 +131,7 @@ export class StorageService {
   /** Deletes an object. A missing one counts as deleted. Never throws. */
   async delete(key: string): Promise<boolean> {
     try {
-      const response = await this.require().fetch(this.url(key), { method: 'DELETE' });
+      const response = await this.require().fetch(this.url(key), { method: 'DELETE', signal: within(ASK_MS) });
       if (response.ok || response.status === 404) return true;
       this.log.warn(`Storage DELETE failed with ${response.status}.`);
     } catch (error) {

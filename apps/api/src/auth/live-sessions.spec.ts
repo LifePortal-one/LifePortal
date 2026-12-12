@@ -95,3 +95,14 @@ describe('a pair not used yet (LP-382)', () => {
     expect(f.findOne).toHaveBeenCalledTimes(3);
   });
 });
+
+it('finds which of 1,200 sign-ins are over in three reads (LP-379)', async () => {
+  const ids = Array.from({ length: 1200 }, (_, n) => n.toString(16).padStart(24, '0'));
+  const over = new Set([ids[3], ids[700]]);
+  const find = jest.fn((filter: { _id: { $in: string[] } }) => ({
+    select: () => ({ lean: async () => filter._id.$in.filter((id) => !over.has(id)).map((_id) => ({ _id })) }),
+  }));
+  const service = new SessionsService({ find } as never);
+  expect([...(await service.ended([...ids, 'not-an-id'], now))].sort()).toEqual([ids[3], ids[700], 'not-an-id'].sort());
+  expect(find).toHaveBeenCalledTimes(3);
+});

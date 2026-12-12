@@ -31,6 +31,23 @@ export const baseSchemaOptions: SchemaOptions = {
   },
 };
 
+/**
+ * LP-379: a row read with `lean()` as `toJSON()` above would send it, at about a third of the cost.
+ * `lean()` fills in no schema default, so a caller whose schema has any passes them; never a 0
+ * for an optional number, where missing means "not said".
+ */
+export function plainRow<T>(row: unknown, defaults?: Partial<T>): T {
+  const { _id, createdAt, updatedAt, ...rest } = row as { _id: unknown; createdAt?: unknown; updatedAt?: unknown };
+  const day = (value: unknown) => (value instanceof Date ? value.toISOString() : value);
+  return {
+    ...defaults,
+    ...rest,
+    ...(createdAt === undefined ? {} : { createdAt: day(createdAt) }),
+    ...(updatedAt === undefined ? {} : { updatedAt: day(updatedAt) }),
+    id: String(_id),
+  } as T;
+}
+
 /** `YYYY-MM-DD`. Applied to every stored calendar date so bad input never reaches Mongo. */
 export const DAY_STRING_MATCH: [RegExp, string] = [
   /^\d{4}-\d{2}-\d{2}$/,

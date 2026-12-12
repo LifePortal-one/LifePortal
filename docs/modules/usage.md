@@ -159,3 +159,10 @@ row holds, codes sent, and the report.
 `libs/shared/domain/src/lib/usage.spec.ts` (counts, windows, retention, an empty app) and
 `apps/api/src/usage/usage.module.spec.ts` (sources exist, kinds, developer only, no id in the
 answer). The aggregation itself runs only against a real database.
+
+## Reports are made once (LP-379)
+
+Numbers and the Growth report read every account's history. `KeptReports` makes one at a time, hands
+the same one to whoever asks again within five minutes, and never keeps one that failed. From about
+2,000 accounts the days people were active should be kept as their own rows instead
+(`docs/performance/audit.md`, PERF-075).

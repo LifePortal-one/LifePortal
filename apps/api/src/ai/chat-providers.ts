@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger } from '@nestjs/common';
-import Anthropic from '@anthropic-ai/sdk';
+import type Anthropic from '@anthropic-ai/sdk';
+import { anthropicSdk } from './anthropic-sdk';
 import type { AiEffort, MealGuessModel, MealGuessProvider } from '@life-portal/shared-types';
 import { aiCallCostMicros, meteredTokens } from '@life-portal/shared-domain';
 import { CONFIG, type AppConfig } from '../config/configuration';
@@ -197,7 +198,7 @@ export class AnthropicChat implements ChatProvider {
   }
 
   async turn(model: MealGuessModel, turn: ChatTurn, execute: ToolExecutor): Promise<ChatTurnResult> {
-    this.client ??= new Anthropic({ ...(this.config.anthropicApiKey ? { apiKey: this.config.anthropicApiKey } : {}), timeout: 60_000, maxRetries: 1 });
+    this.client ??= new (anthropicSdk())({ ...(this.config.anthropicApiKey ? { apiKey: this.config.anthropicApiKey } : {}), timeout: 60_000, maxRetries: 1 });
     let strictLeft = ANTHROPIC_STRICT_TOOLS;
     const tools: Anthropic.ToolUnion[] = turn.tools.map((tool) => {
       const strict = (tool.strict ?? true) && strictLeft > 0;
@@ -271,9 +272,9 @@ export class AnthropicChat implements ChatProvider {
         messages.push({ role: 'user', content: results });
       }
     } catch (error) {
-      if (error instanceof Anthropic.RateLimitError) throw new Error('Anthropic is rate-limiting us. Try again in a minute.');
-      if (error instanceof Anthropic.AuthenticationError) throw new Error('Anthropic refused the credentials.');
-      if (error instanceof Anthropic.APIError) {
+      if (error instanceof anthropicSdk().RateLimitError) throw new Error('Anthropic is rate-limiting us. Try again in a minute.');
+      if (error instanceof anthropicSdk().AuthenticationError) throw new Error('Anthropic refused the credentials.');
+      if (error instanceof anthropicSdk().APIError) {
         // The detail is for whoever runs the server; the person sees the short form.
         new Logger('AnthropicChat').warn(`Anthropic ${error.status}: ${error.message.slice(0, 300)}`);
         throw new Error(`Anthropic answered ${error.status ?? 'with an error'}.`);

@@ -42,7 +42,8 @@ is running, else passed; a re-run or a later run of the failed workflow replaces
 production deployment status through GitHub: building/ready/failed) and `api` (Render: building/
 live/failed). The webhook (`POST /api/team/github`) needs the events Pushes, Workflow runs and
 Deployment statuses, content type JSON and the secret from Menu → Team integrations. Render is
-polled every two minutes (`@Cron`) once a key and service are chosen there.
+polled every two minutes (`@Cron`) once a key and service are chosen there. Only deploys
+that changed since the last look are saved (LP-379), and nothing is asked with `DISABLE_SCHEDULES`.
 
 ## Assistants
 

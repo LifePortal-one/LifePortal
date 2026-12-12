@@ -24,7 +24,7 @@ export interface AttachedMedia {
 }
 @Schema({ ...baseSchemaOptions, collection: 'food_posts' })
 export class FoodPostRecord {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   @Prop({ required: true }) requestId!: string;
   /** Present exactly when the post carries food. Text and media posts have neither. */
   @Prop() previewHash?: string;
@@ -51,7 +51,7 @@ export class FoodPostRecord {
   /** Who may read a link-only post besides its author: people sent it, or who opened the link. */
   @Prop({ type: [String], default: undefined }) linkViewers?: string[];
   @Prop({ default: 1 }) version!: number;
-  @Prop({ default: false, index: true }) deleted!: boolean;
+  @Prop({ default: false }) deleted!: boolean;
   /**
    * Set on a repost: the original post's id, and nothing else of its own (no title, caption,
    * food or media). Its `requestId` is `repost:<original id>`, so one member reposts a post once.
@@ -91,7 +91,7 @@ FoodPostSchema.index({ repostOf: 1, createdAt: -1 }, { sparse: true });
 FoodPostSchema.index({ audience: 1, createdAt: -1, _id: -1 });
 @Schema({ ...baseSchemaOptions, collection: 'post_reports' })
 export class PostReportRecord {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   @Prop({ required: true }) postId!: string;
   @Prop({ type: String, enum: REPORT_REASONS, required: true })
   reason!: ReportReason;

@@ -91,26 +91,35 @@ export class PageInsightsService {
       ]),
     );
     const day = utcDay(now);
-    let counted = 0;
+    const seen: { key: string; postId: string; pageId: string }[] = [];
     for (const row of rows) {
       const managers = pages.get(row.userId);
       if (!managers || managers.includes(viewerId)) continue;
       const postId = String(row._id);
       const key = createHmac('sha256', this.secret).update(`${viewerId}:${postId}:${day}`).digest('base64url');
-      try {
-        await this.keys.create({ key, expiresAt: new Date(now.getTime() + KEY_DAYS * 86_400_000) });
-      } catch (error) {
-        if ((error as { code?: number }).code === 11000) continue;
-        throw error;
-      }
-      await this.daily.updateOne(
-        { postId, day },
-        { $inc: { count: 1 }, $setOnInsert: { pageId: row.userId, expiresAt: new Date(now.getTime() + DAILY_DAYS * 86_400_000) } },
-        { upsert: true },
-      );
-      counted++;
+      seen.push({ key, postId, pageId: row.userId });
     }
-    return { counted };
+    if (!seen.length) return { counted: 0 };
+    // LP-379: all keys in one write. Only the ones it made are new: the unique key decides, as when
+    // each was sent alone, also between two requests at once.
+    const expiresAt = new Date(now.getTime() + KEY_DAYS * 86_400_000);
+    const { upsertedIds } = await this.keys.bulkWrite(
+      seen.map(({ key }) => ({ updateOne: { filter: { key }, update: { $setOnInsert: { expiresAt } }, upsert: true } })),
+      { ordered: false },
+    );
+    const fresh = Object.keys(upsertedIds).map((index) => seen[Number(index)]);
+    if (fresh.length)
+      await this.daily.bulkWrite(
+        fresh.map(({ postId, pageId }) => ({
+          updateOne: {
+            filter: { postId, day },
+            update: { $inc: { count: 1 }, $setOnInsert: { pageId, expiresAt: new Date(now.getTime() + DAILY_DAYS * 86_400_000) } },
+            upsert: true,
+          },
+        })),
+        { ordered: false },
+      );
+    return { counted: fresh.length };
   }
 
   /** The page's insights, for one of its managers (or the page itself, for its assistant). */

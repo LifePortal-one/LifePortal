@@ -52,4 +52,18 @@ describe('page insights', () => {
     expect((await api.call(beka, 'GET', `/page-insights/${page.id}`)).status).toBe(403);
     expect((await api.call(gio, 'GET', `/page-insights/${page.id}`, undefined, as(other.id))).status).toBe(403);
   });
+
+  it('saves ten views in a few commands, and the same ten again count nothing (LP-379)', async () => {
+    const owner = await api.account('owner');
+    const viewer = await api.account('viewer');
+    const page = (await api.call<PageSummary>(owner, 'POST', '/pages', { name: 'Ten', username: `ten-${randomUUID().slice(0, 6)}`, bio: '' })).body;
+    const ids: string[] = [];
+    for (let n = 0; n < 10; n += 1)
+      ids.push((await api.call<FoodPost>(owner, 'POST', '/posts', { requestId: randomUUID(), title: `Post ${n}`, caption: '', audience: 'public' }, as(page.id))).body.id);
+    const first = await api.counted(() => api.call<{ counted: number }>(viewer, 'POST', '/posts/views', { ids }));
+    expect(first.result.body.counted).toBe(10);
+    expect(first.commands.length).toBeLessThanOrEqual(8);
+    expect((await api.call<{ counted: number }>(viewer, 'POST', '/posts/views', { ids: [...ids, ids[0]] })).body.counted).toBe(0);
+    expect((await api.call<PageInsights>(owner, 'GET', `/page-insights/${page.id}`)).body.totals.views).toBe(10);
+  });
 });

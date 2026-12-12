@@ -116,6 +116,50 @@ describe('IdempotencyInterceptor (spec 027)', () => {
     expect(taken.runs()).toBe(1);
   });
 
+  it('answers before the answer is stored, and shutdown waits for it (LP-379)', async () => {
+    const f = fixture();
+    const update = f.keys.updateOne.bind(f.keys);
+    let release = () => undefined as void;
+    f.keys.updateOne = (async (...args: Parameters<typeof update>) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      return update(...args);
+    }) as never;
+    expect(await f.call(() => 'saved').result).toBe('saved');
+    expect(f.keys.docs[0]['state']).toBe('running');
+    // A repeat that comes meanwhile waits for it rather than being refused.
+    const again = f.call(() => 'twice');
+    let stopped = false;
+    const stop = f.interceptor.beforeApplicationShutdown().then(() => (stopped = true));
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    expect(stopped).toBe(false);
+    release();
+    await stop;
+    expect(f.keys.docs[0]['state']).toBe('done');
+    expect(await again.result).toBe('saved');
+    expect(again.runs()).toBe(0);
+  });
+
+  it('a write whose answer cannot be stored is never run again at once (LP-379)', async () => {
+    const f = fixture();
+    const update = f.keys.updateOne.bind(f.keys);
+    let failures = 1;
+    f.keys.updateOne = (async (...args: Parameters<typeof update>) => {
+      if (failures-- > 0) throw new Error('database away');
+      return update(...args);
+    }) as never;
+    expect(await f.call(() => 'one').result).toBe('one');
+    const second = f.call(() => 'two');
+    expect(await second.result).toBe('one');
+    expect(second.runs()).toBe(0);
+
+    failures = 2;
+    const key = 'op-0002-abcdef';
+    expect(await f.call(() => 'three', { key }).result).toBe('three');
+    const third = f.call(() => 'four', { key });
+    await expect(third.result).rejects.toBeInstanceOf(ConflictException);
+    expect(third.runs()).toBe(0);
+  });
+
   it('ignores reads, missing keys and anonymous requests, and refuses a malformed key', async () => {
     const f = fixture();
     expect(await f.call(() => 'read', { method: 'GET' }).result).toBe('read');

@@ -52,7 +52,7 @@ const requiredNutrientField = {
 
 @Schema({ ...baseSchemaOptions, collection: 'foods' })
 export class Food {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   @Prop({ required: true, trim: true, maxlength: 160 }) name!: string;
   @Prop({ trim: true, maxlength: 120 }) brand?: string;
   @Prop({ required: true, enum: FOOD_UNITS, default: 'g' }) unit!: string;
@@ -84,7 +84,7 @@ export class Food {
    * A food that has already been logged is archived rather than deleted: the log keeps its
    * snapshot either way, but the picker has to stay clean and the history readable.
    */
-  @Prop({ default: false, index: true }) archived!: boolean;
+  @Prop({ default: false }) archived!: boolean;
   @Prop({ maxlength: 500 }) notes?: string;
   /** Whether this food is visible to other users. Defaults to user's defaultFoodVisibility. */
   @Prop({ required: true, enum: FOOD_VISIBILITY, default: 'private' })
@@ -141,24 +141,24 @@ export const EntryFactsSchema = SchemaFactory.createForClass(EntryFactsSub);
 
 @Schema({ ...baseSchemaOptions, collection: 'meal_entries' })
 export class MealEntry {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   /** Supplied by the client from its own clock and the day-start hour, never derived here. */
   @Prop(requiredDayField) day!: string;
   @Prop({ required: true, enum: MEAL_SLOTS }) slot!: string;
-  @Prop({ required: true, index: true }) foodId!: string;
+  @Prop({ required: true }) foodId!: string;
   /** Base units eaten. */
   @Prop({ required: true, min: 1, max: 20_000, validate: integerValidator })
   amount!: number;
   @Prop({ required: true, enum: FOOD_UNITS }) unit!: string;
   @Prop({ type: EntryFactsSchema, required: true }) facts!: EntryFactsSub;
   /** Set when the entry came from a saved meal, so the group can be undone together. */
-  @Prop({ index: true }) savedMealId?: string;
+  @Prop() savedMealId?: string;
   /** Set when the entry came from the cheat-day queue. */
-  @Prop({ index: true }) cheatMealId?: string;
+  @Prop() cheatMealId?: string;
   /** Spec 042: the line of a meal plan this was logged from. Set by the server, never by a request. */
   @Prop() planEntryId?: string;
   /** Spec 044: the meals logged together from one recipe share it. */
-  @Prop({ type: String, index: true }) mealLogId?: string;
+  @Prop({ type: String }) mealLogId?: string;
   /** Spec 044: how many of the recipe's servings that logging was. */
   @Prop({ type: Number }) mealServings?: number;
   @Prop({ maxlength: 300 }) note?: string;
@@ -167,7 +167,6 @@ export class MealEntry {
 }
 
 export const MealEntrySchema = SchemaFactory.createForClass(MealEntry);
-MealEntrySchema.index({ userId: 1, day: -1 });
 MealEntrySchema.index({ userId: 1, day: 1, slot: 1 });
 // LP-378: how often and when each food was eaten, answered without opening an entry.
 MealEntrySchema.index({ userId: 1, foodId: 1, day: 1 });
@@ -192,7 +191,7 @@ export const SavedMealComponentSchema = SchemaFactory.createForClass(
  */
 @Schema({ ...baseSchemaOptions, collection: 'saved_meals' })
 export class SavedMeal {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   @Prop() postImportKey?: string;
   @Prop({ required: true, trim: true, maxlength: 120 }) name!: string;
   @Prop({ enum: MEAL_SLOTS }) defaultSlot?: string;
@@ -275,7 +274,7 @@ export const NutritionProfileSchema =
 
 @Schema({ ...baseSchemaOptions, collection: 'weigh_ins' })
 export class WeighIn {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   @Prop(requiredDayField) day!: string;
   @Prop({
     required: true,
@@ -306,7 +305,7 @@ WeighInSchema.index({ userId: 1, day: 1 }, { unique: true });
 
 @Schema({ ...baseSchemaOptions, collection: 'cheat_meals' })
 export class CheatMeal {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   @Prop({ required: true }) foodId!: string;
   @Prop({ required: true, min: 1, max: 20_000, validate: integerValidator })
   amount!: number;

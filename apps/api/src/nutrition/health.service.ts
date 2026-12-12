@@ -206,11 +206,12 @@ export class HealthService {
       const day = row.start.slice(0, 10);
       groups.set(day, [...(groups.get(day) ?? []), row]);
     }
-    for (const [day, samples] of groups) {
+    // LP-379: one write however many days: the first sync sends 90.
+    const writes = [...groups].map(([day, samples]) => {
       const identities = samples.map((s) => `${s.type}:${s.source}:${s.id}`);
-      await this.days.updateOne(
-        { userId, connectionId, day },
-        [
+      return { updateOne: {
+        filter: { userId, connectionId, day },
+        update: [
           {
             $set: {
               connectionId: { $literal: connectionId },
@@ -231,9 +232,10 @@ export class HealthService {
             },
           },
         ],
-        { upsert: true, updatePipeline: true },
-      );
-    }
+        upsert: true,
+      } };
+    });
+    if (writes.length) await this.days.collection.bulkWrite(writes, { ordered: false });
   }
 }
 

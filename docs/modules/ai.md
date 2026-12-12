@@ -380,6 +380,8 @@ person's Training screens show them and nothing of anyone else's.
   replace id, small steps). Counted like any chat message; a turn that fails (allowance, consent,
   provider) is skipped until next week. `coachReview` is a personal reminder (`remind()`), generic
   on the lock screen. `PUT /ai/chat/review {on}` turns it off; `POST /ai/chat/review` runs it now.
+  The hourly job asks nothing while it is Monday morning nowhere on earth, reads everybody's time
+  zone at once, and has three answers on the way at most (LP-379).
 - **Progress while waiting** (LP-198): each tool call adds a short label (`stepLabel()`: "Reading
   your training", "Finding bench press, row", "Building Push/Pull") to an in-memory entry for the
   person's turn, removed when the turn ends. `GET /ai/chat/progress` (no-store) returns `{ steps }`;

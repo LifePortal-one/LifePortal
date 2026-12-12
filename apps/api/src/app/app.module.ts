@@ -53,6 +53,7 @@ import { MediaModule } from '../media/media.module';
 import { IdempotencyModule } from '../idempotency/idempotency.module';
 import { LiveModule } from '../live/live';
 import { ShellModule } from '../shell/shell.module';
+import { SchemaSync, schemaSyncOn } from './schema-sync';
 
 @Module({
   imports: [
@@ -62,6 +63,12 @@ import { ShellModule } from '../shell/shell.module';
         uri: loadConfig().mongoUri,
         // Fail fast on a bad URI rather than hanging the first request for 30 seconds.
         serverSelectionTimeoutMS: 10_000,
+        // LP-379: a few connections ready before the first request, and never the driver's 100:
+        // one process cannot keep more than these busy, and two run at once during a deploy.
+        minPoolSize: 5,
+        maxPoolSize: 20,
+        // `SchemaSync` builds the indexes there, only when they changed.
+        ...(schemaSyncOn() ? { autoIndex: false, autoCreate: false } : {}),
       }),
     }),
     ScheduleModule.forRoot(),
@@ -115,6 +122,7 @@ import { ShellModule } from '../shell/shell.module';
     PagesModule,
   ],
   providers: [
+    SchemaSync,
     // Guarding globally means a new controller ships authenticated unless it opts out with
     // `@Public()`, rather than the other way round.
     { provide: APP_GUARD, useClass: JwtAuthGuard },

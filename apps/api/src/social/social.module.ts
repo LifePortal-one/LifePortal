@@ -94,7 +94,7 @@ class SocialProfile {
   username!: string;
   @Prop({ required: true, trim: true }) displayName!: string;
   @Prop({ default: '' }) bio!: string;
-  @Prop({ default: false, index: true }) discoverable!: boolean;
+  @Prop({ default: false }) discoverable!: boolean;
   /** The profile photo's storage key. Never leaves the API: responses carry a signed `avatarUrl`. */
   @Prop() avatarKey?: string;
   /** Spec 048: a preset wallpaper's id, or (never both) the storage key of the person's own. */

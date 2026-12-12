@@ -1,5 +1,5 @@
 import 'dotenv/config';
-import * as bcrypt from 'bcryptjs';
+import { hashPassword } from '../common/password-hash';
 import mongoose from 'mongoose';
 import { loadConfig } from '../config/configuration';
 import { seedFoods } from './foods';
@@ -52,7 +52,7 @@ async function main(): Promise<void> {
     {
       email: EMAIL,
       name: NAME,
-      passwordHash: await bcrypt.hash(PASSWORD, 12),
+      passwordHash: await hashPassword(PASSWORD),
       roles: ['owner'],
     },
   );

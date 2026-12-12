@@ -25,7 +25,7 @@ import { Cron } from '@nestjs/schedule';
 import { InjectModel, MongooseModule, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Type } from 'class-transformer';
 import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, ValidateIf, ValidateNested } from 'class-validator';
-import { Model, Types, isValidObjectId } from 'mongoose';
+import { Model, Types, isValidObjectId, type AnyBulkWriteOperation } from 'mongoose';
 import { z } from 'zod';
 import {
   TEAM_AI_VERDICTS,
@@ -566,7 +566,7 @@ export class TeamService implements OnModuleInit {
   }
 
   private async renderServices(key: string): Promise<{ id: string; name: string }[]> {
-    const response = await fetch('https://api.render.com/v1/services?limit=50', { headers: { authorization: `Bearer ${key}`, accept: 'application/json' } }).catch(() => null);
+    const response = await fetch('https://api.render.com/v1/services?limit=50', { headers: { authorization: `Bearer ${key}`, accept: 'application/json' }, signal: AbortSignal.timeout(10_000) }).catch(() => null);
     if (!response) throw new BadRequestException('Render could not be reached. Try again in a minute.');
     if (response.status === 401 || response.status === 403) throw new BadRequestException('Render did not accept that key.');
     if (!response.ok) throw new BadRequestException(`Render answered ${response.status}.`);
@@ -578,38 +578,47 @@ export class TeamService implements OnModuleInit {
     return row?.renderKey ? this.open(row.renderKey) : undefined;
   }
 
+  /** LP-379: each commit's deploy as last saved, so a look that finds nothing new saves nothing. */
+  private readonly savedDeploys = new Map<string, string>();
+
   /** Every two minutes: which commits Render has built and which is live. */
   @Cron('0 */2 * * * *', { name: 'team-render-deploys' })
   async pollRender() {
+    if (this.config.disableSchedules) return;
     const row = await this.settings.findOne({ key: SETTINGS_KEY }).lean();
     if (!row?.renderKey || !row.renderServiceId) return;
     try {
       const response = await fetch(`https://api.render.com/v1/services/${row.renderServiceId}/deploys?limit=20`, {
         headers: { authorization: `Bearer ${this.open(row.renderKey)}`, accept: 'application/json' },
+        signal: AbortSignal.timeout(10_000),
       });
       if (!response.ok) throw new Error(`Render answered ${response.status}`);
       const deploys = (await response.json()) as { deploy?: { id?: string; status?: string; commit?: { id?: string; message?: string; createdAt?: string } } }[];
       // Newest first: a commit's newest deploy decides its state.
-      const seen = new Set<string>();
+      const seen = new Map<string, string>();
+      const changed: AnyBulkWriteOperation<TeamCommitRecord>[] = [];
       for (const { deploy } of deploys) {
         const sha = deploy?.commit?.id;
         if (!sha || seen.has(sha)) continue;
-        seen.add(sha);
         const state = renderState(deploy?.status);
-        if (!state) continue;
+        seen.set(sha, `${state}|${deploy?.id}|${row.renderServiceId}`);
+        if (!state || this.savedDeploys.get(sha) === seen.get(sha)) continue;
         const message = deploy?.commit?.message ?? '';
-        await this.commits.updateOne(
-          { sha },
-          {
+        changed.push({ updateOne: {
+          filter: { sha },
+          update: {
             $set: {
               api: state,
               // LP-174: the deploy's own page in Render's dashboard.
               ...(deploy?.id && /^[\w-]+$/.test(deploy.id) ? { apiUrl: `https://dashboard.render.com/web/${row.renderServiceId}/deploys/${deploy.id}` } : {}),
             },
             $setOnInsert: { message, at: deploy?.commit?.createdAt ? new Date(deploy.commit.createdAt) : new Date(), taskNumbers: taskNumbersIn(message) } },
-          { upsert: true },
-        );
+          upsert: true,
+        } });
       }
+      if (changed.length) await this.commits.bulkWrite(changed, { ordered: false });
+      this.savedDeploys.clear();
+      for (const [sha, state] of seen) this.savedDeploys.set(sha, state);
       await this.settings.updateOne({ key: SETTINGS_KEY }, { $set: { renderLastCheckedAt: new Date() }, $unset: { renderError: 1 } });
     } catch (error) {
       await this.settings.updateOne({ key: SETTINGS_KEY }, { $set: { renderError: (error as Error).message.slice(0, 200), renderLastCheckedAt: new Date() } });

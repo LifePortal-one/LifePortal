@@ -203,11 +203,14 @@ export class LiveHub implements OnModuleDestroy {
 
   /** A sign-in that ended (signed out, everywhere, a new password) closes its sockets. */
   private async recheckSessions() {
-    for (const set of [...this.sockets.values()])
-      for (const socket of [...set]) {
-        const live = this.state.get(socket);
-        if (live && !(await this.sessions.isLive(live.userId, live.sessionId).catch(() => true))) socket.close(4001, 'signed out');
-      }
+    const open = [...this.sockets.values()].flatMap((set) => [...set]).flatMap((socket) => {
+      const live = this.state.get(socket);
+      return live ? [{ socket, sessionId: live.sessionId }] : [];
+    });
+    if (!open.length) return;
+    // A read that failed ends nobody's connection.
+    const ended = await this.sessions.ended(open.map((each) => each.sessionId)).catch(() => new Set<string>());
+    for (const each of open) if (ended.has(each.sessionId)) each.socket.close(4001, 'signed out');
   }
 }
 

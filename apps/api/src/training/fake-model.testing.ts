@@ -80,6 +80,7 @@ class FakeQuery<T> implements PromiseLike<T> {
   limit(n: number) { this.limitN = n; return this; }
   skip(n: number) { this.skipN = n; return this; }
   select() { return this; }
+  batchSize(_n: number) { return this; }
   lean<R = T>() { return this as unknown as FakeQuery<R>; }
   private run(): T {
     let rows = this.rows();
@@ -278,7 +279,8 @@ export class FakeModel {
   async bulkWrite(ops: { updateOne: { filter: Filter; update: Record<string, Record<string, unknown>>; upsert?: boolean } }[]) {
     let upsertedCount = 0;
     let modifiedCount = 0;
-    for (const { updateOne } of ops) {
+    const upsertedIds: Record<number, unknown> = {};
+    for (const [index, { updateOne }] of ops.entries()) {
       const doc = this.docs.find((row) => matches(row, updateOne.filter));
       if (doc) {
         this.apply(doc, updateOne.update);
@@ -287,10 +289,11 @@ export class FakeModel {
         const created = { _id: new Types.ObjectId(), ...updateOne.filter, ...(updateOne.update['$setOnInsert'] ?? {}) } as Doc;
         this.apply(created, updateOne.update);
         this.docs.push(created);
+        upsertedIds[index] = created._id;
         upsertedCount++;
       }
     }
-    return { upsertedCount, modifiedCount };
+    return { upsertedCount, modifiedCount, upsertedIds };
   }
 }
 

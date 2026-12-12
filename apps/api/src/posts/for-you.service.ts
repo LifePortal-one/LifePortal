@@ -148,6 +148,7 @@ export class ForYouService {
         .find(this.feed.forYouQuery(filter.excluded))
         .sort({ createdAt: -1, _id: -1 })
         .limit(POOL_SCAN)
+        .batchSize(POOL_SCAN)
         .select(RANKING_FIELDS)
         .lean<PostRow[]>(),
       pageIds.size
@@ -158,6 +159,7 @@ export class ForYouService {
             })
             .sort({ createdAt: -1, _id: -1 })
             .limit(PEOPLE_SCAN)
+            .batchSize(PEOPLE_SCAN)
             .select(RANKING_FIELDS)
             .lean<PostRow[]>()
         : ([] as PostRow[]),

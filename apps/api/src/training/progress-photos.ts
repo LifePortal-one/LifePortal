@@ -19,7 +19,7 @@ type PhotoFile = { key: string; width: number; height: number };
  */
 @Schema({ collection: 'progress_photos', timestamps: true, versionKey: false })
 export class ProgressPhotoRow {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   @Prop({ required: true }) day!: string;
   @Prop({ type: String, enum: PROGRESS_ANGLES }) angle?: ProgressAngle;
   @Prop() sessionId?: string;

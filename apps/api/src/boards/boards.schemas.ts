@@ -18,7 +18,7 @@ import { baseSchemaOptions, dayField, requiredDayField } from '../common/mongoos
  */
 @Schema({ ...baseSchemaOptions, collection: 'boards' })
 export class Board {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   /** Stable slug used in URLs and by the seed, e.g. `epam`. */
   @Prop({ required: true, trim: true, lowercase: true }) key!: string;
   @Prop({ required: true, trim: true }) name!: string;
@@ -36,7 +36,7 @@ BoardSchema.index({ userId: 1, key: 1 }, { unique: true });
 
 @Schema({ ...baseSchemaOptions, collection: 'board_tasks' })
 export class BoardTask {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   @Prop({ required: true, index: true }) boardId!: string;
   @Prop({ required: true, trim: true }) title!: string;
   @Prop() notes?: string;
@@ -102,7 +102,7 @@ export const PersonSchema = SchemaFactory.createForClass(Person);
  */
 @Schema({ ...baseSchemaOptions, collection: 'board_contributions' })
 export class Contribution {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   @Prop({ required: true, index: true }) boardId!: string;
   @Prop({ required: true, enum: CONTRIBUTION_TYPES }) type!: string;
   @Prop({ required: true, trim: true }) title!: string;

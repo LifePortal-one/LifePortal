@@ -9,7 +9,7 @@ import type { NotificationType } from '@life-portal/shared-types';
 
 @Schema({ collection: 'push_devices', timestamps: true, versionKey: false })
 export class PushDevice {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   /**
    * Capability URL for this device, or (LP-134) `fcm:<token>` for the Android app. Either way it
    * addresses one phone: never returned in a response or written to a log.

@@ -9,6 +9,12 @@ let api: TestApi;
 beforeAll(async () => {
   api = await startApi();
 });
+/** LP-379: the counts wait in memory for up to half a minute, so save them before looking. */
+const saved = async () => {
+  await settle();
+  const { SyncHealthService } = await import('../apps/api/src/sync-health/sync-health.service');
+  await api.app.get(SyncHealthService, { strict: false }).flush();
+};
 afterAll(() => api?.close());
 
 const today = () => new Date().toISOString().slice(0, 10);
@@ -25,7 +31,7 @@ it('counts writes, replays, refusals by code and waiting time, and nothing that 
   const stale = await api.call<{ code: string }>(me, 'PUT', '/nutrition/weigh-ins', { day: today(), weightGrams: 73_000, baseVersion: 0 }, { 'Idempotency-Key': `int-${randomUUID()}`, 'X-Queued-Age': 'not a number' });
   expect(stale.body.code).toBe('STALE_EDIT');
   await api.call(me, 'PUT', '/nutrition/weigh-ins', { day: today(), weightGrams: 74_000 }); // no key: not counted
-  await settle();
+  await saved();
 
   const rows = await api.db.collection('sync_health_daily').find().toArray();
   const counts = Object.fromEntries(rows.map((row) => [`${row['metric']}:${row['key']}`, row['count']]));
@@ -62,7 +68,7 @@ it("takes a device's storage counts, and answers 400 to anything that is not one
   for (const body of [{}, { storage: null }, { storage: 'stall' }, { storage: [] }, { storage: [{ stall: 1 }] }, { storage: { bogus: 1 } }, { storage: { stall: 51 } }])
     expect([body, await send(body)]).toEqual([body, 400]);
   expect(await send({ storage: { stall: 2 } })).toBe(204);
-  await settle();
+  await saved();
   const rows = await api.db.collection('sync_health_daily').find({ metric: 'storage' }).toArray();
   expect(rows.map((row) => `${row['key']}:${row['count']}`)).toEqual(['stall:2']);
 });

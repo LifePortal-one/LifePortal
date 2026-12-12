@@ -11,6 +11,8 @@ import { requestMemo } from '../common/request-memo';
 import { getConnectionToken } from '@nestjs/mongoose';
 import type { Connection } from 'mongoose';
 
+const DISTANCE_AFTER_MS = 10_000;
+
 /**
  * Everything `main.ts` does to the app between creating it and listening. Shared with the
  * integration tests (`integration/harness.ts`, issue #22) so they exercise the same prefix, body
@@ -21,7 +23,16 @@ export function configureApp(app: NestExpressApplication, config: AppConfig): vo
   // LP-156: slow calls logged by route pattern, time and query count (no ids, no person).
   app.use(requestTiming());
   app.use(requestMemo());
-  void logDatabaseDistance(app.get<Connection>(getConnectionToken()));
+  // LP-379: once the start itself is over, or the pings wait behind it and measure that instead.
+  setTimeout(() => void logDatabaseDistance(app.get<Connection>(getConnectionToken())), DISTANCE_AFTER_MS).unref();
+  // LP-379: every answer is somebody's: no browser or proxy may keep one unless its route says so
+  // (it sets its own value later). Nothing is kept, so nothing is ever asked "still the same?"
+  // either, and hashing every body for an ETag bought nothing.
+  app.use('/api', (_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('Cache-Control', 'private, no-store');
+    next();
+  });
+  app.set('etag', false);
   // Render terminates TLS one proxy hop away, so `req.ip` must come from that hop's
   // X-Forwarded-For. Needed by the OAuth server and, since #27, by sign-in's per-IP rate limits:
   // without it every request would carry the proxy's address and share one limit. Never trust

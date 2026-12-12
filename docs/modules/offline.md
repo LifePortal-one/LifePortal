@@ -343,6 +343,11 @@ lag low but never runs high by mistake.
   - **Never stored:** no account, hash, path, body or value.
   - **Reading it:** `GET /sync-health?range=7|30|90` and `/settings/sync-health`, developer only.
   - **Troubleshooting:** `docs/runbooks/offline-sync.md`.
+- **Counts wait in memory** (LP-379) and are saved together every 30 seconds, at shutdown and before
+  the report is read, so a write no longer pays for being counted. A crash can lose half a minute of
+  counts, never a write.
+- **The kept answer is saved after it is sent** (LP-379). A repeat that arrives in between waits for
+  that save; a shutdown waits for all of them.
 
 ## Service worker
 
@@ -350,7 +355,6 @@ lag low but never runs high by mistake.
 navigation offline falls back to the same page with any query, then to `/`.
 
 ## UI
-
 - `components/sync-status.tsx`: the header pill (left of the title). Nothing when the outbox is
   empty; otherwise "N waiting", "Offline · N waiting", "Syncing N", "N need attention" or "Sign in
   to sync"; "N changes lost" or "Other account" when only a notice remains. Tapping opens the list with Retry and Discard (confirmed) per item and "Sync now". A

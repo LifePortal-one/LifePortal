@@ -112,6 +112,20 @@ export class SessionsService {
     return true;
   }
 
+  /** LP-379: which of these sign-ins are over, 500 a read: the live connection asks for everyone at once. */
+  async ended(ids: readonly string[], now = new Date()): Promise<Set<string>> {
+    const over = new Set(ids);
+    const valid = [...over].filter((id) => Types.ObjectId.isValid(id));
+    for (let from = 0; from < valid.length; from += 500) {
+      const rows = await this.sessions
+        .find({ _id: { $in: valid.slice(from, from + 500) }, revokedAt: null, expiresAt: { $gt: now } })
+        .select('_id')
+        .lean<{ _id: Types.ObjectId }[]>();
+      for (const row of rows) over.delete(String(row._id));
+    }
+    return over;
+  }
+
   async list(userId: string, currentId: string, now = new Date()): Promise<AuthSessionInfo[]> {
     const rows = await this.sessions
       .find({ userId, revokedAt: null, expiresAt: { $gt: now } })

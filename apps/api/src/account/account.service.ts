@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException, ServiceUnavailableException, UnauthorizedException, Optional } from '@nestjs/common';
 import { Types } from 'mongoose';
-import * as bcrypt from 'bcryptjs';
+import { passwordMatches } from '../common/password-hash';
 import type { AccountExport, DeleteAccountRequest } from '@life-portal/shared-types';
 import { exportRecord, storageKeysIn, nextOwner, pageOwner } from '@life-portal/shared-domain';
 import { CONFIG, type AppConfig } from '../config/configuration';
@@ -325,7 +325,7 @@ export class AccountService {
   private async confirm(user: Row, dto: DeleteAccountRequest, email: string): Promise<void> {
     const hash = user['passwordHash'];
     if (typeof hash === 'string' && hash) {
-      if (!dto.password || !(await bcrypt.compare(dto.password, hash))) {
+      if (!dto.password || !(await passwordMatches(dto.password, hash))) {
         throw new UnauthorizedException({ code: 'WRONG_PASSWORD', message: 'That password is incorrect.' });
       }
       return;

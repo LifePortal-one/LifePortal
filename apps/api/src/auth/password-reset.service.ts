@@ -1,10 +1,10 @@
 import { BadRequestException, Inject, Injectable, Logger, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import * as bcrypt from 'bcryptjs';
+import { hashPassword } from '../common/password-hash';
 import { CONFIG, type AppConfig } from '../config/configuration';
 import { MAILER, type Mailer } from '../mail/mailer';
-import { assertPasswordPolicy, BCRYPT_ROUNDS } from './auth.service';
+import { assertPasswordPolicy } from './auth.service';
 import { passwordResetEmail } from './emails';
 import { EmailTokensService } from './email-tokens.service';
 import { User } from './schemas/user.schema';
@@ -73,7 +73,7 @@ export class PasswordResetService {
     const spent = await this.tokens.consume(token, 'password_reset');
     if (!spent || spent.userId !== pending.userId) return this.invalid(ctx);
 
-    await this.users.updateOne({ _id: spent.userId }, { $set: { passwordHash: await bcrypt.hash(password, BCRYPT_ROUNDS) } });
+    await this.users.updateOne({ _id: spent.userId }, { $set: { passwordHash: await hashPassword(password) } });
     await this.sessions.revokeAll(spent.userId, 'password_reset');
     await this.tokens.voidAll(spent.userId, 'password_reset');
     await this.verification.markVerifiedByReset(spent.userId);

@@ -20,7 +20,7 @@ import {
  */
 @Schema({ ...baseSchemaOptions, collection: 'loans' })
 export class Loan {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   @Prop({ required: true, trim: true }) lender!: string;
   @Prop({ trim: true }) label?: string;
   @Prop(requiredCentsField) principalCents!: number;
@@ -41,7 +41,7 @@ LoanSchema.index({ userId: 1, status: 1, priority: 1 });
 /** A payment that actually happened. */
 @Schema({ ...baseSchemaOptions, collection: 'loan_payments' })
 export class LoanPayment {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   @Prop({ required: true, index: true }) loanId!: string;
   @Prop(requiredCentsField) amountCents!: number;
   @Prop({ required: true, enum: SUPPORTED_CURRENCIES, default: 'USD' }) currency!: string;

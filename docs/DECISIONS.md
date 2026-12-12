@@ -4868,3 +4868,22 @@ code ran, and that the same few answers were read again and again.
 - **How a settled challenge came out is remembered for an hour, in memory only.** It is derived, so
   it is never stored; the cost is that a late correction can take an hour to count for a badge.
 - **`GET /nutrition/entries` has a limit** (92 days). No screen asked for more.
+
+## 2026-12-13: What the server does besides answering (LP-379)
+
+- **Passwords are hashed by a native library on another thread**, not by `bcryptjs` on the one thread
+  that answers everybody. Same algorithm, same cost (12), same stored hashes, nobody signs in again.
+  The CPU it takes is nearly the same, so on a small server a sign-in still slows others a little;
+  it no longer stops them. Lowering the cost to 10 would make it four times cheaper. That trades
+  security for speed, so it is the owner's decision and was not made here.
+- **The bank-message token is SHA-256**, like sign-in sessions: it is 32 random bytes, so a slow hash
+  protected nothing. Old ones change at their first use.
+- **Production builds indexes only when the schemas change.** 426 commands at every start became one
+  read. The price: an index removed from a schema must be listed in `DROPPED_INDEXES`, and one
+  dropped by hand in Atlas comes back only with `FORCE_INDEXES=true`. A test refuses an index that is
+  only the beginning of another.
+- **An answer to a write is sent before it is kept for a repeat.** If the server dies in between, a
+  repeat of that write runs again; what protects the person there is the id the device chose, as
+  before idempotency keys existed. A repeat while it is being saved waits for it.
+- **No answer may be kept by a browser or proxy unless its route says so.** They are private, and an
+  ETag on an answer nobody keeps was CPU for nothing.

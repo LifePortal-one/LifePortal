@@ -449,6 +449,9 @@ Tested in `integration/comment-likes.integration.ts`.
 
 ## Views and page insights (spec 045)
 
+The app sends what was seen every 15 seconds, or when it goes out of sight, and the server saves a
+batch in a few commands however many posts are in it (LP-379).
+
 `apps/api/src/posts/page-insights.service.ts`. **Views are counted for pages' public, live,
 original posts only**, from people (never a page acting, never one of the page's own managers):
 `POST /posts/views {ids}` (up to 50; the web sends feed cards that were on screen, and opened

@@ -23,7 +23,7 @@ in whole or in part, or replace it with a custom purpose.
 | Collection | Purpose |
 | --- | --- |
 | `spend_payments` | One row per payment. What happened, plus the owner's decision. Never what it was for. |
-| `ingest_tokens` | Credentials letting a phone automation submit. bcrypt-hashed, never recoverable. |
+| `ingest_tokens` | Credentials letting a phone automation submit. Kept as `sha256:<hex>` of a 32-byte random secret, never recoverable. One made before LP-379 is a bcrypt hash until the first message that proves it. |
 
 The ladder itself is **not** a collection. It is the cash-flow `expenses` grouped by
 `recurrence.cadence` (principle IV) — there is no second copy of a budget anywhere.

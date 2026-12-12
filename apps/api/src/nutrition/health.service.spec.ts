@@ -10,7 +10,7 @@ function fixture() {
     updateOne: jest.fn(async () => ({})),
     deleteOne: jest.fn(async () => ({})),
   };
-  const days = { updateOne: jest.fn(async () => ({})), deleteMany: jest.fn(async () => ({})), find: jest.fn() };
+  const days = { collection: { bulkWrite: jest.fn(async () => ({})) }, deleteMany: jest.fn(async () => ({})), find: jest.fn() };
   const service = new HealthService(model as never, days as never);
   return { service, model, days };
 }
@@ -24,7 +24,9 @@ describe('HealthService (LP-132)', () => {
     ]);
     // Connecting is implicit: the first upload pairs.
     expect(model.findOneAndUpdate).toHaveBeenCalledWith({ userId: 'accountA' }, { $set: { paired: true } }, { upsert: true, new: true });
-    const [, pipeline] = days.updateOne.mock.calls[0] as unknown as [unknown, { $set: { samples: { $concatArrays: [unknown, { $literal: unknown[] }] } } }[]];
+    const [[{ updateOne: { update: pipeline } }]] = days.collection.bulkWrite.mock.calls[0] as unknown as [
+      { updateOne: { update: { $set: { samples: { $concatArrays: [unknown, { $literal: unknown[] }] } } }[] } }[],
+    ];
     expect(pipeline[0].$set.samples.$concatArrays[1].$literal).toEqual([
       { id: 'steps:2026-12-03T04:00:00.000Z', type: 'steps', source: APPLE_HEALTH_SOURCE, start: '2026-12-03T04:00:00.000Z', end: '2026-12-03T05:00:00.000Z', value: 1200 },
       { id: 'activeEnergy:2026-12-03T04:00:00.000Z', type: 'activeEnergy', source: APPLE_HEALTH_SOURCE, start: '2026-12-03T04:00:00.000Z', end: '2026-12-03T05:00:00.000Z', value: 85.5 },

@@ -109,7 +109,7 @@ const PlanDayChoiceSchema = SchemaFactory.createForClass(PlanDayChoiceSub);
 
 @Schema({ ...baseSchemaOptions, collection: 'meal_plans' })
 export class MealPlanRecord {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   @Prop({ required: true, trim: true, maxlength: MEAL_PLAN_LIMITS.name }) name!: string;
   @Prop({ maxlength: MEAL_PLAN_LIMITS.description }) description?: string;
   @Prop({ type: [MealPlanDaySchema], default: [] }) days!: MealPlanDaySub[];

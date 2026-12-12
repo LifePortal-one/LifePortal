@@ -17,7 +17,7 @@ import { JwtService } from '@nestjs/jwt';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
-import * as bcrypt from 'bcryptjs';
+import { hashPassword, passwordMatches } from '../common/password-hash';
 import { pageHasNoActiveManager } from '@life-portal/shared-domain';
 import { LEGAL_VERSION, SIGNUP_CODE_MINUTES, type RegisterResult, type SignupPending, type SuspendedAccount, type AuthSession, type AuthTokens, type JwtPayload, type RefreshRefusal, type User as UserDto } from '@life-portal/shared-types';
 import { CONFIG, type AppConfig } from '../config/configuration';
@@ -35,8 +35,6 @@ import { accountSuspendedEmail,
 import { PASSWORD_MESSAGES, passwordProblem } from './security/password-policy';
 import { SecurityService, type RequestContext } from './security/security.service';
 
-export const BCRYPT_ROUNDS = 12;
-
 /** LP-48: wrong codes before a sign-up has to start again. */
 const SIGNUP_CODE_TRIES = 5;
 
@@ -47,7 +45,7 @@ const SIGNUP_CODE_TRIES = 5;
  */
 let dummyHash: Promise<string> | undefined;
 function timingDummy(): Promise<string> {
-  dummyHash ??= bcrypt.hash(randomBytes(16).toString('hex'), BCRYPT_ROUNDS);
+  dummyHash ??= hashPassword(randomBytes(16).toString('hex'));
   return dummyHash;
 }
 
@@ -114,7 +112,7 @@ export class AuthService {
     const created = await this.userModel.create({
       email,
       name: dto.name.trim(),
-      passwordHash: await bcrypt.hash(dto.password, BCRYPT_ROUNDS),
+      passwordHash: await hashPassword(dto.password),
       roles: ['owner'],
       cohort: 'production',
       ...(dto.agreed ? { agreedAt: new Date(), agreedVersion: LEGAL_VERSION } : {}),
@@ -139,7 +137,7 @@ export class AuthService {
    */
   private async startSignup(dto: RegisterDto, email: string, ctx: RequestContext): Promise<SignupPending> {
     await this.security.hit(RATE_RULES.registerByEmail, email, ctx);
-    const passwordHash = await bcrypt.hash(dto.password, BCRYPT_ROUNDS);
+    const passwordHash = await hashPassword(dto.password);
     const existing = await this.userModel.findOne({ email }).select('name kind').lean();
     const mailer = this.mailer as Mailer;
     const web = this.config.webBaseUrl as string;
@@ -252,7 +250,7 @@ export class AuthService {
     const user = await this.userModel.findOne({ email }).select('+passwordHash');
 
     const hash = user?.passwordHash ?? (await timingDummy());
-    const matches = await bcrypt.compare(dto.password, hash);
+    const matches = await passwordMatches(dto.password, hash);
     // Spec 040: nobody signs in as a page, whatever its row holds.
     if (!user || !matches || user.kind === 'page') {
       await this.security.record('login_failed', ctx, user ? String(user._id) : undefined);
@@ -339,15 +337,16 @@ export class AuthService {
         message: 'Your account signs in with Google and has no password yet. To add one, use "Forgot password" on the sign-in page.',
       });
     }
-    if (!user || !(await bcrypt.compare(dto.currentPassword, user.passwordHash as string))) {
+    if (!user || !(await passwordMatches(dto.currentPassword, user.passwordHash as string))) {
       await this.security.record('password_change_failed', ctx, userId);
       throw new UnauthorizedException('Your current password is incorrect.');
     }
     assertPasswordPolicy(dto.newPassword, user.email);
-    if (await bcrypt.compare(dto.newPassword, user.passwordHash as string)) {
+    // The current one was just proven, so the two can be compared as they are.
+    if (dto.newPassword === dto.currentPassword) {
       throw new BadRequestException({ code: 'SAME_PASSWORD', message: 'Choose a password different from your current one.' });
     }
-    user.passwordHash = await bcrypt.hash(dto.newPassword, BCRYPT_ROUNDS);
+    user.passwordHash = await hashPassword(dto.newPassword);
     await user.save();
     await this.sessions.revokeAll(userId, 'password_change', sessionId);
     await this.security.record('password_changed', ctx, userId);
@@ -365,7 +364,7 @@ export class AuthService {
     const user = await this.userModel.findById(personId).select('+passwordHash email name kind');
     if (!user || user.kind === 'page') throw new BadRequestException('Unknown account.');
     assertPasswordPolicy(password, user.email);
-    user.passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+    user.passwordHash = await hashPassword(password);
     await user.save();
     await this.sessions.revokeAll(personId, 'password_reset');
     await this.security.record('password_set_by_admin', ctx, personId);

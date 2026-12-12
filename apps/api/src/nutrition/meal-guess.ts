@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, Delete, Get, Param, HttpCode, Inject, Injectable, Post, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import Anthropic from '@anthropic-ai/sdk';
+import type Anthropic from '@anthropic-ai/sdk';
+import { anthropicSdk } from '../ai/anthropic-sdk';
 import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
 import type { Model } from 'mongoose';
@@ -371,7 +372,7 @@ export class AnthropicGuesser implements MealGuesser {
   }
   async ask(model: MealGuessModel, photos: string[], task: PhotoTask): Promise<PhotoAnswer> {
     // Without a key the SDK finds its credentials itself (the federation variables on Render).
-    this.client ??= new Anthropic({ ...(this.config.anthropicApiKey ? { apiKey: this.config.anthropicApiKey } : {}), timeout: 60_000, maxRetries: 1 });
+    this.client ??= new (anthropicSdk())({ ...(this.config.anthropicApiKey ? { apiKey: this.config.anthropicApiKey } : {}), timeout: 60_000, maxRetries: 1 });
     const started = Date.now();
     try {
       const response = await this.client.messages.create({
@@ -403,9 +404,9 @@ export class AnthropicGuesser implements MealGuesser {
       const text = response.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
       return { json: parseJson(text), refused: false, usage };
     } catch (error) {
-      if (error instanceof Anthropic.RateLimitError) throw new Error('Anthropic is rate-limiting us. Try again in a minute.');
-      if (error instanceof Anthropic.AuthenticationError) throw new Error('Anthropic refused the credentials. Check ANTHROPIC_API_KEY, or the federation rule and IDs, on Render.');
-      if (error instanceof Anthropic.APIError) throw new Error(`Anthropic answered ${error.status ?? 'with an error'}.`);
+      if (error instanceof anthropicSdk().RateLimitError) throw new Error('Anthropic is rate-limiting us. Try again in a minute.');
+      if (error instanceof anthropicSdk().AuthenticationError) throw new Error('Anthropic refused the credentials. Check ANTHROPIC_API_KEY, or the federation rule and IDs, on Render.');
+      if (error instanceof anthropicSdk().APIError) throw new Error(`Anthropic answered ${error.status ?? 'with an error'}.`);
       throw error instanceof Error ? error : new Error('Anthropic could not be reached.');
     }
   }

@@ -3,7 +3,7 @@ import { BadRequestException, Body, ConflictException, Controller, ForbiddenExce
 import { InjectModel, MongooseModule, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { IsBoolean, IsIn, IsOptional, IsString, Matches } from 'class-validator';
 import { isValidObjectId, type Model } from 'mongoose';
-import Stripe from 'stripe';
+import type Stripe from 'stripe';
 import { BILLING_CURRENCIES, BILLING_INTERVALS, PLUS_PRICE_DEFAULT, type BillingCheckout, type BillingCurrency, type BillingEnvironment, type BillingInterval, type BillingStatus, type StoreSubscription, type StoreSubscriptionStatus } from '@life-portal/shared-types';
 import { alreadySubscribed, billingEnvironment, noSubscription, notEnding, PaddleGateway, paddlePrice, plusUntil, taggedAccount, taggedCreditOrder, trialUsed, type PaddleEvent, type PaddleSubscription } from './paddle';
 import { RevenueCatGateway, storeCreditPurchases, storeState, type RevenueCatSubscriber } from './revenuecat';
@@ -61,6 +61,9 @@ const PAID_STATUSES = new Set(['active', 'trialing', 'past_due']);
 
 const dayOf = (seconds: number | undefined) => (seconds ? new Date(seconds * 1000).toISOString().slice(0, 10) : undefined);
 
+/** LP-379: read when first needed. Stripe is off, and it took part of every start. */
+const stripeSdk = (): typeof Stripe => require('stripe');
+
 /** Everything we ask of Stripe, in one place, so tests can replace it. */
 @Injectable()
 export class StripeGateway {
@@ -73,7 +76,7 @@ export class StripeGateway {
 
   private stripe(): Stripe {
     if (!this.config.stripe) throw new ServiceUnavailableException({ code: 'BILLING_OFF', message: 'Paying for Plus is not open yet.' });
-    this.client ??= new Stripe(this.config.stripe.secretKey, { maxNetworkRetries: 2, timeout: 20_000 });
+    this.client ??= new (stripeSdk())(this.config.stripe.secretKey, { maxNetworkRetries: 2, timeout: 20_000 });
     return this.client;
   }
 

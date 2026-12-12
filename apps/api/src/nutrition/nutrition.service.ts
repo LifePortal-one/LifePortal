@@ -24,6 +24,7 @@ import {
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { assertFreeId, withId } from '../common/client-id';
+import { plainRow } from '../common/mongoose';
 import { assertBase, atVersion, BUMP, rowDeleted, staleEdit, versionOf } from '../common/row-version';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import type {
@@ -141,21 +142,19 @@ const DEFAULT_PROFILE = {
  * snapshot on a meal entry, which records what was true when the meal was eaten rather than
  * caching a derivation — the reasoning is in `docs/DECISIONS.md`.
  */
+/** LP-379: the driver's first answer is 101 rows; with this a long list is one round trip, not two. */
+const READ_BATCH = 1000;
+
 const isDuplicateKey = (error: unknown) => (error as { code?: number } | null)?.code === 11000;
 
 /** A recipe's written lines: trimmed, empty ones dropped. */
 const cleanLines = (lines?: string[]) => (lines ?? []).map((line) => line.trim()).filter(Boolean);
 
-/** A stored weigh-in as the app gets it: the same fields `toJSON()` gives, from a plain row. */
-function toWeighIn(row: WeighIn & { _id: unknown }): WeighInDto {
-  const { _id, createdAt, updatedAt, ...rest } = row as WeighIn & { _id: unknown; createdAt?: Date; updatedAt?: Date };
-  return {
-    ...rest,
-    id: String(_id),
-    ...(createdAt ? { createdAt: createdAt.toISOString() } : {}),
-    ...(updatedAt ? { updatedAt: updatedAt.toISOString() } : {}),
-  } as unknown as WeighInDto;
-}
+/** A stored weigh-in as the app gets it. */
+const toWeighIn = (row: unknown): WeighInDto => plainRow<WeighInDto>(row);
+
+/** What `FoodSchema` fills in on a document; a plain row of an older food may lack them. */
+const FOOD_DEFAULTS = { unit: 'g', entryMode: 'per_serving', favourite: false, source: 'manual', archived: false, visibility: 'private', privacyVersion: 1 } as const;
 
 @Injectable()
 export class NutritionService {
@@ -296,7 +295,10 @@ export class NutritionService {
    */
   private foodRows(userId: string): Promise<{ food: FoodDto; image?: StoredImage }[]> {
     return perRequest(`foods:${userId}`, async () =>
-      (await this.foods.find({ userId })).map((row) => ({ food: foodJson(row), image: row.image })),
+      (await this.foods.find({ userId }).batchSize(READ_BATCH).lean()).map((row) => {
+        const { image, ...rest } = row;
+        return { food: plainRow<FoodDto>(rest, FOOD_DEFAULTS as Partial<FoodDto>), image };
+      }),
     );
   }
 
@@ -773,6 +775,19 @@ export class NutritionService {
   }
 
   // ---------------------------------------------------------------- profile and weigh-ins
+
+  /** LP-379: many people's time zones at once, 500 a read. Nobody's profile is made by asking. */
+  async timeZonesOf(userIds: readonly string[]): Promise<Map<string, string>> {
+    const zones = new Map<string, string>();
+    for (let from = 0; from < userIds.length; from += 500) {
+      const rows = await this.profiles
+        .find({ userId: { $in: userIds.slice(from, from + 500) } })
+        .select('userId timeZone')
+        .lean<{ userId: string; timeZone?: string }[]>();
+      for (const row of rows) if (row.timeZone) zones.set(row.userId, row.timeZone);
+    }
+    return zones;
+  }
 
   /** Created on first read with defaults, exactly as `SettingsService.get` does. */
   async profile(userId: string): Promise<NutritionProfileDto> {
@@ -1267,8 +1282,10 @@ export class NutritionService {
     }
     const rows = await this.entries
       .find(filter)
-      .sort({ day: -1, createdAt: 1 });
-    return rows.map((row) => this.serializeEntry(row));
+      .sort({ day: -1, createdAt: 1 })
+      .batchSize(READ_BATCH)
+      .lean();
+    return rows.map((row) => decorateEntry(plainRow(row)));
   }
 
   /**
@@ -1457,12 +1474,12 @@ export class NutritionService {
 
   async listSavedMeals(userId: string, foods?: ReadonlyMap<string, FoodDto>): Promise<SavedMealDto[]> {
     const [rows, byId] = await Promise.all([
-      this.savedMeals.find({ userId, archived: false }).sort({ name: 1 }),
+      this.savedMeals.find({ userId, archived: false }).sort({ name: 1 }).lean(),
       foods ?? this.foodsById(userId),
     ]);
 
     return rows.map((row) => {
-      const plain = row.toJSON() as unknown as Omit<
+      const plain = plainRow<SavedMealDto>(row, { components: [], archived: false } as Partial<SavedMealDto>) as unknown as Omit<
         SavedMealDto,
         'components' | 'totals' | 'loggable'
       > & { components: { foodId: string; amount: number }[] };

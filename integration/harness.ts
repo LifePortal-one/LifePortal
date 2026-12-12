@@ -144,7 +144,7 @@ export async function startApi(env: Record<string, string> = {}): Promise<TestAp
     return { id: sub, email, accessToken: login.body.accessToken, refreshToken: login.body.refreshToken };
   };
 
-  const QUIET = /^(hello|ping|endSessions|getMore|killCursors)$/;
+  const QUIET = /^(hello|ping|endSessions|killCursors)$/;
   const counted: TestApi['counted'] = async (work) => {
     let commands: string[] = [];
     let last = Date.now();
@@ -175,6 +175,9 @@ export async function startApi(env: Record<string, string> = {}): Promise<TestAp
     signupCode,
     signUp,
     async close() {
+      // LP-379: counts kept in memory are saved at shutdown, which would bring the dropped database back.
+      const { SyncHealthService } = await import('../apps/api/src/sync-health/sync-health.service');
+      await app.get(SyncHealthService, { strict: false }).flush();
       await db.dropDatabase();
       await app.close();
     },

@@ -62,7 +62,7 @@ const DecisionSchema = SchemaFactory.createForClass(DecisionSub);
  */
 @Schema({ ...baseSchemaOptions, collection: 'spend_payments' })
 export class SpendPayment {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
 
   @Prop(requiredCentsField) amountCents!: number;
 
@@ -133,7 +133,7 @@ SpendPaymentSchema.index({ userId: 1, cardLast4: 1, at: 1 });
 /**
  * A credential letting a phone automation submit on the owner's behalf.
  *
- * Presented as `lp_<tokenId>_<secret>`: embedding the row id means exactly one bcrypt comparison
+ * Presented as `lp_<tokenId>_<secret>`: embedding the row id means exactly one comparison
  * per request however many tokens exist, rather than one per stored token.
  */
 @Schema({ ...baseSchemaOptions, collection: 'ingest_tokens' })
@@ -142,7 +142,7 @@ export class IngestToken {
 
   @Prop({ required: true, trim: true, maxlength: 60 }) label!: string;
 
-  /** bcrypt, as `auth.service.ts` already hashes refresh tokens. Never recoverable. */
+  /** `sha256:<hex>` (LP-379), or bcrypt until an older token is next used. Never recoverable. */
   @Prop({ required: true }) secretHash!: string;
 
   /** Required: no non-expiring credential for a route that writes financial records. */

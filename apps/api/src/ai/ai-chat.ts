@@ -97,7 +97,7 @@ class AiLogCardRow {
 /** One message of a person's AI conversation (owned; deleted with the account or on "Clear"). */
 @Schema({ collection: 'ai_chat_messages', timestamps: true, versionKey: false })
 export class AiChatMessageRow {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   @Prop({ type: String, required: true }) role!: 'user' | 'assistant';
   @Prop({ required: true, maxlength: 8000 }) text!: string;
   @Prop({ type: [SchemaFactory.createForClass(AiLogCardRow)], default: undefined }) cards?: AiLogCardRow[];
@@ -440,20 +440,25 @@ export class AiChatService implements OnModuleInit {
    * Every hour: whoever it is Monday morning (8 to 11) for, in their own time zone, gets the week
    * looked back at once, if they use the coach, are on Plus and have not turned it off. The week
    * is claimed first, so a restart or a second server never sends two.
+   *
+   * LP-379: asks nothing while it is that time nowhere on earth (all but 30 hours of the week), and
+   * then for everybody's time zone in one read.
    */
   @Cron(CronExpression.EVERY_HOUR, { name: 'weekly-look-back' })
   async weeklyReviews(now = new Date()): Promise<number> {
-    const rows = await this.settings.find({ weeklyReview: { $ne: false } }).select('userId consent reviewWeek').lean();
+    if (!lookBackTimeSomewhere(now)) return 0;
+    const rows = (await this.settings.find({ weeklyReview: { $ne: false } }).select('userId consent reviewWeek').lean()).filter((row) =>
+      Object.values(row.consent ?? {}).some(Boolean),
+    );
+    const zones = await this.nutrition.timeZonesOf(rows.map((row) => row.userId));
     let sent = 0;
-    for (const row of rows) {
-      if (!Object.values(row.consent ?? {}).some(Boolean)) continue;
+    const lookBack = async (row: (typeof rows)[number]) => {
       try {
-        const zone = (await this.nutrition.profile(row.userId)).timeZone || 'UTC';
-        const local = localParts(now, zone);
-        if (!local || local.weekday !== 1 || local.hour < 8 || local.hour >= 12 || row.reviewWeek === local.day) continue;
-        if ((await this.ai.tierOf(row.userId, local.day)) === 'free') continue;
+        const local = localParts(now, zones.get(row.userId) || 'UTC');
+        if (!local || local.weekday !== 1 || local.hour < 8 || local.hour >= 12 || row.reviewWeek === local.day) return;
+        if ((await this.ai.tierOf(row.userId, local.day)) === 'free') return;
         const claimed = await this.settings.updateOne({ userId: row.userId, reviewWeek: { $ne: local.day } }, { $set: { reviewWeek: local.day } });
-        if (!claimed.modifiedCount) continue;
+        if (!claimed.modifiedCount) return;
         const result = await this.send(row.userId, local.day, '', undefined, undefined, { review: true });
         void this.notifications.remind({ type: 'coachReview', recipientId: row.userId, targetId: result.messages[1]?.id ?? '' });
         sent += 1;
@@ -461,7 +466,12 @@ export class AiChatService implements OnModuleInit {
         // Out of allowance, no consent for today's provider, a provider error: next week then.
         this.logger.warn(`Weekly look-back skipped: ${error instanceof Error ? error.constructor.name : 'error'}`);
       }
-    }
+    };
+    // Three answers at a time: each is a minute of waiting for the model.
+    const waiting = [...rows];
+    await Promise.all([1, 2, 3].map(async () => {
+      for (let row = waiting.shift(); row; row = waiting.shift()) await lookBack(row);
+    }));
     return sent;
   }
 
@@ -1436,6 +1446,12 @@ const REVIEW_PROMPT = [
   'Propose that change as a card only when the numbers call for it and I would want it: propose_targets, or propose_meal_plan / propose_workout_plan changing my plan (replace id). At most two cards. Change slowly: calories by 100–200 a day, a set or 2.5 kg at a time.',
   'If there is too little to go on (under 3 logged days or no weigh-ins), say what to log this week instead and propose nothing.',
 ].join('\n');
+
+/** Monday 8 to 12 is now in some time zone: clocks run from 12 hours behind UTC to 14 ahead. */
+export function lookBackTimeSomewhere(now: Date): boolean {
+  const day = now.getUTCDay();
+  return day === 1 || (day === 0 && now.getUTCHours() >= 18);
+}
 
 /** The person's Monday, weekday (0 Sunday) and hour where they are, or undefined for a bad zone. */
 function localParts(now: Date, timeZone: string): { day: string; weekday: number; hour: number } | undefined {

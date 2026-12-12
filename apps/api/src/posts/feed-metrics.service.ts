@@ -134,16 +134,19 @@ export class FeedMetricsService {
     if (!events.length) return dropped(0);
 
     const counted = await this.verified(userId, events);
-    const fresh: { postId: string; type: FeedMetricEvent }[] = [];
-    for (const event of counted) {
-      const key = this.hmac('event', userId, event.postId, event.type, day);
-      const result = await this.keys.updateOne(
-        { key },
-        { $setOnInsert: { owner, expiresAt: expiry(now, FEED_METRICS_CONFIG.keyDays) } },
-        { upsert: true },
-      );
-      if (result.upsertedCount) fresh.push(event);
-    }
+    if (!counted.length) return dropped(0);
+    // LP-379: one write for the batch; only the keys it made are events not counted yet.
+    const { upsertedIds } = await this.keys.bulkWrite(
+      counted.map((event) => ({
+        updateOne: {
+          filter: { key: this.hmac('event', userId, event.postId, event.type, day) },
+          update: { $setOnInsert: { owner, expiresAt: expiry(now, FEED_METRICS_CONFIG.keyDays) } },
+          upsert: true,
+        },
+      })),
+      { ordered: false },
+    );
+    const fresh = Object.keys(upsertedIds).map((index) => counted[Number(index)]);
     if (!fresh.length) return dropped(0);
     const allowed = await this.reserve(userId, day, owner, fresh.length, now);
     const accepted = fresh.slice(0, allowed);
@@ -189,6 +192,14 @@ export class FeedMetricsService {
         .map((row) => String(row._id))
         .filter((id) => filter.notInterested.has(id)),
     );
+    // What this person really liked, commented on and reposted, asked once for the whole batch.
+    const of = (type: FeedMetricEvent) => events.filter((event) => event.type === type && visible.has(event.postId)).map((event) => event.postId);
+    const among = async (postIds: string[], read: (postIds: string[]) => PromiseLike<unknown[]>) => new Set(postIds.length ? (await read(postIds)).map(String) : []);
+    const [liked, commented, reposted] = await Promise.all([
+      among(of('like'), (postIds) => this.likes.distinct('postId', { postId: { $in: postIds }, userId })),
+      among(of('comment'), (postIds) => this.comments.distinct('postId', { postId: { $in: postIds }, userId, deleted: false })),
+      among(of('repost'), (postIds) => this.posts.distinct('repostOf', { userId, repostOf: { $in: postIds }, deleted: { $ne: true } })),
+    ]);
     const out: typeof events = [];
     for (const event of events) {
       if (event.type === 'notInterested') {
@@ -196,9 +207,9 @@ export class FeedMetricsService {
         continue;
       }
       if (!visible.has(event.postId)) continue;
-      if (event.type === 'like' && !(await this.likes.exists({ postId: event.postId, userId }))) continue;
-      if (event.type === 'comment' && !(await this.comments.exists({ postId: event.postId, userId, deleted: false }))) continue;
-      if (event.type === 'repost' && !(await this.posts.exists({ userId, repostOf: event.postId, deleted: { $ne: true } }))) continue;
+      if (event.type === 'like' && !liked.has(event.postId)) continue;
+      if (event.type === 'comment' && !commented.has(event.postId)) continue;
+      if (event.type === 'repost' && !reposted.has(event.postId)) continue;
       out.push(event);
     }
     return out;

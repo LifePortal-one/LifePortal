@@ -10,6 +10,8 @@ import { api } from './api';
 const waiting = new Set<string>();
 const sentToday = new Set<string>();
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** LP-379: one send for what was scrolled past in this long, not one two seconds after every post. */
+const SEND_EVERY = 15_000;
 
 function flush() {
   timer = undefined;
@@ -18,14 +20,14 @@ function flush() {
   for (const id of ids) waiting.delete(id);
   if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
   void api.post('/posts/views', { ids }).catch(() => undefined);
-  if (waiting.size) timer = setTimeout(flush, 2000);
+  if (waiting.size) timer = setTimeout(flush, SEND_EVERY);
 }
 
 export function recordPostView(postId: string): void {
   if (sentToday.has(postId)) return;
   sentToday.add(postId);
   waiting.add(postId);
-  if (!timer) timer = setTimeout(flush, 2000);
+  if (!timer) timer = setTimeout(flush, SEND_EVERY);
 }
 
 if (typeof document !== 'undefined') {

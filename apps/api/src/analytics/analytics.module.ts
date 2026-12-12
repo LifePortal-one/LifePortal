@@ -8,6 +8,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { BillingModule, BillingService } from '../billing/billing';
 import { SubscriptionEventsService } from '../billing/subscription-events';
 import { SiteCountsService, USAGE_SOURCES, USAGE_STORE, UsageModule, type UsageStore } from '../usage/usage.module';
+import { KeptReports } from '../usage/kept-reports';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** The longest window one report covers. */
@@ -43,8 +44,14 @@ export class AnalyticsService {
     private readonly billing: BillingService,
   ) {}
 
+  private readonly reports = new KeptReports<AnalyticsResponse>();
+
   async report(userId: string, query: AnalyticsQueryDto): Promise<AnalyticsResponse> {
     this.access.requireDeveloper(userId);
+    return this.reports.get(`${query.from}|${query.to}|${query.today}`, () => this.work(query));
+  }
+
+  private async work(query: AnalyticsQueryDto): Promise<AnalyticsResponse> {
     let { from, to } = query;
     if (from > to) [from, to] = [to, from];
     if (addDays(from, MAX_DAYS) < to) from = addDays(to, -MAX_DAYS);

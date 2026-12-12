@@ -209,6 +209,10 @@ registration, change and reset. Signing in never checks it.
 A break is a 400 `WEAK_PASSWORD` with a `reason`. Changing to the current password is a 400
 `SAME_PASSWORD`.
 
+**Hashing** (LP-379) is `common/password-hash.ts` and nowhere else: bcrypt, cost 12, in a native
+library (`@node-rs/bcrypt`) that works on a thread of its own, so a sign-in no longer holds up every
+other request. The hashes are the same `$2b$12$` ones as before.
+
 **Timing.** An unknown email is checked against a real cost-12 bcrypt hash of a random secret,
 made once at boot. The placeholder string used before was not a valid hash, so bcrypt answered
 in about 1 ms instead of about 280 ms, which revealed which emails exist.
@@ -586,3 +590,17 @@ renews the session first when the token is missing and a session may exist, or w
 The token's age is counted from when it arrived on this device (`lp.accessAt` outside cookie mode,
 a time and not a credential); not knowing, or a clock set back, means asking as before. A refusal
 still signs out, and no answer never does.
+
+## Indexes and the start (LP-379)
+
+- In production Mongoose builds no index by itself. `SchemaSync` (`app/schema-sync.ts`) compares a
+  fingerprint of every schema's indexes with the one in `schema_state`: one read at a normal start.
+  When they differ it builds what is missing, then drops what `DROPPED_INDEXES` lists, and only then
+  writes the new fingerprint. A build that failed is tried again at the next start.
+- **Adding an index:** put it in the schema; the next start builds it. **Removing one:** take it out
+  of the schema *and* add its name to `DROPPED_INDEXES`, or it stays in production for good.
+- `FORCE_INDEXES=true` on the server builds them whatever the fingerprint says: for an index dropped
+  by hand in Atlas. Take it off again afterwards.
+- Development and tests keep Mongoose's own way; `SCHEMA_SYNC=true` turns this one on there.
+- Every `/api` answer says `Cache-Control: private, no-store` unless its route says otherwise, and
+  carries no ETag.

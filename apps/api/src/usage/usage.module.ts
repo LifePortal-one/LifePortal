@@ -10,6 +10,7 @@ import { CurrentUser, Public } from '../auth/current-user.decorator';
 import { AsPerson } from '../auth/acting';
 import { CONFIG, type AppConfig } from '../config/configuration';
 import { cleanTrybeCode } from '../billing/trybe-rules';
+import { KeptReports } from './kept-reports';
 
 /** The zone a timestamp's day is read in. The app's people are in Georgia; a day string is used as it is. */
 export const USAGE_TIMEZONE = 'Asia/Tbilisi';
@@ -272,8 +273,14 @@ export class UsageService {
     private readonly counts: SiteCountsService,
   ) {}
 
+  private readonly reports = new KeptReports<UsageReport>();
+
   async report(userId: string, range: UsageRange, today: string): Promise<UsageReport> {
     this.access.requireDeveloper(userId);
+    return this.reports.get(`${range}|${today}`, () => this.work(range, today));
+  }
+
+  private async work(range: UsageRange, today: string): Promise<UsageReport> {
     const since = addDays(today, -(Math.max(range, USAGE_RETENTION_WINDOW_DAYS) - 1));
     const [totalAccounts, signups, counts, ...perSource] = await Promise.all([
       this.store.accounts(),

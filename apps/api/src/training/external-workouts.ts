@@ -21,7 +21,7 @@ type Provider = (typeof PROVIDERS)[number];
 
 @Schema({ ...baseSchemaOptions, collection: 'training_external_workouts' })
 export class ExternalWorkoutRow {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   @Prop({ type: String, required: true, enum: PROVIDERS }) provider!: Provider;
   /** Health's id for it (`HKWorkout.uuid`). */
   @Prop({ required: true }) healthId!: string;
@@ -76,17 +76,19 @@ export class ExternalWorkoutsService {
   constructor(@InjectModel(ExternalWorkoutRow.name) private readonly rows: Model<ExternalWorkoutRow>) {}
 
   async sync(userId: string, dto: ExternalWorkoutSyncDto): Promise<{ saved: number; deleted: number }> {
-    let saved = 0;
-    for (const workout of dto.upserts) {
-      const { healthId, startedAt, endedAt, ...rest } = workout;
-      if (Date.parse(endedAt) < Date.parse(startedAt)) continue;
-      await this.rows.updateOne(
-        { userId, provider: dto.provider, healthId },
-        { $set: { ...rest, startedAt: new Date(startedAt), endedAt: new Date(endedAt) } },
-        { upsert: true, runValidators: true },
+    const valid = dto.upserts.filter(({ startedAt, endedAt }) => Date.parse(endedAt) >= Date.parse(startedAt));
+    // LP-379: the first sync sends months of them: one write, in the order they came.
+    if (valid.length)
+      await this.rows.bulkWrite(
+        valid.map(({ healthId, startedAt, endedAt, ...rest }) => ({
+          updateOne: {
+            filter: { userId, provider: dto.provider, healthId },
+            update: { $set: { ...rest, startedAt: new Date(startedAt), endedAt: new Date(endedAt) } },
+            upsert: true,
+          },
+        })),
       );
-      saved += 1;
-    }
+    const saved = valid.length;
     const { deletedCount } = dto.deletes.length
       ? await this.rows.deleteMany({ userId, provider: dto.provider, healthId: { $in: dto.deletes } })
       : { deletedCount: 0 };

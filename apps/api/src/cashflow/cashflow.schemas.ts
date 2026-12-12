@@ -61,7 +61,7 @@ export const IncomeArrivalOverrideSchema = SchemaFactory.createForClass(IncomeAr
  */
 @Schema({ ...baseSchemaOptions, collection: 'cash_balances' })
 export class CashBalance {
-  @Prop({ required: true, index: true })
+  @Prop({ required: true })
   userId!: string;
 
   @Prop(requiredCentsField)

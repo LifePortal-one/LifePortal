@@ -12,7 +12,7 @@ import { baseSchemaOptions } from '../../common/mongoose';
  */
 @Schema({ ...baseSchemaOptions, collection: 'auth_sessions' })
 export class AuthSessionRecord {
-  @Prop({ required: true, index: true })
+  @Prop({ required: true })
   userId!: string;
 
   /** SHA-256 (hex) of the refresh token that is valid now. */

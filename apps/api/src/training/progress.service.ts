@@ -69,6 +69,9 @@ export interface ProgressSession {
   counts: boolean;
 }
 
+/** LP-379: the driver's first answer is 101 rows; with this a long history is one round trip. */
+const READ_BATCH = 1000;
+
 /** What progress reads of a set: its values and what `toSet` returns, not its bookkeeping. */
 const SET_FIELDS =
   'sessionId workoutExerciseId exerciseId order type reps weightGrams assistGrams durationSeconds distanceMeters rpe restSeconds loggedAt version';
@@ -132,8 +135,9 @@ export class ProgressService {
       this.workoutExercises
         .find({ userId, exerciseId: { $in: exerciseIds } })
         .select('_id snapshot.measure machineId')
+        .batchSize(READ_BATCH)
         .lean<ExerciseRow[]>(),
-      this.sets.find({ userId, exerciseId: { $in: exerciseIds } }).select(SET_FIELDS).lean<SetRow[]>(),
+      this.sets.find({ userId, exerciseId: { $in: exerciseIds } }).select(SET_FIELDS).batchSize(READ_BATCH).lean<SetRow[]>(),
     ]);
     const machines = new Set(workoutExercises.filter((row) => row.machineId).map((row) => String(row._id)));
     const measureOf = new Map(workoutExercises.map((row) => [String(row._id), row.snapshot?.measure as Measure]));
@@ -142,6 +146,7 @@ export class ProgressService {
       ? await this.sessions
           .find({ userId, _id: { $in: sessionIds } })
           .select('day startedAt status imported.source')
+          .batchSize(READ_BATCH)
           .lean<SessionRow[]>()
       : [];
     const sessions = new Map(

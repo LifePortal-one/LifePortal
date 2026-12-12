@@ -1,21 +1,26 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { randomBytes } from 'node:crypto';
-import * as bcrypt from 'bcryptjs';
+import { createHash, randomBytes, timingSafeEqual } from 'node:crypto';
+import { passwordMatches } from '../common/password-hash';
 import { Model } from 'mongoose';
 import { isValidObjectId } from 'mongoose';
 import type { IngestTokenCreated, IngestTokenSummary } from '@life-portal/shared-types';
 import { IngestToken } from './spending.schemas';
 
-/** Matches what `auth.service.ts` uses for passwords and refresh tokens. */
-const BCRYPT_ROUNDS = 12;
+/**
+ * LP-379: SHA-256, as `auth_sessions` keeps its tokens. The secret is 32 random bytes, not a
+ * password somebody chose: there is nothing to guess, so a slow hash only slowed every message.
+ */
+const SHA = 'sha256:';
+const shaOf = (secret: string) => SHA + createHash('sha256').update(secret).digest('hex');
+/** Both sides are one fixed length, and the comparison takes the same time wherever they differ. */
+const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
 /**
  * Presented as `lp_<tokenId>_<secret>`.
  *
- * The row id travels with the secret on purpose. bcrypt is deliberately slow, so comparing a
- * presented token against *every* stored hash would cost ~100 ms each; naming the row means
- * exactly one comparison however many tokens exist.
+ * The row id travels with the secret on purpose: naming the row means exactly one read and one
+ * comparison however many tokens exist.
  */
 const TOKEN_PATTERN = /^lp_([0-9a-fA-F]{24})_([A-Za-z0-9_-]{20,})$/;
 
@@ -60,7 +65,7 @@ export class IngestTokenService {
       userId,
       label,
       expiresAt,
-      secretHash: await bcrypt.hash(secret, BCRYPT_ROUNDS),
+      secretHash: shaOf(secret),
     });
     return { ...toTokenSummary(created), token: `lp_${String(created._id)}_${secret}` };
   }
@@ -96,7 +101,11 @@ export class IngestTokenService {
     const row = await this.tokens.findById(tokenId);
     if (!row || row.revokedAt) return null;
     if (row.expiresAt < today) return null;
-    if (!(await bcrypt.compare(secret, row.secretHash))) return null;
+    if (row.secretHash.startsWith(SHA)) return same(shaOf(secret), row.secretHash) ? { userId: row.userId, tokenId } : null;
+
+    // A token made before LP-379 is a bcrypt hash. The first message that proves it replaces it.
+    if (!(await passwordMatches(secret, row.secretHash))) return null;
+    await this.tokens.updateOne({ _id: row._id, secretHash: row.secretHash }, { $set: { secretHash: shaOf(secret) } });
 
     return { userId: row.userId, tokenId };
   }

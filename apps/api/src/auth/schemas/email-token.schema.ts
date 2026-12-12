@@ -11,7 +11,7 @@ export class EmailToken {
   @Prop({ required: true, enum: ['password_reset', 'verify_email'] })
   purpose!: 'password_reset' | 'verify_email';
 
-  @Prop({ required: true, index: true })
+  @Prop({ required: true })
   userId!: string;
 
   @Prop({ required: true, unique: true })

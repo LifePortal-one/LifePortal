@@ -11,7 +11,7 @@ function fixture() {
     create: jest.fn().mockResolvedValue(doc),
     updateOne: jest.fn(),
     deleteOne: jest.fn(),
-    find: jest.fn().mockResolvedValue([{ ...doc, image: json.image }]),
+    find: jest.fn(() => ({ batchSize: () => ({ lean: async () => [{ _id: id, name: 'Lobiani', image: json.image }] }) })),
     findOne: jest.fn(() => ({
       select: () => ({ lean: async () => ({ image: json.image }) }),
       then: (resolve: (v: unknown) => void) => resolve(doc),

@@ -2,10 +2,12 @@ import {
   ConflictException,
   HttpException,
   Injectable,
+  Logger,
   Optional,
   UnprocessableEntityException,
   type CallHandler,
   type ExecutionContext,
+  type BeforeApplicationShutdown,
   type NestInterceptor,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -56,9 +58,15 @@ const isDuplicateKey = (error: unknown) => (error as { code?: number } | null)?.
  *   about the state at the time, which the person may change: spec 028).
  *
  * Keys are per user: one person's key never matches another's.
+ *
+ * LP-379: the answer goes out as soon as the write is done; storing it for a repeat happens behind
+ * it (`keep()`), which shutdown waits for. Storing that fails never undoes the write.
  */
 @Injectable()
-export class IdempotencyInterceptor implements NestInterceptor {
+export class IdempotencyInterceptor implements NestInterceptor, BeforeApplicationShutdown {
+  private readonly logger = new Logger(IdempotencyInterceptor.name);
+  /** Answers being stored now, by account and key. */
+  private readonly storing = new Map<string, Promise<void>>();
   /** The clock, replaceable in tests. */
   now: () => number = Date.now;
 
@@ -121,21 +129,40 @@ export class IdempotencyInterceptor implements NestInterceptor {
       response.setHeader('Idempotent-Replayed', 'true');
       return replay(claimed);
     }
+    let result: unknown;
     try {
-      const result = await lastValueFrom(next.handle(), { defaultValue: undefined });
-      await this.finish(userId, key, { body: serialise(result) });
-      return result;
+      result = await lastValueFrom(next.handle(), { defaultValue: undefined });
     } catch (error) {
       // A 409 is decided by the state at the time (another workout open, a plan day changed): the
       // person resolves it and sends the same write again, so it is released, not replayed
       // (spec 028). Other refusals are about the write itself and are replayed.
       if (error instanceof HttpException && error.getStatus() < 500 && error.getStatus() !== 409) {
-        await this.finish(userId, key, { errorStatus: error.getStatus(), body: serialise(error.getResponse()) });
+        this.keep(userId, key, { errorStatus: error.getStatus(), body: serialise(error.getResponse()) });
       } else {
         await this.keys.deleteOne({ userId, key, state: 'running' });
       }
       throw error;
     }
+    this.keep(userId, key, { body: serialise(result) });
+    return result;
+  }
+
+  /**
+   * Stores the answer behind the response, trying twice. If neither works the key stays `running`:
+   * the write happened, so it must not be released for another go as a failed write is.
+   */
+  private keep(userId: string, key: string, outcome: { errorStatus?: number; body?: string }) {
+    const name = `${userId}:${key}`;
+    const stored = this.finish(userId, key, outcome)
+      .catch(() => this.finish(userId, key, outcome))
+      .catch((error: unknown) => this.logger.error(`could not store a keyed answer: ${error instanceof Error ? error.constructor.name : 'error'}`))
+      .finally(() => this.storing.delete(name));
+    this.storing.set(name, stored);
+  }
+
+  /** Every push restarts the server: answers already given are stored before it goes. */
+  async beforeApplicationShutdown(): Promise<void> {
+    await Promise.all(this.storing.values());
   }
 
   /** `true` when this request owns the key and must run; otherwise the stored row to replay. */
@@ -154,6 +181,8 @@ export class IdempotencyInterceptor implements NestInterceptor {
     } catch (error) {
       if (!isDuplicateKey(error)) throw error;
     }
+    // The first one may have answered a moment ago, with its answer still on the way to the database.
+    await this.storing.get(`${userId}:${key}`);
     const existing = await this.keys.findOne({ userId, key }).lean<Row>();
     if (!existing) return this.claim(userId, key, fingerprint);
     if (existing.fingerprint !== fingerprint) {

@@ -104,7 +104,7 @@ export const StockFundamentalsSchema = SchemaFactory.createForClass(StockFundame
 
 @Schema({ ...baseSchemaOptions, collection: 'stock_targets' })
 export class StockTarget {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   @Prop({ required: true, uppercase: true, trim: true }) symbol!: string;
   @Prop(centsField) targetPriceCents?: number;
   @Prop({ default: 12, min: 1, max: 120 }) horizonMonths!: number;

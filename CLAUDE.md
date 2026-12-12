@@ -125,6 +125,9 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   whole thing with `ConflictingUpdateOperators` — a 500, not a merge. Both upsert-with-defaults
   services (`settings`, `nutrition`) now seed only the fields the caller did not send. This was a
   live 500 on saving settings until the food widget's boot check hit it.
+- **Removing an index takes two changes** (LP-379): out of the schema, and its name into
+  `DROPPED_INDEXES` (`apps/api/src/app/schema-sync.ts`), or production keeps it. Never declare one
+  that is only the beginning of another; a test refuses it.
 - **Config lives in a `@Global()` `ConfigModule`.** A provider declared in `AppModule` is not
   visible to modules `AppModule` imports, so declaring `CONFIG` there broke DI at boot.
 - **Zoom is locked off, and form controls are 16px on coarse pointers.** `maximumScale`/

@@ -52,12 +52,12 @@ export function requestTiming(log: (line: string) => void = (line) => Logger.log
 }
 
 /**
- * LP-156: how far the database is. Five pings at start, logged as their median: with a query
- * count from the slow-call lines, it tells whether the time is the distance to the database.
+ * LP-156: how far the database is. Five pings soon after the start, logged as their
+ * median and their quickest: with a query count from the slow-call lines, it tells whether the time is the distance to the database.
  */
 export async function logDatabaseDistance(connection: mongoose.Connection, log: (line: string) => void = (line) => Logger.log(line, 'Timing')) {
   try {
-    // At start the connection is still opening.
+    // The connection may still be opening.
     await connection.asPromise();
     const admin = connection.db?.admin();
     if (!admin) return;
@@ -68,7 +68,7 @@ export async function logDatabaseDistance(connection: mongoose.Connection, log: 
       times.push(Number(process.hrtime.bigint() - started) / 1e6);
     }
     times.sort((a, b) => a - b);
-    log(`database round trip ${times[2].toFixed(1)}ms (median of 5 pings)`);
+    log(`database round trip ${times[2].toFixed(1)}ms (median of 5 pings, quickest ${times[0].toFixed(1)}ms)`);
   } catch {
     /* only a measurement */
   }

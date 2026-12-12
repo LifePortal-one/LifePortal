@@ -29,7 +29,7 @@ const ScanFileSchema = SchemaFactory.createForClass(ScanFileRow);
 
 @Schema({ collection: 'meal_scans', timestamps: true, versionKey: false })
 export class MealScanRow {
-  @Prop({ required: true, index: true }) userId!: string;
+  @Prop({ required: true }) userId!: string;
   @Prop({ required: true }) day!: string;
   @Prop({ type: ScanFileSchema }) photo?: ScanFileRow;
   @Prop({ type: ScanFileSchema }) thumb?: ScanFileRow;

@@ -1,3 +1,4 @@
+import { plainRow } from '../common/mongoose';
 import { perRequest } from '../common/request-memo';
 import {
   Controller,
@@ -48,8 +49,8 @@ export class FxService {
   async archive(): Promise<FxRateHistoryDto | null> {
     // LP-375: several cards convert in one GET; the rates are only read, so they share one copy.
     return perRequest('fx-archive', async () => {
-      const found = await this.history.findOne({ base: FX_BASE_CURRENCY });
-      return found ? (found.toJSON() as unknown as FxRateHistoryDto) : null;
+      const found = await this.history.findOne({ base: FX_BASE_CURRENCY }).lean();
+      return found ? plainRow<FxRateHistoryDto>(found, { points: [] }) : null;
     });
   }
 

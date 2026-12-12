@@ -59,6 +59,8 @@ User-visible changes. Newest first.
 - Logging a meal no longer loads your whole food day, with every food you have, twice. The meal is
   shown as the server saved it, and the day is read once, shortly after your last one. The day is a
   third of its old size, and checking badges no longer goes through every meal you ever logged (LP-378).
+- Somebody signing in no longer makes everybody else wait. Saving anything answers sooner, and the
+  server sends 1 command to the database at a start instead of 426 (LP-379).
 
 ## 2026-12-12: Food → Today reads better on a phone
 
