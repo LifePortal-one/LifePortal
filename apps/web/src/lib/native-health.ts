@@ -1,7 +1,7 @@
 'use client';
 
 import { registerPlugin } from '@capacitor/core';
-import type { ExternalWorkoutSync, MealEntry, NutritionOverview, SessionPage, WeighIn } from '@life-portal/shared-types';
+import type { ExternalWorkoutSync, MealEntry, NutritionDay, SessionPage, WeighIn } from '@life-portal/shared-types';
 import { api, API_URL } from './api';
 import { todayLocal } from './local-day';
 import { nativePlatform, nativePluginAvailable } from './native';
@@ -211,7 +211,7 @@ export async function writeToHealth(userId: string): Promise<void> {
     for (const back of [0, 1]) {
       const date = new Date(ty ?? 1970, (tm ?? 1) - 1, (td ?? 1) - back);
       const day = localDay(date);
-      const overview = await api.get<NutritionOverview>(`/nutrition?today=${today}&day=${day}`);
+      const overview = await api.get<NutritionDay>(`/nutrition?today=${today}&day=${day}&library=0`);
       const entries = overview.dayTotals.slots.flatMap((slot) => slot.entries);
       const end = new Date(date.getFullYear(), date.getMonth(), date.getDate() + 1);
       await LpHealth.writeMeals({

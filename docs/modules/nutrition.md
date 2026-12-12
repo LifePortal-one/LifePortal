@@ -77,7 +77,9 @@ All under `/api/nutrition`, all JWT-guarded and user-scoped.
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `GET` | `/` | Everything the page renders, `suggestions` included. `?today=` from the browser's clock; `?day=` the day being viewed. |
+| `GET` | `/` | Everything the page renders, `suggestions` included. `?today=` from the browser's clock; `?day=` the day being viewed. `?library=0` leaves out the foods, recipes and weigh-ins (LP-378); the app always asks so. |
+| `GET` | `/library` | `{foods, savedMeals, weighIns}`: the parts of the page a meal does not change, read apart and kept five minutes. Person only. |
+| `GET` | `/entries?day=` or `?from=&to=` | Logged meals. With neither `day` nor `from`, the last 31 days; more than 92 days is 400 `RANGE_TOO_LONG`. |
 | `GET` | `/summary` | The dashboard card's figures. Consumed by `DashboardService`. |
 | `GET`/`POST` | `/foods` | List (picker order) / create. Create accepts `imageMediaId`: a finished upload of the caller's from `POST /api/media`. |
 | `PATCH`/`DELETE` | `/foods/:id` | Update / delete-or-archive. Update accepts `imageMediaId` (replace) or `removeImage: true`. Numbers sent are read in the food's basis; any of the four left out keep their stored values (`mergeFactsInput`, LP-226). |
@@ -216,6 +218,11 @@ original food's ID.
   with the weigh-in in effect that day and the age on that day. There is no Health activity
   adjustment, because that cannot be reproduced for past days.
 - **`cheatDays`:** the configured cheat weekdays.
+
+The database adds up each day (`eatenPerDay()`, LP-378): one row a day comes back, not every meal
+ever logged. Its sums are `entryTotals()`'s, each entry rounded by itself, half up;
+`integration/food-reads.integration.ts` compares the two, so change them together. Challenges are
+scored from the same sums, everybody in one read (`challengeDays(userIds, …)`).
 
 The target is computed once per (weigh-in, age) pair, not per day. When nothing is logged, the
 method returns early and reads no profile.
@@ -605,7 +612,15 @@ removing a meal, logging a saved meal and weighing in into outbox writes (`nutri
 ids chosen on the device; `lib/offline/nutrition-overlay.ts` applies them to the kept Food day with
 `decorateEntry` and `dayTotals`, so the totals and the week move at once and match after sync. The
 device keeps the Food day for days within 14 days of today (and the latest copy, used for a day
-never opened, with nothing eaten), with at most 2,000 foods. Public foods, product search,
+never opened, with nothing eaten), and `/nutrition/library` with at most 2,000 foods.
+
+**After the server has a food write (LP-378)** the meal as it was saved goes into the days already
+read (`lib/nutrition-after-write.ts`, `withFoodAnswer()`), the food is counted in the kept list, and
+the day is read once, 1.5 s after the last write, for what only the server works out. So a Food
+write needs no `refresh()` from the screen that made it; a write that is not in the outbox goes
+through `useAction`, which reads what it changed.
+
+Public foods, product search,
 barcode and imports are never kept and say they need a connection; so do foods, saved meals, the
 cheat queue, repeating a day and the profile.
 

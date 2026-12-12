@@ -169,7 +169,8 @@ export class MealEntry {
 export const MealEntrySchema = SchemaFactory.createForClass(MealEntry);
 MealEntrySchema.index({ userId: 1, day: -1 });
 MealEntrySchema.index({ userId: 1, day: 1, slot: 1 });
-MealEntrySchema.index({ userId: 1, foodId: 1 });
+// LP-378: how often and when each food was eaten, answered without opening an entry.
+MealEntrySchema.index({ userId: 1, foodId: 1, day: 1 });
 
 // ------------------------------------------------------------------ saved meals
 

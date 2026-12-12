@@ -674,6 +674,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 
 #### PERF-026 The food day is 48 KB and reads the food list three times
 
+**Fixed (LP-378, 2026-12-12).** The day without its lists is 10 operations and 16 KB (21 and 48 KB); the lists are `GET /nutrition/library`, 5 operations, read once and kept five minutes. Entries are read in one range, foods and use counts once, use counts from an index alone (not bounded to 180 days: nothing shown had to change). The 10 KB aimed for was not reached: the rest is the meals themselves, the targets' explanations and the suggestions.
+
 - **Where:** `apps/api/src/nutrition/nutrition.service.ts:1747-1762` (`overview`), `:239` (`listFoods`, called from `overview`, from `listSavedMeals` at `:1319` and from `cheatInfo` at `:1539`, without a projection), `:268-284` (`usageByFood`: a `$group` over every meal entry of the person, three times per request), `:1145` (`readEntries` four times with overlapping ranges: `:1762`, `:1712`, `:1692`), `:645` (`hasPublicFoodsToImport`).
 - **Evidence (measured, local):** 21 operations, 47,989 bytes, 28 ms of CPU. The response carries all 40 foods and the saved meals inline; the aggregate scans all 1,080 entries each time.
 - **Impact:** the Food tab's read, the log sheet's read, and the refetch after every food write (`revalidateLinked`). The aggregate grows with the diary. **Any hardware.**
@@ -684,6 +686,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Effort / priority:** M / P2.
 
 #### PERF-027 The badge check reads the whole diary and every workout on each app open
+
+**Fixed (LP-378, 2026-12-12).** The client part came with LP-377 (once a day). The database now adds up the days: one row a day instead of every meal.
 
 - **Where:** `apps/web/src/lib/badges.ts:43` (`POST /badges/check?today=`, after `/nutrition/profile` on every cold start; it ran again within the idle minute); `apps/api/src/badges/badges.service.ts:264` (`check`) → `:140-162` (`evaluate`), `apps/api/src/nutrition/nutrition.service.ts:906-913` (`badgeInputs`: `meal_entries.find {userId, day: {$lte}}` selecting `day amount facts` for every entry ever), `training/sessions.service.ts:122` (`finishedDays`: every finished workout).
 - **Evidence (measured, local):** 14 operations (29 the first time), 15–19 ms of CPU for an 18-byte answer, with 1,080 entries; all of them are loaded and summed in Node.
@@ -978,6 +982,8 @@ are at commit `227d72ec`.
 
 #### PERF-049 Logging one food reads the whole food day twice
 
+**Fixed (LP-378, 2026-12-12).** One food is one `POST`, and one read of the day 1.5 s after the last one. The saved meal goes into the kept day as the server answered it.
+
 - **Where:** `apps/web/src/app/nutrition/page.tsx:406-407` (`onLogged` calls `refresh()` at `:209`, as soon as the meal is on the device, before it is sent), then `apps/web/src/lib/nutrition-offline.ts:37-41` (after the server has it: every `/nutrition*` key, and `/dashboard`); `lib/brands.ts` (`/nutrition/brands` again for each).
 - **Evidence (measured, local browser and tracer):** one food is 7 requests, 77 operations, 107 KB received and the day written to the device four times, 200 KB in all. The write itself is 9 operations and 0.5 KB. The first of the two day reads starts about 15 ms *before* the `POST`, so its answer cannot contain the meal. With half a second added to every request it is three reads: 160 KB received and 315 KB written.
 - **Impact:** the other half of the meal complaint: the screen is busy with 100 KB while the save is on its way. **Any hardware**; on a phone the two 50 KB answers are also parsed and written down four times (PERF-051).
@@ -1163,6 +1169,8 @@ accounts through the traced integration suite. The cause behind many of the coun
 
 #### PERF-062 The badge check scores every finished challenge of everybody in it, again, on each app open
 
+**Fixed (LP-378, 2026-12-12).** Nothing is scored while too few challenges have ended for the next badge; a challenge is scored with one read of each kind for everybody; settled outcomes are kept in memory for an hour.
+
 - **Where:** `apps/api/src/challenges/challenges.module.ts:307-322` (`badgeDays`: up to 200 challenges, one after another, each with one `facts()` per participant), `:329-339` (`facts`), `apps/api/src/nutrition/nutrition.service.ts:865-898` (`challengeDays`: entries, then profile, weigh-ins and plans), called from `apps/api/src/badges/badges.service.ts:168`.
 - **Evidence (measured, local):** `POST /badges/check` is 14 operations with no finished challenge and 79 with ten finished ones of five people. Four of the five had logged nothing; each person who logs food adds 3 more operations per food challenge. The same work runs for `GET /badges/me`.
 - **Impact:** on every cold start and, until PERF-027's client fix, several times in a session. It stops only when somebody has finished 25 challenges and won 10. A person in a lively group has that cost for ever: 50 challenges of 10 people is over 500 operations per app open (estimated). **Any hardware.**
@@ -1221,6 +1229,8 @@ accounts through the traced integration suite. The cause behind many of the coun
 
 #### PERF-067 Showing the name of a food counts the whole diary
 
+**Fixed (LP-378, 2026-12-12).** `foodsById()` and `ownFood()`: meal plans 9 → 4 operations, cheat 11 → 7, no diary read for either's names.
+
 - **Where:** `apps/api/src/nutrition/nutrition.service.ts:219-266` (`listFoods` always adds `usageByFood`), `:268-291` (an aggregation over every meal entry of the account). Callers that use only names and facts: `:1321` (`listSavedMeals`), `:1542` (`cheatInfo`), `apps/api/src/nutrition/meal-plans.ts:227` (`library`, beside `listSavedMeals`, so twice), and one food by id: `apps/api/src/ai/coach-edits.ts:150`, `:184`, `:332`.
 - **Evidence (measured, local, 1,080 entries):** `GET /nutrition/meal-plans` runs the food list and the count twice (9 operations); creating a plan four times (15), logging a plan's day 15; `GET /nutrition/cheat` 11 operations for 124 bytes, `GET /nutrition/meals` 6. The count scans every entry the person ever logged.
 - **Impact:** grows with the diary: about 3,300 rows per call after a year. CPU in Mongo and in Node. **Any hardware.**
@@ -1253,6 +1263,8 @@ accounts through the traced integration suite. The cause behind many of the coun
 
 #### PERF-070 Three answers have no upper limit
 
+**Fixed (LP-378, 2026-12-12).** Entries: 31 days unless asked, at most 92. Insights count the newest 1,000 posts.
+
 - **Where:** `apps/api/src/nutrition/nutrition.module.ts:194-202` → `nutrition.service.ts:1133-1150` (`GET /nutrition/entries`: no day, or a range of any length); `apps/api/src/posts/page-insights.service.ts:129`, `:139-141` (the ids of every post the page ever made, sent back in three `$in` filters); `GET /nutrition/weigh-ins` (PERF-014).
 - **Evidence (measured, local):** `GET /nutrition/entries` over 120 days is 506 KB and 39 ms of CPU. No screen asks for a range today (searched in the web app and both native projects), so it is a door left open, not a cost.
 - **Impact:** one careless client, or someone with a valid sign-in, can ask for years at a time. On 0.15 CPU a year is seconds for everyone else. **Free tier** mostly.
@@ -1262,6 +1274,8 @@ accounts through the traced integration suite. The cause behind many of the coun
 - **Effort / priority:** S / P3.
 
 #### PERF-071 Opening the food camera asks for the plan three times
+
+**Fixed (LP-378, 2026-12-12).** 13 → 7 operations; the plan and the month's usage are read once per GET, afresh for a guess.
 
 - **Where:** `apps/api/src/nutrition/meal-guess.ts:509-511` (`usageMe`, then `grant`), `apps/api/src/ai/ai-core.ts:571`, `:793-817`, `:878`, `:1048` (each reads `entitlements` and `ai_usage` itself).
 - **Evidence (measured, local):** `GET /nutrition/meal-guess` is 13 operations for 69 bytes: the plan is read three times and the usage three times.

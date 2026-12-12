@@ -45,6 +45,8 @@ const KEY_DAYS = 2;
 const DAILY_DAYS = 400;
 export const INSIGHTS_DAYS = 28;
 const INSIGHTS_POSTS = 30;
+/** The newest posts whose last 30 days of likes, comments and reposts are totalled. */
+const COUNTED_POSTS = 1000;
 
 type PostRow = Pick<FoodPostRecord, 'userId' | 'title' | 'caption' | 'audience' | 'createdAt'> & { _id: Types.ObjectId };
 
@@ -126,7 +128,8 @@ export class PageInsightsService {
       .select('userId title caption audience createdAt')
       .lean<PostRow[]>();
     const ids = posts.map((row) => String(row._id));
-    const allIds = (await this.posts.find({ userId: pageId, deleted: false, repostOf: { $exists: false } }).select('_id').lean()).map((row) => String(row._id));
+    // LP-378: what the last 30 days' likes, comments and reposts are counted over.
+    const allIds = (await this.posts.find({ userId: pageId, deleted: false, repostOf: { $exists: false } }).sort({ createdAt: -1 }).limit(COUNTED_POSTS).select('_id').lean()).map((row) => String(row._id));
     const group = (match: Record<string, unknown>) => [{ $match: match }, { $group: { _id: '$postId', n: { $sum: 1 } } }];
     const [followers, followDates, views, viewsWindow, likes, comments, reposts, likesWindow, commentsWindow, repostsWindow, saves] = await Promise.all([
       this.follows.followerCount(pageId),

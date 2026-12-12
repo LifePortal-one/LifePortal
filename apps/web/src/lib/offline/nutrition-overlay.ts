@@ -1,5 +1,5 @@
-import { decorateEntry, dayTotals } from '@life-portal/shared-domain';
-import type { MealEntry, MealSlot, NutritionOverview, WeighIn } from '@life-portal/shared-types';
+import { decorateEntry, dayTotals, foodListOrder } from '@life-portal/shared-domain';
+import type { MealEntry, MealSlot, NutritionDay, NutritionLibrary, NutritionOverview, WeighIn } from '@life-portal/shared-types';
 
 /**
  * Offline food (spec 029, issue #18): the day as the person sees it is the last overview the
@@ -129,10 +129,16 @@ function applyWeighIns(base: WeighIn[], writes: readonly OverlayWrite[]): WeighI
  * figure for that day moves by the same amount. Other derived figures (banked calories, the
  * cheat-day countdown, suggestions) stay the server's until it answers.
  */
-export function overlayOverview(base: NutritionOverview, writes: readonly OverlayWrite[]): NutritionOverview {
+export function overlayOverview<T extends NutritionDay>(base: T, writes: readonly OverlayWrite[]): T {
   if (!writes.length) return base;
-  const baseEntries = base.dayTotals.slots.flatMap((slot) => slot.entries);
-  const entries = applyEntries(baseEntries, writes).filter((entry) => entry.day === base.day);
+  const entries = applyEntries(entriesOf(base), writes).filter((entry) => entry.day === base.day);
+  return { ...withEntries(base, entries), ...(base.weighIns ? { weighIns: applyWeighIns(base.weighIns, writes) } : {}) };
+}
+
+const entriesOf = (day: NutritionDay): MealEntry[] => day.dayTotals.slots.flatMap((slot) => slot.entries);
+
+/** The day with these meals instead of its own, and the figures that follow from them. */
+function withEntries<T extends NutritionDay>(base: T, entries: ShownEntry[]): T {
   const totals = dayTotals(base.day, entries);
   const delta = totals.totals.energyKcal - base.dayTotals.totals.energyKcal;
   const days = base.week.days.map((day) =>
@@ -149,12 +155,45 @@ export function overlayOverview(base: NutritionOverview, writes: readonly Overla
       daysLogged: days.filter((day) => day.logged).length,
       ...(base.week.targetKcal != null ? { differenceKcal: eatenKcal - base.week.targetKcal } : {}),
     },
-    weighIns: applyWeighIns(base.weighIns, writes),
   };
 }
 
+const isEntry = (value: unknown): value is MealEntry =>
+  !!value && typeof value === 'object' && typeof (value as MealEntry).id === 'string' && typeof (value as MealEntry).day === 'string' && !!(value as MealEntry).facts;
+
+/**
+ * LP-378: a kept day once the server has a write: the write, with the meals as the server saved
+ * them where it sent them (its own snapshot of the food, its version). Nothing is read again.
+ */
+export function withFoodAnswer<T extends NutritionDay>(day: T, meta: NutritionWriteMeta, result: unknown): T {
+  const saved = (Array.isArray(result) ? result : [result]).filter(isEntry);
+  if (meta.op === 'entry.remove' || meta.op === 'weighin.put' || meta.op === 'weighin.remove' || !saved.length)
+    return overlayOverview(day, [{ meta, settled: true }]);
+  const byId = new Map(saved.map((entry) => [entry.id, entry]));
+  const before = entriesOf(day);
+  const known = new Set(before.map((entry) => entry.id));
+  const entries = [...before.map((entry) => byId.get(entry.id) ?? entry), ...saved.filter((entry) => !known.has(entry.id))]
+    .filter((entry) => entry.day === day.day)
+    // As the server lists a day: in the order the meals were written down.
+    .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  return withEntries(day, entries);
+}
+
+/** LP-378: the lists after a write: a weigh-in in its place, a food just eaten counted and moved up. */
+export function withLibraryWrite(library: NutritionLibrary, meta: NutritionWriteMeta): NutritionLibrary {
+  if (meta.op === 'weighin.put' || meta.op === 'weighin.remove') return { ...library, weighIns: applyWeighIns(library.weighIns, [{ meta }]) };
+  const saved = meta.op === 'entry.add' ? [meta.entry] : meta.op === 'meal.log' ? meta.entries : [];
+  if (!saved.length) return library;
+  const foods = library.foods.map((food) => {
+    const days = saved.filter((entry) => entry.foodId === food.id).map((entry) => entry.day);
+    if (!days.length) return food;
+    return { ...food, useCount: food.useCount + days.length, lastUsedDay: [food.lastUsedDay ?? '', ...days].sort()[days.length] };
+  });
+  return { ...library, foods: foods.sort(foodListOrder) };
+}
+
 /** How many meals on the day are not saved yet: the UI says the totals include them. */
-export function unsavedCount(overview: NutritionOverview): number {
+export function unsavedCount(overview: NutritionDay): number {
   return overview.dayTotals.slots.reduce(
     (sum, slot) => sum + slot.entries.filter((entry) => (entry as ShownEntry).unsaved).length,
     0,
@@ -165,7 +204,7 @@ export function unsavedCount(overview: NutritionOverview): number {
  * An overview for a day this device has never loaded, built from the latest one it has: the
  * person's foods, meals, targets and weigh-ins, with an empty day. Only used with no connection.
  */
-export function emptyDayFrom(latest: NutritionOverview, day: string): NutritionOverview {
+export function emptyDayFrom<T extends NutritionDay>(latest: T, day: string): T {
   return {
     ...latest,
     day,
@@ -178,7 +217,7 @@ export function emptyDayFrom(latest: NutritionOverview, day: string): NutritionO
 export const MAX_CACHED_FOODS = 2000;
 
 /** Trims the foods kept with an overview: the most recently used, then the most used. */
-export function capFoods(overview: NutritionOverview): NutritionOverview {
+export function capFoods<T extends Pick<NutritionOverview, 'foods'>>(overview: T): T {
   if (overview.foods.length <= MAX_CACHED_FOODS) return overview;
   const foods = [...overview.foods]
     .sort((a, b) =>

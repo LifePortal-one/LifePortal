@@ -1,9 +1,10 @@
 'use client';
 
-import { useMemo, useSyncExternalStore } from 'react';
+import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { snapshotFacts } from '@life-portal/shared-domain';
-import type { Food, MealEntry, MealSlot, NutritionOverview, SavedMeal } from '@life-portal/shared-types';
-import { useApi, revalidate } from './hooks';
+import type { Food, MealEntry, MealSlot, NutritionDay, NutritionLibrary, NutritionOverview, SavedMeal } from '@life-portal/shared-types';
+import { useApi } from './hooks';
+import { afterFoodWrite, LIBRARY_KEY } from './nutrition-after-write';
 import { newObjectId } from './offline/planned-row-id';
 import {
   createdEntryIds,
@@ -36,8 +37,8 @@ import { decorateEntry, recipePortion } from '@life-portal/shared-domain';
 
 const nutritionWrites$ = moduleWrites('nutrition.', async (item, result) => {
   noteServerFacts(item, result);
-  // The Home card's figures come from `/dashboard`.
-  await Promise.all([revalidate('/nutrition'), revalidate('/dashboard')]);
+  const meta = nutritionMetaOf(item.meta);
+  if (meta) await afterFoodWrite(meta, result);
 });
 
 // ------------------------------------------------------------------ "updated after sync"
@@ -96,12 +97,30 @@ function useNutritionWrites(): OverlayWrite[] {
   }, [items, snapshot]);
 }
 
-/** The Food day for `key` (`/nutrition?today=&day=`), with this device's waiting writes applied. */
-export function useNutritionDay(key: string | null) {
-  const result = useApi<NutritionOverview>(key);
+/**
+ * The Food day for `key` (`/nutrition?today=&day=`), with this device's waiting writes applied, and
+ * the foods, recipes and weigh-ins. Those come from a read of their own (LP-378), so a meal does
+ * not bring the whole list again; a copy kept from before that still has them inside.
+ */
+export function useNutritionDay(key: string | null, options?: { keepPreviousData?: boolean }) {
+  const result = useApi<NutritionDay>(key, options);
+  const library = useApi<NutritionLibrary>(key ? LIBRARY_KEY : null);
   const writes = useNutritionWrites();
-  const data = useMemo(() => (result.data ? overlayOverview(result.data, writes) : undefined), [result.data, writes]);
-  return { ...result, data };
+  const lists = library.data ?? (result.data?.foods ? (result.data as NutritionOverview) : undefined);
+  const data = useMemo<NutritionOverview | undefined>(() => {
+    if (!result.data || !lists) return undefined;
+    const { foods, savedMeals, weighIns } = lists;
+    return overlayOverview({ ...result.data, foods, savedMeals, weighIns }, writes);
+  }, [result.data, lists, writes]);
+  const { mutate: readDay } = result;
+  const { mutate: readLibrary } = library;
+  const mutate = useCallback(() => Promise.all([readDay(), readLibrary()]), [readDay, readLibrary]);
+  return {
+    data,
+    mutate,
+    error: result.error ?? (lists ? undefined : library.error),
+    isLoading: result.isLoading || (!data && library.isLoading),
+  };
 }
 
 /** Food writes the server refused (a deleted food, a changed meal): shown with the reason, never dropped. */

@@ -462,7 +462,8 @@ the count, kept 400 days. Nothing names a viewer. Views on people's posts are ro
 `createdAt`; an unfollow removes its row, so this is follows that are still there), 28-day
 `totals` (views, likes, comments, reposts, new followers) and the 30 newest posts with views,
 likes, comments, reposts and saves (distinct people with a food copied from the post,
-`NutritionPublicationService.saveCounts`). The assistant's `get_page_insights` answers the same.
+`NutritionPublicationService.saveCounts`). The totals cover the page's newest 1,000 posts (LP-378): a
+like on an older one is not in them. The assistant's `get_page_insights` answers the same.
 Web: Menu → Manage pages → the page, or "Insights and settings" in All pages at a glance.
 Tested in `integration/page-insights.integration.ts`.
 

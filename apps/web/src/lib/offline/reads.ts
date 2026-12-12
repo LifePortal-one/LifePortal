@@ -1,5 +1,5 @@
 import { addDays } from '@life-portal/shared-domain';
-import type { FoodPost, NutritionOverview, PostPage, SocialProfile } from '@life-portal/shared-types';
+import type { FoodPost, NutritionDay, NutritionLibrary, PostPage, SocialProfile } from '@life-portal/shared-types';
 import { api, ApiError, NetworkError } from '../api';
 import { keptOwnPage, keptOwnPost, keptOwnProfile } from './own-posts';
 import { capFoods, emptyDayFrom } from './nutrition-overlay';
@@ -33,7 +33,10 @@ const READS: [RegExp, (match: RegExpMatchArray) => string][] = [
   [/^\/nutrition\/profile$/, () => 'nutrition:profile'],
   // Spec 029: the Food day, one copy per day viewed.
   [NUTRITION_DAY, (m) => `nutrition:day:${m[2]}`],
+  // LP-378: the foods, recipes and weigh-ins, apart from the days.
+  [/^\/nutrition\/library$/, () => 'nutrition:library'],
 ];
+const LIBRARY = '/nutrition/library';
 
 /**
  * Spec 033 (issue #20 S3): reads kept only in part, through a filter. The person's own posts
@@ -68,17 +71,20 @@ export const NUTRITION_DAYS_KEPT = 14;
 const LATEST_NUTRITION = 'nutrition:day:latest';
 
 /**
- * What is kept for a Food day: nothing for a day more than 14 days back, and at most 2,000 foods.
- * Meals waiting to be sent carry their own provisional facts, so trimming the foods never loses
- * what a pending meal needs. The newest copy is also kept as `latest`, for a day never opened.
+ * What is kept for a Food day: nothing for a day more than 14 days back. The newest copy is also kept as `latest`, for a day never opened.
  */
-async function keepNutritionDay(match: RegExpMatchArray, data: NutritionOverview, put: (key: string, value: unknown) => Promise<void>) {
+async function keepNutritionDay(match: RegExpMatchArray, data: NutritionDay, put: (key: string, value: unknown) => Promise<void>) {
   const [, today, day] = match;
   if (day < addDays(today, -NUTRITION_DAYS_KEPT)) return;
-  const kept = capFoods(data);
-  await put(`nutrition:day:${day}`, kept);
-  await put(LATEST_NUTRITION, kept);
+  await put(`nutrition:day:${day}`, data);
+  await put(LATEST_NUTRITION, data);
 }
+
+/**
+ * At most 2,000 foods are kept (the owner's cap). Meals waiting to be sent carry their own
+ * provisional facts, so trimming the foods never loses what a pending meal needs.
+ */
+const asKept = (path: string, data: unknown) => (path === LIBRARY && data ? capFoods(data as NutritionLibrary) : (data ?? null));
 
 export function offlineReadKey(path: string): string | undefined {
   for (const [pattern, key] of READS) {
@@ -93,8 +99,12 @@ export function offlineReadKey(path: string): string | undefined {
  * without a connection is not older than the screen. Only for the plainly listed reads.
  */
 export function keepAnswer(path: string, data: unknown): void {
-  const key = NUTRITION_DAY.test(path) ? undefined : offlineReadKey(path);
-  if (key) void waitForOfflineCache().then((cache) => cache?.put(key, data ?? null)).catch(() => undefined);
+  const day = path.match(NUTRITION_DAY);
+  const key = offlineReadKey(path);
+  if (!key) return;
+  void waitForOfflineCache()
+    .then((cache) => cache && (day ? keepNutritionDay(day, data as NutritionDay, (k, v) => cache.put(k, v)) : cache.put(key, asKept(path, data))))
+    .catch(() => undefined);
 }
 
 export { isDeviceCopy, oldestDeviceCopy, onDeviceCopies, forgetDeviceCopies } from './device-copies';
@@ -111,7 +121,7 @@ export async function getWithOfflineCopy<T>(path: string): Promise<T> {
   const filtered = offlineReadKey(path) || seen ? undefined : filteredRead(path);
   const key = offlineReadKey(path) ?? seen ?? filtered?.key;
   try {
-    const data = (await (readShell(path) ?? readEngagement(path) ?? api.get<T>(path))) as T;
+    const data = (await (readShell(path) ?? readEngagement(path) ?? api.get<T>(NUTRITION_DAY.test(path) ? `${path}&library=0` : path))) as T;
     setFromDevice(path, undefined);
     if (seen && !offlineReadKey(path)) {
       void waitForOfflineCache()
@@ -126,14 +136,7 @@ export async function getWithOfflineCopy<T>(path: string): Promise<T> {
         .catch(() => undefined);
       return data;
     }
-    const day = path.match(NUTRITION_DAY);
-    if (day) {
-      void waitForOfflineCache()
-        .then((cache) => cache && keepNutritionDay(day, data as NutritionOverview, (k, v) => cache.put(k, v)))
-        .catch(() => undefined);
-    } else if (key) {
-      void waitForOfflineCache().then((cache) => cache?.put(key, data ?? null)).catch(() => undefined);
-    }
+    keepAnswer(path, data);
     return data;
   } catch (error) {
     // The server's verdict on a kept post (deleted, or no longer the person's): forget the copy.
@@ -150,7 +153,7 @@ export async function getWithOfflineCopy<T>(path: string): Promise<T> {
     if (kept === undefined && day) {
       // A day never opened on this device (a new day, say): the latest copy's foods, meals and
       // targets with nothing eaten yet, so food can still be logged.
-      const latest = await cache?.getEntry<NutritionOverview>(LATEST_NUTRITION).catch(() => undefined);
+      const latest = await cache?.getEntry<NutritionDay>(LATEST_NUTRITION).catch(() => undefined);
       if (latest) {
         kept = emptyDayFrom(latest.value, day[2]) as Awaited<T>;
         savedAt = latest.savedAt;

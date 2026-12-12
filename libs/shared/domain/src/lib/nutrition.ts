@@ -7,6 +7,7 @@ import type {
   EntryTotals,
   Estimate,
   Food,
+  FoodWithUsage,
   MealEntry,
   MealSlot,
   MealSuggestion,
@@ -464,6 +465,16 @@ export const SUGGESTION_LOOKBACK_DAYS = 14;
 
 /** How many offers one slot makes. Enough to cover a routine, few enough to scan in one glance. */
 export const SUGGESTIONS_PER_SLOT = 4;
+
+/** How a food list is ordered: favourites, then the last eaten, then the last added. */
+export function foodListOrder(
+  a: Pick<FoodWithUsage, 'favourite' | 'lastUsedDay' | 'createdAt'>,
+  b: Pick<FoodWithUsage, 'favourite' | 'lastUsedDay' | 'createdAt'>,
+): number {
+  if (a.favourite !== b.favourite) return a.favourite ? -1 : 1;
+  if (a.lastUsedDay !== b.lastUsedDay) return (b.lastUsedDay ?? '').localeCompare(a.lastUsedDay ?? '');
+  return b.createdAt.localeCompare(a.createdAt);
+}
 
 /**
  * What each slot offers for one tap, taken from what that slot has eaten before.

@@ -92,6 +92,7 @@ function localParts(now: Date, timeZone: string): { day: string; hour: number } 
 const START_WITHIN_DAYS = 14;
 /** A card's standings are worked out at most this often per reader. */
 const CARD_CACHE_MS = 15_000;
+const OUTCOME_KEPT_MS = 60 * 60_000;
 
 /** Checked in full by `challengeRules()`; here only their shape. */
 class ChallengeRulesDto implements ChallengeRules {
@@ -120,6 +121,7 @@ class ListQuery {
 @Injectable()
 export class ChallengesService implements OnModuleInit {
   private readonly cards = new Map<string, { at: number; view: ChallengeView }>();
+  private readonly outcomes = new Map<string, { at: number; outcome: ReturnType<typeof challengeOutcome> }>();
   private readonly logger = new Logger('ChallengesService');
 
   constructor(
@@ -286,7 +288,7 @@ export class ChallengesService implements OnModuleInit {
         try {
           const local = localParts(now, (await this.nutrition.profile(userId)).timeZone || 'UTC');
           if (!local || local.hour !== NUDGE_HOUR || local.day < row.startDay || local.day > row.endDay || row.nudged?.[userId] === local.day) continue;
-          const [standing] = challengeStandings(row.metric, challengeDays(row.startDay, row.days), local.day, [{ userId, facts: await this.facts(userId, row, local.day) }], row.rules ?? {}, 'survival');
+          const [standing] = challengeStandings(row.metric, challengeDays(row.startDay, row.days), local.day, await this.factsOf([userId], row, local.day), row.rules ?? {}, 'survival');
           if (!needsNudge(standing)) continue;
           const claimed = await this.challenges.updateOne({ _id: row._id, [`nudged.${userId}`]: { $ne: local.day } }, { $set: { [`nudged.${userId}`]: local.day } });
           if (!claimed.modifiedCount) continue;
@@ -303,8 +305,11 @@ export class ChallengesService implements OnModuleInit {
   /**
    * For the badges (spec 057): the end day of each challenge this person finished, and of each
    * they won, worked out on read from everyone's scores. Only challenges they are still in.
+   *
+   * LP-378: `atLeast` is how many it takes to reach the next badge; with fewer ended challenges
+   * there is nothing to score, and both lists come back empty.
    */
-  async badgeDays(userId: string, today: string): Promise<{ finished: string[]; won: string[] }> {
+  async badgeDays(userId: string, today: string, atLeast = 0): Promise<{ finished: string[]; won: string[] }> {
     const rows = await this.challenges
       .find({ 'participants.userId': userId, endDay: { $lt: today } })
       .sort({ endDay: -1 })
@@ -312,30 +317,48 @@ export class ChallengesService implements OnModuleInit {
       .lean<ChallengeRow[]>();
     const finished: string[] = [];
     const won: string[] = [];
+    if (rows.length < atLeast) return { finished, won };
     for (const row of rows) {
-      const members = await Promise.all(row.participants.map(async (participant) => ({ userId: participant.userId, facts: await this.facts(participant.userId, row, row.endDay) })));
-      const outcome = challengeOutcome(row.format ?? 'race', challengeStandings(row.metric, challengeDays(row.startDay, row.days), today, members, row.rules ?? {}, row.format ?? 'race'), row.target);
+      const outcome = await this.outcome(row, today);
       if (outcome.finishers.includes(userId)) finished.push(row.endDay);
       if (outcome.winners.includes(userId)) won.push(row.endDay);
     }
     return { finished, won };
   }
 
+  /** How an ended challenge came out. Settled ones are kept an hour; a late correction shows then. */
+  private async outcome(row: ChallengeRow, today: string): Promise<ReturnType<typeof challengeOutcome>> {
+    const id = String(row._id);
+    const hit = this.outcomes.get(id);
+    if (hit && Date.now() - hit.at < OUTCOME_KEPT_MS) return hit.outcome;
+    const format = row.format ?? 'race';
+    const members = await this.factsOf(row.participants.map(({ userId }) => userId), row, row.endDay);
+    const outcome = challengeOutcome(format, challengeStandings(row.metric, challengeDays(row.startDay, row.days), today, members, row.rules ?? {}, format), row.target);
+    if (row.endDay < addDays(today, -2)) {
+      if (this.outcomes.size >= 2000) this.outcomes.clear();
+      this.outcomes.set(id, { at: Date.now(), outcome });
+    }
+    return outcome;
+  }
+
   private forget(id: string) {
+    this.outcomes.delete(id);
     for (const key of this.cards.keys()) if (key.endsWith(`:${id}`)) this.cards.delete(key);
   }
 
-  /** What one participant's days were, as far as this challenge's metric needs. */
-  private async facts(userId: string, row: ChallengeRow, to: string): Promise<Map<string, ChallengeDayFacts>> {
-    const out = new Map<string, ChallengeDayFacts>();
-    if (to < row.startDay) return out;
+  /** What each participant's days were, as far as this challenge's metric needs, read together. */
+  private async factsOf(userIds: string[], row: ChallengeRow, to: string): Promise<{ userId: string; facts: Map<string, ChallengeDayFacts> }[]> {
+    const members = userIds.map((userId) => ({ userId, facts: new Map<string, ChallengeDayFacts>() }));
+    if (to < row.startDay || !userIds.length) return members;
     const blank = (): ChallengeDayFacts => ({ entries: 0, eatenKcal: 0, proteinG: 0, workouts: 0 });
     if (row.metric === 'workouts') {
-      for (const [day, count] of await this.training.workoutsPerDay(userId, row.startDay, to)) out.set(day, { ...blank(), workouts: count });
-      return out;
+      const counts = await this.training.workoutsPerDay(userIds, row.startDay, to);
+      for (const { userId, facts } of members) for (const [day, workouts] of counts.get(userId) ?? []) facts.set(day, { ...blank(), workouts });
+      return members;
     }
-    for (const day of await this.nutrition.challengeDays(userId, row.startDay, to)) out.set(day.day, { ...blank(), ...day });
-    return out;
+    const days = await this.nutrition.challengeDays(userIds, row.startDay, to);
+    for (const { userId, facts } of members) for (const day of days.get(userId) ?? []) facts.set(day.day, { ...blank(), ...day });
+    return members;
   }
 
   private async view(viewerId: string, row: ChallengeRow, today: string): Promise<ChallengeView> {
@@ -345,7 +368,7 @@ export class ChallengesService implements OnModuleInit {
     const people = await this.social.authors(shown);
     const person = (userId: string): ChatPerson => people.get(userId) ?? { userId, displayName: 'Former member', username: '' };
     const last = today > row.endDay ? row.endDay : today;
-    const members = await Promise.all(shown.map(async (userId) => ({ userId, facts: await this.facts(userId, row, last) })));
+    const members = await this.factsOf(shown, row, last);
     const status = challengeStatus(row.startDay, row.endDay, today);
     const format = row.format ?? 'race';
     const standings = challengeStandings(row.metric, challengeDays(row.startDay, row.days), today, members, row.rules ?? {}, format);

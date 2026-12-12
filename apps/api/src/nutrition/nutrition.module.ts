@@ -83,8 +83,16 @@ export class NutritionController {
     @CurrentUser('userId') userId: string,
     @Today() today: string,
     @Query('day') day?: string,
+    /** LP-378: `0` leaves out the foods, recipes and weigh-ins, which `GET /nutrition/library` answers. */
+    @Query('library') library?: string,
   ) {
-    return this.nutrition.overview(userId, today, day);
+    return this.nutrition.overview(userId, today, day, { library: library !== '0' });
+  }
+
+  /** LP-378: the foods, recipes and weigh-ins, apart from the day so a meal does not resend them. */
+  @Get('library')
+  library(@CurrentUser('userId') userId: string) {
+    return this.nutrition.library(userId);
   }
 
   @Get('summary')
@@ -194,11 +202,12 @@ export class NutritionController {
   @Get('entries')
   listEntries(
     @CurrentUser('userId') userId: string,
+    @Today() today: string,
     @Query('day') day?: string,
     @Query('from') from?: string,
     @Query('to') to?: string,
   ) {
-    return this.nutrition.listEntries(userId, { day, from, to });
+    return this.nutrition.entriesFor(userId, { day, from, to }, today);
   }
 
   @Post('entries')

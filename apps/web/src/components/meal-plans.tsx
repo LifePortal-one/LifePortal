@@ -49,6 +49,7 @@ import {
 import { MACRO_COLORS } from '../lib/macro-colors';
 import { api } from '../lib/api';
 import { revalidate, useAction, useApi } from '../lib/hooks';
+import { LIBRARY_KEY } from '../lib/nutrition-after-write';
 import { actingPageId } from '../lib/identity';
 import { mealContextNow } from '../lib/local-day';
 import { newPostHref } from '../lib/new-post';
@@ -62,7 +63,7 @@ const slotLabel = (slot: MealSlot) => slot.charAt(0).toUpperCase() + slot.slice(
 /** A line's meals as a save sends them: the first as `slot`, all of them only when there is a choice. */
 const lineSlotsInput = (slots: MealSlot[]) => ({ slot: slots[0] ?? 'breakfast', ...(slots.length > 1 ? { slots } : {}) });
 /** Everything a change to plans or to what is logged from one can alter. */
-const refreshPlans = () => Promise.all([revalidate(PLANS_KEY), revalidate('/nutrition?'), revalidate('/dashboard')]);
+const refreshPlans = () => Promise.all([revalidate(PLANS_KEY), revalidate('/nutrition?'), revalidate(LIBRARY_KEY), revalidate('/dashboard')]);
 
 /** Every rule a plan has: its own and each day's. */
 export const allPlanRules = (plan: Pick<MealPlan, 'rules' | 'days'>): PlanRule[] => [...(plan.rules ?? []), ...plan.days.flatMap((day) => day.rules ?? [])];
@@ -239,7 +240,7 @@ function PlanSourceLine({ postId }: { postId: string }) {
  * recommended it, which plan day this is (with a picker), its rules, how much of its food is eaten,
  * the last seven days, and Stop following. The rules themselves show on the tiles and in the meals.
  */
-export function FollowingStrip({ plans, entries, day, onChanged }: { plans: readonly ActiveMealPlan[]; entries: readonly MealEntry[]; day: string; onChanged: () => void }) {
+export function FollowingStrip({ plans, entries, day }: { plans: readonly ActiveMealPlan[]; entries: readonly MealEntry[]; day: string }) {
   const action = useAction();
   const [open, setOpen] = useState<string | null>(null);
   if (!plans.length) return null;
@@ -248,7 +249,6 @@ export function FollowingStrip({ plans, entries, day, onChanged }: { plans: read
       async () => {
         await work();
         await refreshPlans();
-        onChanged();
       },
       { revalidate: false },
     );
@@ -361,7 +361,7 @@ export function FollowingStrip({ plans, entries, day, onChanged }: { plans: read
  * A meal's planned lines that are not eaten yet, under what was eaten (spec 042). Log puts the
  * line into this meal of the day on screen, frozen at today's numbers like any meal.
  */
-export function PlannedLines({ items, slot, day, onChanged }: { items: PlannedItem[]; slot: MealSlot; day: string; onChanged: () => void }) {
+export function PlannedLines({ items, slot, day }: { items: PlannedItem[]; slot: MealSlot; day: string }) {
   const action = useAction();
   const [busy, setBusy] = useState<string | null>(null);
   if (!items.length) return null;
@@ -372,7 +372,6 @@ export function PlannedLines({ items, slot, day, onChanged }: { items: PlannedIt
         async () => {
           await logPlanned(plan, day, [line], slot, choice);
           await refreshPlans();
-          onChanged();
         },
         { revalidate: false },
       )

@@ -18,7 +18,7 @@ import { Input, Modal } from './ui';
  * person saves. Offered only on the meal's own row of foods logged from a photo, never asked for.
  * Free for the person (a follow-up), like answering the AI's questions.
  */
-export function MealLeftoversButton({ entries, onChanged }: { entries: MealEntry[]; onChanged: () => void }) {
+export function MealLeftoversButton({ entries }: { entries: MealEntry[] }) {
   const photoEntries = entries.filter((entry) => entry.note === MEAL_PHOTO_NOTE && !isUnsaved(entry));
   const status = useApi<MealGuessStatus>(photoEntries.length ? `/nutrition/meal-guess?today=${todayLocal()}` : null).data;
   const input = useRef<HTMLInputElement>(null);
@@ -104,7 +104,6 @@ export function MealLeftoversButton({ entries, onChanged }: { entries: MealEntry
           })()
             .then(() => {
               setState('idle');
-              onChanged();
             })
             .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The amounts could not be saved.'))
             .finally(() => setSaving(false));

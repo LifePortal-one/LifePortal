@@ -29,7 +29,7 @@ function fixture(entryMode: 'per_100' | 'per_serving' = 'per_100') {
   const entries = [entry('e'.repeat(24)), entry('f'.repeat(24), { mealLogId: 'recipe' })];
   let next = 0;
   const nutrition = {
-    listFoods: jest.fn(async () => [food]),
+    ownFood: jest.fn(async (_user: string, id: string) => (id === FOOD ? food : undefined)),
     listEntries: jest.fn(async () => entries),
     getEntry: jest.fn(async (_user: string, id: string) => entries.find((each) => each.id === id) ?? null),
     updateFood: jest.fn(async () => food),

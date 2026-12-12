@@ -4855,3 +4855,16 @@ code ran, and that the same few answers were read again and again.
 - **The website's pages are made in Frankfurt (`fra1`)**, beside the API; Vercel's default was Washington.
 - **The live connection's first "ready" still reads the counters again**, one request more: something
   may have arrived between the first answer and the connection.
+
+## 2026-12-13: A food day and what it is chosen from are two reads (LP-378)
+
+- **The foods, recipes and weigh-ins left the Food day** for `GET /nutrition/library`. They were two
+  thirds of every answer and a meal changes none of them but a food's use count, which the app keeps
+  itself. The old answer stays for apps installed before this and for the assistants.
+- **The database adds up calories per day for badges and challenges**, with the app's rounding
+  written out in the query. Two places now hold one formula; a test on real MongoDB keeps them equal.
+- **Use counts still cover the whole diary**, not the last months: an index answers them without
+  opening a meal (`{userId, foodId, day}`), so nothing a person sees had to change.
+- **How a settled challenge came out is remembered for an hour, in memory only.** It is derived, so
+  it is never stored; the cost is that a late correction can take an hour to count for a badge.
+- **`GET /nutrition/entries` has a limit** (92 days). No screen asked for more.

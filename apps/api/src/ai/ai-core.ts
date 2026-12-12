@@ -28,6 +28,7 @@ import {
 } from '@life-portal/shared-types';
 import { addDays, coachCredits, creditLotExpiry, currentPlus, effectiveTier, flaggedPhotoDays, plusGrants, netRevenueCents, nextMonthStart, offerTrialNow, photoDayStop, photoRate, trialEnd, usageWarning, withinAllowance, type CoachCredits, type EntitlementFacts, type UsageWarning } from '@life-portal/shared-domain';
 import { AccessService } from '../access/access.module';
+import { copyOf, perRequest } from '../common/request-memo';
 import { AsPerson } from '../auth/acting';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { User } from '../auth/schemas/user.schema';
@@ -568,7 +569,13 @@ export class AiCoreService implements OnModuleInit {
   // ---- entitlements
 
   private async facts(userId: string): Promise<EntitlementFacts | undefined> {
-    return (await this.entitlements.findOne({ userId }).lean()) ?? undefined;
+    // LP-378: shared within one GET; a guess or a message is a POST and reads it afresh.
+    return copyOf((await perRequest(`entitlement:${userId}`, async () => this.entitlements.findOne({ userId }).lean())) ?? undefined);
+  }
+
+  /** This month's usage row, read once per GET request. */
+  private async monthOfUsage(userId: string, today: string) {
+    return copyOf(await perRequest(`ai-usage:${userId}:${monthOf(today)}`, async () => this.usage.findOne({ userId, month: monthOf(today) }).lean()));
   }
 
   async tierOf(userId: string, today: string): Promise<AiTier> {
@@ -793,7 +800,7 @@ export class AiCoreService implements OnModuleInit {
     const lots = await this.lots.find({ userId, expiresOn: { $gt: `${monthOf(today)}-01` } }).lean();
     const firstMonth = lots.reduce((first, lot) => (lot.boughtOn.slice(0, 7) < first ? lot.boughtOn.slice(0, 7) : first), monthOf(today));
     const months = firstMonth < monthOf(today) ? await this.usage.find({ userId, month: { $gte: firstMonth, $lt: monthOf(today) } }).select('month chatCostMicros creditsGranted').lean() : [];
-    const current = row === undefined ? await this.usage.findOne({ userId, month: monthOf(today) }).select('chatCostMicros creditsGranted').lean() : row;
+    const current = row === undefined ? await this.monthOfUsage(userId, today) : row;
     return coachCredits({
       today,
       creditMicros,
@@ -878,7 +885,7 @@ export class AiCoreService implements OnModuleInit {
     const [settings, tier, row, day, spend] = await Promise.all([
       this.settings(),
       this.tierOf(userId, today),
-      this.usage.findOne({ userId, month: monthOf(today) }).lean(),
+      this.monthOfUsage(userId, today),
       this.dayCounts.findOne({ userId, day: today }).lean(),
       this.providerSpend(today),
     ]);
@@ -1045,7 +1052,7 @@ export class AiCoreService implements OnModuleInit {
 
   /** Menu → AI this month. */
   async usageMe(userId: string, today: string): Promise<AiUsageMe> {
-    const [plan, settings, row] = await Promise.all([this.plan(userId, today), this.settings(), this.usage.findOne({ userId, month: monthOf(today) }).lean()]);
+    const [plan, settings, row] = await Promise.all([this.plan(userId, today), this.settings(), this.monthOfUsage(userId, today)]);
     const tierSettings = settings.tiers[plan.tier];
     const credits = await this.credits(userId, today);
     return {

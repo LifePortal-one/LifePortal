@@ -208,8 +208,9 @@ Module-level request ids (training's `requestId`) remain; the header is the gene
   creates a meal, a pure overlay (`nutrition-overlay.ts`), and `settling.ts` (shared by both) to
   keep acknowledged writes applied until the refetch lands.
 - The Food day `GET /nutrition?today=&day=` is the one read kept with a query string: one copy per
-  day within 14 days of today, plus `nutrition:day:latest` for a day never opened. At most 2,000
-  foods are kept with it; waiting meals carry their own provisional facts, so the cap never drops
+  day within 14 days of today, plus `nutrition:day:latest` for a day never opened. The
+  foods, recipes and weigh-ins are kept once, as `nutrition:library` (LP-378), with at most 2,000
+  foods; waiting meals carry their own provisional facts, so the cap never drops
   one they need.
 - Withdrawing a meal (or weigh-in) that was never sent discards its queued create instead of
   sending a delete.

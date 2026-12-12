@@ -136,10 +136,14 @@ export class BadgesService implements OnModuleInit {
    * Evaluates every rule and awards what history now reaches. A family whose every tier is
    * already awarded is not loaded. Inaccessible badges are still awarded (research R10), so
    * nothing is lost while a feature is off.
+   *
+   * LP-378: `awardsOnly` leaves out what cannot earn anything now, so the progress it reports for
+   * challenges is not the real one.
    */
   async evaluate(
     userId: string,
     today: string,
+    { awardsOnly = false }: { awardsOnly?: boolean } = {},
   ): Promise<{
     awards: AwardRow[];
     created: AwardRow[];
@@ -156,6 +160,9 @@ export class BadgesService implements OnModuleInit {
       ids.every((id) =>
         (BADGE_CATALOGUE.find((def) => def.id === id)?.tiers ?? []).every((tier) => has(id, tier)),
       );
+    /** The smallest count that still earns one of `ids`. */
+    const nextTier = (ids: BadgeId[]) =>
+      Math.min(...BADGE_CATALOGUE.filter((def) => ids.includes(def.id)).flatMap((def) => def.tiers.filter((tier) => !has(def.id, tier))));
     const familyDone = (family: BadgeFamily) =>
       done(BADGE_CATALOGUE.filter((def) => def.family === family).map((def) => def.id));
 
@@ -165,7 +172,7 @@ export class BadgesService implements OnModuleInit {
       done(['firstFriend', 'connected']) ? [] : this.graph.acceptedSince(userId),
       familyDone('food') ? undefined : this.nutrition.badgeInputs(userId, today),
       familyDone('training') ? undefined : this.sessions.finishedDays(userId),
-      done(['challengeFinisher', 'challengeWinner']) ? undefined : this.challenges.badgeDays(userId, today),
+      done(['challengeFinisher', 'challengeWinner']) ? undefined : this.challenges.badgeDays(userId, today, awardsOnly ? nextTier(['challengeFinisher', 'challengeWinner']) : 0),
     ]);
     const accountCreatedOn = (user.createdAt ?? new Date()).toISOString().slice(0, 10);
     const evaluations = evaluateBadges(
@@ -262,7 +269,7 @@ export class BadgesService implements OnModuleInit {
 
   /** The trigger the web fires after qualifying actions. Awards even while a feature is off. */
   async check(userId: string, today: string): Promise<{ newBadgeIds: BadgeId[] }> {
-    const { created } = await this.evaluate(userId, today);
+    const { created } = await this.evaluate(userId, today, { awardsOnly: true });
     return {
       newBadgeIds: [...new Set(created.map((row) => row.badgeId as BadgeId))],
     };

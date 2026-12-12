@@ -147,7 +147,7 @@ export class CoachEdits {
   async food(userId: string, today: string, args: Record<string, unknown>): Promise<string> {
     const id = String(args['ref'] ?? '').replace(/^own:/, '');
     if (!HEX.test(id)) return 'Give an "own:<id>" ref from search_foods or get_day.';
-    const food = (await this.nutrition.listFoods(userId, { includeArchived: true })).find((each) => each.id === id);
+    const food = await this.nutrition.ownFood(userId, id);
     if (!food) return 'That is not one of their foods.';
     const lines = [
       `own:${food.id} | ${food.name}${food.brand ? ` (${food.brand})` : ''}${food.archived ? ' | archived' : ''} | serving ${food.servingSize} ${food.unit}${food.servingLabel ? ` (${food.servingLabel})` : ''} | entered ${food.entryMode === 'per_serving' ? 'per serving' : 'per 100'}`,
@@ -181,7 +181,7 @@ export class CoachEdits {
   private async foodChange(userId: string, today: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {
     const id = String(args['ref'] ?? '').replace(/^own:/, '');
     if (!HEX.test(id)) return 'No card was made: give an "own:<id>" ref (only their own foods can be changed).';
-    const food = (await this.nutrition.listFoods(userId, { includeArchived: true })).find((each) => each.id === id);
+    const food = await this.nutrition.ownFood(userId, id);
     if (!food) return 'No card was made: that is not one of their foods.';
     const before: AiFoodFields = {
       name: food.name,
@@ -329,7 +329,7 @@ export class CoachEdits {
           await this.nutrition.removeFood(userId, card.foodId);
           return {};
         }
-        const food = (await this.nutrition.listFoods(userId, { includeArchived: true })).find((each) => each.id === card.foodId);
+        const food = await this.nutrition.ownFood(userId, card.foodId);
         if (!food) throw new Error('That food is gone.');
         const servingSize = card.changes.servingSize ?? food.servingSize;
         // The service reads numbers in the food's own basis; the card's are per 100.

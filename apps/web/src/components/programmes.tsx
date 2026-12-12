@@ -38,7 +38,7 @@ export function Programmes({ canUse }: { canUse: boolean }) {
     action.run(
       async () => {
         await work();
-        await Promise.all([revalidate(KEY), revalidate(MEAL_PLANS_KEY), revalidate('/nutrition?')]);
+        await Promise.all([revalidate(KEY), revalidate(MEAL_PLANS_KEY), revalidate('/nutrition?'), revalidate('/nutrition/library')]);
       },
       { revalidate: false },
     );

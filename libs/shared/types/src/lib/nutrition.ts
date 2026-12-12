@@ -634,6 +634,12 @@ export interface NutritionOverview {
   hasPublicFoodsToImport: boolean;
 }
 
+/** `GET /nutrition/library`: what the Food screens need that a meal does not change: the foods and recipes to choose from, and every weigh-in (LP-378). */
+export type NutritionLibrary = Pick<NutritionOverview, 'foods' | 'savedMeals' | 'weighIns'>;
+
+/** `GET /nutrition?…&library=0`: a Food day without them. */
+export type NutritionDay = Omit<NutritionOverview, keyof NutritionLibrary> & Partial<NutritionLibrary>;
+
 // ------------------------------------------------------------------ public foods (sharing)
 
 /** A food shared by another user, available for import. */

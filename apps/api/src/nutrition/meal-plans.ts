@@ -214,6 +214,11 @@ const withRuleId = (rule: PlanRuleInput): PlanRule => ({
   ...(rule.each ? { each: true } : {}),
 });
 
+interface Library {
+  foods: Map<string, PlanFood>;
+  recipes: Map<string, PlanRecipe>;
+}
+
 @Injectable()
 export class MealPlansService {
   constructor(
@@ -223,15 +228,16 @@ export class MealPlansService {
   ) {}
 
   /** The owner's foods and recipes, as the pure view needs them. */
-  private async library(userId: string): Promise<{ foods: Map<string, PlanFood>; recipes: Map<string, PlanRecipe> }> {
-    const [foods, meals] = await Promise.all([this.nutrition.listFoods(userId, { includeArchived: true }), this.nutrition.listSavedMeals(userId)]);
+  private async library(userId: string): Promise<Library> {
+    const foods = await this.nutrition.foodsById(userId);
+    const meals = await this.nutrition.listSavedMeals(userId, foods);
     return {
-      foods: new Map(foods.map((food) => [food.id, food as unknown as PlanFood])),
+      foods: foods as unknown as Map<string, PlanFood>,
       recipes: new Map(meals.map((meal) => [meal.id, { name: meal.name, components: meal.components.map((component) => ({ foodId: component.foodId, amount: component.amount })) }])),
     };
   }
 
-  private dto(row: Row, library: Awaited<ReturnType<MealPlansService['library']>>): MealPlan {
+  private dto(row: Row, library: Library): MealPlan {
     const view = mealPlanView(row.days as MealPlanDay[], library.foods, library.recipes);
     return {
       id: String(row._id),
@@ -252,10 +258,10 @@ export class MealPlansService {
     return rows.map((row) => this.dto(row, library));
   }
 
-  async one(userId: string, id: string): Promise<MealPlan> {
+  async one(userId: string, id: string, library?: Library): Promise<MealPlan> {
     const row = isValidObjectId(id) ? await this.plans.findOne({ _id: id, userId }).lean<Row>() : null;
     if (!row) throw new NotFoundException('Meal plan not found.');
-    return this.dto(row, await this.library(userId));
+    return this.dto(row, library ?? (await this.library(userId)));
   }
 
   /** The stored row, for the publication service. */
@@ -263,11 +269,15 @@ export class MealPlansService {
     return isValidObjectId(id) ? this.plans.findOne({ _id: id, userId }).lean<Row>() : null;
   }
 
-  /** What a save stores: checked, with ids given to new days and lines, and only things the owner has. */
-  private async clean(userId: string, input: MealPlanInput) {
+  /** The input is checked before anything is read; the library read then serves the whole save. */
+  private libraryFor(userId: string, input: MealPlanInput): Promise<Library> {
     const problem = mealPlanProblem(input);
     if (problem) throw new BadRequestException(problem);
-    const library = await this.library(userId);
+    return this.library(userId);
+  }
+
+  /** What a save stores: checked, with ids given to new days and lines, and only things the owner has. */
+  private clean(input: MealPlanInput, library: Library) {
     for (const entry of input.days.flatMap((day) => day.entries.flatMap((each) => [each, ...(each.options ?? [])]))) {
       if (entry.foodId && !library.foods.has(entry.foodId)) throw new BadRequestException('One of those foods no longer exists.');
       if (entry.savedMealId && !library.recipes.has(entry.savedMealId)) throw new BadRequestException('One of those recipes no longer exists.');
@@ -296,15 +306,17 @@ export class MealPlansService {
   }
 
   async create(userId: string, input: MealPlanInput): Promise<MealPlan> {
-    const created = await this.plans.create({ userId, ...(await this.clean(userId, input)) });
-    return this.one(userId, String(created._id));
+    const library = await this.libraryFor(userId, input);
+    const created = await this.plans.create({ userId, ...this.clean(input, library) });
+    return this.one(userId, String(created._id), library);
   }
 
   async replace(userId: string, id: string, input: MealPlanInput): Promise<MealPlan> {
     if (!isValidObjectId(id)) throw new NotFoundException('Meal plan not found.');
-    const result = await this.plans.updateOne({ _id: id, userId }, { $set: await this.clean(userId, input) });
+    const library = await this.libraryFor(userId, input);
+    const result = await this.plans.updateOne({ _id: id, userId }, { $set: this.clean(input, library) });
     if (!result.matchedCount) throw new NotFoundException('Meal plan not found.');
-    return this.one(userId, id);
+    return this.one(userId, id, library);
   }
 
   async remove(userId: string, id: string): Promise<{ id: string; deleted: true }> {
@@ -320,7 +332,8 @@ export class MealPlansService {
    * any other way) is left alone, so nothing is eaten twice.
    */
   async logDay(userId: string, id: string, dayId: string, dto: LogPlanDayDto): Promise<{ logged: number }> {
-    const plan = await this.one(userId, id);
+    const library = await this.library(userId);
+    const plan = await this.one(userId, id, library);
     const day = plan.days.find((candidate) => candidate.id === dayId);
     if (!day) throw new NotFoundException('That day is not in this plan.');
     const wanted = dto.entryIds ? day.entries.filter((entry) => dto.entryIds?.includes(entry.id)) : day.entries;
@@ -331,7 +344,7 @@ export class MealPlansService {
     if (dto.slot && wanted.some((entry) => !planLineSlots(entry).includes(dto.slot as MealSlot)))
       throw new BadRequestException('That is not one of the meals this is planned for.');
     const done = matchPlanDay(day.entries, await this.diary(userId, dto.day));
-    const recipes = (await this.library(userId)).recipes;
+    const { recipes } = library;
     const lines = wanted
       .filter((entry) => !done.has(entry.id))
       .flatMap((entry) => {

@@ -46,13 +46,16 @@ export class TrainingPortalService {
   }
 
   /** Spec 057: finished workouts per day from `from` to `to` (a challenge counts them). */
-  async workoutsPerDay(userId: string, from: string, to: string): Promise<Map<string, number>> {
+  async workoutsPerDay(userIds: string[], from: string, to: string): Promise<Map<string, Map<string, number>>> {
     const rows = await this.sessions
-      .find({ userId, status: 'finished', day: { $gte: from, $lte: to }, ...NOT_IMPORTED })
-      .select('day')
-      .lean<{ day: string }[]>();
-    const out = new Map<string, number>();
-    for (const row of rows) out.set(row.day, (out.get(row.day) ?? 0) + 1);
+      .find({ userId: { $in: userIds }, status: 'finished', day: { $gte: from, $lte: to }, ...NOT_IMPORTED })
+      .select('userId day')
+      .lean<{ userId: string; day: string }[]>();
+    const out = new Map<string, Map<string, number>>();
+    for (const row of rows) {
+      const days = out.get(row.userId) ?? new Map<string, number>();
+      out.set(row.userId, days.set(row.day, (days.get(row.day) ?? 0) + 1));
+    }
     return out;
   }
 

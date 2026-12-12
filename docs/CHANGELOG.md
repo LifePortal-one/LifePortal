@@ -49,6 +49,9 @@ User-visible changes. Newest first.
 - The app opens with 8 requests instead of 19 (7 after the day's first start), a pull on Home with 4 instead of 26, and the
   website no longer sends its first requests twice. Every page downloads about a third less code; the
   charts load when you open one (LP-377).
+- Logging a meal no longer loads your whole food day, with every food you have, twice. The meal is
+  shown as the server saved it, and the day is read once, shortly after your last one. The day is a
+  third of its old size, and checking badges no longer goes through every meal you ever logged (LP-378).
 
 ## 2026-12-12: Food → Today reads better on a phone
 

@@ -22,6 +22,7 @@ import type {
 } from '@life-portal/shared-types';
 import { addDays } from '@life-portal/shared-domain';
 import { useApi } from '../lib/hooks';
+import { useNutritionDay } from '../lib/nutrition-offline';
 import { mealContextNow } from '../lib/local-day';
 import { ErrorNote, Input, Spinner } from './ui';
 import { FoodForm } from './food-form';
@@ -79,7 +80,7 @@ export function PostFoodPicker({
     setToday(context.day);
     setDay((current) => current ?? context.day);
   }, [dayStartHour]);
-  const overview = useApi<NutritionOverview>(
+  const overview = useNutritionDay(
     !asPage && today && day ? `/nutrition?today=${today}&day=${day}` : null,
     { keepPreviousData: true },
   );

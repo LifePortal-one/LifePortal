@@ -7,7 +7,7 @@
 const FIVE_MINUTES = 5 * 60_000;
 const FRESH_FOR: [RegExp, number][] = [
   [/^\/(themes\/active|notifications\/config|media\/config)$/, 60 * 60_000],
-  [/^\/(portal|pages|posts\/for-you\/metrics|follows\/suggested|training\/profile|training\/plans|training\/exercises\/offline|nutrition\/profile|nutrition\/brands)$/, FIVE_MINUTES],
+  [/^\/(portal|pages|posts\/for-you\/metrics|follows\/suggested|training\/profile|training\/plans|training\/exercises\/offline|nutrition\/profile|nutrition\/brands|nutrition\/library)$/, FIVE_MINUTES],
   [/^\/ai\/plan(\?|$)/, FIVE_MINUTES],
 ];
 

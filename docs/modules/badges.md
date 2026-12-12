@@ -72,7 +72,7 @@ never queries another module's collections.
 **When it runs.** There is no event bus, and the free tier has no worker, so evaluation runs:
 - on `GET /api/badges/me` (opening the Badges tab);
 - on `POST /api/badges/check`, which the browser fires:
-  - once when the app starts;
+  - once a day when the app starts (LP-377);
   - after any successful write that can complete a badge (logging a meal by any route,
     publishing a post, finishing a workout), matched in `lib/badges.ts` through the API client's
     `onSuccessfulWrite` hook;
@@ -118,6 +118,9 @@ account's creation day and today.
   end. Winner: first place in a race or duel (with points), still in at the end of survival (or
   the last out when nobody lasted), or everyone in a team goal that reached its target
   (`challengeOutcome()`). Leaving a challenge before it ends takes it out of both.
+  `check()` scores nothing while fewer challenges have ended than the next tier needs, and how a
+  challenge came out is kept in memory for an hour once it is two days over (LP-378), so a meal
+  corrected after that can take an hour to count.
 
 ## Notification (US5)
 

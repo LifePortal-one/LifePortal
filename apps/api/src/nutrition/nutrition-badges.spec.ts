@@ -1,4 +1,4 @@
-import { nutritionTargets } from '@life-portal/shared-domain';
+import { entryTotals, nutritionTargets } from '@life-portal/shared-domain';
 import type { NutritionProfile, WeighIn } from '@life-portal/shared-types';
 import { NutritionService } from './nutrition.service';
 
@@ -38,8 +38,11 @@ const facts = {
 
 function serviceWith(rows: { day: string; amount: number }[], weighIns: WeighIn[]) {
   const entries = {
-    find: jest.fn().mockReturnValue({
-      select: () => ({ lean: async () => rows.map((row) => ({ ...row, facts })) }),
+    // One row a day, as Mongo adds them up (`diary-sums.integration.ts` checks the sums).
+    aggregate: jest.fn(async () => {
+      const days = new Map<string, number>();
+      for (const row of rows) days.set(row.day, (days.get(row.day) ?? 0) + entryTotals(row.amount, facts).energyKcal);
+      return [...days].map(([day, kcal]) => ({ _id: { userId: 'u1', day }, entries: 1, kcal, proteinMg: 0 }));
     }),
   };
   const service = new NutritionService(

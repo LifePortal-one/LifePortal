@@ -22,14 +22,12 @@ export function LogRecipeSheet({
   day,
   slot: initialSlot,
   onClose,
-  onLogged,
 }: {
   meal: SavedMeal | null;
   foods: Food[];
   day: string;
   slot?: MealSlot;
   onClose: () => void;
-  onLogged: () => void;
 }) {
   const action = useAction();
   const [servings, setServings] = useState(1);
@@ -60,7 +58,6 @@ export function LogRecipeSheet({
           .run(() => foodWrites.logSavedMeal(meal, foods, { day, slot, servings }), { revalidate: false })
           .then((ok) => {
             if (ok) {
-              onLogged();
               onClose();
             }
           });

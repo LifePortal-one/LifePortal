@@ -5,7 +5,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { resolveFeatureAccess } from '@life-portal/shared-domain';
-import type { FeatureId } from '@life-portal/shared-types';
+import { BADGE_CATALOGUE, type FeatureId } from '@life-portal/shared-types';
 import { BadgesService } from './badges.service';
 
 const USER = 'aaaaaaaaaaaaaaaaaaaaaaaa';
@@ -122,6 +122,7 @@ function fixture(
     register: jest.fn(),
     registerActivitySource: jest.fn(),
   };
+  const challenges = { badgeDays: jest.fn().mockResolvedValue({ finished: [], won: [] }) };
   const service = new BadgesService(
     awards as never,
     selections as never,
@@ -133,10 +134,11 @@ function fixture(
     graph as never,
     sessions as never,
     notifications as never,
-    { badgeDays: jest.fn().mockResolvedValue({ finished: [], won: [] }) } as never,
+    challenges as never,
   );
   return {
     service,
+    challenges,
     store,
     nutrition,
     posts,
@@ -327,6 +329,15 @@ describe('BadgesService.check', () => {
       ['earlyMember', 'firstPost', 'setup'].sort(),
     );
     expect((await service.check(USER, TODAY)).newBadgeIds).toEqual([]);
+  });
+
+  it('LP-378: asks for the challenges only from the count that earns the next badge; the portal asks always', async () => {
+    const { service, challenges } = fixture();
+    await service.check(USER, TODAY);
+    const tiers = BADGE_CATALOGUE.filter((def) => def.id === 'challengeFinisher' || def.id === 'challengeWinner').flatMap((def) => def.tiers);
+    expect(challenges.badgeDays).toHaveBeenLastCalledWith(USER, TODAY, Math.min(...tiers));
+    await service.mine(USER, TODAY);
+    expect(challenges.badgeDays).toHaveBeenLastCalledWith(USER, TODAY, 0);
   });
 });
 

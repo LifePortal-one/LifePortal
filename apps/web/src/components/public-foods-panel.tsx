@@ -12,10 +12,8 @@ import { EmptyState, Input, Modal, Panel, Spinner } from './ui';
  */
 export function PublicFoodsPanel({
   hasPublicFoods,
-  onImported,
 }: {
   hasPublicFoods: boolean;
-  onImported: () => void;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -36,7 +34,6 @@ export function PublicFoodsPanel({
         open={open}
         onClose={() => setOpen(false)}
         onImported={() => {
-          onImported();
           setOpen(false);
         }}
       />

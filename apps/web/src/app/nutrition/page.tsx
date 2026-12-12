@@ -93,7 +93,7 @@ import {
   useUpdatedAfterSync,
 } from '../../lib/nutrition-offline';
 import { unsavedCount } from '../../lib/offline/nutrition-overlay';
-import { revalidate, useAction, useApi } from '../../lib/hooks';
+import { useAction, useApi } from '../../lib/hooks';
 import { mealContextNow } from '../../lib/local-day';
 import { ShareItemSheet } from '../../components/share-item';
 import { WIDGET_LOG_EVENT, takeWidgetLog } from '../../lib/native-widgets';
@@ -182,7 +182,9 @@ function Nutrition() {
   // Spec 042: the meal plan in use, as it applies to the day on screen.
   const plans = useFollowedPlans(today, day);
   // Spec 029: the day kept on this device, with meals still waiting to be sent applied.
-  const { data, error, isLoading, mutate } = useNutritionDay(key);
+  // Nothing here reads it again after a write: a food write puts its answer on screen and the day is
+  // read once, soon after (LP-378), and any other write reads what it changed (`useAction`).
+  const { data, error, isLoading } = useNutritionDay(key);
 
   // The profile decides when a day starts, which decides which day this is. One correction.
   useEffect(() => {
@@ -210,11 +212,6 @@ function Nutrition() {
     { day: dayTotals.totals, slot: (slot) => dayTotals.slots.find((each) => each.slot === slot)?.totals ?? dayTotals.totals },
   );
   const viewingToday = day === today;
-  const refresh = () => {
-    void mutate();
-    // What is logged from the plan in use is read from the diary, so it changes with it.
-    void revalidate('/nutrition/meal-plans/active');
-  };
 
   return (
     <>
@@ -303,7 +300,7 @@ function Nutrition() {
 
           <FoodSyncNotes overview={data} />
           <MacroTiles totals={dayTotals.totals} targets={targets} rules={planState.dayRules} />
-          <FollowingStrip plans={plans} entries={allEntries} day={day} onChanged={refresh} />
+          <FollowingStrip plans={plans} entries={allEntries} day={day} />
           {targets.available && (
             <p className="text-xs text-ink-faint">
               Goal: {GOAL_PLAN[profile.goal].label}
@@ -327,14 +324,13 @@ function Nutrition() {
                   foods={data.foods}
                   onAdd={() => setLogging({ slot: slot.slot })}
                   onEdit={(entry) => setLogging({ slot: entry.slot, entry })}
-                  onChanged={refresh}
                   onShare={canPost ? setSharing : undefined}
                   recipes={data.savedMeals}
                   planned={
                     plans.length
                       ? {
                           marks: planState.marks,
-                          lines: <PlannedLines items={planState.openAt(slot.slot)} slot={slot.slot} day={day} onChanged={refresh} />,
+                          lines: <PlannedLines items={planState.openAt(slot.slot)} slot={slot.slot} day={day} />,
                           rules: <MealRules rules={planState.rulesAt(slot.slot)} totals={slot.totals} />,
                           foodRules: eachFoodRules(plans),
                           count: planState.openAt(slot.slot).length,
@@ -355,8 +351,8 @@ function Nutrition() {
 
             <div className="space-y-5">
               <WeekBalancePanel week={data.week} />
-              <CheatSection overview={data} today={today} onChanged={refresh} />
-              <RepeatPanel overview={data} day={day} onChanged={refresh} />
+              <CheatSection overview={data} today={today} />
+              <RepeatPanel overview={data} day={day} />
             </div>
           </div>
         </div>
@@ -365,7 +361,6 @@ function Nutrition() {
       {tab === 'foods' && (
         <FoodsTab
           overview={data}
-          onChanged={refresh}
           onShare={canPost ? setSharing : undefined}
           onLog={(food) => setLogging({ slot: mealContextNow(dayStartHour).slot, food })}
         />
@@ -379,7 +374,6 @@ function Nutrition() {
             <NutritionSettings
               key={profile.updatedAt}
               profile={profile}
-              onSaved={refresh}
               targetPlans={plans
                 .filter((plan) => plan.rules.some((rule) => rule.scope === 'day'))
                 .map((plan) => ({ planId: plan.planId, name: plan.name }))}
@@ -387,7 +381,6 @@ function Nutrition() {
             <WeighInPanel
               weighIns={data.weighIns}
               today={today}
-              onSaved={refresh}
             />
           </div>
           <div className="space-y-5">
@@ -408,7 +401,6 @@ function Nutrition() {
           entry={logging.entry}
           food={logging.food}
           onLogged={(entry) => {
-            refresh();
             // A meal not yet saved cannot be shared: a post needs the server's row.
             if (entry && !isUnsaved(entry)) setRecentEntry(entry);
           }}
@@ -590,7 +582,6 @@ function SlotSection({
   foods,
   onAdd,
   onEdit,
-  onChanged,
   onShare,
   planned,
   recipes = [],
@@ -602,7 +593,6 @@ function SlotSection({
   foods: FoodWithUsage[];
   onAdd: () => void;
   onEdit: (entry: MealEntry) => void;
-  onChanged: () => void;
   onShare?: (source: PostSelection) => void;
   /** Spec 042: the plan in use: meals that count for it, and its lines not eaten yet here. */
   planned?: { marks: Set<string>; lines: ReactNode; rules: ReactNode; count: number; kcal: number; foodRules: SourcedRule[] };
@@ -617,9 +607,7 @@ function SlotSection({
   const updatedAfterSync = useUpdatedAfterSync();
   // Spec 029: kept on the device and applied at once; a meal never sent is just withdrawn.
   const remove = (entry: MealEntry) =>
-    void run(async () => foodWrites.removeEntry(entry), { revalidate: false }).then((ok) => {
-      if (ok) onChanged();
-    });
+    void run(async () => foodWrites.removeEntry(entry), { revalidate: false });
 
   const saveAsMeal = () =>
     void run(async () =>
@@ -632,7 +620,6 @@ function SlotSection({
       if (ok) {
         setSaving(false);
         setName('');
-        onChanged();
       }
     });
 
@@ -742,9 +729,7 @@ function SlotSection({
     const removeAll = () =>
       void run(async () => {
         for (const each of group.entries) await foodWrites.removeEntry(each);
-      }, { revalidate: false }).then((ok) => {
-        if (ok) onChanged();
-      });
+      }, { revalidate: false });
     const actions: SwipeAction[] = [
       ...(onShare && group.savedMealId && !unsaved
         ? [{ label: `Share ${name}`, short: 'Share', tone: 'accent' as const, icon: Share2, onClick: () => onShare({ kind: 'combination' as const, savedMealId: group.savedMealId as string }) }]
@@ -893,7 +878,7 @@ function SlotSection({
 
       {!collapsed && planned?.lines}
 
-      {!collapsed && <MealLeftoversButton entries={slot.entries} onChanged={onChanged} />}
+      {!collapsed && <MealLeftoversButton entries={slot.entries} />}
 
       {!collapsed && (
         <SlotSuggestions
@@ -902,7 +887,6 @@ function SlotSection({
           day={day}
           slot={slot.slot}
           slotLabel={SLOT_LABELS[slot.slot]}
-          onChanged={onChanged}
         />
       )}
 
@@ -944,14 +928,12 @@ function SlotSuggestions({
   day,
   slot,
   slotLabel,
-  onChanged,
 }: {
   suggestions: MealSuggestion[];
   foods: FoodWithUsage[];
   day: string;
   slot: MealSlot;
   slotLabel: string;
-  onChanged: () => void;
 }) {
   const { run, pending, error } = useAction();
 
@@ -963,9 +945,7 @@ function SlotSuggestions({
       const food = foods.find((row) => row.id === suggestion.foodId);
       if (!food) throw new Error('That food is not on this device. Log it once you are online.');
       await foodWrites.logEntry(food, { day, slot: suggestion.slot, amount: suggestion.amount });
-    }, { revalidate: false }).then((ok) => {
-      if (ok) onChanged();
-    });
+    }, { revalidate: false });
 
   const { style } = SLOT_STYLES[slot];
   return (
@@ -1012,11 +992,9 @@ function SlotSuggestions({
 function CheatSection({
   overview,
   today,
-  onChanged,
 }: {
   overview: NutritionOverview;
   today: string;
-  onChanged: () => void;
 }) {
   const { cheat, foods, profile } = overview;
   const [adding, setAdding] = useState(false);
@@ -1040,7 +1018,6 @@ function CheatSection({
         setAdding(false);
         setFoodId(undefined);
         setAmount('');
-        onChanged();
       }
     });
 
@@ -1089,7 +1066,6 @@ function CheatSection({
         canLog={cheat.isToday}
         logDay={today}
         logSlot="uncategorized"
-        onChanged={onChanged}
       />
 
       {!cheat.isToday && cheat.queue.some((row) => !row.eaten) && (
@@ -1144,11 +1120,9 @@ function CheatSection({
 function RepeatPanel({
   overview,
   day,
-  onChanged,
 }: {
   overview: NutritionOverview;
   day: string;
-  onChanged: () => void;
 }) {
   const { run, pending } = useAction();
   // Spec 044: how many servings, and at which meal, before it is logged (offline too, spec 029).
@@ -1165,9 +1139,7 @@ function RepeatPanel({
         day,
         slot,
       }),
-    ).then((ok) => {
-      if (ok) onChanged();
-    });
+    );
 
   const logMeal = (meal: SavedMeal) => setLogging(meal);
 
@@ -1232,7 +1204,7 @@ function RepeatPanel({
           ))}
         </ul>
       )}
-      <LogRecipeSheet meal={logging} foods={overview.foods} day={day} onClose={() => setLogging(null)} onLogged={onChanged} />
+      <LogRecipeSheet meal={logging} foods={overview.foods} day={day} onClose={() => setLogging(null)} />
     </Panel>
   );
 }
@@ -1241,12 +1213,10 @@ function RepeatPanel({
 
 function FoodsTab({
   overview,
-  onChanged,
   onShare,
   onLog,
 }: {
   overview: NutritionOverview;
-  onChanged: () => void;
   onShare?: (source: PostSelection) => void;
   /** Opens the log sheet with this food chosen. */
   onLog: (food: FoodWithUsage) => void;
@@ -1285,16 +1255,10 @@ function FoodsTab({
   const toggleFavourite = (food: Food) =>
     void run(async () =>
       api.patch(`/nutrition/foods/${food.id}`, { favourite: !food.favourite }),
-    ).then((ok) => {
-      if (ok) onChanged();
-    });
+    );
 
   const remove = (food: Food) =>
-    void run(async () => api.delete(`/nutrition/foods/${food.id}`)).then(
-      (ok) => {
-        if (ok) onChanged();
-      },
-    );
+    void run(async () => api.delete(`/nutrition/foods/${food.id}`));
 
   return (
     <div className="space-y-5">
@@ -1448,7 +1412,6 @@ function FoodsTab({
       {view === 'recipes' && (
         <SavedMealsPanel
           overview={overview}
-          onChanged={onChanged}
           onShare={onShare}
         />
       )}
@@ -1466,7 +1429,6 @@ function FoodsTab({
       {view === 'foods' && (
         <PublicFoodsPanel
           hasPublicFoods={overview.hasPublicFoodsToImport}
-          onImported={onChanged}
         />
       )}
 
@@ -1475,7 +1437,6 @@ function FoodsTab({
         onClose={() => setAdding(false)}
         lookupAvailable={overview.foodLookup.available}
         lookupReason={overview.foodLookup.reason}
-        onSaved={onChanged}
       />
       {editing && (
         <FoodForm
@@ -1484,7 +1445,6 @@ function FoodsTab({
           food={editing}
           lookupAvailable={overview.foodLookup.available}
           lookupReason={overview.foodLookup.reason}
-          onSaved={onChanged}
         />
       )}
     </div>
@@ -1493,11 +1453,9 @@ function FoodsTab({
 
 function SavedMealsPanel({
   overview,
-  onChanged,
   onShare,
 }: {
   overview: NutritionOverview;
-  onChanged: () => void;
   onShare?: (source: PostSelection) => void;
 }) {
   const { run, pending } = useAction();
@@ -1505,9 +1463,7 @@ function SavedMealsPanel({
   const [editing, setEditing] = useState<SavedMeal | 'new' | null>(null);
 
   const remove = (id: string) =>
-    void run(async () => api.delete(`/nutrition/meals/${id}`)).then((ok) => {
-      if (ok) onChanged();
-    });
+    void run(async () => api.delete(`/nutrition/meals/${id}`));
 
   return (
     <Panel
@@ -1524,7 +1480,6 @@ function SavedMealsPanel({
           onClose={() => setEditing(null)}
           onSaved={() => {
             setEditing(null);
-            onChanged();
           }}
         />
       )}

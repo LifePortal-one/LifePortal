@@ -5,6 +5,7 @@ import type { PlanRule, WidgetQuickFood } from '@life-portal/shared-types';
 
 /** The fields of a followed meal plan these targets read. */
 interface FollowedPlanRow {
+  userId: string;
   name: string;
   rules?: PlanRule[];
   days?: { id: string; rules?: PlanRule[] }[];
@@ -35,6 +36,8 @@ import type {
   FoodLookupResult,
   FoodWithUsage,
   MealEntry as MealEntryDto,
+  NutritionDay,
+  NutritionLibrary,
   NutritionOverview,
   NutritionProfile as NutritionProfileDto,
   NutritionSummary,
@@ -44,6 +47,7 @@ import type {
   RecentMeal,
   SavedMeal as SavedMealDto,
   SavedMealComponentView,
+  WeekBalance,
   WeighIn as WeighInDto,
   PortalFood,
 } from '@life-portal/shared-types';
@@ -53,11 +57,13 @@ import {
   ageOn,
   cheatDayInfo,
   dayTotals,
+  diffDays,
   decorateEntry,
   entryTotals,
   factsFromInput,
   mergeFactsInput,
   macroEnergyMismatch,
+  foodListOrder,
   mealSuggestions,
   nextCheatDay,
   nutritionTargets,
@@ -107,6 +113,10 @@ import type {
 
 /** How many recent meals the "repeat this" list offers. */
 const RECENT_MEAL_LIMIT = 10;
+const RECENT_MEAL_DAYS = 14;
+/** LP-378: the most days of diary one request may ask for, and what it gets when it names none. */
+const ENTRY_RANGE_MAX = 92;
+const ENTRY_RANGE_DEFAULT = 31;
 
 const DEFAULT_PROFILE = {
   activityLevel: 'light',
@@ -177,19 +187,29 @@ export class NutritionService {
 
   /** The plans followed, as their rules need them. */
   private async followedPlans(userId: string): Promise<FollowedPlanRules[]> {
-    if (!this.mealPlans) return [];
+    return (await this.followedPlansOf([userId])).get(userId) ?? [];
+  }
+
+  private async followedPlansOf(userIds: string[]): Promise<Map<string, FollowedPlanRules[]>> {
+    const plans = new Map<string, FollowedPlanRules[]>();
+    if (!this.mealPlans) return plans;
     const rows = await this.mealPlans
-      .find({ userId, activeSince: { $type: 'string' } })
-      .select('name rules days.id days.rules activeSince dayChoices')
+      .find({ userId: userIds.length === 1 ? userIds[0] : { $in: userIds }, activeSince: { $type: 'string' } })
+      .select('userId name rules days.id days.rules activeSince dayChoices')
       .lean();
-    return rows.map((row) => ({
-      id: String(row._id),
-      name: row.name,
-      rules: row.rules ?? [],
-      days: row.days ?? [],
-      activeSince: row.activeSince as string,
-      dayChoices: row.dayChoices,
-    }));
+    for (const row of rows)
+      plans.set(row.userId, [
+        ...(plans.get(row.userId) ?? []),
+        {
+          id: String(row._id),
+          name: row.name,
+          rules: row.rules ?? [],
+          days: row.days ?? [],
+          activeSince: row.activeSince as string,
+          dayChoices: row.dayChoices,
+        },
+      ]);
+    return plans;
   }
 
   /**
@@ -247,17 +267,17 @@ export class NutritionService {
       filter['$or'] = [{ name: pattern }, { brand: pattern }];
     }
 
+    const searched = options.favourite || options.q?.trim();
     const [rows, usage] = await Promise.all([
-      this.foods.find(filter),
+      searched
+        ? this.foods.find(filter).then((found) => found.map((row) => ({ food: foodJson(row), image: row.image })))
+        : this.foodRows(userId).then((all) => (options.includeArchived ? all : all.filter(({ food }) => !food.archived))),
       this.usageByFood(userId),
     ]);
 
-    const signed = await Promise.all(
-      rows.map((row) => this.withImage(foodJson(row), row.image)),
-    );
-    return rows
-      .map((row, index) => {
-        const food = signed[index];
+    const signed = await Promise.all(rows.map(({ food, image }) => this.withImage(food, image)));
+    return signed
+      .map((food) => {
         const used = usage.get(food.id);
         const withUsage: FoodWithUsage = {
           ...food,
@@ -267,16 +287,47 @@ export class NutritionService {
         if (used?.lastUsedDay) withUsage.lastUsedDay = used.lastUsedDay;
         return withUsage;
       })
-      .sort((a, b) => {
-        if (a.favourite !== b.favourite) return a.favourite ? -1 : 1;
-        if (a.lastUsedDay !== b.lastUsedDay) {
-          return (b.lastUsedDay ?? '').localeCompare(a.lastUsedDay ?? '');
-        }
-        return b.createdAt.localeCompare(a.createdAt);
-      });
+      .sort(foodListOrder);
   }
 
-  private async usageByFood(
+  /**
+   * LP-378: every food of the person, archived ones included, read once per GET request. Callers
+   * share the rows: never change one. The photo is only its storage key until `withImage`.
+   */
+  private foodRows(userId: string): Promise<{ food: FoodDto; image?: StoredImage }[]> {
+    return perRequest(`foods:${userId}`, async () =>
+      (await this.foods.find({ userId })).map((row) => ({ food: foodJson(row), image: row.image })),
+    );
+  }
+
+  /**
+   * LP-378: the person's foods by id, archived ones included, for a caller that needs names and
+   * facts: no use counts (a read of the whole diary) and no signed photo links.
+   */
+  async foodsById(userId: string): Promise<ReadonlyMap<string, FoodDto>> {
+    return new Map((await this.foodRows(userId)).map(({ food }) => [food.id, food]));
+  }
+
+  /** LP-378: one of the person's foods, archived or not; undefined when it is not theirs. */
+  async ownFood(userId: string, id: string): Promise<FoodDto | undefined> {
+    const row = isValidObjectId(id) ? await this.foods.findOne({ _id: id, userId }) : null;
+    return row ? foodJson(row) : undefined;
+  }
+
+  /** LP-378: what the Food screens need that changes far less often than a day does. */
+  async library(userId: string): Promise<NutritionLibrary> {
+    const [foods, savedMeals, weighIns] = await Promise.all([this.listFoods(userId), this.listSavedMeals(userId), this.listWeighIns(userId)]);
+    return { foods, savedMeals, weighIns };
+  }
+
+  private usageByFood(
+    userId: string,
+  ): Promise<Map<string, { lastUsedDay: string; useCount: number }>> {
+    return perRequest(`food-usage:${userId}`, () => this.readUsageByFood(userId));
+  }
+
+  /** Answered from the `{userId, foodId, day}` index alone: no entry is loaded. */
+  private async readUsageByFood(
     userId: string,
   ): Promise<Map<string, { lastUsedDay: string; useCount: number }>> {
     const rows = await this.entries.aggregate<{
@@ -883,25 +934,29 @@ export class NutritionService {
    * plans' rules, as the badges work them out). Never leaves the challenges module as more than
    * a hit or a miss.
    */
-  async challengeDays(userId: string, from: string, to: string): Promise<{ day: string; entries: number; eatenKcal: number; proteinG: number; targetKcal?: number; proteinTargetG?: number; maintenanceKcal?: number }[]> {
-    const rows = await this.entries
-      .find({ userId, day: { $gte: from, $lte: to } })
-      .select('day amount facts')
-      .lean<{ day: string; amount: number; facts: MealEntryDto['facts'] }[]>();
-    if (!rows.length) return [];
-    const byDay = new Map<string, { entries: number; kcal: number; proteinMg: number }>();
-    for (const row of rows) {
-      const totals = entryTotals(row.amount, row.facts);
-      const day = byDay.get(row.day) ?? { entries: 0, kcal: 0, proteinMg: 0 };
-      day.entries += 1;
-      day.kcal += totals.energyKcal;
-      day.proteinMg += totals.proteinMg;
-      byDay.set(row.day, day);
-    }
-    const [profile, weighIns, plans] = await Promise.all([this.profile(userId), this.listWeighIns(userId), this.followedPlans(userId)]);
-    return [...byDay.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([day, eaten]) => {
+  async challengeDays(userIds: string[], from: string, to: string): Promise<Map<string, ChallengeDay[]>> {
+    // LP-378: one read of each kind for everybody in the challenge, added up by the database.
+    const eaten = new Map<string, EatenDay[]>();
+    for (const row of await this.eatenPerDay({ userId: { $in: userIds }, day: { $gte: from, $lte: to } }))
+      eaten.set(row.userId, [...(eaten.get(row.userId) ?? []), row]);
+    const ids = [...eaten.keys()];
+    if (!ids.length) return new Map();
+    const [profiles, weighIns, plans] = await Promise.all([
+      this.profiles.find({ userId: { $in: ids } }),
+      this.weighIns.find({ userId: { $in: ids } }).sort({ day: 1 }).lean(),
+      this.followedPlansOf(ids),
+    ]);
+    const profileOf = new Map(profiles.map((row) => [row.userId, row.toJSON() as unknown as NutritionProfileDto]));
+    const weights = new Map<string, WeighInDto[]>();
+    for (const row of weighIns) weights.set(row.userId, [...(weights.get(row.userId) ?? []), toWeighIn(row)]);
+    const out = new Map<string, ChallengeDay[]>();
+    for (const [userId, days] of eaten)
+      out.set(userId, this.challengeDaysOf(days, profileOf.get(userId) ?? (await this.profile(userId)), weights.get(userId) ?? [], plans.get(userId) ?? []));
+    return out;
+  }
+
+  private challengeDaysOf(rows: EatenDay[], profile: NutritionProfileDto, weighIns: WeighInDto[], plans: FollowedPlanRules[]): ChallengeDay[] {
+    return rows.map(({ day, ...eaten }) => {
         const app = nutritionTargets({ profile, weighIns: weighIns.filter((row) => row.day <= day), today: day });
         const planned = followedRulesOn(plans, day, true).length > 0;
         const targets = planned ? this.applyPlans(app, profile, plans, day, true) : app;
@@ -924,22 +979,37 @@ export class NutritionService {
     return (await this.entries.distinct('day', { userId, day: { $gte: from, $lte: to } })) as string[];
   }
 
+  /**
+   * LP-378: what was eaten on each day, added up in Mongo, in day order. The sums are those of
+   * `entryTotals()`: each entry rounded on its own, half up (`$round` would round half to even).
+   */
+  private async eatenPerDay(match: Record<string, unknown>): Promise<EatenDay[]> {
+    const sum = (fact: string) => ({
+      $sum: { $floor: { $add: [{ $multiply: [`$facts.${fact}`, { $divide: ['$amount', 100] }] }, 0.5] } },
+    });
+    const rows = await this.entries.aggregate<{ _id: { userId: string; day: string }; entries: number; kcal: number; proteinMg: number }>([
+      { $match: match },
+      {
+        $group: {
+          _id: { userId: '$userId', day: '$day' },
+          entries: { $sum: 1 },
+          kcal: sum('energyKcalPer100'),
+          proteinMg: sum('proteinMgPer100'),
+        },
+      },
+    ]);
+    return rows
+      .map(({ _id, ...row }) => ({ ..._id, ...row }))
+      .sort((a, b) => a.day.localeCompare(b.day));
+  }
+
   async badgeInputs(
     userId: string,
     today: string,
   ): Promise<{ days: FoodDayFacts[]; cheatDays: number[] }> {
-    const rows = await this.entries
-      .find({ userId, day: { $lte: today } })
-      .select('day amount facts')
-      .lean<{ day: string; amount: number; facts: MealEntryDto['facts'] }[]>();
-    if (!rows.length) return { days: [], cheatDays: [] };
-    const eaten = new Map<string, number>();
-    for (const row of rows) {
-      eaten.set(
-        row.day,
-        (eaten.get(row.day) ?? 0) + entryTotals(row.amount, row.facts).energyKcal,
-      );
-    }
+    // LP-378: one row a day from the database, not every meal ever logged.
+    const eaten = new Map((await this.eatenPerDay({ userId, day: { $lte: today } })).map((row) => [row.day, row.kcal]));
+    if (!eaten.size) return { days: [], cheatDays: [] };
     const [profile, weighIns, plans] = await Promise.all([
       this.profile(userId),
       this.listWeighIns(userId),
@@ -1170,6 +1240,19 @@ export class NutritionService {
     return this.readEntries(userId, range);
   }
 
+  /**
+   * `GET /nutrition/entries`: as `listEntries()`, never an unlimited stretch of the diary (LP-378).
+   * With no day and no start it is the last 31 days; more than 92 days is refused.
+   */
+  async entriesFor(userId: string, query: { day?: string; from?: string; to?: string }, today: string): Promise<MealEntryDto[]> {
+    if (query.day) return this.listEntries(userId, { day: query.day });
+    const to = query.to ? toDay(query.to) : undefined;
+    const from = query.from ? toDay(query.from) : addDays(to ?? today, -(ENTRY_RANGE_DEFAULT - 1));
+    if (diffDays(from, to ?? today) >= ENTRY_RANGE_MAX)
+      throw new BadRequestException({ code: 'RANGE_TOO_LONG', message: `Ask for at most ${ENTRY_RANGE_MAX} days of meals at a time.` });
+    return this.listEntries(userId, { from, ...(to ? { to } : {}) });
+  }
+
   private async readEntries(
     userId: string,
     range: { day?: string; from?: string; to?: string },
@@ -1186,6 +1269,23 @@ export class NutritionService {
       .find(filter)
       .sort({ day: -1, createdAt: 1 });
     return rows.map((row) => this.serializeEntry(row));
+  }
+
+  /**
+   * LP-378: the entries of several ranges, read in as few queries as they overlap into: today's
+   * Food day needs three ranges, which are one read of about two weeks.
+   */
+  private async entriesIn(userId: string, ranges: { from: string; to: string }[]): Promise<MealEntryDto[][]> {
+    const reads: { from: string; to: string }[] = [];
+    for (const range of [...ranges].sort((a, b) => a.from.localeCompare(b.from))) {
+      const last = reads[reads.length - 1];
+      if (last && range.from <= addDays(last.to, 1)) last.to = range.to > last.to ? range.to : last.to;
+      else reads.push({ ...range });
+    }
+    const read = await Promise.all(reads.map((range) => this.readEntries(userId, range)));
+    return ranges.map(({ from, to }) =>
+      read[reads.findIndex((each) => each.from <= from && to <= each.to)].filter((entry) => from <= entry.day && entry.day <= to),
+    );
   }
 
   private serializeEntry(row: unknown): MealEntryDto {
@@ -1355,12 +1455,11 @@ export class NutritionService {
 
   // ---------------------------------------------------------------- saved meals
 
-  async listSavedMeals(userId: string): Promise<SavedMealDto[]> {
-    const [rows, foods] = await Promise.all([
+  async listSavedMeals(userId: string, foods?: ReadonlyMap<string, FoodDto>): Promise<SavedMealDto[]> {
+    const [rows, byId] = await Promise.all([
       this.savedMeals.find({ userId, archived: false }).sort({ name: 1 }),
-      this.listFoods(userId, { includeArchived: true }),
+      foods ?? this.foodsById(userId),
     ]);
-    const byId = new Map(foods.map((food) => [food.id, food]));
 
     return rows.map((row) => {
       const plain = row.toJSON() as unknown as Omit<
@@ -1575,14 +1674,14 @@ export class NutritionService {
 
   // ---------------------------------------------------------------- cheat day
 
-  async cheatInfo(userId: string, today: string): Promise<CheatDayInfo> {
-    const [profile, rows, foods, week] = await Promise.all([
+  async cheatInfo(userId: string, today: string, balance?: WeekBalance): Promise<CheatDayInfo> {
+    const [profile, rows, week] = await Promise.all([
       this.profile(userId),
       this.cheatMeals.find({ userId }).sort({ order: 1, createdAt: 1 }),
-      this.listFoods(userId, { includeArchived: true }),
-      this.weekBalanceFor(userId, today),
+      balance ?? this.weekBalanceFor(userId, today),
     ]);
-    const byId = new Map(foods.map((food) => [food.id, food]));
+    // LP-378: an empty queue needs no food.
+    const byId = rows.length ? await this.foodsById(userId) : new Map<string, FoodDto>();
 
     const queue: CheatMealView[] = rows.map((row) => {
       const plain = row.toJSON() as unknown as CheatMealView;
@@ -1745,14 +1844,7 @@ export class NutritionService {
   }
 
   /** The last few logged meals, newest first, for one-tap repeating. */
-  private async recentMeals(
-    userId: string,
-    today: string,
-  ): Promise<RecentMeal[]> {
-    const entries = await this.listEntries(userId, {
-      from: addDays(today, -14),
-      to: today,
-    });
+  private recentMeals(entries: MealEntryDto[]): RecentMeal[] {
     const groups = new Map<string, RecentMeal>();
     for (const entry of entries) {
       const key = `${entry.day}:${entry.slot}`;
@@ -1776,38 +1868,40 @@ export class NutritionService {
       .slice(0, RECENT_MEAL_LIMIT);
   }
 
-  /** Everything `/nutrition` renders, in one round trip. */
+  /**
+   * Everything the Food day renders, in one round trip. The foods, the recipes and the
+   * weigh-ins are most of it and hardly change, so the app asks for them apart (`library()`, LP-378); they are
+   * still here for whoever does not (an app from before that, the assistants).
+   */
+  overview(userId: string, today: string, day?: string): Promise<NutritionOverview>;
+  overview(userId: string, today: string, day: string | undefined, options: { library: boolean }): Promise<NutritionDay>;
   async overview(
     userId: string,
     today: string,
     day?: string,
-  ): Promise<NutritionOverview> {
+    { library = true }: { library?: boolean } = {},
+  ): Promise<NutritionDay> {
     const viewed = day ? toDay(day) : today;
-    const [profile, weighIns, foods, savedMeals, hasPublicFoods] =
-      await Promise.all([
-        this.profile(userId),
-        this.listWeighIns(userId),
-        this.listFoods(userId),
-        this.listSavedMeals(userId),
-        this.hasPublicFoodsToImport(userId),
-      ]);
-    const targets = await this.withActivity(
-      userId,
-      nutritionTargets({ profile, weighIns, today }),
-      profile,
-      viewed,
-    );
-
-    // One window covers both the day being viewed and the history its suggestions rank over.
-    const [history, weekEntries, recent, cheat] = await Promise.all([
-      this.listEntries(userId, {
-        from: addDays(viewed, -SUGGESTION_LOOKBACK_DAYS),
-        to: viewed,
-      }),
-      this.listEntries(userId, { from: weekStart(today), to: weekEnd(today) }),
-      this.recentMeals(userId, today),
-      this.cheatInfo(userId, today),
+    const [profile, latest, lists, byId, hasPublicFoods, windows] = await Promise.all([
+      this.profile(userId),
+      // The only weigh-in the targets look at: the one in effect today.
+      this.weighInAt(userId, today),
+      library ? this.library(userId) : {},
+      this.foodsById(userId),
+      this.hasPublicFoodsToImport(userId),
+      // The day viewed with the history its suggestions rank over, this week, and the recent meals.
+      this.entriesIn(userId, [
+        { from: addDays(viewed, -SUGGESTION_LOOKBACK_DAYS), to: viewed },
+        { from: weekStart(today), to: weekEnd(today) },
+        { from: addDays(today, -RECENT_MEAL_DAYS), to: today },
+      ]),
     ]);
+    const [history, weekEntries, recent] = windows;
+    const [targets, todays] = await Promise.all(
+      [viewed, today].map((each) => this.withActivity(userId, nutritionTargets({ profile, weighIns: latest, today }), profile, each)),
+    );
+    const balance = (of: NutritionTargets) =>
+      weekBalance(weekEntries, today, of.activity?.startingTargetKcal ?? of.energyKcal?.value);
 
     return {
       today,
@@ -1815,17 +1909,11 @@ export class NutritionService {
       profile,
       targets,
       dayTotals: dayTotals(viewed, history),
-      week: weekBalance(
-        weekEntries,
-        today,
-        targets.activity?.startingTargetKcal ?? targets.energyKcal?.value,
-      ),
-      cheat,
-      weighIns,
-      foods,
-      savedMeals,
-      recentMeals: recent,
-      suggestions: mealSuggestions({ entries: history, foods, day: viewed }),
+      week: balance(targets),
+      cheat: await this.cheatInfo(userId, today, balance(todays)),
+      ...lists,
+      recentMeals: this.recentMeals(recent),
+      suggestions: mealSuggestions({ entries: history, foods: [...byId.values()], day: viewed }),
       foodLookup: this.lookup.status,
       hasPublicFoodsToImport: hasPublicFoods,
     };
@@ -1952,6 +2040,25 @@ export class NutritionService {
         : undefined,
     });
   }
+}
+
+/** One day of one person's diary, added up. */
+interface EatenDay {
+  userId: string;
+  day: string;
+  entries: number;
+  kcal: number;
+  proteinMg: number;
+}
+
+export interface ChallengeDay {
+  day: string;
+  entries: number;
+  eatenKcal: number;
+  proteinG: number;
+  targetKcal?: number;
+  proteinTargetG?: number;
+  maintenanceKcal?: number;
 }
 
 interface StoredImage {
