@@ -167,6 +167,8 @@ export function Dashboard() {
     const offline = loadErrorKind(error) === 'offline';
     return (
       <div className="pt-4">
+        {/* LP-392: the wallpaper stays without a connection too. */}
+        {wallpaper && <PortalWallpaperLayer wallpaper={wallpaper} variant="band" own />}
         <LoadProblem error={error} onRetry={() => void reload()}>
           {offline && (
             <>

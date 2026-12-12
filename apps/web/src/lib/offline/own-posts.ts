@@ -27,10 +27,12 @@ export function keptOwnPage(page: PostPage | null | undefined): PostPage | undef
 /**
  * The person's own profile header, so their profile (and its posts) opens offline. Identity only:
  * the shared widgets are dropped, because a widget can show money, which never stays on a device.
+ * The wallpaper and the marks beside the name stay (LP-392): this copy is what the portal draws
+ * offline, and it is then kept as the startup copy too, so leaving them out lost them in both.
  */
 export function keptOwnProfile(profile: SocialProfile | null | undefined): SocialProfile | undefined {
   if (!profile) return undefined;
-  const { userId, username, displayName, bio, avatarUrl, relationship, muted, discoverable, friendCount } = profile;
+  const { userId, username, displayName, bio, avatarUrl, relationship, muted, discoverable, friendCount, wallpaper, verified, official, isPage } = profile;
   return {
     userId,
     username,
@@ -41,6 +43,10 @@ export function keptOwnProfile(profile: SocialProfile | null | undefined): Socia
     muted,
     ...(discoverable !== undefined ? { discoverable } : {}),
     ...(friendCount !== undefined ? { friendCount } : {}),
+    ...(wallpaper ? { wallpaper } : {}),
+    ...(verified ? { verified: true as const } : {}),
+    ...(official ? { official: true as const } : {}),
+    ...(isPage ? { isPage: true as const } : {}),
     widgets: [],
     // LP-156: a kept copy has no widgets by rule; the screen waits for them rather than saying there are none.
     widgetsWithheld: true,

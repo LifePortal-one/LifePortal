@@ -1,4 +1,4 @@
-import type { DashboardResponse, PostPage, SocialProfile } from '@life-portal/shared-types';
+import type { DashboardResponse, PostPage } from '@life-portal/shared-types';
 import { keptOwnProfile } from './own-posts';
 
 /**
@@ -40,15 +40,5 @@ export function keptFeedPage(page: PostPage | null | undefined): PostPage | unde
   return { posts: (page.posts ?? []).slice(0, STARTUP_FEED_POSTS) };
 }
 
-export function keptStartupProfile(profile: SocialProfile | null | undefined): SocialProfile | undefined {
-  const kept = keptOwnProfile(profile);
-  if (!kept || !profile) return undefined;
-  return {
-    ...kept,
-    ...(profile.wallpaper ? { wallpaper: profile.wallpaper } : {}),
-    // Marks drawn beside the name, so the portal kept for its first frame matches the fresh one.
-    ...(profile.verified ? { verified: true as const } : {}),
-    ...(profile.official ? { official: true as const } : {}),
-    ...(profile.isPage ? { isPage: true as const } : {}),
-  };
-}
+/** The same copy the portal itself keeps, so one never replaces the other with less (LP-392). */
+export const keptStartupProfile = keptOwnProfile;

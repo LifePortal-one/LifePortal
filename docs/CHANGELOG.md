@@ -25,6 +25,7 @@ User-visible changes. Newest first.
   stay as they were. Opened offline, the portal says its widgets need a connection (LP-389).
 - A server error no longer replaces your own portal with "This profile isn't available". It stays on
   screen and reads again by itself, and "View my profile as" keeps its way back (LP-390).
+- Opened without a connection, the app keeps your wallpaper, on your portal and on Home (LP-392).
 
 ## 2026-12-12: The app does less work for every tap
 

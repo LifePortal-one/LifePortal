@@ -284,3 +284,38 @@ test('LP-390: a server error leaves your portal on screen, and View as keeps its
   await portal.getByRole('button', { name: 'Done' }).click();
   await expect(name).toBeVisible();
 });
+
+test('LP-392: opened without a connection, your portal and Home keep your wallpaper', async ({ page }) => {
+  const ana = await account('Ana');
+  await call(ana, 'PUT', '/social/me/wallpaper', { preset: 'dusk' });
+  await signIn(page, ana);
+  await page.goto('/profile');
+  const portal = page.locator('[data-tab-panel]:not([inert])');
+  const name = portal.getByRole('heading', { name: 'Ana', level: 1 });
+  const picture = page.locator('[data-wallpaper-layer="on"] img[src*="dusk"]');
+  await expect(name).toBeVisible();
+  await expect(picture).toHaveCount(1);
+  await page.waitForTimeout(2_000);
+  await page.route(/\/api\//, (route) => route.abort());
+  await page.reload();
+  await expect(name).toBeVisible();
+  // The first frame always had it; it went once the read had failed.
+  await page.waitForTimeout(3_000);
+  await expect(picture).toHaveCount(1);
+  await snap(page, '27-portal-offline-wallpaper');
+  // Home was never read on this device, so it has no cards to show: the picture is there all the same.
+  await page.goto('/');
+  await expect(page.getByRole('alert').filter({ hasText: 'Can’t reach' }).first()).toBeVisible();
+  await page.waitForTimeout(3_000);
+  await expect(picture).toHaveCount(1);
+  await snap(page, '27-home-offline-wallpaper');
+  // With Home seen before, its kept cards are over the picture.
+  await page.unroute(/\/api\//);
+  await page.goto('/');
+  await expect(page.locator('[data-tab-panel]:not([inert])').getByRole('link', { name: /Food/ }).first()).toBeVisible();
+  await page.waitForTimeout(2_000);
+  await page.route(/\/api\//, (route) => route.abort());
+  await page.reload();
+  await page.waitForTimeout(3_000);
+  await expect(picture).toHaveCount(1);
+});

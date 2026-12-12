@@ -85,6 +85,17 @@ describe('own posts kept for reading offline (spec 033)', () => {
     expect(store.size).toBe(0);
   });
 
+  it('LP-392: the copy drawn offline has the wallpaper, and keeping it again loses nothing', async () => {
+    const profile = { userId: ME, username: 'me', displayName: 'Me', bio: '', relationship: 'self', muted: false, verified: true, widgets: [], wallpaper: { preset: 'dusk' } } as never;
+    get.mockResolvedValueOnce(profile);
+    await getWithOfflineCopy('/social/me?preview=normal&today=2026-12-12');
+    await flush();
+    get.mockRejectedValueOnce(new NetworkError());
+    const offline = await getWithOfflineCopy<never>('/social/me?preview=normal&today=2026-12-12');
+    expect(offline).toMatchObject({ verified: true, wallpaper: { preset: 'dusk' } });
+    expect(keptOwnProfile(offline)).toEqual(offline);
+  });
+
   it('keeps the own profile header without its shared widgets, which can show money', async () => {
     const profile = { userId: ME, username: 'me', displayName: 'Me', bio: '', relationship: 'self', muted: false, friendCount: 2, widgets: [{ module: 'cashflow' }] } as never;
     expect(keptOwnProfile(profile)).toEqual({ userId: ME, username: 'me', displayName: 'Me', bio: '', relationship: 'self', muted: false, friendCount: 2, widgets: [], widgetsWithheld: true });
