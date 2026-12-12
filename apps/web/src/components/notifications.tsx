@@ -93,6 +93,8 @@ export function NotificationsBridge({
     revalidateOnFocus: true,
     refreshInterval: liveUp ? 300_000 : 60_000,
   });
+  // The number Messages shows; the shell keeps it current, this only reads it.
+  const unread = useApi<{ count: number }>(available && access.messages ? '/messages/unread' : null);
   const publicKey = config.data?.publicKey;
 
   const native = nativePushReady(config.data);
@@ -107,8 +109,9 @@ export function NotificationsBridge({
   }, [native]);
   useEffect(() => {
     // The app icon counts unread messages too; the bell does not (they have their own number).
-    if (unseen.data) setBadge(unseen.data.badge ?? unseen.data.count);
-  }, [unseen.data]);
+    // LP-376: a message refreshes that number, not the bell's, so the two are added here.
+    if (unseen.data) setBadge(unread.data ? unseen.data.count + unread.data.count : (unseen.data.badge ?? unseen.data.count));
+  }, [unseen.data, unread.data]);
 
   return available ? <NotificationOffer /> : null;
 }

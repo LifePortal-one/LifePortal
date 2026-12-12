@@ -161,11 +161,13 @@ function Portal({ children }: { children: ReactNode }) {
     if (event.type === 'chat' || event.type === 'resync') void revalidateLive('/messages');
     if (event.type === 'training') workoutChangedElsewhere();
     if (event.type === 'activity' || event.type === 'resync') {
-      void revalidateLive('/notifications');
-      void revalidateLive('/social/requests');
+      // LP-376: only what it can have changed; without a `kind` (after a break, an older server), all.
+      const kind = event.type === 'activity' ? event.kind : undefined;
+      void revalidateLive('/notifications/activity');
+      if (!kind || kind === 'friend') void revalidateLive('/social/requests');
       // A like, comment or repost on a post on screen: its counts and comments at once (never a
       // feed, which stays still until pulled).
-      void revalidateLive(/^\/posts\/[^/]+\/(engagement|comments)/);
+      if (!kind || kind === 'post') void revalidateLive(/^\/posts\/[^/]+\/(engagement|comments)/);
     }
   });
   // Who you chat with is online, and typing (both of you showing it).

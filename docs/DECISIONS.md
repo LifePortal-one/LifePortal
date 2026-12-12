@@ -4832,3 +4832,14 @@ code ran, and that the same few answers were read again and again.
 - **No timer on social reads.** A profile, a feed or a friends list changes when someone does
   something, and the live connection says so for what matters (messages, the bell, presence). Comments
   still ask once a minute, because their live event goes only to the people they notify.
+
+## 2026-12-12: The bell and the unread number are counted in one go (LP-376)
+
+- **A push may show an icon number whose Activity part is a minute old.** Counting it reads every
+  source, and a lively chat paid for that with each message although a message never changes it.
+  Anything that does change it drops the kept number. The app corrects it on opening.
+- **Reading in bulk fills the request's memory, not a second code path.** `prepare(ids)` reads many
+  accounts' features or settings at once and leaves them where `forUser()` and `get()` look. Each
+  rule is still written once and asked per person.
+- **`post_media`'s clean-up index was never there.** MongoDB refuses a partial index on an absent
+  field. It is now a plain one on `createdAt`.

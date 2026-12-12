@@ -1,4 +1,4 @@
-import { copyOf, perRequest } from '../common/request-memo';
+import { copyOf, perRequest, keepForRequest } from '../common/request-memo';
 import type {
   Audience,
   ModuleId,
@@ -166,6 +166,12 @@ export class SettingsService {
    */
   async get(userId: string): Promise<UserSettingsDto> {
     return copyOf(await perRequest(`settings:${userId}`, () => this.read(userId)));
+  }
+
+  /** Reads these accounts' settings at once, so `get()` for each in this request costs nothing (LP-376). */
+  async prepare(userIds: string[]): Promise<void> {
+    for (const row of await this.model.find({ userId: { $in: userIds } }))
+      keepForRequest(`settings:${row.userId}`, row.toJSON() as unknown as UserSettingsDto);
   }
 
   /** LP-372: a plain read; only an account without settings costs a write. */

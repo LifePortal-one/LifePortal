@@ -38,7 +38,7 @@ import { prepareImage, prepareVideo, uploadMedia, type PreparedMedia } from '../
 import { keptCopyNow, loadKeptCopy, revalidate, useApi } from '../lib/hooks';
 import { shownThisSession } from '../lib/chat-memory';
 import { getWithOfflineCopy } from '../lib/offline/reads';
-import { useWheelSideways } from '../lib/desk';
+import { useIsDesktop, useWheelSideways } from '../lib/desk';
 import { DropOverlay, useFileDrop } from '../lib/file-drop';
 import { useLiveConnected, useLiveEvents } from '../lib/live';
 import { typingIn, useIsOnline, useIsTyping } from '../lib/presence';
@@ -123,13 +123,16 @@ export const FRIENDS_KEY = '/social/connections?kind=friends&skip=0&widgets=none
 export function Inbox({ pane = false }: { pane?: boolean }) {
   const pathname = usePathname();
   const live = useLiveConnected();
-  const inbox = useApi<InboxEntry[]>('/messages/conversations', {
+  // LP-376: the column beside an open chat is in a phone's tree too, hidden: there it reads nothing.
+  const desktop = useIsDesktop();
+  const on = !pane || desktop;
+  const inbox = useApi<InboxEntry[]>(on ? '/messages/conversations' : null, {
     revalidateOnFocus: true,
     refreshInterval: live ? LIVE_SAFETY_MS : INBOX_MS,
   });
   // Spec 040: a page has followers, not friends, so there is nobody to offer.
   const asPage = !!actingPageId();
-  const friends = useSocialApi<{ people: SocialPerson[] }>(asPage ? null : FRIENDS_KEY);
+  const friends = useSocialApi<{ people: SocialPerson[] }>(asPage || !on ? null : FRIENDS_KEY);
   const hasFriends = !!friends.data?.people.length;
   // Spec 057: group chats, where the groups switch is on.
   const portal = useApi<PortalState>('/portal');

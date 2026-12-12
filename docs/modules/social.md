@@ -68,7 +68,9 @@ All under `/api/social`, with `Cache-Control: private, no-store`:
 - GET `/search?q=&skip=`: literal escaped name/username search, minimum two characters.
 - GET `/connections?kind=friends|incoming|outgoing|blocked&skip=`: private connection lists.
 - PUT `/connections/:userId` `{action}`: request/accept/decline/cancel/unfriend/block/unblock/mute/unmute.
-- GET `/requests/count`: visible incoming requests in the first page, plus `more` for 20+.
+- GET `/requests/count`: visible incoming requests in the first page, plus `more` for 20+. Counted
+  without building anyone's card; a list's profiles, features and sharing settings are read together
+  (`prepare()` on Access, Settings and the shared widgets, LP-376).
 
 Lists paginate in stable order, 20 results per page (plus one lookahead). Disabled/deleted social
 accounts and either-direction blocks are omitted from discovery and normal relationship lists.

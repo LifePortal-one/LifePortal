@@ -374,6 +374,23 @@ describe('NotificationsService preferences and activity', () => {
     // The bell counts Activity only; unread messages are counted on Messages, and on the app icon.
     expect(await f.service.unseen('owner')).toEqual({ count: 1, badge: 3 });
   });
+
+  it('reads Activity once for the pushes of a minute, until something new is in it (LP-376)', async () => {
+    const f = fixture();
+    const rows = jest.fn(async () => []);
+    f.service.registerActivitySource({ rows });
+    let unread = 1;
+    f.service.registerBadgeSource({ unseen: async () => unread });
+    expect(await f.service.badgeCount('owner')).toBe(1);
+    unread = 2;
+    const event = { recipientId: 'owner', actorId: 'ana', actorName: 'Ana', targetId: 'x' };
+    await f.service.notify({ ...event, type: 'message' });
+    expect(await f.service.badgeCount('owner')).toBe(2);
+    expect(rows).toHaveBeenCalledTimes(1);
+    await f.service.notify({ ...event, type: 'postLike' });
+    await f.service.badgeCount('owner');
+    expect(rows).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('validation and config', () => {

@@ -1,4 +1,4 @@
-import { forgetAccess, perRequestAlways } from '../common/request-memo';
+import { forgetAccess, perRequestAlways, keepForRequest } from '../common/request-memo';
 import {
   BadRequestException,
   Body,
@@ -181,13 +181,22 @@ export class AccessService {
    * answer as `forUser()` for each; an account that does not exist is left out.
    */
   async forUsers(userIds: string[]): Promise<Map<string, FeatureAccess>> {
+    return new Map([...(await this.readMany(userIds))].map(([id, found]) => [id, found.access]));
+  }
+
+  /** Reads these accounts at once, so `forUser()` for each in this request costs nothing (LP-376). */
+  async prepare(userIds: string[]): Promise<void> {
+    for (const [id, found] of await this.readMany(userIds)) keepForRequest(`access:${id}`, found);
+  }
+
+  private async readMany(userIds: string[]) {
     const ids = [...new Set(userIds)].filter((id) => isValidObjectId(id));
     if (!ids.length) return new Map();
     const [users, policyOf] = await Promise.all([
       this.users.find({ _id: { $in: ids } }).select('cohort featureOverrides suspendedAt disabledAt kind').lean(),
       this.policyMap(),
     ]);
-    const out = new Map<string, FeatureAccess>();
+    const out = new Map<string, { cohort: UserCohort | 'developer'; access: FeatureAccess; page?: true }>();
     for (const user of users) {
       const id = String(user._id);
       const cohort: UserCohort | 'developer' = id === this.config.developerUserId ? 'developer' : (user.cohort ?? 'internal');
@@ -199,7 +208,7 @@ export class AccessService {
           : { ...policy, ...user.featureOverrides };
       const access = user.kind === 'page' ? pageAccess() : resolveFeatureAccess(cohort, overrides);
       if (user.suspendedAt || user.disabledAt) for (const feature of Object.keys(access) as FeatureId[]) access[feature] = false;
-      out.set(id, access);
+      out.set(id, { cohort, access, ...(user.kind === 'page' ? { page: true as const } : {}) });
     }
     return out;
   }

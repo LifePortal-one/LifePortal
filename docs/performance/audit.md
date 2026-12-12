@@ -625,6 +625,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 
 #### PERF-022 The bell's number builds the whole Activity feed, twice
 
+**Fixed (LP-376, 2026-12-12).** The Activity count is made once. Measured: 10 commands with the sign-in check and the unread number (38 before).
+
 - **Where:** `apps/api/src/notifications/notifications.service.ts:594-597` (`unseen` → `activityCount` and `badgeCount`), `:585-591` (`badgeCount` → `activityCount` again), `:572-582` (`activityCount` → `rows`), `:538-553` (`rows`: every activity source, 100 rows each).
 - **Evidence (measured, local):** 38 operations for a 23-byte answer: every source query appears twice (`2x` in the trace), plus the unread-messages count (PERF-023). Production 18–47 operations, up to 1.8 s.
 - **Impact:** on every cold start, on focus and every 60 s (5 min while the live socket is up). **Any hardware.**
@@ -635,6 +637,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 
 #### PERF-023 Unread messages are counted with one query per conversation, and a read triggers writes
 
+**Fixed (LP-376, 2026-12-12).** One query for all conversations, for the unread number, the list and "Delivered". Measured: 6 and 5 commands, the same with 2 and 8 chats.
+
 - **Where:** `apps/api/src/messages/messages.service.ts:1128-1139` (`unreadCount`: `conversations.find … limit(500)` then one `messages.exists` per conversation), `:1067-1090` (`inbox`: one `countDocuments` per conversation; `$sort` + `$group` over every message of every conversation), `:692-712` (`markDelivered`, started by both reads: per conversation `exists` then `updateOne` then a live publish that reads `users`, one after another).
 - **Evidence (measured, local, 8 chats):** `GET /messages/unread` 12–15 operations, plus 6–22 more after the response (24 on the first call: 8 × three steps); `GET /messages/conversations` 14.
 - **Impact:** polled every 15 s; grows with the number of conversations (up to 500 → 500 queries). **Any hardware.**
@@ -644,6 +648,8 @@ Priority: P0 first, P3 last. Effort: S under a day, M one to two days, L more. "
 - **Effort / priority:** M / P1.
 
 #### PERF-024 The friend-request badge and the friends list build full people cards
+
+**Fixed (LP-376, 2026-12-12).** The count builds no cards, and the list reads its people together. Measured: the friends list 6 commands with 2 or 8 friends who share nothing; a preview of two widgets builds two.
 
 - **Where:** `apps/api/src/social/social.module.ts:871-880` (`requests/count` calls `connections(…, { kind: 'incoming' })` and counts the page), `:732-775` (`connections`: per row `profiles.findOne`, `enabled` → `access.forUser`, and through the shared-widgets path `settings.get` and `training_profiles.findOne`).
 - **Evidence (measured, local):** `GET /social/requests/count` 11 operations for 2 pending requests and a 24-byte answer; `GET /social/connections` 65 operations for 12 friends: five per friend, one of them an upsert on the friend's settings (PERF-013).
@@ -956,6 +962,8 @@ are at commit `227d72ec`.
 
 #### PERF-048 Phones load and poll the desktop's hidden columns
 
+**Fixed (LP-376, 2026-12-12).** The hidden column of chats and the rail's list of pages read nothing on a phone.
+
 - **Where:** `apps/web/src/app/messages/[id]/page.tsx:11-13` and `apps/web/src/app/messages/ai/page.tsx:21-23` (`<div className="hidden desk:block"><Inbox pane /></div>`), whose reads are `messages.tsx:126`, `:132`; `apps/web/src/components/desktop-rail.tsx:180` (`/pages` for the rail's profile row).
 - **Evidence (measured, local browser and tracer):** on a 390 px screen, opening a chat reads the friends list (41 operations of the 95), and an idle minute in it reads the list twice and the conversations once: 102 of the 218 operations. Every cold start and refresh reads `/pages` (8 operations, 44 bytes) only for the rail.
 - **Impact:** almost half of an open chat's database work is for a column `display: none` hides. **Any hardware.**
@@ -1119,6 +1127,8 @@ accounts through the traced integration suite. The cause behind many of the coun
 
 #### PERF-060 Every notification rebuilds the receiver's whole Activity, and marks their messages "Delivered" (a bug people see)
 
+**Fixed (LP-376, 2026-12-12).** The cost too: a push reuses the receiver's Activity count for up to a minute, and `notify()` drops it when something new is in it.
+
 **The "Delivered" bug is fixed (LP-367, 2026-12-12): the first step of the fix below. The cost, step 2, is still open.**
 
 - **Where:** `apps/api/src/notifications/notifications.service.ts:455` (`sendToDevices` → `badgeCount`), `:585-591` (`badgeCount` → `activityCount` and every badge source), `apps/api/src/messages/messages.service.ts:210` (the badge source is `unreadCount`), `:1128-1129` (`unreadCount` → `markDelivered`).
@@ -1130,6 +1140,8 @@ accounts through the traced integration suite. The cause behind many of the coun
 - **Effort / priority:** S / P0 (the bug), P1 (the count).
 
 #### PERF-061 Each message received also refetches the bell and the friend requests
+
+**Fixed (LP-376, 2026-12-12).** A message publishes only `chat`; an `activity` event says whether it is about friends, a post or neither, and the app adds up the icon's number itself.
 
 - **Where:** `apps/api/src/notifications/notifications.service.ts:314` (`notify` publishes `{type: 'activity'}` for every type, `message` included); `apps/web/src/components/app-shell.tsx:161-167` (on `activity`: every `/notifications*` read, `/social/requests*`, and the counts and comments of posts on screen).
 - **Evidence:** code path (verified by reading both ends); the reads it starts are measured: `activity/unseen` 38, `requests/count` 11, `notifications/config` 1. The chat itself is refreshed by the separate `chat` event.

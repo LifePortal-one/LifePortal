@@ -15,7 +15,7 @@ import { api, externalApiUrl, tokens } from './api';
  */
 export type LiveEvent =
   | { type: 'chat'; conversationId: string }
-  | { type: 'activity' }
+  | { type: 'activity'; kind?: 'friend' | 'post' | 'other' }
   /** This person's workout changed, perhaps on another of their devices (LP-374). */
   | { type: 'training' }
   /** Someone you chat with came online or went away (both of you show it). */
@@ -83,10 +83,11 @@ async function open() {
       for (const listener of listeners) listener({ type: 'resync' });
       return;
     }
-    const data = event as { type?: string; conversationId?: string; userId?: string; online?: boolean };
+    const data = event as { type?: string; kind?: string; conversationId?: string; userId?: string; online?: boolean };
     let out: LiveEvent | undefined;
     if (data.type === 'chat' && typeof data.conversationId === 'string') out = { type: 'chat', conversationId: data.conversationId };
-    else if (data.type === 'activity' || data.type === 'training') out = { type: data.type };
+    else if (data.type === 'activity') out = { type: 'activity', ...(data.kind === 'friend' || data.kind === 'post' || data.kind === 'other' ? { kind: data.kind } : {}) };
+    else if (data.type === 'training') out = { type: 'training' };
     else if (data.type === 'presence' && typeof data.userId === 'string') out = { type: 'presence', userId: data.userId, online: data.online === true };
     else if (data.type === 'typing' && typeof data.conversationId === 'string') out = { type: 'typing', conversationId: data.conversationId };
     if (out) for (const listener of listeners) listener(out);

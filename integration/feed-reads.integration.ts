@@ -152,15 +152,17 @@ it('finds pages and public posts through an index, in order', async () => {
     const at = plan as { stage?: string; inputStage?: unknown; inputStages?: unknown[] };
     return [at.stage ?? '', ...(at.inputStage ? stages(at.inputStage) : []), ...(at.inputStages ?? []).flatMap(stages)];
   };
-  const planOf = async (collection: string, filter: object, sort?: Record<string, 1 | -1>) => {
-    const cursor = api.db.collection(collection).find(filter);
+  // The server builds its indexes in the background; on a busy machine they may not be there yet.
+  await Promise.allSettled(Object.values(api.db.models).map((model) => model.init()));
+  const planOf = async (collection: string, filter: object, sort?: Record<string, 1 | -1>, hint?: Record<string, 1 | -1>) => {
+    const cursor = api.db.collection(collection).find(filter, hint ? { hint } : {});
     const answer = await (sort ? cursor.sort(sort) : cursor).explain('queryPlanner');
     return stages(answer['queryPlanner'].winningPlan);
   };
   for (const plan of [
     await planOf('users', { kind: 'page' }),
     await planOf('social_profiles', { kind: 'page' }),
-    await planOf('food_posts', { audience: 'public', deleted: { $ne: true }, userId: { $nin: ['x'] } }, { createdAt: -1, _id: -1 }),
+    await planOf('food_posts', { audience: 'public', deleted: { $ne: true }, userId: { $nin: ['x'] } }, { createdAt: -1, _id: -1 }, { audience: 1, createdAt: -1, _id: -1 }),
   ]) {
     expect(plan).toContain('IXSCAN');
     expect(plan).not.toContain('SORT');

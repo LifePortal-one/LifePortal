@@ -177,7 +177,9 @@ function useRailPicture(social: boolean): string | null {
  * the app as: yourself or a page you manage, the same list as Menu's.
  */
 function ProfileRow({ href, name, picture, active, badge }: { href: string; name: string; picture: ReactNode; active: boolean; badge?: number }) {
-  const pages = useApi<MyPages>('/pages');
+  // The rail is in a phone's tree too, hidden: there it has no use for this (LP-376).
+  const desktop = useIsDesktop();
+  const pages = useApi<MyPages>(desktop ? '/pages' : null);
   const row = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState<DOMRect | null>(null);
   // Only when there is someone else to be, or a page to create.

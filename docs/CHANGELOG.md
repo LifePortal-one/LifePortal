@@ -42,6 +42,9 @@ User-visible changes. Newest first.
   Home. A portal opened without an account is prepared once a minute for all its visitors, and still
   hides at once what its owner hides. Home, the phone's widgets and the list of pages to follow ask
   for less too, and screens no longer ask again every 30 seconds while nothing happens (LP-375).
+- The bell, unread messages and the friends list cost the same with two friends as with fifty. A
+  message that arrives no longer makes the app read your Activity and friend requests again, and a
+  phone no longer loads the desktop's hidden list of chats (LP-376).
 
 ## 2026-12-12: Food → Today reads better on a phone
 

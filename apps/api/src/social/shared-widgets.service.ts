@@ -61,21 +61,34 @@ export class SharedWidgetsService {
     // LP-156: every permitted widget is built at once (each is several queries, and one after
     // another they took seconds), together with Home's cards for them; then they are taken in
     // display order until the preview is full, an all-private Food card using no slot.
+    // LP-376: a preview of two builds two, and more only for those that turned out empty.
+    const widgets: SharedWidget[] = [];
+    for (let next = 0; next < ids.length && widgets.length < limit; ) {
+      const some = ids.slice(next, next + limit - widgets.length);
+      next += some.length;
+      widgets.push(...(await this.build(some, ownerId, today, settings)));
+    }
+    return widgets;
+  }
+
+  private async build(ids: SharedWidget['module'][], ownerId: string, today: string, settings: Awaited<ReturnType<SharedWidgetsService['sharingContext']>>['settings']): Promise<SharedWidget[]> {
     const share = this.dashboard && this.training && ids.includes('training') ? this.training.shares(ownerId) : Promise.resolve({ workouts: false, records: false });
     const [built, cards] = await Promise.all([
       Promise.all(ids.map((id) => this.widget(id, ownerId, today, settings))),
-      this.dashboard && ids.length
+      this.dashboard
         ? share.then((shares) => this.dashboard!.portalCards(ownerId, today, ids, shares)).catch(() => new Map())
         : Promise.resolve(new Map()),
     ]);
-    const widgets: SharedWidget[] = [];
-    for (const widget of built) {
-      if (!widget) continue;
+    return built.flatMap((widget) => {
+      if (!widget) return [];
       const card = cards.get(widget.module);
-      widgets.push(card ? { ...widget, card } : widget);
-      if (widgets.length >= limit) break;
-    }
-    return widgets;
+      return [card ? { ...widget, card } : widget];
+    });
+  }
+
+  /** Reads several owners' sharing choices at once, before `forViewer()` for each (LP-376). */
+  prepare(ownerIds: string[]): Promise<void> {
+    return this.settings.prepare(ownerIds);
   }
 
   /**

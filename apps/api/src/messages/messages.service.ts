@@ -701,11 +701,11 @@ export class MessagesService implements OnModuleInit {
         if (this.deliveredChecked.size > 5000) this.deliveredChecked.clear();
       }
       const rows = await this.conversations.find({ memberIds: userId, ...(conversationId ? { _id: conversationId } : {}) }).limit(500).lean();
-      for (const row of rows) {
-        const before = this.member(row, userId)?.deliveredAt;
-        const fresh = await this.messages.exists({ conversationId: String(row._id), senderId: { $ne: userId }, ...(before ? { createdAt: { $gt: before } } : {}) });
-        if (!fresh) continue;
-        await this.conversations.updateOne({ _id: row._id, 'members.userId': userId }, { $set: { 'members.$.deliveredAt': now } });
+      const counts = await this.newFor(userId, rows, (member) => member?.deliveredAt);
+      const fresh = rows.filter((row) => counts.has(String(row._id)));
+      if (!fresh.length) return;
+      await this.conversations.updateMany({ _id: { $in: fresh.map((row) => row._id) }, 'members.userId': userId }, { $set: { 'members.$.deliveredAt': now } });
+      for (const row of fresh) {
         this.live?.publish(this.others(row, userId), { type: 'chat', conversationId: String(row._id) });
       }
     } catch (error) {
@@ -1065,6 +1065,37 @@ export class MessagesService implements OnModuleInit {
     };
   }
 
+  /**
+   * How many messages from others are newer than each conversation's own `since`, in one query
+   * however many conversations there are (LP-376); those with none are left out. An id carries its
+   * time, so the index starts there instead of at the conversation's first message; a minute's
+   * margin covers clocks that disagree.
+   */
+  private async newFor(userId: string, rows: ConversationRow[], since: (member?: ConversationMember) => Date | undefined, extra: Record<string, unknown> = {}): Promise<Map<string, number>> {
+    if (!rows.length) return new Map();
+    const counts = await this.messages.aggregate<{ _id: string; n: number }>([
+      {
+        $match: {
+          $or: rows.map((row) => {
+            const at = since(this.member(row, userId));
+            return {
+              conversationId: String(row._id),
+              ...(at ? { _id: { $gt: Types.ObjectId.createFromTime(Math.floor(at.getTime() / 1000) - 60) }, createdAt: { $gt: at } } : {}),
+            };
+          }),
+          senderId: { $ne: userId },
+          ...extra,
+        },
+      },
+      { $group: { _id: '$conversationId', n: { $sum: 1 } } },
+    ]);
+    return new Map(counts.map((row) => [row._id, row.n]));
+  }
+
+  private unread(userId: string, rows: ConversationRow[]): Promise<Map<string, number>> {
+    return this.newFor(userId, rows, (member) => member?.lastReadAt, { unsentAt: { $exists: false } });
+  }
+
   /** Newest conversations first, derived from their latest messages (research R3). */
   async inbox(userId: string): Promise<InboxEntry[]> {
     void this.markDelivered(userId);
@@ -1084,14 +1115,15 @@ export class MessagesService implements OnModuleInit {
       })
       .sort((a, b) => b.last.createdAt.getTime() - a.last.createdAt.getTime())
       .slice(0, INBOX_LIMIT);
-    const people = await this.people([...new Set(entries.flatMap(({ row, last }) => (row.kind === 'group' ? [last.senderId, ...(last.event?.targetIds ?? [])] : [this.other(row, userId)])))]);
-    return Promise.all(
-      entries.map(async ({ row, last }) => {
+    // Nothing newer than what was read: nothing to count.
+    const maybeUnread = entries.filter(({ row, last }) => !(last.createdAt <= (this.member(row, userId)?.lastReadAt ?? new Date(0)))).map(({ row }) => row);
+    const [people, unreadBy] = await Promise.all([
+      this.people([...new Set(entries.flatMap(({ row, last }) => (row.kind === 'group' ? [last.senderId, ...(last.event?.targetIds ?? [])] : [this.other(row, userId)])))]),
+      this.unread(userId, maybeUnread),
+    ]);
+    return entries.map(({ row, last }) => {
         const id = String(row._id);
-        const unread = await this.messages.countDocuments(
-          this.unreadFilter(id, userId, this.member(row, userId)?.lastReadAt),
-          { limit: UNREAD_CAP },
-        );
+        const unread = Math.min(unreadBy.get(id) ?? 0, UNREAD_CAP);
         if (row.kind === 'group') {
           const title = row.title ?? 'Group';
           const fromMe = last.senderId === userId;
@@ -1122,8 +1154,7 @@ export class MessagesService implements OnModuleInit {
           lastMessageAt: last.createdAt.toISOString(),
           unread,
         };
-      }),
-    );
+      });
   }
 
   /** The app asking for its unread count: the phone has the messages, so they are delivered. */
@@ -1135,14 +1166,7 @@ export class MessagesService implements OnModuleInit {
   /** Conversations with at least one unread message: the header icon and badge. Changes nothing. */
   private async countUnread(userId: string): Promise<number> {
     const rows = await this.conversations.find({ memberIds: userId }).limit(500).lean();
-    const flags = await Promise.all(
-      rows.map((row) =>
-        this.messages.exists(
-          this.unreadFilter(String(row._id), userId, this.member(row, userId)?.lastReadAt),
-        ),
-      ),
-    );
-    return flags.filter(Boolean).length;
+    return (await this.unread(userId, rows)).size;
   }
 }
 

@@ -25,7 +25,8 @@ import { SessionsService } from '../auth/sessions.service';
  */
 export type LiveEvent =
   | { type: 'chat'; conversationId: string }
-  | { type: 'activity' }
+  /** `kind`: what else it can change (LP-376): friend requests, a post's counts, or only the bell. */
+  | { type: 'activity'; kind?: 'friend' | 'post' | 'other' }
   /** The person's own workout changed, perhaps on another of their devices (LP-374). */
   | { type: 'training' }
   /** Someone you chat with came online or went away (only between people who both show it). */
@@ -168,8 +169,10 @@ export class LiveHub implements OnModuleDestroy {
     const ids = new Set(accountIds.filter((id) => typeof id === 'string' && id));
     if (!ids.size || !this.sockets.size) return;
     // A workout is a person's own: nobody manages it, so there is nobody else to look for.
-    const pages = event.type === 'training' ? [] : await this.users
-      .find({ _id: { $in: [...ids].filter((id) => isValidObjectId(id)) }, kind: 'page' })
+    // Nor does anyone with a socket of their own need looking up: a page never has one (LP-376).
+    const unknown = event.type === 'training' ? [] : [...ids].filter((id) => !this.sockets.has(id) && isValidObjectId(id));
+    const pages = !unknown.length ? [] : await this.users
+      .find({ _id: { $in: unknown }, kind: 'page' })
       .select('managers')
       .lean<{ managers?: string[] }[]>();
     for (const page of pages) for (const manager of page.managers ?? []) ids.add(manager);
