@@ -141,7 +141,8 @@ opens on its posts. The tab bar says "Portal". A portal's address is
   Training are read on **every** visit, and a copy made under other choices is never used: hiding
   something shows at once, and only the figures can be a minute old. A new sharing switch must be
   part of `choices` there (Food's are picked up by their `share` prefix, Training's in
-  `TrainingPortalService.sharing()`). `today` may be at most a day from the server's. One address
+  `TrainingPortalService.sharing()`). `today` may be at most a day from the server's; the page sends
+  the food day, which starts at 4 a.m. (`todayLocal()`), as the signed-in portal does (LP-393). One address
   gets 60 visits a minute, then 429 (`AddressLimit`, in memory); the other two open reads have no
   such limit because our own web server asks for them, from one address for everybody.
 - Tested in `integration/public-portal.integration.ts`, `integration/portal-reads.integration.ts`

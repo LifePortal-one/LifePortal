@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-13: Portals, small corrections
+
+- A portal opened without an account shows the same food day as for everyone else. Between midnight
+  and 4 a.m. it showed 0 kcal (LP-393).
+
 ## 2026-12-12: Creator videos fill the phone-shaped player
 
 - A landscape video in the creator video viewer is now cropped to fill the 9:16 frame, as Trybe

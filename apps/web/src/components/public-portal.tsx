@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import type { PublicPortal } from '@life-portal/shared-types';
 import { useApi } from '../lib/hooks';
+import { todayLocal } from '../lib/local-day';
 import { Avatar } from './avatar';
 import { OfficialMark } from './follow';
 import { PageMark } from './identity-switcher';
@@ -15,11 +16,6 @@ import { Wordmark } from './wordmark';
 /** How far a visitor may scroll before the invitation covers the portal. */
 const OPEN_SCROLL_PX = 480;
 
-const localDay = () => {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-};
-
 /**
  * Spec 046: a portal for someone without an account. The server sends only the public side (the
  * modules shared with everyone and two newest public posts); this page shows it, and covers it
@@ -27,7 +23,7 @@ const localDay = () => {
  * nudge: nothing more was sent to hide.
  */
 export function PublicPortalView({ username }: { username: string }) {
-  const portal = useApi<PublicPortal>(`/public/portals/${encodeURIComponent(username)}?today=${localDay()}`);
+  const portal = useApi<PublicPortal>(`/public/portals/${encodeURIComponent(username)}?today=${todayLocal()}`);
   const [gate, setGate] = useState(false);
   const fired = useRef(false);
   useEffect(() => {
