@@ -1503,7 +1503,7 @@ as in production (`cookie-start.mjs`), and in two days of production's own log.
 - **PERF-028 (starting the server):** add PERF-078. The other work at start (exercise catalogue, team board, AI settings) is 1 to 3 reads each.
 - **PERF-071 (food camera), measured in a browser:** opening it sends 3 requests and 38 operations, of which `GET /nutrition` is 21 and 59 KB.
 - **The coach's screen, measured in a browser:** five requests, about 97 operations: the coach itself is 12; the rest are the chat list (25), friends (41), unread (15) and the portal (4), as on every chat (PERF-048). An idle minute is 14 requests, all the shell's (PERF-023, PERF-053).
-- **Assistants (`/mcp`):** a call that is not on a held connection builds a server with every tool, and the list of tools is 288 KB: 15–29 ms of CPU locally, about 0.2 s in production (estimated). A handful of workers: fine. If there are many, build the list once at start and keep it as text. The sign-in for assistants (OAuth, outside the route list): 1 to 4 operations per step, limited, one password check (PERF-074): fine.
+- **Assistants (`/mcp`):** a call that is not on a held connection builds a server with every tool, and the list of tools is 288 KB: 15–29 ms of CPU locally, about 0.2 s in production (estimated). A handful of workers: fine. If there are many, build the list once at start and keep it as text. The sign-in for assistants (OAuth, outside the route list): 1 to 4 operations per step, limited, one password check (PERF-074): fine. **Corrected and fixed (LP-380, 2026-12-13).** Production showed 1.2 to 2 s per call, not 0.2, on a server everybody shares. The tools are now described once per process and a call sets up the one tool it names: 2 to 2.6 ms of CPU locally instead of 17 to 24, with byte-identical answers.
 - **AI providers, Stripe, Paddle, RevenueCat, Trybe:** all waiting is outside the database, with limits: fine.
 
 ## 5. Coverage matrix
@@ -1667,6 +1667,10 @@ requests, some of them for the screen before and after it.
 
 This measurement found one more waste: when the live connection opened, the app asked for the whole frame
 again to get three counters. `GET /shell?parts=` now reads only the parts named (LP-380).
+
+Production's own log after the deploys held no slow line from a screen of the app, only from the assistants'
+connector (`/mcp`, 1.2 to 2 s each, nearly all processor time). That was fixed too: see the part 5 notes.
+It was night, so this says little about the screens yet.
 
 ### The packages, in order
 

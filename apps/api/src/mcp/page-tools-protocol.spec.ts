@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import express from 'express';
 import type { NutritionService } from '../nutrition/nutrition.service';
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { handleMcpRequest } from './mcp-protocol';
 import { PageAssistantService } from './page-assistant';
 
@@ -13,7 +14,7 @@ describe('page tools over the MCP endpoint', () => {
   let server: Server;
   let url: string;
   const pages = {
-    mine: jest.fn(async () => ({ pages: [], remaining: 3, assistant: false })),
+    mine: jest.fn(async (_personId: string) => ({ pages: [], remaining: 3, assistant: false })),
     assistantAllowed: jest.fn(async () => false),
   };
   const assistant = new PageAssistantService(
@@ -22,7 +23,7 @@ describe('page tools over the MCP endpoint', () => {
   beforeAll(async () => {
     const app = express();
     app.use(express.json());
-    app.all('/api/mcp', async (req, res) => handleMcpRequest(req, res, {} as NutritionService, async () => 'person-1', undefined, assistant.tools()));
+    app.all('/api/mcp', async (req, res) => handleMcpRequest(req, res, {} as NutritionService, async (token) => (token === 'token' ? 'person-1' : token), undefined, assistant.tools()));
     server = app.listen(0, '127.0.0.1');
     await new Promise<void>((resolve) => server.once('listening', resolve));
     const address = server.address();
@@ -31,10 +32,10 @@ describe('page tools over the MCP endpoint', () => {
   });
   afterAll(async () => { server.closeAllConnections(); await new Promise<void>((resolve) => server.close(() => resolve())); });
 
-  async function rpc(body: object, session?: string) {
+  async function rpc(body: object, session?: string, token = 'token') {
     const response = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: 'Bearer token', ...(session ? { 'Mcp-Session-Id': session } : {}) },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', Authorization: `Bearer ${token}`, ...(session ? { 'Mcp-Session-Id': session } : {}) },
       body: JSON.stringify(body),
     });
     const text = await response.text();
@@ -64,5 +65,22 @@ describe('page tools over the MCP endpoint', () => {
     const refused = await rpc({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'create_page', arguments: { name: 'Robot', username: 'robot-page' } } }, session);
     expect(refused.json.result?.['isError']).toBe(true);
     expect(JSON.parse((refused.json.result?.['content'] as { text: string }[])[0].text)).toMatchObject({ code: 'ASSISTANT_OFF' });
+  });
+
+  it('sets up only the tool a call names, for whoever calls (LP-380)', async () => {
+    const call = (name: string, token?: string) => rpc({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name, arguments: {} } }, 'not-held', token);
+    await rpc({ jsonrpc: '2.0', id: 5, method: 'tools/list' }, 'not-held');
+    const registered = jest.spyOn(McpServer.prototype, 'registerTool');
+    pages.mine.mockClear();
+    await Promise.all(['ana', 'ben', 'ana'].map((person) => call('list_my_pages', person)));
+    expect(pages.mine.mock.calls.map(([person]) => person).sort()).toEqual(['ana', 'ana', 'ben']);
+    expect(registered.mock.calls.map(([name]) => name)).toEqual(['list_my_pages', 'list_my_pages', 'list_my_pages']);
+
+    // The list was made once; a name no tool has is still answered.
+    registered.mockClear();
+    expect((await rpc({ jsonrpc: '2.0', id: 5, method: 'tools/list' }, 'not-held')).json.result?.['tools']).toHaveLength(assistant.tools().length + 12);
+    expect(registered).not.toHaveBeenCalled();
+    expect((await call('no_such_tool')).json.result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('no_such_tool not found') }] });
+    registered.mockRestore();
   });
 });

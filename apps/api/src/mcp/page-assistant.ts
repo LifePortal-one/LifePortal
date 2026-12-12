@@ -452,6 +452,13 @@ export class PageAssistantService {
    * the call is queued instead of done.
    */
   tools(): AssistantTool[] {
+    return (this.builtTools ??= this.buildTools());
+  }
+
+  /** The same for everybody and slow to make (LP-380): `run` is told who is asking, every time. */
+  private builtTools?: AssistantTool[];
+
+  private buildTools(): AssistantTool[] {
     const at = z
       .string()
       .max(40)

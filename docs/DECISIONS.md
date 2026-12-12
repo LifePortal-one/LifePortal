@@ -4908,3 +4908,7 @@ code ran, and that the same few answers were read again and again.
   could write one account's data after it signed out.
 - **Payments are still added up in the API.** Adding in Mongo per day and currency would round once
   per sum instead of once per payment, so the page's figures could differ by a cent.
+- **An assistant's call sets up one tool, not all of them.** The list of tools is the same for every
+  account, so it is made once per process; who is asking is passed to a tool when it runs and is never
+  kept in it. A tool whose fields or description depended on the person would break that, so don't
+  write one (`mcp-protocol.ts`).

@@ -2,7 +2,8 @@ import { randomUUID } from 'node:crypto';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
-import { isInitializeRequest } from '@modelcontextprotocol/sdk/types.js';
+import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
+import { CallToolRequestSchema, isInitializeRequest, type JSONRPCMessage, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { toDay } from '@life-portal/shared-domain';
 import type { NutritionService } from '../nutrition/nutrition.service';
@@ -19,7 +20,7 @@ interface McpSession {
 
 const IDLE_MS = 5 * 60_000; // 5 minutes
 /**
- * Each session holds its own server with every tool registered: about 3 MB. The production
+ * A session held its own server with every tool registered, about 3 MB (until LP-380). The production
  * instance has 512 MB, and 100 sessions (the old cap) crashed it while five workers ran. A call on
  * a session that is not held is answered on its own, so a small table costs nothing.
  */
@@ -78,9 +79,10 @@ function toolError(error: unknown): { error: string; code?: string } {
 }
 
 /**
- * Creates an MCP server instance with all nutrition tools registered.
+ * A server with every tool registered, or only the one named. Registering them all turns about 85
+ * sets of fields into schemas, which is most of the work of a call, so it happens once, for the list.
  */
-function createMcpServer(userId: string, nutrition: NutritionService, pageTools: AssistantTool[] = []): McpServer {
+function createMcpServer(userId: string, nutrition: NutritionService, pageTools: AssistantTool[], only?: string): McpServer {
   const server = new McpServer(
     {
       name: 'life-portal',
@@ -88,11 +90,91 @@ function createMcpServer(userId: string, nutrition: NutritionService, pageTools:
     },
     { capabilities: { logging: {} } },
   );
+  const register: typeof server.registerTool = (name, config, handler) =>
+    only !== undefined && only !== name ? (undefined as never) : server.registerTool(name, config, handler);
 
+  // The food tools' fields are built here; a call to one of the pages' tools does without them.
+  if (only === undefined || !pageTools.some((tool) => tool.name === only)) registerFoodTools(register, userId, nutrition);
+
+  // Spec 041: the tools for pages. Each checks for itself that the person allowed assistants
+  // and that the page is marked "run with AI"; a refusal is an answer the assistant can relay.
+  for (const tool of pageTools) {
+    if (only !== undefined && only !== tool.name) continue;
+    register(
+      tool.name,
+      { _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['nutrition'] }] }, description: tool.description, inputSchema: tool.shape },
+      async (args: Record<string, unknown>) => {
+        try {
+          return { content: [{ type: 'text' as const, text: JSON.stringify(await tool.run(userId, args ?? {})) }] };
+        } catch (error) {
+          return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify(toolError(error)) }] };
+        }
+      },
+    );
+  }
+
+  return server;
+}
+
+/** One question put to a server in this process, answered as the protocol would. */
+async function askServer(server: McpServer, method: string, params: Record<string, unknown>): Promise<Record<string, unknown>> {
+  const [here, there] = InMemoryTransport.createLinkedPair();
+  try {
+    const answer = new Promise<JSONRPCMessage>((resolve, reject) => {
+      here.onmessage = (message) => {
+        if ('id' in message && message.id === 1) resolve(message);
+      };
+      here.onclose = () => reject(new Error('The tool server closed'));
+    });
+    // Closing below also calls `onclose`; by then nobody waits for it.
+    answer.catch(() => undefined);
+    await server.connect(there);
+    await here.start();
+    await here.send({ jsonrpc: '2.0', id: 1, method, params });
+    const message = await answer;
+    if ('error' in message) throw Object.assign(new Error(message.error.message), { code: message.error.code, data: message.error.data });
+    if (!('result' in message)) throw new Error('The tool server did not answer');
+    return message.result;
+  } finally {
+    await server.close();
+  }
+}
+
+/** The list of tools is the same for everybody and takes the longest to make: once per process. */
+const lists = new WeakMap<AssistantTool[], Promise<Record<string, unknown>>>();
+function toolList(nutrition: NutritionService, pageTools: AssistantTool[]): Promise<Record<string, unknown>> {
+  let list = lists.get(pageTools);
+  if (!list) {
+    list = askServer(createMcpServer('', nutrition, pageTools), 'tools/list', {});
+    list.catch(() => lists.delete(pageTools));
+    lists.set(pageTools, list);
+  }
+  return list;
+}
+
+/**
+ * The server an assistant talks to (LP-380). It holds no tools: the list is made once, and a call
+ * gets a server with that one tool. Building all of them for every call was 18 ms of processor
+ * time and 3 MB, over a second on the production server, which everybody else waited for.
+ */
+function createFrontServer(userId: string, nutrition: NutritionService, pageTools: AssistantTool[]): McpServer {
+  const front = new McpServer({ name: 'life-portal', version: '1.0.0' }, { capabilities: { logging: {}, tools: { listChanged: true } } });
+  front.server.setRequestHandler(ListToolsRequestSchema, () => toolList(nutrition, pageTools));
+  front.server.setRequestHandler(CallToolRequestSchema, async ({ params }) => {
+    // A name no tool has is answered by a server that has them all, in its own words.
+    const { tools } = (await toolList(nutrition, pageTools)) as { tools: { name: string }[] };
+    const known = tools.some((tool) => tool.name === params.name);
+    return askServer(createMcpServer(userId, nutrition, pageTools, known ? params.name : undefined), 'tools/call', params);
+  });
+  return front;
+}
+
+/** The person's own food diary. */
+function registerFoodTools(register: McpServer['registerTool'], userId: string, nutrition: NutritionService) {
   const today = () => toDay(new Date().toISOString());
 
   // Tool: get_nutrition_day
-  server.registerTool(
+  register(
     'get_nutrition_day',
     {
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['nutrition'] }] },
@@ -123,7 +205,7 @@ function createMcpServer(userId: string, nutrition: NutritionService, pageTools:
   );
 
   // Tool: log_meal
-  server.registerTool(
+  register(
     'log_meal',
     {
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['nutrition'] }] },
@@ -151,7 +233,7 @@ function createMcpServer(userId: string, nutrition: NutritionService, pageTools:
   );
 
   // Tool: update_meal
-  server.registerTool(
+  register(
     'update_meal',
     {
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['nutrition'] }] },
@@ -178,7 +260,7 @@ function createMcpServer(userId: string, nutrition: NutritionService, pageTools:
   );
 
   // Tool: delete_meal
-  server.registerTool(
+  register(
     'delete_meal',
     {
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['nutrition'] }] },
@@ -194,7 +276,7 @@ function createMcpServer(userId: string, nutrition: NutritionService, pageTools:
   );
 
   // Tool: list_foods
-  server.registerTool(
+  register(
     'list_foods',
     {
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['nutrition'] }] },
@@ -212,7 +294,7 @@ function createMcpServer(userId: string, nutrition: NutritionService, pageTools:
   );
 
   // Tool: create_food
-  server.registerTool(
+  register(
     'create_food',
     {
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['nutrition'] }] },
@@ -252,7 +334,7 @@ function createMcpServer(userId: string, nutrition: NutritionService, pageTools:
   );
 
   // Tool: update_food
-  server.registerTool(
+  register(
     'update_food',
     {
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['nutrition'] }] },
@@ -297,7 +379,7 @@ function createMcpServer(userId: string, nutrition: NutritionService, pageTools:
   );
 
   // Tool: delete_food
-  server.registerTool(
+  register(
     'delete_food',
     {
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['nutrition'] }] },
@@ -313,7 +395,7 @@ function createMcpServer(userId: string, nutrition: NutritionService, pageTools:
   );
 
   // Tool: get_profile
-  server.registerTool(
+  register(
     'get_profile',
     {
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['nutrition'] }] },
@@ -331,7 +413,7 @@ function createMcpServer(userId: string, nutrition: NutritionService, pageTools:
   );
 
   // Tool: update_profile
-  server.registerTool(
+  register(
     'update_profile',
     {
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['nutrition'] }] },
@@ -357,7 +439,7 @@ function createMcpServer(userId: string, nutrition: NutritionService, pageTools:
   );
 
   // Tool: log_weight
-  server.registerTool(
+  register(
     'log_weight',
     {
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['nutrition'] }] },
@@ -382,7 +464,7 @@ function createMcpServer(userId: string, nutrition: NutritionService, pageTools:
   );
 
   // Tool: get_weigh_ins
-  server.registerTool(
+  register(
     'get_weigh_ins',
     {
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['nutrition'] }] },
@@ -394,24 +476,6 @@ function createMcpServer(userId: string, nutrition: NutritionService, pageTools:
       return { content: [{ type: 'text' as const, text: JSON.stringify(weighIns, null, 2) }] };
     },
   );
-
-  // Spec 041: the tools for pages. Each checks for itself that the person allowed assistants
-  // and that the page is marked "run with AI"; a refusal is an answer the assistant can relay.
-  for (const tool of pageTools) {
-    server.registerTool(
-      tool.name,
-      { _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['nutrition'] }] }, description: tool.description, inputSchema: tool.shape },
-      async (args: Record<string, unknown>) => {
-        try {
-          return { content: [{ type: 'text' as const, text: JSON.stringify(await tool.run(userId, args ?? {})) }] };
-        } catch (error) {
-          return { isError: true, content: [{ type: 'text' as const, text: JSON.stringify(toolError(error)) }] };
-        }
-      },
-    );
-  }
-
-  return server;
 }
 
 /**
@@ -438,7 +502,7 @@ async function handleStateless(
   pageTools: AssistantTool[],
 ): Promise<void> {
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
-  const server = createMcpServer(userId, nutrition, pageTools);
+  const server = createFrontServer(userId, nutrition, pageTools);
   res.on('close', () => {
     transport.close().catch(() => undefined);
     server.close().catch(() => undefined);
@@ -505,7 +569,7 @@ export async function handleMcpRequest(
           if (sid) sessions.delete(sid);
         };
 
-        const server = createMcpServer(userId, nutrition, pageTools);
+        const server = createFrontServer(userId, nutrition, pageTools);
         await server.connect(transport);
         await transport.handleRequest(req, res, body);
         return;

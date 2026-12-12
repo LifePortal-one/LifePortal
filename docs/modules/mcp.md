@@ -274,9 +274,18 @@ its own (`handleStateless`: a server and transport for that request, closed with
 mid-run. A session that belongs to another account is still a 404. Tools keep no session state,
 so nothing is lost.
 
+### One list, one tool per call (LP-380, 2026-12-13)
+
+A session no longer holds the tools. `createFrontServer()` answers `tools/list` from a list made once
+per process and hands `tools/call` to a server with just the named tool (`createMcpServer(…, only)`),
+built for that call. The controller builds the array of tools once too, so a tool must never keep who
+is asking: `run(personId, args)` gets it every time, and a description or field may not depend on the
+person. Before, every call described all 74 page and team tools and registered 86: 17 to 24 ms of
+processor time locally, 1.2 to 2 s on the production server. Now it is about 2.5 ms locally.
+
 ### A small session table (2026-11-23)
 
-Each session holds its own MCP server with every tool registered: about 3 MB of heap, measured.
+Each session held its own MCP server with every tool registered: about 3 MB of heap, measured (until LP-380).
 The table used to hold up to 100 sessions, cleared only after 30 idle minutes with no stream open,
 and ChatGPT keeps a listening stream (GET) open, so its sessions never left. With five workers
 that is up to 300 MB on a 512 MB instance: the server ran out of memory and restarted, and when

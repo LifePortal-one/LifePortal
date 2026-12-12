@@ -41,7 +41,7 @@ import { PostsModule } from '../posts/posts.module';
 import { SocialModule } from '../social/social.module';
 import { TrainingModule } from '../training/training.module';
 import { TeamModule, TeamService } from '../team/team.module';
-import { AssistantSettings, AssistantSettingsSchema, PageScheduledAction, PageScheduledActionSchema, PageAssistantAction, PageAssistantActionSchema, PageAssistantService, parseCaps } from './page-assistant';
+import { type AssistantTool, AssistantSettings, AssistantSettingsSchema, PageScheduledAction, PageScheduledActionSchema, PageAssistantAction, PageAssistantActionSchema, PageAssistantService, parseCaps } from './page-assistant';
 import { PagesService } from '../pages/pages.module';
 import type { AssistantActivity, AssistantCaps, AssistantOverview, AssistantUpcoming } from '@life-portal/shared-types';
 
@@ -54,6 +54,9 @@ import type { AssistantActivity, AssistantCaps, AssistantOverview, AssistantUpco
  */
 @Controller('mcp')
 export class McpController {
+  /** Built once (LP-380): who is asking is given to each tool when it runs, never kept in it. */
+  private tools?: AssistantTool[];
+
   constructor(
     private readonly mcp: McpService,
     private readonly access: AccessService,
@@ -151,7 +154,7 @@ export class McpController {
       },
       this.oauth.enabled ? this.oauth.metadataUrl : undefined,
       // Spec 049: the team's board, for an assistant working on the app (each tool checks the team).
-      [...this.pageAssistant.tools(), ...this.team.tools()],
+      (this.tools ??= [...this.pageAssistant.tools(), ...this.team.tools()]),
     );
   }
   private async verifyCredential(token: string | undefined): Promise<string> {

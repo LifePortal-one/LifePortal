@@ -71,6 +71,8 @@ User-visible changes. Newest first.
   again. When a connection dies, the app gives up after 30 seconds and tries again, so one stuck save
   no longer holds up the ones behind it. The coach's steps appear as they happen, and the money pages
   do a third of the work (LP-380).
+- Assistants connected to the app (Claude, ChatGPT) get their answers with an eighth of the server's work,
+  so they no longer slow the app down for people (LP-380).
 
 ## 2026-12-12: Food → Today reads better on a phone
 
