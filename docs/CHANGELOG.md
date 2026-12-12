@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-12: Creator videos fill the phone-shaped player
+
+- A landscape video in the creator video viewer is now cropped to fill the 9:16 frame, as Trybe
+  and the phone apps show it, instead of sitting small with bars above and below (LP-358).
+
 ## 2026-12-12: No more being signed out in the middle of a workout
 
 - If the phone locked or the app was frozen while it was renewing your sign-in, the next renewal

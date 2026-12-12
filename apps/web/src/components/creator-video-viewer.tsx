@@ -127,7 +127,10 @@ function Arrow({ side, disabled, onClick }: { side: 'left' | 'right'; disabled: 
   );
 }
 
-/** The video, 9:16 and rounded, from a link asked for when it is shown; the poster until then. */
+/**
+ * The video, 9:16 and rounded, from a link asked for when it is shown; the poster until then.
+ * A landscape video is cropped to fill the frame (centre), as Trybe and the phone apps show it (owner).
+ */
 function Player({ video }: { video: ViewerVideo }) {
   const [media, setMedia] = useState<CreatorVideoMedia | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
@@ -156,7 +159,7 @@ function Player({ video }: { video: ViewerVideo }) {
             autoPlay
             muted={muted}
             preload="metadata"
-            className="h-full w-full bg-ink/10 object-contain"
+            className="h-full w-full bg-ink/10 object-cover"
             onError={() => setFailed(CANT_PLAY)}
           />
           <button
