@@ -1,4 +1,4 @@
-import { ApiError, request, SIGNED_OUT_REASON_KEY, tokens } from './api';
+import { ApiError, NetworkError, request, SIGNED_OUT_REASON_KEY, tokens } from './api';
 
 /**
  * Issue #27: the server rotates refresh tokens and treats a reused one as stolen. The client
@@ -41,6 +41,13 @@ describe('refreshing a session', () => {
     });
     await expect(request('/me')).resolves.toEqual({ ok: true });
     expect(tokens.refresh).toBe('r9');
+  });
+
+  it('keeps the session when superseded and no new pair arrives (LP-382)', async () => {
+    tokens.set({ accessToken: 'a1', refreshToken: 'r1' });
+    serve((path) => (path === '/auth/refresh' ? { status: 409, body: { code: 'REFRESH_SUPERSEDED' } } : { status: 401, body: {} }));
+    await expect(request('/me')).rejects.toBeInstanceOf(NetworkError);
+    expect(tokens.refresh).toBe('r1');
   });
 
   it('signs out with a reason when the session predates #27', async () => {

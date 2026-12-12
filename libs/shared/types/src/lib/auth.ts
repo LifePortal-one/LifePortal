@@ -56,6 +56,11 @@ export interface JwtPayload {
   /** Random per token, so two tokens never share a hash (issue #27). */
   jti?: string;
   /**
+   * LP-382, access tokens only: `pairId()` of the refresh token issued with it. Its first use
+   * proves the phone received that pair, which ends the session's `pendingPair`.
+   */
+  pid?: string;
+  /**
    * LP-138: `outbox` on a token the phone got with its background-sync key: it may only send
    * queued Training, Food and Social writes (`OUTBOX_SCOPE_PATHS`), nothing else.
    */

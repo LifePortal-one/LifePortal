@@ -26,6 +26,14 @@ export class AuthSessionRecord {
   @Prop()
   rotatedAt?: Date;
 
+  /**
+   * LP-382: `pairId()` of the token pair the last rotation issued, until an access token of that
+   * pair is used. While it is set, the previous token coming back means the answer was lost
+   * (a phone locked mid-refresh), not a theft: it is reissued rather than revoked.
+   */
+  @Prop()
+  pendingPair?: string;
+
   @Prop({ required: true })
   lastUsedAt!: Date;
 

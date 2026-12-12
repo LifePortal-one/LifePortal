@@ -4715,3 +4715,24 @@ done twice.
   reload is enough; if it stays above zero, that native step is next.
 - **Counted per device, not per account**, in `sync_health_daily` under metric `storage`, the same
   content-free rule as issue #22.
+
+## 2026-12-12: A refresh whose answer was lost is reissued, not revoked (LP-382)
+
+The owner was signed out mid-workout: production logged `POST /auth/refresh` 401 with the
+replay's query count. Refresh tokens rotate (#27) and the replaced token is accepted only within
+30 s; after that it revoked the session as stolen. A phone that locks or is frozen by iOS while a
+refresh is in flight never receives the new pair, and its next refresh, minutes later, sends the
+replaced token: an honest device looked exactly like a thief.
+
+- **How a lost answer is told apart:** the rotation stores `pendingPair`, and every access token
+  names its pair (`pid`). The first request made with the new pair clears it. A device that sends
+  the previous token while the pair is still unused cannot have received it, so it gets a new pair.
+- **Cost:** `isLive()` reads the session row instead of `exists()` (still one read) and writes once
+  per rotation. PERF-001 (caching that read) must keep the clearing write.
+- **What it gives up:** a thief holding the previous refresh token can use it after the grace
+  window, but only until the owner's phone uses its new pair. The owner's next refresh is then a
+  replay and the session ends for both, as before. Rejected instead: a longer grace window for
+  everyone, which would let a stolen token work for that long whether or not the owner had moved on.
+- **On the device:** a `REFRESH_SUPERSEDED` with no new tokens in sight no longer signs out; it
+  counts as offline and tries later. The page's own reload for a stuck storage (LP-359) first
+  waits for any refresh in flight and for the Keychain write of its tokens.

@@ -3,7 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import type { AuthSessionInfo, RefreshRefusal } from '@life-portal/shared-types';
 import { AuthSessionRecord, type SessionRevokeReason } from './schemas/auth-session.schema';
-import { refreshFailure, type SessionState } from './session-rules';
+import { pairId, refreshFailure, type SessionState } from './session-rules';
 
 
 /**
@@ -51,6 +51,7 @@ export class SessionsService {
           rotatedAt: now,
           lastUsedAt: now,
           expiresAt: input.expiresAt,
+          pendingPair: pairId(input.nextHash),
         },
       },
       { projection: { _id: 1 } },
@@ -59,18 +60,41 @@ export class SessionsService {
 
     const state = await this.sessions
       .findOne(filter)
-      .select('revokedAt expiresAt previousHash rotatedAt')
+      .select('revokedAt expiresAt previousHash rotatedAt pendingPair')
       .lean<SessionState>();
     const failure = refreshFailure(state, input.presentedHash, now);
+    if (failure.code === 'ANSWER_LOST') {
+      // LP-382: the same rotation again, for a phone that never got the first answer. The filter
+      // requires the pair to be still unused, so a use in between makes this a replay after all.
+      const reissued = await this.sessions.findOneAndUpdate(
+        { ...filter, previousHash: input.presentedHash, pendingPair: state?.pendingPair, revokedAt: null },
+        { $set: { tokenHash: input.nextHash, rotatedAt: now, lastUsedAt: now, expiresAt: input.expiresAt, pendingPair: pairId(input.nextHash) } },
+        { projection: { _id: 1 } },
+      );
+      if (reissued) return null;
+      await this.revoke(input.userId, input.id, 'replay');
+      return 'REFRESH_REUSED';
+    }
     if (failure.revoke) await this.revoke(input.userId, input.id, 'replay');
     return failure.code;
   }
 
-  /** Whether an access token's session is still signed in. One indexed read per request. */
-  async isLive(userId: string, id: string, now = new Date()): Promise<boolean> {
+  /**
+   * Whether an access token's session is still signed in. One indexed read per request. LP-382:
+   * the first use of an access token from the newest pair (`pid`) clears `pendingPair`, so from
+   * then on the token it replaced is a replay again. One write per rotation, never awaited.
+   */
+  async isLive(userId: string, id: string, pid?: string, now = new Date()): Promise<boolean> {
     if (!Types.ObjectId.isValid(id) || !Types.ObjectId.isValid(userId)) return false;
-    const found = await this.sessions.exists({ _id: id, userId, revokedAt: null, expiresAt: { $gt: now } });
-    return Boolean(found);
+    const found = await this.sessions
+      .findOne({ _id: id, userId, revokedAt: null, expiresAt: { $gt: now } })
+      .select('pendingPair')
+      .lean<{ pendingPair?: string }>();
+    if (!found) return false;
+    if (pid && found.pendingPair === pid) {
+      void this.sessions.updateOne({ _id: id, userId, pendingPair: pid }, { $unset: { pendingPair: 1 } }).catch(() => undefined);
+    }
+    return true;
   }
 
   async list(userId: string, currentId: string, now = new Date()): Promise<AuthSessionInfo[]> {

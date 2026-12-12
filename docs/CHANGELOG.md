@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-12: No more being signed out in the middle of a workout
+
+- If the phone locked or the app was frozen while it was renewing your sign-in, the next renewal
+  signed you out (it looked like a stolen sign-in). Now the app is signed in again instead
+  (LP-382).
+
 ## 2026-12-12: Saving works when the phone's storage stops answering
 
 - When the iPhone app comes back from the background and its storage stops answering, a meal, a

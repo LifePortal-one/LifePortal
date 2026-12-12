@@ -23,7 +23,7 @@ import { CONFIG, type AppConfig } from '../config/configuration';
 import { User, type UserAttribution, type UserDocument } from './schemas/user.schema';
 import { SessionsService } from './sessions.service';
 import { EmailVerificationService } from './email-verification.service';
-import { tokenHash } from './session-rules';
+import { pairId, tokenHash } from './session-rules';
 import type { ChangePasswordDto, ConfirmSignupDto, LoginDto, RegisterDto } from './dto/auth.dto';
 import { SignupCode } from './schemas/signup-code.schema';
 import { RATE_RULES } from './security/rate-limit-rules';
@@ -508,14 +508,15 @@ export class AuthService {
 
   private async signTokens(user: UserDocument, sid: string): Promise<AuthTokens> {
     const base = { sub: String(user._id), email: user.email, roles: user.roles, sid };
-    const accessToken = await this.jwt.signAsync(
-      { ...base, typ: 'access' } satisfies Omit<JwtPayload, 'iat' | 'exp'>,
-      { secret: this.config.jwtSecret, expiresIn: this.config.accessTokenTtlSeconds },
-    );
     // `jti` makes every refresh token unique, so its hash identifies exactly one token.
     const refreshToken = await this.jwt.signAsync(
       { ...base, typ: 'refresh', jti: randomUUID() } satisfies Omit<JwtPayload, 'iat' | 'exp'>,
       { secret: this.config.jwtSecret, expiresIn: this.config.refreshTokenTtlSeconds },
+    );
+    // LP-382: the access token names its pair, so its first use shows the pair arrived.
+    const accessToken = await this.jwt.signAsync(
+      { ...base, typ: 'access', pid: pairId(tokenHash(refreshToken)) } satisfies Omit<JwtPayload, 'iat' | 'exp'>,
+      { secret: this.config.jwtSecret, expiresIn: this.config.accessTokenTtlSeconds },
     );
     return { accessToken, refreshToken, expiresIn: this.config.accessTokenTtlSeconds };
   }

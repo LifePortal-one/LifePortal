@@ -43,7 +43,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     // Issue #27: a signed token is not enough on its own. Its session must still be signed in,
     // so logout, "sign out everywhere" and a password change take effect at once rather than
     // when the access token expires. A token without a session predates them and is refused.
-    if (!payload.sid || !(await this.sessions.isLive(payload.sub, payload.sid))) {
+    if (!payload.sid || !(await this.sessions.isLive(payload.sub, payload.sid, payload.pid))) {
       throw new UnauthorizedException('Your session has been signed out.');
     }
     // LP-138: the phone's background token sends queued Training, Food and Social writes, as the

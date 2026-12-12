@@ -124,6 +124,11 @@ export const tokens = {
 /** Shared across callers so simultaneous 401s cause exactly one refresh. */
 let refreshPromise: Promise<'ok' | 'refused' | 'unreachable'> | null = null;
 
+/** LP-382: resolves once no refresh is in flight, so a reload never cuts one off. */
+export function refreshSettled(): Promise<unknown> {
+  return refreshPromise ?? Promise.resolve();
+}
+
 async function parseError(response: Response): Promise<ApiError> {
   let payload: unknown;
   try {
@@ -198,6 +203,10 @@ async function refreshWith(sent: string | null): Promise<'ok' | 'refused' | 'unr
   if (code === 'REFRESH_SUPERSEDED') {
     if (!cookieSession && sent && (await tokensReplaced(sent))) return 'ok';
     if (cookieSession && bodyToken === null && (await retryWithCookie())) return 'ok';
+    // LP-382: nothing here holds the new pair, so this device most likely lost the answer to its
+    // own refresh (iOS froze the app mid-request). Keep the tokens and try later: past the grace
+    // window the server reissues to a token whose replacement was never used.
+    return 'unreachable';
   }
   if (code === 'LEGACY_SESSION') {
     try {

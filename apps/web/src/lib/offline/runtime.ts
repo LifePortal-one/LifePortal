@@ -5,7 +5,8 @@ import { forgetDeviceCopies } from './device-copies';
 import { useSyncExternalStore } from 'react';
 import { clearMeta, lostWrites, otherAccountsPending, readMeta, writeMeta } from './device-meta';
 import { OfflineCache } from './cache';
-import { request } from '../api';
+import { refreshSettled, request } from '../api';
+import { vaultSettled } from '../token-vault';
 import { deleteIdb, idbAvailable, lostConnection, openIdb } from './idb-store';
 import { flushStorageEvents, markReloaded, noteStorageEvent, reloadedRecently, reloadIsSafe } from './storage-health';
 import { memoryDb } from './memory-store';
@@ -176,6 +177,11 @@ async function checkStorage(db: OfflineDb): Promise<void> {
     return;
   }
   noteStorageEvent('stall');
+  if (document.visibilityState !== 'visible' || !reloadIsSafe(document, window.location.pathname)) return;
+  // LP-382: a refresh cut off by the reload, or a new token not yet in the Keychain, would leave
+  // the fresh page with a token the server already replaced. Wait for both (a few seconds at most).
+  const settled = Promise.all([refreshSettled(), vaultSettled()]).catch(() => undefined);
+  if ((await Promise.race([settled.then(() => true), new Promise((r) => setTimeout(() => r(false), 5000))])) !== true) return;
   if (document.visibilityState !== 'visible' || !reloadIsSafe(document, window.location.pathname)) return;
   markReloaded(now);
   if (!reloadedRecently(now)) return; // The mark could not be kept: without it a reload could loop.

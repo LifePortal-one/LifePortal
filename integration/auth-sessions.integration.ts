@@ -38,6 +38,16 @@ async function signIn(who: Person, userAgent = 'Mozilla/5.0 (Macintosh) Chrome/1
   return { id: answer.body.user.id, email: who.email, ...answer.body, refreshToken: answer.body.refreshToken as string };
 }
 
+/** LP-382: waits until a use of the newest pair cleared `pendingPair` (that write is not awaited). */
+async function pairConfirmed(userId: string): Promise<void> {
+  for (let i = 0; i < 50; i++) {
+    const row = await api.db.collection('auth_sessions').findOne({ userId });
+    if (!row?.pendingPair) return;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  }
+  throw new Error('pendingPair was never cleared');
+}
+
 const refresh = (token: string) => api.call<AuthTokens & { code?: string }>(null, 'POST', '/auth/refresh', { refreshToken: token });
 const me = (who: Account) => api.call(who, 'GET', '/auth/me');
 const sessionsOf = (who: Account) => api.call<AuthSessionInfo[]>(who, 'GET', '/auth/sessions');
@@ -50,6 +60,8 @@ describe('refresh rotation', () => {
     expect(first.body.refreshToken).not.toBe(who.refreshToken);
     const next = { ...who, ...first.body };
     expect((await me(next)).status).toBe(200);
+    // LP-382: that use showed the new pair arrived (the mark is cleared without being awaited).
+    await pairConfirmed(who.id);
 
     // Past the grace window, the old token is a replay. Move the rotation back instead of waiting.
     await api.db.collection('auth_sessions').updateMany({}, { $set: { rotatedAt: new Date(Date.now() - 60_000) } });
@@ -60,6 +72,31 @@ describe('refresh rotation', () => {
     // The replay ended the session for whoever holds the current token too.
     expect((await me(next)).status).toBe(401);
     expect((await refresh(next.refreshToken)).body.code).toBe('SESSION_ENDED');
+  });
+
+  it('reissues to a phone that never got the answer, until the new pair is used (LP-382)', async () => {
+    const who = await signIn(await person());
+    // The answer to this refresh is "lost": its tokens are never used.
+    const lost = await refresh(who.refreshToken);
+    expect(lost.status).toBe(200);
+    await api.db.collection('auth_sessions').updateMany({ userId: who.id }, { $set: { rotatedAt: new Date(Date.now() - 10 * 60_000) } });
+
+    // Minutes later the phone tries again with the token it still has, and is signed in again.
+    const again = await refresh(who.refreshToken);
+    expect(again.status).toBe(200);
+    const next = { ...who, ...again.body };
+    expect((await me(next)).status).toBe(200);
+    // The pair that was lost is now a replay of its own.
+    expect((await refresh(lost.body.refreshToken)).body.code).toBe('REFRESH_REUSED');
+  });
+
+  it('treats the old token as a replay once the new pair has been used (LP-382)', async () => {
+    const who = await signIn(await person());
+    const first = await refresh(who.refreshToken);
+    expect((await me({ ...who, ...first.body })).status).toBe(200);
+    await pairConfirmed(who.id);
+    await api.db.collection('auth_sessions').updateMany({ userId: who.id }, { $set: { rotatedAt: new Date(Date.now() - 10 * 60_000) } });
+    expect((await refresh(who.refreshToken)).body.code).toBe('REFRESH_REUSED');
   });
 
   it('lets exactly one of two simultaneous refreshes win, and signs nobody out', async () => {

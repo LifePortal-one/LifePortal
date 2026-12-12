@@ -83,7 +83,7 @@ export class LiveHub implements OnModuleDestroy {
     try {
       const payload = await this.jwt.verifyAsync<JwtPayload>(token, { secret: this.config.jwtSecret });
       if (payload.typ !== 'access' || payload.scope || !payload.sid) return null;
-      if (!(await this.sessions.isLive(payload.sub, payload.sid))) return null;
+      if (!(await this.sessions.isLive(payload.sub, payload.sid, payload.pid))) return null;
       return { userId: payload.sub, sessionId: payload.sid };
     } catch {
       return null;

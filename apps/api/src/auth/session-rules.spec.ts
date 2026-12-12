@@ -1,4 +1,4 @@
-import { deviceLabel, REFRESH_GRACE_MS, refreshFailure, tokenHash } from './session-rules';
+import { deviceLabel, pairId, REFRESH_GRACE_MS, refreshFailure, tokenHash } from './session-rules';
 
 const now = new Date('2026-11-15T12:00:00Z');
 const later = new Date(now.getTime() + 86_400_000);
@@ -24,6 +24,27 @@ describe('refreshFailure', () => {
       code: 'REFRESH_REUSED',
       revoke: true,
     });
+  });
+
+  it('reissues for the previous token after the grace window while its replacement is unused (LP-382)', () => {
+    const rotatedAt = new Date(now.getTime() - 10 * 60_000);
+    expect(refreshFailure({ expiresAt: later, previousHash: 'old', rotatedAt, pendingPair: 'p1' }, 'old', now)).toEqual({
+      code: 'ANSWER_LOST',
+      revoke: false,
+    });
+    // Within the window it is still a race between tabs, whatever the pair.
+    expect(refreshFailure({ expiresAt: later, previousHash: 'old', rotatedAt: new Date(now.getTime() - 500), pendingPair: 'p1' }, 'old', now).code).toBe(
+      'REFRESH_SUPERSEDED',
+    );
+    // An older token is a replay even while a pair is unused; an ended session stays ended.
+    expect(refreshFailure({ expiresAt: later, previousHash: 'old', rotatedAt, pendingPair: 'p1' }, 'older', now).code).toBe('REFRESH_REUSED');
+    expect(refreshFailure({ expiresAt: later, revokedAt: now, previousHash: 'old', rotatedAt, pendingPair: 'p1' }, 'old', now).code).toBe('SESSION_ENDED');
+  });
+
+  it('names a pair by a prefix of its refresh token hash', () => {
+    const hash = tokenHash('a.refresh.token');
+    expect(pairId(hash)).toBe(hash.slice(0, 16));
+    expect(pairId(hash)).toHaveLength(16);
   });
 
   it('treats any older token as a replay', () => {

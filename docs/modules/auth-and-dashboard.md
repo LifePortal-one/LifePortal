@@ -60,8 +60,21 @@ simultaneous refreshes with one token, exactly one wins. When nothing matched,
 |---|---|---|
 | no session, revoked or expired | 401 `SESSION_ENDED` | — |
 | the token it just replaced, within 30 s (`REFRESH_GRACE_MS`) | 409 `REFRESH_SUPERSEDED` | kept |
+| the token it just replaced, later, while the new pair is unused (`pendingPair`) | 200, a new pair (LP-382) | kept |
 | any other old token | 401 `REFRESH_REUSED` | **revoked** (a replay: one holder is not the owner) |
 | no `sid` (issued before #27) | 401 `LEGACY_SESSION` | — |
+
+**A lost answer is not a replay** (LP-382). A phone that locks, or that iOS freezes, while a
+refresh is in flight never gets the new pair, and sends the old token again minutes later. That
+signed people out in the middle of a workout. So each rotation stores `pendingPair` (`pairId()`:
+the first 16 hex of the new refresh token's hash), and each access token carries its pair as
+`pid`. The first request with an access token of that pair clears `pendingPair` (`isLive()`: the
+same one read per request it always was, plus one write per rotation, never awaited). While it is
+still set, the previous token coming back after the grace window gets a new pair instead of a
+revocation, by an atomic update that still requires `pendingPair` to be unused. Once the pair has
+been used, the old token is a replay again. The trade: a stolen previous token works only until
+its owner's phone first uses the pair it lost the race to, and that next refresh of the owner's
+is then a replay that ends the session for both.
 
 Only the one session is revoked on a replay, never the account's others, so a bug or a race
 cannot sign someone out everywhere.
@@ -69,7 +82,9 @@ cannot sign someone out everywhere.
 The web client makes tabs take turns: `refreshSession()` in `apps/web/src/lib/api.ts` runs under
 the `lp.refresh` Web Lock. A tab that gets the lock after another tab refreshed just uses the
 stored tokens. Without Web Locks, a `REFRESH_SUPERSEDED` makes it wait up to 2 s for the other
-tab's tokens to land in storage before giving up. `LEGACY_SESSION` leaves `lp.signedOutReason`,
+tab's tokens to land in storage. If none arrive the tokens are kept and the request fails as
+offline (LP-382): this device probably lost its own answer, and its next try, past the grace
+window, is reissued. `LEGACY_SESSION` leaves `lp.signedOutReason`,
 so the login page can say why everyone had to sign in again once. Writes still in the outbox stay
 on the device and are sent after the same account signs in (spec 027).
 

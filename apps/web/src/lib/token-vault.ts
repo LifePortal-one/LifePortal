@@ -186,7 +186,10 @@ export function resetVaultForTests(fake?: SecureStore): void {
   writes = Promise.resolve();
 }
 
-/** For tests: resolves once every write so far has reached the store. */
+/**
+ * Resolves once every write so far has reached the store. Tests use it, and so does the page's
+ * own reload (LP-382): reloading before a refreshed token is saved would bring back the old one.
+ */
 export function vaultSettled(): Promise<unknown> {
   return writes;
 }
