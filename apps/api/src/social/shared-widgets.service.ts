@@ -25,6 +25,9 @@ import { PersonalService } from '../personal/personal.module';
 import { BoardsService } from '../boards/boards.service';
 import { FxService } from '../fx/fx.module';
 
+const PUBLIC_FOR_MS = 60_000;
+const PUBLIC_KEPT = 500;
+
 /** Explicit shared projections: never serialise an owner dashboard or its source summaries. */
 @Injectable()
 export class SharedWidgetsService {
@@ -58,7 +61,7 @@ export class SharedWidgetsService {
     // LP-156: every permitted widget is built at once (each is several queries, and one after
     // another they took seconds), together with Home's cards for them; then they are taken in
     // display order until the preview is full, an all-private Food card using no slot.
-    const share = this.dashboard && this.training ? this.training.shares(ownerId) : Promise.resolve({ workouts: false, records: false });
+    const share = this.dashboard && this.training && ids.includes('training') ? this.training.shares(ownerId) : Promise.resolve({ workouts: false, records: false });
     const [built, cards] = await Promise.all([
       Promise.all(ids.map((id) => this.widget(id, ownerId, today, settings))),
       this.dashboard && ids.length
@@ -74,6 +77,43 @@ export class SharedWidgetsService {
     }
     return widgets;
   }
+
+  /**
+   * What anyone at all may see (spec 046), kept for a minute (LP-375): without an account anybody
+   * can ask for it, as often as they like, and building it is dozens of queries. A hundred
+   * visitors cost one build, the one still being made included.
+   *
+   * What is shared is read again every time, and a copy made under other choices is never used, so
+   * a module switched to private is gone for the next visitor; only the figures are up to a minute
+   * old. The caller has checked that the account is on and may be found by strangers.
+   */
+  async forPublic(ownerId: string, ownerAccess: FeatureAccess, today: string): Promise<SharedWidget[]> {
+    const { ids, settings } = await this.sharingContext(ownerId, ownerAccess, false);
+    if (!ids.length) return [];
+    const [food, training] = await Promise.all([
+      ids.includes('nutrition') ? this.nutrition.profile(ownerId) : undefined,
+      ids.includes('training') ? this.training?.sharing(ownerId) : undefined,
+    ]);
+    const choices = JSON.stringify([
+      ids,
+      ids.map((id) => [settings.moduleVisibility?.[id], settings.portalSizes?.[id]]),
+      food && Object.entries(food).filter(([key]) => key.startsWith('share')).sort(([a], [b]) => a.localeCompare(b)),
+      training,
+    ]);
+    const key = `${ownerId}:${today}`;
+    const kept = this.publicWidgets.get(key);
+    if (kept && kept.choices === choices && Date.now() - kept.at < PUBLIC_FOR_MS) return kept.widgets;
+    const entry = { at: Date.now(), choices, widgets: this.forViewer(ownerId, ownerAccess, false, today) };
+    this.publicWidgets.delete(key);
+    this.publicWidgets.set(key, entry);
+    // The oldest goes first: a Map keeps the order things were added in.
+    if (this.publicWidgets.size > PUBLIC_KEPT) this.publicWidgets.delete(this.publicWidgets.keys().next().value as string);
+    entry.widgets.catch(() => {
+      if (this.publicWidgets.get(key) === entry) this.publicWidgets.delete(key);
+    });
+    return entry.widgets;
+  }
+  private readonly publicWidgets = new Map<string, { at: number; choices: string; widgets: Promise<SharedWidget[]> }>();
 
   /** One widget's preview, or null when it has nothing to show yet. */
   private async widget(id: SharedWidget['module'], ownerId: string, today: string, settings: Awaited<ReturnType<SharedWidgetsService['sharingContext']>>['settings']): Promise<SharedWidget | null> {

@@ -1,5 +1,5 @@
 import type { FxRateHistory } from '@life-portal/shared-types';
-import { canConvert, fxBasis, fxContext, rateTable, ratePointFor, sumInDisplay, toDisplayCents } from './fx';
+import { canConvert, fxBasis, fxContext, rateKnownOn, rateTable, ratePointFor, sumInDisplay, toDisplayCents } from './fx';
 
 /** Real NBG publications: 1 USD = 2.6121 GEL, 1 EUR = 3.0465 GEL on 2026-08-25. */
 const history: FxRateHistory = {
@@ -28,6 +28,26 @@ describe('fx', () => {
     it('survives an empty or missing archive', () => {
       expect(ratePointFor(null, '2026-08-25')).toBeUndefined();
       expect(ratePointFor({ base: 'GEL', points: [], fetchedAt: '2026-08-25' }, '2026-08-25')).toBeUndefined();
+    });
+  });
+
+  describe('rateKnownOn', () => {
+    const weekend = {
+      base: 'GEL' as const,
+      fetchedAt: '2026-08-24',
+      points: [
+        { date: '2026-08-21', rates: { USD: 2.6 }, until: '2026-08-23' },
+        { date: '2026-08-26', rates: { USD: 2.7 } },
+      ],
+    };
+
+    it('knows a published day and the days the bank answered with it', () => {
+      expect(['2026-08-21', '2026-08-22', '2026-08-23', '2026-08-26'].map((day) => rateKnownOn(weekend, day))).toEqual([true, true, true, true]);
+    });
+
+    it('does not know a gap nobody asked about, nor days after the last answer', () => {
+      expect(['2026-08-20', '2026-08-24', '2026-08-25', '2026-08-27'].map((day) => rateKnownOn(weekend, day))).toEqual([false, false, false, false]);
+      expect(rateKnownOn(null, '2026-08-21')).toBe(false);
     });
   });
 

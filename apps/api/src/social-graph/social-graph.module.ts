@@ -45,6 +45,13 @@ export class SocialGraphService {
   async between(a: string, b: string) {
     return this.connections.findOne({ pair: connectionPair(a, b) }).lean();
   }
+  /** LP-373: `between()` for many people at once, by the other person's id, in one read. */
+  async betweenMany(userId: string, otherIds: string[]) {
+    const ids = [...new Set(otherIds)].filter((id) => id && id !== userId);
+    if (!ids.length) return new Map<string, NonNullable<Awaited<ReturnType<SocialGraphService['between']>>>>();
+    const rows = await this.connections.find({ pair: { $in: ids.map((id) => connectionPair(userId, id)) } }).lean();
+    return new Map(rows.map((row) => [row.lowId === userId ? row.highId : row.lowId, row]));
+  }
   async blockedUserIds(userId: string): Promise<string[]> {
     const rows = await this.connections
       .find({

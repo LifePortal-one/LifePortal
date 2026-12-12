@@ -1,3 +1,4 @@
+import { perRequestCopy } from '../common/request-memo';
 import { RequireModule } from '../access/access.module';
 import {
   Body,
@@ -186,10 +187,12 @@ export class ItemsService extends OwnedCrudService<SellableItem> {
   }
 
   async list(userId: string, status?: string): Promise<SellableItemDto[]> {
-    const rows = await this.model
-      .find(this.scoped(userId, status ? { status } : {}))
-      .sort(this.defaultSort());
-    return rows.map((r) => r.toJSON() as unknown as SellableItemDto);
+    return perRequestCopy(`items:${userId}:${status ?? ''}`, async () => {
+      const rows = await this.model
+        .find(this.scoped(userId, status ? { status } : {}))
+        .sort(this.defaultSort());
+      return rows.map((r) => r.toJSON() as unknown as SellableItemDto);
+    });
   }
 
   /**

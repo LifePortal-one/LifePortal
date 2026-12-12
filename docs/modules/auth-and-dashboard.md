@@ -42,8 +42,10 @@ claim. Both carry `sid`, the `auth_sessions` row they belong to, and a refresh t
 random `jti`, so no two refresh tokens are alike.
 
 `JwtStrategy.validate()` rejects `typ: 'refresh'`, so a refresh token cannot be used as a bearer
-token on data routes. It also checks that the token's session is still live, with one indexed
-read per request. That makes logout, "sign out everywhere" and a password change take effect
+token on data routes. It also checks that the token's session is still live. A live answer is
+kept in memory for 30 seconds (`auth/live-sessions.ts`, LP-372) and forgotten by everything that ends
+a session, so a screen's requests ask the database once. **Code that ends a session must call
+`liveSessions.forget(userId)` after its write.** That makes logout, "sign out everywhere" and a password change take effect
 immediately, not when the 15-minute access token runs out. A token without `sid` predates
 sessions and is refused.
 
@@ -68,8 +70,10 @@ simultaneous refreshes with one token, exactly one wins. When nothing matched,
 refresh is in flight never gets the new pair, and sends the old token again minutes later. That
 signed people out in the middle of a workout. So each rotation stores `pendingPair` (`pairId()`:
 the first 16 hex of the new refresh token's hash), and each access token carries its pair as
-`pid`. The first request with an access token of that pair clears `pendingPair` (`isLive()`: the
-same one read per request it always was, plus one write per rotation, never awaited). While it is
+`pid`. The first request with an access token of that pair clears `pendingPair` (`isLive()`:
+one write per rotation, never awaited). A rotation drops that session from the 30-second
+`live-sessions` memory, and a session whose pair is unused is not kept there, so that first use
+always reaches the database. While it is
 still set, the previous token coming back after the grace window gets a new pair instead of a
 revocation, by an atomic update that still requires `pendingPair` to be unused. Once the pair has
 been used, the old token is a replay again. The trade: a stolen previous token works only until

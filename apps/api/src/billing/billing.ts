@@ -53,6 +53,8 @@ export class BillingCustomerRow {
   @Prop({ type: String }) provider?: 'stripe' | 'paddle';
 }
 export const BillingCustomerSchema = SchemaFactory.createForClass(BillingCustomerRow);
+// LP-373: every payment webhook finds its row by the subscription.
+BillingCustomerSchema.index({ subscriptionId: 1 }, { sparse: true });
 
 /** Plus while Stripe says one of these; `past_due` keeps it while Stripe retries the card. */
 const PAID_STATUSES = new Set(['active', 'trialing', 'past_due']);

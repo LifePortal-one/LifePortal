@@ -1,4 +1,4 @@
-import { mutate } from 'swr';
+import { mutate } from '../mutate';
 
 /** LP-137: which reads on screen came from the phone (`reads.ts`), for the offline bar. */
 /** Paths answered from the device on the last read, and when that copy was fetched. */

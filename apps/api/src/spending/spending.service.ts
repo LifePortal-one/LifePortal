@@ -1,3 +1,4 @@
+import { perRequestCopy } from '../common/request-memo';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, isValidObjectId } from 'mongoose';
@@ -210,16 +211,18 @@ export class SpendingService {
     to?: string,
     status?: string,
   ): Promise<SpendPaymentDto[]> {
-    const filter: Record<string, unknown> = {};
-    if (from || to) {
-      filter['day'] = {
-        ...(from ? { $gte: toDay(from) } : {}),
-        ...(to ? { $lte: toDay(to) } : {}),
-      };
-    }
-    if (status) filter['status'] = status;
-    const rows = await this.payments.find(this.scoped(userId, filter)).sort({ at: -1 });
-    return rows.map((r) => r.toJSON() as unknown as SpendPaymentDto);
+    return perRequestCopy(`payments:${userId}:${from ?? ''}:${to ?? ''}:${status ?? ''}`, async () => {
+      const filter: Record<string, unknown> = {};
+      if (from || to) {
+        filter['day'] = {
+          ...(from ? { $gte: toDay(from) } : {}),
+          ...(to ? { $lte: toDay(to) } : {}),
+        };
+      }
+      if (status) filter['status'] = status;
+      const rows = await this.payments.find(this.scoped(userId, filter)).sort({ at: -1 });
+      return rows.map((r) => r.toJSON() as unknown as SpendPaymentDto);
+    });
   }
 
   async create(userId: string, today: string, dto: CreatePaymentDto): Promise<SpendPaymentDto> {
@@ -508,7 +511,8 @@ export class SpendingService {
     const result = await this.run(userId, today);
     const ladder = result.ladderFor(today);
     const daily = ladder.tiers.find((t) => t.cadence === 'daily');
-    const unparsed = await this.list(userId, undefined, undefined, 'unparsed');
+    const payments = await this.list(userId);
+    const unparsed = payments.filter((row) => row.status === 'unparsed');
     const display = await this.fx.displayFor(userId, today);
 
     const spentToday =
@@ -522,7 +526,7 @@ export class SpendingService {
       spentTodayCents: spentToday,
       extraThisMonthCents: ladder.extraCents,
       unparsedCount: unparsed.length,
-      gapCount: (await this.gapsFor(await this.list(userId))).length,
+      gapCount: (await this.gapsFor(payments)).length,
     };
   }
 

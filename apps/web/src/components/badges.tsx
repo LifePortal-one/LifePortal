@@ -1,7 +1,7 @@
 'use client';
 import { CalendarCheck, CircleCheck, Dumbbell, Flag, Flame, Newspaper, Sparkles, Sprout, Target, Trophy, UserPlus, Users, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { mutate } from 'swr';
+import { mutate } from '../lib/mutate';
 import {
   badgeDefinition,
   badgeText,

@@ -2,7 +2,7 @@
 
 import clsx from 'clsx';
 import { useMemo, useState, type CSSProperties } from 'react';
-import { mutate } from 'swr';
+import { mutate } from '../../../lib/mutate';
 import { Check, Copy, Pencil, Trash2 } from 'lucide-react';
 import {
   THEME_NAME_MAX,

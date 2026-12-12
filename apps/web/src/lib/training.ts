@@ -1,7 +1,7 @@
 'use client';
 
 import { actingPageId } from './identity';
-import { mutate } from 'swr';
+import { mutate } from './mutate';
 import {
   displayToGrams,
   formatDay,

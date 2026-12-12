@@ -38,8 +38,7 @@ function fixture() {
     exists: jest.fn(async (..._args: unknown[]): Promise<unknown> => null),
   };
   const posts = {
-    detail: jest.fn(async () => ({ isOwner: false })),
-    assertReadable: jest.fn(async () => undefined),
+    assertReadable: jest.fn(async () => ({ id: 'post', ownerId: 'owner', title: 'Lunch' })),
     repostState: jest.fn(async () => ({ reposted: false, repostCount: 0 })),
   };
   const social = {
@@ -49,12 +48,12 @@ function fixture() {
       displayName: 'Reader',
       username: 'reader',
     })),
+    authors: jest.fn(async (ids: string[]) => new Map(ids.map((id) => [id, { userId: id, displayName: 'Reader', username: 'reader' }]))),
   };
   const graph = {
-    between: jest.fn(async () => ({ blockedBy: [] as string[] })),
     blockedUserIds: jest.fn(async (..._args: unknown[]) => [] as string[]),
   };
-  const notifications = { notify: jest.fn(async () => undefined) };
+  const notifications = { notify: jest.fn(async () => undefined), retract: jest.fn(async () => undefined) };
   const commentLikes = {
     aggregate: jest.fn(async () => []),
     find: jest.fn(() => ({ select: () => ({ lean: async () => [] }) })),
@@ -81,7 +80,6 @@ function fixture() {
 }
 it('checks current post access before every engagement read or write', async () => {
   const f = fixture();
-  f.posts.detail.mockRejectedValue(new NotFoundException());
   f.posts.assertReadable.mockRejectedValue(new NotFoundException());
   await expect(f.service.stats('reader', 'post')).rejects.toThrow(
     NotFoundException,
@@ -171,7 +169,6 @@ it('allows only the commenter or the post owner to remove a comment', async () =
     }),
     { $set: { deleted: true, text: '' } },
   );
-  f.posts.detail.mockResolvedValue({ isOwner: true });
   await f.service.remove('owner', 'post', f.row._id);
   expect(f.comments.updateOne.mock.calls.at(-1)?.[0]).not.toHaveProperty(
     'userId',
@@ -180,7 +177,7 @@ it('allows only the commenter or the post owner to remove a comment', async () =
 it('hides blocked commenters and returns bounded pages', async () => {
   const f = fixture();
   f.row.userId = 'blocked';
-  f.graph.between.mockResolvedValue({ blockedBy: ['reader'] });
+  f.graph.blockedUserIds.mockResolvedValue(['blocked']);
   (f.comments as unknown as { aggregate: jest.Mock }).aggregate = jest.fn(async () => []);
   expect((await f.service.list('reader', 'post')).comments).toEqual([]);
   // Ten comments a page by default, one more to know whether there are earlier ones.
@@ -192,7 +189,7 @@ it('hides blocked commenters and returns bounded pages', async () => {
 it('counts only replies the viewer can see, leaving out anyone blocked either way (LP-235)', async () => {
   const f = fixture();
   f.graph.blockedUserIds.mockResolvedValue(['blocked']);
-  const aggregate = jest.fn(async (..._args: unknown[]) => [{ _id: f.row._id, n: 0 }]);
+  const aggregate = jest.fn(async (..._args: unknown[]) => [{ _id: f.row._id, n: 0, rows: [] }]);
   (f.comments as unknown as { aggregate: jest.Mock }).aggregate = aggregate;
   const [comment] = (await f.service.list('reader', 'post')).comments;
   expect(f.graph.blockedUserIds).toHaveBeenCalledWith('reader');
@@ -208,8 +205,6 @@ it('counts only replies the viewer can see, leaving out anyone blocked either wa
 
 it('notifies the post owner once for a new like or comment, never for repeats', async () => {
   const f = fixture();
-  const post = { id: 'post', title: 'Lunch', isOwner: false, author: { userId: 'owner' } };
-  f.posts.detail.mockResolvedValue(post as never);
   f.social.own.mockResolvedValue({ displayName: 'Reader' } as never);
   f.likes.updateOne.mockResolvedValueOnce({ upsertedCount: 1 });
   await f.service.setLike('reader', 'post', true);

@@ -41,7 +41,7 @@ export function ExploreGrid({
   path?: string;
   empty?: string;
 } = {}) {
-  const first = useApi<PostPage>(path);
+  const first = useApi<PostPage>(path, { onReturn: 'feed' });
   const [more, setMore] = useState<FoodPost[]>([]);
   const [next, setNext] = useState<string | null | undefined>(undefined);
   const [loading, setLoading] = useState(false);

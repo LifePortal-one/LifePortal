@@ -236,6 +236,73 @@ describe('the world food catalogue', () => {
     expect(found[0]).toMatchObject({ name: 'Banana', verified: true });
   });
 
+  it('never writes the everyday list over a correction, and stops by itself (LP-370)', async () => {
+    const owner = await api.account('hal');
+    api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
+    const world = api.app.get(WorldFoodsService);
+    const foods = api.db.collection('world_foods');
+    const state = () => api.db.collection('world_food_imports').findOne({ key: 'everyday' });
+    const config = api.app.get<{ disableSchedules: boolean }>(CONFIG);
+    const schedules = config.disableSchedules;
+    config.disableSchedules = false;
+    let runs = 0;
+    const apply = world.applyEveryday.bind(world);
+    let last: Promise<void> = Promise.resolve();
+    world.applyEveryday = (retry?: boolean) => {
+      runs += 1;
+      last = apply(retry);
+      return last;
+    };
+    const hour = async () => {
+      await world.resumeUsda();
+      await last;
+    };
+    const media = api.app.get(MediaService);
+    try {
+      const id = String((await foods.findOne({ ref: '173944' }))?._id);
+      const fixed = await api.call(owner, 'PATCH', `/nutrition/world/${id}`, { name: 'Banana, medium', checked: false, photoCredit: 'Our own photo' });
+      expect(fixed.status).toBe(200);
+
+      // Most of the list is not among these few rows: that alone is no reason to run every hour.
+      await hour();
+      expect(runs).toBe(0);
+
+      // The button, or a new list after a deploy, applies the rest and leaves the correction alone.
+      await api.db.collection('world_food_imports').updateOne({ key: 'everyday' }, { $unset: { list: 1 } });
+      const egg = await foods.findOne({ ref: '173424' });
+      await hour();
+      expect(runs).toBe(1);
+      expect(await foods.findOne({ ref: '173944' })).toMatchObject({ curatedName: 'Banana, medium', checked: false, photoCredit: 'Our own photo' });
+      // Nothing to change, nothing written.
+      expect((await foods.findOne({ ref: '173424' }))?.['updatedAt']).toEqual(egg?.['updatedAt']);
+      await hour();
+      expect(runs).toBe(1);
+
+      // A photo that does not come is tried again by the hour, then left alone.
+      await foods.updateOne({ ref: '173424' }, { $unset: { image: 1 } });
+      const keep = { bytes: media.storeWorldFoodPhotoBytes, url: media.storeWorldFoodPhoto };
+      media.storeWorldFoodPhotoBytes = async () => undefined;
+      media.storeWorldFoodPhoto = async () => undefined;
+      await world.applyEveryday();
+      expect(await state()).toMatchObject({ waiting: ['boiled-egg'], tries: 0 });
+      runs = 0;
+      for (let each = 0; each < 30; each += 1) await hour();
+      expect(runs).toBe(24);
+      media.storeWorldFoodPhotoBytes = keep.bytes;
+      media.storeWorldFoodPhoto = keep.url;
+      await world.applyEveryday();
+      expect(await state()).toMatchObject({ waiting: [], tries: 0 });
+
+      // A run a restart cut short is finished in the next hour.
+      await api.db.collection('world_food_imports').updateOne({ key: 'everyday' }, { $set: { status: 'running' } });
+      await hour();
+      expect((await state())?.['status']).toBe('paused');
+    } finally {
+      config.disableSchedules = schedules;
+      world.applyEveryday = apply;
+    }
+  });
+
   it('finds the plain food among dozens that mention it (LP-261)', async () => {
     const row = (ref: string, name: string) => ({
       source: 'usda', ref, name, unit: 'g', energyKcalPer100: 70, proteinMgPer100: 1000, carbMgPer100: 15000, fatMgPer100: 500,

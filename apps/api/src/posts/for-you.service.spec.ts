@@ -13,6 +13,10 @@ function fixture(options: { ranking?: boolean } = {}) {
   const posts = new FakeModel();
   const likes = new FakeModel();
   const comments = new FakeModel();
+  // Who engaged is counted in the database: `integration/feed-reads.integration.ts`.
+  Object.assign(likes, { aggregate: async () => [] });
+  Object.assign(comments, { collection: { name: 'post_comments' } });
+  Object.assign(posts, { collection: { name: 'food_posts' } });
   const sessions = new FakeModel();
   const prefs = new FakeModel();
   const notInterested = new Set<string>();
@@ -27,8 +31,8 @@ function fixture(options: { ranking?: boolean } = {}) {
     forYouEligible: jest.fn(async (_u: string, rows: { _id: Types.ObjectId; userId: string }[], f: { excluded: string[]; notInterested: Set<string> }) =>
       rows.filter((row) => !f.excluded.includes(row.userId) && !f.notInterested.has(String(row._id)) && !unreadable.has(String(row._id))),
     ),
-    forYouCard: jest.fn(async (_u: string, row: { _id: Types.ObjectId; userId: string; caption: string }) =>
-      ({ id: String(row._id), author: { displayName: row.userId }, topics: postTopics({ caption: row.caption }) }) as unknown as FoodPost,
+    forYouCards: jest.fn(async (_u: string, rows: { _id: Types.ObjectId; userId: string; caption: string }[]) =>
+      new Map(rows.map((row) => [String(row._id), { id: String(row._id), author: { displayName: row.userId }, topics: postTopics({ caption: row.caption }) } as unknown as FoodPost])),
     ),
   };
   const access = { forUser: jest.fn(async () => ({ access: { forYouRanking: options.ranking ?? true } })) };
@@ -139,19 +143,6 @@ it('reads only the viewer’s likes, comments and reposts in the window, never d
       ['repost', 'c', ['tag:soup']],
     ].sort(),
   );
-});
-
-it('counts each engaged member once, never the author, the viewer or someone the viewer hid', async () => {
-  const f = fixture();
-  const post = f.add('author');
-  f.like('fan', post);
-  f.like('author', post);
-  f.like(ME, post);
-  f.like('blocked', post);
-  f.comments.docs.push({ _id: new Types.ObjectId(), userId: 'fan', postId: post, deleted: false, createdAt: minutesAgo(1) });
-  f.comments.docs.push({ _id: new Types.ObjectId(), userId: 'friend', postId: post, deleted: false, createdAt: minutesAgo(1) });
-  const counts = await f.service.engagedMembers(f.posts.docs as never, ME, new Set(['blocked']));
-  expect(counts.get(post)).toBe(2);
 });
 
 it('honours chosen interests and a reset, naming the interest in the reason (#10)', async () => {

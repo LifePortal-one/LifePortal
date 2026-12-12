@@ -152,6 +152,10 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   `position: fixed` inside it. A swipe that starts in anything that scrolls sideways belongs to
   that element while it can still scroll that way; at its end (the last photo of a post) the
   tabs take it. Mark other sideways gestures with `data-no-tab-swipe`.
+- **Refetch with `mutate` from `lib/mutate.ts` (or `revalidate()`), never SWR's own** (LP-364). Tabs
+  out of sight are mounted but paused; ours remembers what was asked of them, so they read it when
+  opened. SWR calls `isPaused` on every render: keep it free of side effects. A read that should not
+  run again just because its tab opened (a feed, a card's counts) says so with `useApi`'s `onReturn`.
 - **Every piece of work goes on the team board** (owner, 2026-11-28; spec 049,
   `docs/modules/team.md`). Create or pick up its task (`LP-<n>`) when you start, name `LP-<n>` in
   every commit message so the commit, its CI and its deploys link to it, and when it is pushed move

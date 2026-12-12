@@ -112,6 +112,24 @@ export interface OutboxOptions {
   onDirect?: () => void;
 }
 
+/**
+ * LP-361: how long a new write waits for a silent store before it is sent directly. A working
+ * store answers in milliseconds; a stuck one takes about twelve seconds to be found out
+ * (`idb-store.ts`), which is too long to hold up a save.
+ */
+export const PATIENCE_MS = 3000;
+
+/** What became of a write sent without being stored first. A refusal is thrown instead. */
+type DirectOutcome = 'sent' | 'mustWait' | 'notSent' | 'noAnswer';
+
+/** A write the store is still being asked to keep, and its direct send once there is one. */
+interface LateStore {
+  direct?: Promise<DirectOutcome>;
+}
+
+/** Whether the server answered the direct send, with a yes or a refusal: nothing is left to keep. */
+const answered = async ({ direct }: LateStore): Promise<boolean> => (direct ? direct.then((outcome) => outcome === 'sent', () => true) : false);
+
 export class Outbox {
   private items: OutboxItem[] = [];
   private snapshot: OutboxSnapshot = { items: [], syncing: false, offline: false };
@@ -140,49 +158,70 @@ export class Outbox {
     this.publish();
   }
 
+  /**
+   * Keeps a write and sends it. A store that fails as stalled, or says nothing for `PATIENCE_MS`,
+   * does not hold it up: it is sent directly (LP-359, LP-361). A slow store goes on being asked
+   * meanwhile, so a write that could not be sent is still kept if the store answers after all.
+   */
   async enqueue<M>(input: EnqueueInput<M>): Promise<void> {
     if (!offlineModuleOf(input.kind)) throw new Error(`"${input.kind}" may not be stored on this device.`);
+    const late: LateStore = {};
+    const kept = this.keep(input, late);
     try {
-      await this.load();
+      if (await this.inTime(kept)) {
+        void this.drain();
+        return;
+      }
     } catch (error) {
       if (!this.options.stalled?.(error)) throw error;
       if (this.items.some((item) => item.id === input.id)) return;
-      return this.sendDirect(input, error);
+      if ((await this.sendDirect(input)) !== 'sent') throw error;
+      return;
     }
-    if (this.items.some((item) => item.id === input.id)) return;
-    const seq = Math.max(this.now(), (this.items[this.items.length - 1]?.seq ?? 0) + 1);
-    const item: OutboxItem = {
-      ...input,
-      schema: OUTBOX_SCHEMA,
-      seq,
-      state: 'pending',
-      attempts: 0,
-      nextAttemptAt: 0,
-      createdAt: this.now(),
-    };
-    try {
-      await this.options.store.put(item);
-    } catch (error) {
-      if (!this.options.stalled?.(error)) throw error;
-      return this.sendDirect(input, error);
+    // The store's answer is read below only when the write could not be sent.
+    kept.catch(() => undefined);
+    if (!this.items.some((item) => item.id === input.id)) {
+      late.direct = this.sendDirect(input);
+      if ((await late.direct) === 'sent') return;
     }
-    this.items = [...this.items, item];
-    this.options.announce?.();
-    this.publish();
+    await kept;
     void this.drain();
   }
 
   /**
-   * LP-359: the storage did not answer, so the write cannot be kept. It is sent now, once, with
-   * its id as `Idempotency-Key`, unless an earlier write still waits (it would overtake it) or it
-   * depends on one that is not acknowledged. No answer at all, or a write that must wait, fails
-   * with the storage's own error; a refusal is the server's verdict and is thrown as it is.
+   * Stores a write; the caller starts the sending. When it was sent directly while the store was silent
+   * (`late.direct`), nothing is kept if the server answered, and otherwise it is kept as a write
+   * that may already have arrived.
    */
-  private async sendDirect<M>(input: EnqueueInput<M>, stall: unknown): Promise<void> {
-    this.options.onStall?.();
-    const open = new Set(this.items.map((item) => item.id));
-    if (this.items.some((item) => item.state === 'pending') || input.dependsOn?.some((id) => open.has(id))) throw stall;
-    const item: OutboxItem = {
+  private async keep<M>(input: EnqueueInput<M>, late: LateStore): Promise<void> {
+    await this.load();
+    if (this.items.some((item) => item.id === input.id)) return;
+    if (await answered(late)) return;
+    const seq = Math.max(this.now(), (this.items[this.items.length - 1]?.seq ?? 0) + 1);
+    let item: OutboxItem = { ...this.newItem(input), seq };
+    await this.options.store.put(item);
+    if (await answered(late)) return this.options.store.remove(item.id);
+    if (late.direct && (await late.direct) === 'noAnswer') {
+      item = { ...item, maybeSent: true };
+      await this.options.store.put(item);
+    }
+    this.items = [...this.items.filter((other) => other.id !== item.id), item];
+    this.options.announce?.();
+    this.publish();
+  }
+
+  /** Whether the store kept the write within `PATIENCE_MS`. Its error, when that comes first, is thrown. */
+  private inTime(kept: Promise<void>): Promise<boolean> {
+    if (!this.options.stalled) return kept.then(() => true);
+    let timer: unknown;
+    const silent = new Promise<boolean>((resolve) => {
+      timer = this.setTimer(() => resolve(false), PATIENCE_MS);
+    });
+    return Promise.race([kept.then(() => true), silent]).finally(() => this.clearTimer(timer));
+  }
+
+  private newItem<M>(input: EnqueueInput<M>): OutboxItem {
+    return {
       ...input,
       schema: OUTBOX_SCHEMA,
       seq: this.now(),
@@ -191,16 +230,31 @@ export class Outbox {
       nextAttemptAt: 0,
       createdAt: this.now(),
     };
+  }
+
+  /**
+   * LP-359: the storage did not answer, so the write cannot be kept. It is sent now, once, with
+   * its id as `Idempotency-Key`, unless an earlier write still waits (it would overtake it) or it
+   * depends on one that is not acknowledged (`mustWait`). A refusal is the server's verdict and is
+   * thrown as it is; the caller decides what no answer, or having to wait, means.
+   */
+  private async sendDirect<M>(input: EnqueueInput<M>): Promise<DirectOutcome> {
+    this.options.onStall?.();
+    const open = new Set(this.items.map((item) => item.id));
+    if (this.items.some((item) => item.state === 'pending') || input.dependsOn?.some((id) => open.has(id))) return 'mustWait';
+    const item = this.newItem(input);
     let result: unknown;
     try {
       result = await this.options.send(item, async () => undefined);
     } catch (error) {
-      throw error instanceof ApiError ? error : stall;
+      if (error instanceof ApiError) throw error;
+      return error instanceof NetworkError && error.notSent ? 'notSent' : 'noAnswer';
     }
     this.options.onDirect?.();
     this.lastSyncedAt = this.now();
     this.options.onDone?.(item, result);
     this.publish();
+    return 'sent';
   }
 
   /** Sends what can be sent now. Concurrent calls share one run. */

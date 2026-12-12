@@ -1,3 +1,4 @@
+import { perRequest, perRequestCopy } from '../common/request-memo';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
@@ -101,18 +102,20 @@ export class CashflowService {
 
   /** The most recent reconciliation, or a zero balance as of today if none exists yet. */
   async currentBalance(userId: string, today: string): Promise<CashBalanceDto> {
-    const latest = await this.balances.findOne({ userId }).sort({ asOf: -1, createdAt: -1 });
-    if (latest) return latest.toJSON() as unknown as CashBalanceDto;
-    return {
-      id: 'none',
-      userId,
-      amountCents: 0,
-      currency: 'USD',
-      asOf: today,
-      note: 'No balance recorded yet',
-      createdAt: today,
-      updatedAt: today,
-    };
+    return perRequestCopy(`cash-balance:${userId}:${today}`, async () => {
+      const latest = await this.balances.findOne({ userId }).sort({ asOf: -1, createdAt: -1 });
+      if (latest) return latest.toJSON() as unknown as CashBalanceDto;
+      return {
+        id: 'none',
+        userId,
+        amountCents: 0,
+        currency: 'USD',
+        asOf: today,
+        note: 'No balance recorded yet',
+        createdAt: today,
+        updatedAt: today,
+      };
+    });
   }
 
   async setBalance(userId: string, today: string, dto: SetBalanceDto): Promise<CashBalanceDto> {
@@ -135,8 +138,10 @@ export class CashflowService {
   // ---------------------------------------------------------------- income
 
   async listIncomes(userId: string): Promise<IncomeSourceDto[]> {
-    const rows = await this.incomes.find({ userId }).sort({ active: -1, amountCents: -1 });
-    return rows.map((r) => r.toJSON() as unknown as IncomeSourceDto);
+    return perRequestCopy(`incomes:${userId}`, async () => {
+      const rows = await this.incomes.find({ userId }).sort({ active: -1, amountCents: -1 });
+      return rows.map((r) => r.toJSON() as unknown as IncomeSourceDto);
+    });
   }
 
   async createIncome(userId: string, dto: UpsertIncomeDto): Promise<IncomeSourceDto> {
@@ -166,8 +171,10 @@ export class CashflowService {
   // ---------------------------------------------------------------- expenses
 
   async listExpenses(userId: string): Promise<ExpenseDto[]> {
-    const rows = await this.expenses.find({ userId }).sort({ active: -1, amountCents: -1 });
-    return rows.map((r) => r.toJSON() as unknown as ExpenseDto);
+    return perRequestCopy(`expenses:${userId}`, async () => {
+      const rows = await this.expenses.find({ userId }).sort({ active: -1, amountCents: -1 });
+      return rows.map((r) => r.toJSON() as unknown as ExpenseDto);
+    });
   }
 
   async createExpense(userId: string, dto: UpsertExpenseDto): Promise<ExpenseDto> {
@@ -326,7 +333,12 @@ export class CashflowService {
     });
   }
 
-  async summary(userId: string, today: string): Promise<CashflowSummary> {
+  /** Once per GET request (LP-375): a portal's widget and its Home card show the same figures. */
+  summary(userId: string, today: string): Promise<CashflowSummary> {
+    return perRequest(`cashflow-summary:${userId}:${today}`, () => this.readSummary(userId, today));
+  }
+
+  private async readSummary(userId: string, today: string): Promise<CashflowSummary> {
     const projection = await this.projection(userId, today);
     const balance = await this.currentBalance(userId, today);
     const incomes = await this.listIncomes(userId);

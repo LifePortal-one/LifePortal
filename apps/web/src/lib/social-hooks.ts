@@ -4,8 +4,8 @@ import { mealContextNow } from './local-day';
 import { useApi } from './hooks';
 export const SOCIAL_REFRESH = {
   revalidateOnFocus: true,
-  // LP-156: 30 s, and only for the tab on screen (`useApi`); each read is many queries.
-  refreshInterval: 30000,
+  // LP-375: no timer. A profile, friends, a feed and a post are read again when they are opened,
+  // when the app comes back, when pulled, and after what you do; nobody sits watching them change.
   dedupingInterval: 1000,
 };
 export function useSocialApi<T>(path: string | null) {

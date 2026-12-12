@@ -55,3 +55,14 @@ it('shows the report to the developer only', async () => {
     api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = undefined;
   }
 });
+
+it("takes a device's storage counts, and answers 400 to anything that is not one (LP-360)", async () => {
+  const me = await api.account();
+  const send = async (body: unknown) => (await api.call(me, 'POST', '/sync-health/device', body)).status;
+  for (const body of [{}, { storage: null }, { storage: 'stall' }, { storage: [] }, { storage: [{ stall: 1 }] }, { storage: { bogus: 1 } }, { storage: { stall: 51 } }])
+    expect([body, await send(body)]).toEqual([body, 400]);
+  expect(await send({ storage: { stall: 2 } })).toBe(204);
+  await settle();
+  const rows = await api.db.collection('sync_health_daily').find({ metric: 'storage' }).toArray();
+  expect(rows.map((row) => `${row['key']}:${row['count']}`)).toEqual(['stall:2']);
+});

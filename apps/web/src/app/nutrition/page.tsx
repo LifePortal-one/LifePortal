@@ -2,6 +2,7 @@
 
 import { WaitingMealPhotos } from '../../components/waiting-meal-photos';
 import clsx from 'clsx';
+import { listInWords } from '../../lib/list-in-words';
 import { MACRO_COLORS, withAlpha } from '../../lib/macro-colors';
 import { healthAvailable } from '../../lib/native-health';
 import Link from 'next/link';
@@ -569,7 +570,7 @@ function MissingInputs({
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-warning-solid/40 bg-warning-solid/10 px-4 py-3 text-sm text-warning">
       <p>
-        No targets yet — they need {missing.join(', ')}. Logging still works; it
+        No targets yet — they need {listInWords(missing)}. Logging still works; it
         just cannot tell you what is left.
       </p>
       <button type="button" className="btn-ghost shrink-0" onClick={onFix}>
@@ -1170,7 +1171,7 @@ function RepeatPanel({
   return (
     <Panel
       title="Log it again"
-      description="The same thing, on this day, in one tap."
+      description="The same thing, on this day."
     >
       {overview.savedMeals.length > 0 && (
         <ul className="mb-3 space-y-1.5">
@@ -1182,7 +1183,7 @@ function RepeatPanel({
               <span className="min-w-0 truncate">
                 {meal.name}
                 <span className="ml-1 text-xs text-ink-faint">
-                  {meal.totals.energyKcal} kcal · {meal.components.length} items
+                  {meal.totals.energyKcal} kcal · {meal.components.length} {meal.components.length === 1 ? 'food' : 'foods'}
                 </span>
               </span>
               <button
@@ -1598,7 +1599,7 @@ function TargetsPanel({ targets }: { targets: NutritionTargets }) {
       <Panel title="Your targets">
         <p className="text-sm text-ink-muted">
           {missing.length > 0
-            ? `Still missing ${missing.join(', ')}. Fill that in on the left and every target appears here with the equation behind it.`
+            ? `Still missing ${listInWords(missing)}. Fill that in on the left and every target appears here with the equation behind it.`
             : 'Fill in the numbers on the left and the targets appear here, each one showing how it was worked out.'}
         </p>
       </Panel>

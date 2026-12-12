@@ -7,8 +7,7 @@ import { workoutElapsedSeconds } from '@life-portal/shared-domain';
 import { ChevronRight, Dumbbell, Timer } from 'lucide-react';
 import type { SessionDetail } from '@life-portal/shared-types';
 import { API_URL, api } from '../../lib/api';
-import { CURRENT_KEY } from '../../lib/training';
-import { revalidate } from '../../lib/hooks';
+import { workoutChangedElsewhere } from '../../lib/training-after-write';
 import { describeSet, formatDuration, useTrainingProfile } from '../../lib/training';
 import { useCurrentSession } from '../../lib/training-offline';
 import {
@@ -183,7 +182,7 @@ function LiveWorkoutSync({ session }: { session: SessionDetail }) {
       else if (action === 'restMore' || action === 'restLess') {
         if (now.state.restEndsAt && Date.parse(now.state.restEndsAt) > Date.now()) now.controls.adjust(action === 'restMore' ? WIDGET_REST_STEP : -WIDGET_REST_STEP);
       }
-      else if (action === 'setLogged') void revalidate(CURRENT_KEY);
+      else if (action === 'setLogged') workoutChangedElsewhere();
       else if (action === 'setDone' && now.current && now.next) void trainingWrites.logSet(now.session.id, now.current, now.next).catch(() => undefined);
       else if (action === 'open') {
         if (pathname === '/training') window.dispatchEvent(new Event(OPEN_WORKOUT_EVENT));

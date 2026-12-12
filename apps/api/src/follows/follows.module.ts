@@ -25,6 +25,8 @@ const notFound = () => new NotFoundException('Page not found.');
 export const SUGGEST_UNTIL_FOLLOWING = 5;
 /** How many pages a list of suggestions holds. */
 export const SUGGESTED_PAGES = 8;
+const PAGES_FOR_MS = 60_000;
+const OPEN_PAGE = { kind: 'page' as const, suspendedAt: { $exists: false }, disabledAt: { $exists: false } };
 
 @Injectable()
 export class FollowsService {
@@ -100,32 +102,59 @@ export class FollowsService {
    * one they already follow, their own, a suspended one or one blocked either way. With
    * `always` (Search's list, spec 045) the cut-off does not apply.
    */
-  async suggested(viewerId: string, limit = SUGGESTED_PAGES, always = false): Promise<string[]> {
-    const [already, pages] = await Promise.all([
+  async suggested(viewerId: string, limit = SUGGESTED_PAGES, always = false): Promise<{ id: string; followers: number }[]> {
+    const [already, blocked, pages] = await Promise.all([
       this.followedPageIds(viewerId),
-      this.users
-        .find({ kind: 'page', suspendedAt: { $exists: false }, disabledAt: { $exists: false }, managers: { $ne: viewerId } })
-        .select('official')
-        .limit(500)
-        .lean<{ _id: Types.ObjectId; official?: boolean }[]>(),
+      this.graph.blockedUserIds(viewerId),
+      this.openPages(),
     ]);
     if (!always && already.length >= SUGGEST_UNTIL_FOLLOWING) return [];
-    const skip = new Set([...already, viewerId]);
-    const candidates = pages.filter((page) => !skip.has(String(page._id)));
+    const skip = new Set([...already, ...blocked, viewerId]);
+    const candidates = pages.filter((page) => !skip.has(String(page._id)) && !page.managers?.includes(viewerId));
     if (!candidates.length) return [];
     const ids = candidates.map((page) => String(page._id));
     const counts = await this.follows.aggregate<{ _id: string; n: number }>([{ $match: { pageId: { $in: ids } } }, { $group: { _id: '$pageId', n: { $sum: 1 } } }]);
     const followers = new Map(counts.map((row) => [row._id, row.n]));
     const ranked = candidates
       .map((page) => ({ id: String(page._id), official: page.official === true, followers: followers.get(String(page._id)) ?? 0 }))
-      .sort((a, b) => Number(b.official) - Number(a.official) || b.followers - a.followers || a.id.localeCompare(b.id));
-    const open: string[] = [];
-    for (const page of ranked) {
-      if (open.length === limit) break;
-      if (!(await this.graph.isBlocked(viewerId, page.id))) open.push(page.id);
-    }
-    return open;
+      .sort((a, b) => Number(b.official) - Number(a.official) || b.followers - a.followers || a.id.localeCompare(b.id))
+      .slice(0, limit);
+    // The kept list may be a minute old: a page suspended or switched off since is not offered.
+    const still = await this.users
+      .find({ _id: { $in: ranked.map((page) => page.id) }, managers: { $ne: viewerId }, ...OPEN_PAGE })
+      .select('_id')
+      .lean();
+    const open = new Set(still.map((row) => String(row._id)));
+    return ranked.filter((page) => open.has(page.id)).map(({ id, followers: count }) => ({ id, followers: count }));
   }
+
+  /** A page was made or opened again: the next suggestions read the list afresh. */
+  forgetPages(): void {
+    this.keptPages = undefined;
+  }
+
+  /**
+   * The pages that may be suggested at all, kept for a minute (LP-375): few, and public. What
+   * depends on the viewer (their own, followed, blocked), and whether the pages chosen are still
+   * open, is read on every call.
+   */
+  private openPages(): Promise<{ _id: Types.ObjectId; official?: boolean; managers?: string[] }[]> {
+    if (!this.keptPages || Date.now() - this.keptPages.at > PAGES_FOR_MS) {
+      const rows = this.users
+        .find(OPEN_PAGE)
+        .select('official managers')
+        .limit(500)
+        .lean<{ _id: Types.ObjectId; official?: boolean; managers?: string[] }[]>()
+        .exec();
+      const kept = { at: Date.now(), rows };
+      this.keptPages = kept;
+      rows.catch(() => {
+        if (this.keptPages === kept) this.keptPages = undefined;
+      });
+    }
+    return this.keptPages.rows;
+  }
+  private keptPages?: { at: number; rows: Promise<{ _id: Types.ObjectId; official?: boolean; managers?: string[] }[]> };
 }
 
 @Global()

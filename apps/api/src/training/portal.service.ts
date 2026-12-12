@@ -12,10 +12,8 @@ import { TrainingSummaryService } from './summary.service';
 import { SessionsService } from './sessions.service';
 import { WorkoutExercise, WorkoutSession , NOT_IMPORTED } from './training.schemas';
 
-type SessionRow = WorkoutSession & { _id: unknown };
 const RECORD_DAYS = 60;
 const RECENT_WORKOUTS = 20;
-const STREAK_DAYS = 7 * 104;
 
 /**
  * Spec 046: Training on a portal, part by part behind the owner's own switches (workouts,
@@ -39,6 +37,12 @@ export class TrainingPortalService {
   async shares(userId: string): Promise<{ workouts: boolean; records: boolean }> {
     const profile = await this.profiles.read(userId);
     return { workouts: profile.shareWorkouts, records: profile.shareRecords };
+  }
+
+  /** Every sharing switch, to tell whether a kept public portal still shows what is shared (LP-375). */
+  async sharing(userId: string): Promise<string> {
+    const { shareWorkouts, shareRecords, shareLevel, shareRanks } = await this.profiles.read(userId);
+    return JSON.stringify([shareWorkouts, shareRecords, shareLevel, shareRanks]);
   }
 
   /** Spec 057: finished workouts per day from `from` to `to` (a challenge counts them). */
@@ -71,11 +75,7 @@ export class TrainingPortalService {
     if (!profile.shareWorkouts && !profile.shareRecords && !profile.shareLevel && !profile.shareRanks) return undefined;
     const out: PortalTraining = { weightUnit: profile.weightUnit };
     if (profile.shareWorkouts) {
-      const rows = await this.sessions
-        .find({ userId, status: 'finished', day: { $gte: addDays(today, -STREAK_DAYS), $lte: today }, ...NOT_IMPORTED })
-        .sort({ day: -1, startedAt: -1 })
-        .select('day startedAt endedAt plan pauses')
-        .lean<SessionRow[]>();
+      const rows = (await this.summary.workouts(userId, today)).filter((row) => row.status === 'finished' && row.day <= today && !row.imported);
       const timed = rows.map((row) => ({
         day: row.day,
         name: row.plan?.workoutName ?? 'Workout',
@@ -83,7 +83,7 @@ export class TrainingPortalService {
       }));
       const [week, history, streak] = await Promise.all([
         this.summary.summary(userId, today, { withoutImports: true }),
-        this.history.list(userId),
+        this.history.recentOwn(userId, RECENT_WORKOUTS),
         this.streak(userId, today),
       ]);
       out.workouts = {
@@ -95,9 +95,7 @@ export class TrainingPortalService {
         // As History lists them: finished only, no ids (nothing on a portal opens a workout yet),
         // and never the workout's photo (LP-116): that is the person's own, shared only by posting.
         // Never a workout imported from another app either (LP-307, spec 060 FR-007).
-        recent: history.sessions
-          .filter((row) => row.status === 'finished' && !row.importedFrom)
-          .slice(0, RECENT_WORKOUTS)
+        recent: history
           .map(({ id: _id, startedAt: _start, endedAt: _end, photo: _photo, importedFrom: _from, ...row }) => row),
         summary: {
           workoutsThisWeek: week.workoutsThisWeek,
@@ -111,7 +109,7 @@ export class TrainingPortalService {
     if (profile.shareRecords) {
       const since = addDays(today, -(RECORD_DAYS - 1));
       // Never a record set in a workout imported from another app (LP-311, spec 060 FR-007).
-      const recent = await this.sessions.find({ userId, day: { $gte: since, $lte: today }, ...NOT_IMPORTED }).select('_id').lean();
+      const recent = (await this.summary.workouts(userId, today)).filter((row) => row.day >= since && row.day <= today && !row.imported);
       const exercises = recent.length
         ? await this.workoutExercises.find({ userId, sessionId: { $in: recent.map((row) => String(row._id)) } }).select('exerciseId snapshot').lean()
         : [];

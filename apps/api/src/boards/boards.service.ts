@@ -1,3 +1,4 @@
+import { perRequest } from '../common/request-memo';
 import { AccessService } from '../access/access.module';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
@@ -314,7 +315,12 @@ export class BoardsService {
     };
   }
 
-  async summaries(userId: string, today: string): Promise<BoardSummary[]> {
+  /** Once per GET request (LP-375): a portal's widget and its Home card show the same figures. */
+  summaries(userId: string, today: string): Promise<BoardSummary[]> {
+    return perRequest(`boards-summaries:${userId}:${today}`, () => this.readSummaries(userId, today));
+  }
+
+  private async readSummaries(userId: string, today: string): Promise<BoardSummary[]> {
     const boards = await this.list(userId);
     if (!boards.length) return [];
 

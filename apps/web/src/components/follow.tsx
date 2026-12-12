@@ -177,10 +177,11 @@ function SuggestedRow({ page }: { page: SuggestedPage }) {
 
 /**
  * Pages worth following. On Home, only until someone follows five; with `always` (Search, spec
- * 045) for good, 30 of them. Nothing when there are none.
+ * 045) for good, 30 of them. Nothing when there are none. Read while `on` (the desktop's copy on
+ * Home is in a phone's tree too, hidden), and again only with the feed around it (LP-375).
  */
-export function SuggestedPages({ title = 'Pages to follow', always = false }: { title?: string; always?: boolean }) {
-  const pages = useApi<SuggestedPage[]>(always ? '/follows/suggested?all=1' : '/follows/suggested');
+export function SuggestedPages({ title = 'Pages to follow', always = false, on = true }: { title?: string; always?: boolean; on?: boolean }) {
+  const pages = useApi<SuggestedPage[]>(!on ? null : always ? '/follows/suggested?all=1' : '/follows/suggested', { onReturn: 'feed' });
   if (!pages.data?.length) return null;
   return (
     <section className="card p-4" aria-label={title}>

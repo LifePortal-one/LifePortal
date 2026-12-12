@@ -207,7 +207,9 @@ export class MessagesService implements OnModuleInit {
         return !member || member.muted === true || isViewing(member.viewingAt, this.now());
       },
     });
-    this.notifications.registerBadgeSource({ unseen: (userId) => this.unreadCount(userId) });
+    // The quiet count: the server works this number out for every push, so it says nothing about
+    // whether the person's phone has the messages (LP-367).
+    this.notifications.registerBadgeSource({ unseen: (userId) => this.countUnread(userId) });
   }
 
   // ------------------------------------------------------------------ access
@@ -1124,9 +1126,14 @@ export class MessagesService implements OnModuleInit {
     );
   }
 
-  /** Conversations with at least one unread message: the header icon and badge. */
+  /** The app asking for its unread count: the phone has the messages, so they are delivered. */
   async unreadCount(userId: string): Promise<number> {
     void this.markDelivered(userId);
+    return this.countUnread(userId);
+  }
+
+  /** Conversations with at least one unread message: the header icon and badge. Changes nothing. */
+  private async countUnread(userId: string): Promise<number> {
     const rows = await this.conversations.find({ memberIds: userId }).limit(500).lean();
     const flags = await Promise.all(
       rows.map((row) =>

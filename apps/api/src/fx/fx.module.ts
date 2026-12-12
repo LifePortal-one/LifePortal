@@ -1,3 +1,4 @@
+import { perRequest } from '../common/request-memo';
 import {
   Controller,
   Get,
@@ -22,6 +23,7 @@ import {
   addDays,
   eachDay,
   fxContext,
+  rateKnownOn,
   ratePointFor,
   toDay,
 } from '@life-portal/shared-domain';
@@ -44,8 +46,11 @@ export class FxService {
 
   /** The whole archive for the base currency, or `null` before the first successful fetch. */
   async archive(): Promise<FxRateHistoryDto | null> {
-    const found = await this.history.findOne({ base: FX_BASE_CURRENCY });
-    return found ? (found.toJSON() as unknown as FxRateHistoryDto) : null;
+    // LP-375: several cards convert in one GET; the rates are only read, so they share one copy.
+    return perRequest('fx-archive', async () => {
+      const found = await this.history.findOne({ base: FX_BASE_CURRENCY });
+      return found ? (found.toJSON() as unknown as FxRateHistoryDto) : null;
+    });
   }
 
   /** The rates to render `day` with, in a currency the caller already knows. */
@@ -62,7 +67,15 @@ export class FxService {
    *
    * The dependency runs one way — settings knows nothing of fx — so there is no cycle.
    */
-  async displayFor(
+  /** Once per GET request (LP-375): a portal's widget and its Home card show the same figures. */
+  displayFor(
+    userId: string,
+    day: string,
+  ): Promise<{ currency: Currency; fx: FxContext }> {
+    return perRequest(`fx-display:${userId}:${day}`, () => this.readDisplayFor(userId, day));
+  }
+
+  private async readDisplayFor(
     userId: string,
     day: string,
   ): Promise<{ currency: Currency; fx: FxContext }> {
@@ -93,16 +106,19 @@ export class FxService {
    *
    * Needed because the archive starts empty and `ratePointFor` refuses to extrapolate
    * backwards: without a backfill, every amount recorded before the app's first run would stay
-   * unconverted forever. Days already held are skipped, so re-running is cheap.
+   * unconverted forever. Days already known are skipped, weekends and holidays included
+   * (`until`, LP-371), so re-running is cheap: only `today` may be asked again, because its rate
+   * may still be published.
    */
   async backfill(
     from: string,
     to: string,
+    today = new Date().toISOString().slice(0, 10),
   ): Promise<{ added: number; failed: number }> {
     const archive = await this.archive();
     const held = new Set((archive?.points ?? []).map((p) => p.date));
     const days = eachDay(toDay(from), toDay(to)).filter(
-      (day) => !held.has(day),
+      (day) => !rateKnownOn(archive, day),
     );
 
     const points = new Map<string, FxRatePoint>();
@@ -113,12 +129,17 @@ export class FxService {
       const point = await this.nbg.fetchRates(day);
       // Asking for a Saturday answers with Friday's rate, carrying Friday's `validFromDate`.
       // Keying by that date is what collapses a weekend into the one publication it belongs to,
-      // so `added` counts rates actually filed rather than requests made.
-      if (point) points.set(point.date, point);
-      else failed += 1;
+      // so `added` counts rates actually filed rather than requests made. The Saturday itself is
+      // remembered in `until`, once it is past: only then is the answer final.
+      if (!point) failed += 1;
+      else {
+        const until = [point.until, points.get(point.date)?.until, day > point.date && day < today ? day : undefined].filter(Boolean).sort().at(-1);
+        points.set(point.date, { ...point, ...(until ? { until } : {}) });
+      }
     }
-    if (points.size) await this.store([...points.values()]);
-    return { added: points.size, failed };
+    const news = [...points.values()].filter((point) => !held.has(point.date) || point.until);
+    if (news.length) await this.store(news);
+    return { added: news.filter((point) => !held.has(point.date)).length, failed };
   }
 
   /** Upserts points by date, so re-running a day corrects it rather than duplicating it. */
@@ -140,8 +161,10 @@ export class FxService {
 
     for (const point of points) {
       const index = existing.points.findIndex((p) => p.date === point.date);
-      if (index >= 0) existing.points[index].rates = point.rates;
-      else existing.points.push({ date: point.date, rates: point.rates });
+      if (index >= 0) {
+        existing.points[index].rates = point.rates;
+        if (point.until && point.until > (existing.points[index].until ?? '')) existing.points[index].until = point.until;
+      } else existing.points.push({ ...point });
     }
     existing.points.sort((a, b) => (a.date < b.date ? -1 : 1));
     if (latest > existing.fetchedAt) existing.fetchedAt = latest;
@@ -149,7 +172,7 @@ export class FxService {
   }
 
   /**
-   * Guarantees a rate exists for `today`, asking for that day by name.
+   * Guarantees there is a rate to use `today`, asking for that day by name when there is none.
    *
    * Requesting the day explicitly is the whole point: an unparameterised call late in the
    * evening files tomorrow's rate, leaving today with none and every figure unconverted.
@@ -183,22 +206,18 @@ export class FxRefreshJob implements OnModuleInit {
     @Inject(CONFIG) private readonly config: AppConfig,
   ) {}
 
-  async onModuleInit(): Promise<void> {
+  onModuleInit(): void {
     if (this.config.disableSchedules) return;
     const today = new Date().toISOString().slice(0, 10);
-    try {
-      await this.fx.ensureRatesFor(today);
-    } catch (error) {
-      // Never block boot on an outside service.
-      this.logger.warn(
-        `Initial FX top-up failed: ${error instanceof Error ? error.message : String(error)}`,
-      );
-    }
-
-    // History, on the other hand, is one request per day and must not hold boot open, so it
-    // runs detached. An amount older than the archive stays unconverted until this lands.
+    // Detached, both: starting never waits for an outside service. Today's rate first, so an empty
+    // archive is useful at once; then one request per day still unknown. An amount older than the
+    // archive stays unconverted until that lands.
     void this.fx
-      .backfill(addDays(today, -BACKFILL_DAYS), today)
+      .ensureRatesFor(today)
+      .catch((error) =>
+        this.logger.warn(`Initial FX top-up failed: ${String(error)}`),
+      )
+      .then(() => this.fx.backfill(addDays(today, -BACKFILL_DAYS), today, today))
       .then(({ added, failed }) => {
         if (added || failed)
           this.logger.log(

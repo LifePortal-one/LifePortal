@@ -216,6 +216,17 @@ export class CatalogueService {
     return row;
   }
 
+  /** `readable()` for several at once, archived ones included, by id; one that is not theirs is missing. */
+  async readableMany(userId: string, ids: readonly string[]): Promise<Map<string, ExerciseRow>> {
+    return new Map((await this.publishable(userId, ids)).map((row) => [String(row._id), row]));
+  }
+
+  /** LP-374: how each exercise's weight is meant ("per dumbbell"), by id; only those that say. */
+  async loadNotes(userId: string, ids: readonly string[]): Promise<Map<string, string>> {
+    const rows = await this.rankable(userId, [...new Set(ids)]);
+    return new Map(rows.flatMap((row) => Object.values(this.loadNote(row)).map((note) => [String(row._id), note] as const)));
+  }
+
   /** Spec 036: the caller-visible rows among `ids`, whole, archived ones included, for a publication. */
   async publishable(userId: string, ids: readonly string[]): Promise<ExerciseRow[]> {
     const valid = [...new Set(ids)].filter((id) => isValidObjectId(id));

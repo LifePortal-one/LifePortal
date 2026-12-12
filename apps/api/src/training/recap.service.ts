@@ -22,7 +22,7 @@ export class TrainingRecapService {
   ) {}
 
   async recap(userId: string, id: string): Promise<WorkoutRecap> {
-    const session = await this.sessions.detail(userId, id);
+    const { detail: session, progress } = await this.sessions.forRecap(userId, id);
     if (session.status !== 'finished') return workoutRecap({ session });
     const at = { id: session.id, day: session.day, startedAt: new Date(session.startedAt) };
     const { access } = await this.access.forUser(userId);
@@ -31,7 +31,7 @@ export class TrainingRecapService {
     const [levels, ranks] = await Promise.all([
       access.trainingLevels ? this.levels.aroundSession(userId, at) : undefined,
       access.trainingRanks
-        ? Promise.all(exerciseIds.map((exerciseId) => this.ranks.aroundSession(userId, exerciseId, at))).then((rows) =>
+        ? this.ranks.aroundSession(userId, exerciseIds, at, progress).then((rows) =>
             rows.flatMap((row, index): RankBeforeAfter[] =>
               row ? [{ exerciseId: exerciseIds[index], name: nameOf(session.exercises, exerciseIds[index]) ?? row.name, before: row.before, after: row.after }] : [],
             ),

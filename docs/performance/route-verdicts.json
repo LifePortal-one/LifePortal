@@ -326,5 +326,3303 @@
   "cpuMs": 24,
   "bytes": 169,
   "verdict": "part 3/4 (17 queries, 13 round trips)"
+ },
+ "PUT /api/badges/me/equipped": {
+  "callers": "Badges, on action",
+  "queries": "7",
+  "cpuMs": 6,
+  "bytes": 15,
+  "verdict": "fine: rare"
+ },
+ "GET /api/badges/people/:id": {
+  "callers": "A person's portal",
+  "queries": "7",
+  "cpuMs": 5,
+  "bytes": 15,
+  "verdict": "fine"
+ },
+ "POST /api/challenges": {
+  "callers": "A group, on action",
+  "queries": "19",
+  "cpuMs": 13,
+  "bytes": 1324,
+  "verdict": "fine: rare; PERF-002"
+ },
+ "GET /api/challenges": {
+  "callers": "A group's challenges, on opening",
+  "queries": "8",
+  "cpuMs": 6,
+  "bytes": 793,
+  "verdict": "fine: grows with the people in it (facts per participant, PERF-062)"
+ },
+ "GET /api/challenges/:id": {
+  "callers": "A group's challenges, on opening",
+  "queries": "9",
+  "cpuMs": 6,
+  "bytes": 791,
+  "verdict": "fine: grows with the people in it (facts per participant, PERF-062)"
+ },
+ "POST /api/challenges/:id/join": {
+  "callers": "A challenge, on action",
+  "queries": "11",
+  "cpuMs": 8,
+  "bytes": 791,
+  "verdict": "fine"
+ },
+ "DELETE /api/challenges/:id/join": {
+  "callers": "A challenge, on action",
+  "queries": "10",
+  "cpuMs": 6,
+  "bytes": 559,
+  "verdict": "fine"
+ },
+ "POST /api/challenges/:id/share": {
+  "callers": "A challenge, on action",
+  "queries": "16",
+  "cpuMs": 10,
+  "bytes": 977,
+  "verdict": "fine: rare; PERF-002"
+ },
+ "PUT /api/dashboard/order": {
+  "callers": "Home, after moving a card",
+  "queries": "2",
+  "cpuMs": 3,
+  "bytes": 12,
+  "verdict": "fine"
+ },
+ "PUT /api/portal/arrangement": {
+  "callers": "Portal, after moving a widget",
+  "queries": "2",
+  "cpuMs": 3,
+  "bytes": 23,
+  "verdict": "fine"
+ },
+ "PUT /api/dashboard/size": {
+  "callers": "Home, after moving a card",
+  "queries": "3",
+  "cpuMs": 7,
+  "bytes": 30,
+  "verdict": "fine"
+ },
+ "GET /api/health": {
+  "callers": "Render's check, the pinger",
+  "queries": "0",
+  "cpuMs": 0,
+  "bytes": 74,
+  "verdict": "fine: no query"
+ },
+ "POST /api/media": {
+  "callers": "Photo upload, reserve",
+  "queries": "7 (suite)",
+  "cpuMs": 10,
+  "bytes": 323,
+  "verdict": "fine"
+ },
+ "PUT /api/messages/online": {
+  "callers": "Settings, on action",
+  "queries": "9",
+  "cpuMs": 10,
+  "bytes": 43,
+  "verdict": "fine: tells friends at once"
+ },
+ "PUT /api/messages/typing": {
+  "callers": "Settings (show typing), on action",
+  "queries": "8",
+  "cpuMs": 5,
+  "bytes": 43,
+  "verdict": "fine: rare"
+ },
+ "POST /api/messages/groups": {
+  "callers": "A group, on action",
+  "queries": "14",
+  "cpuMs": 11,
+  "bytes": 33,
+  "verdict": "fine: rare; one check per person added (PERF-069)"
+ },
+ "PATCH /api/messages/groups/:id": {
+  "callers": "A group, on action",
+  "queries": "11",
+  "cpuMs": 7,
+  "bytes": 461,
+  "verdict": "fine: rare; one check per person added (PERF-069)"
+ },
+ "POST /api/messages/groups/:id/members": {
+  "callers": "A group, on action",
+  "queries": "16 (suite)",
+  "cpuMs": 20,
+  "bytes": 753,
+  "verdict": "fine: rare; one check per person added (PERF-069)"
+ },
+ "DELETE /api/messages/groups/:id/members/:userId": {
+  "callers": "A group, on action",
+  "queries": "11",
+  "cpuMs": 8,
+  "bytes": 368,
+  "verdict": "fine: rare; one check per person added (PERF-069)"
+ },
+ "POST /api/messages/conversations": {
+  "callers": "Opening a chat with someone",
+  "queries": "11 (suite)",
+  "cpuMs": 13,
+  "bytes": 33,
+  "verdict": "fine; PERF-002"
+ },
+ "GET /api/messages/conversations/:id": {
+  "callers": "A chat, on opening",
+  "queries": "9",
+  "cpuMs": 6,
+  "bytes": 233,
+  "verdict": "fine; PERF-048"
+ },
+ "POST /api/messages/conversations/:id/sync": {
+  "callers": "An open chat, every 3 s (10 s live)",
+  "queries": "12",
+  "cpuMs": 7,
+  "bytes": 155,
+  "verdict": "keep: it is the presence signal; PERF-023, PERF-048"
+ },
+ "POST /api/messages/conversations/:id/messages/:messageId/forward": {
+  "callers": "A chat, on action",
+  "queries": "20–31 (suite)",
+  "cpuMs": 18,
+  "bytes": 344,
+  "verdict": "fine: rare; PERF-002, PERF-060"
+ },
+ "POST /api/messages/conversations/:id/scans": {
+  "callers": "Sharing a meal scan, on action",
+  "queries": "30 (suite)",
+  "cpuMs": 43,
+  "bytes": 370,
+  "verdict": "fine: rare; PERF-060"
+ },
+ "DELETE /api/messages/conversations/:id/messages/:messageId": {
+  "callers": "A chat, on action",
+  "queries": "8",
+  "cpuMs": 6,
+  "bytes": 16,
+  "verdict": "fine"
+ },
+ "PUT /api/messages/conversations/:id/quick-reaction": {
+  "callers": "A chat's details, on action",
+  "queries": "5 (suite)",
+  "cpuMs": 8,
+  "bytes": 24,
+  "verdict": "fine"
+ },
+ "GET /api/messages/conversations/:id/shared": {
+  "callers": "A chat's details, on action",
+  "queries": "5",
+  "cpuMs": 4,
+  "bytes": 15,
+  "verdict": "fine"
+ },
+ "PUT /api/messages/conversations/:id/messages/:messageId/reaction": {
+  "callers": "A chat, on action",
+  "queries": "8",
+  "cpuMs": 7,
+  "bytes": 204,
+  "verdict": "fine; PERF-060 after a reaction"
+ },
+ "DELETE /api/messages/conversations/:id/messages/:messageId/reaction": {
+  "callers": "A chat, on action",
+  "queries": "5",
+  "cpuMs": 4,
+  "bytes": 16,
+  "verdict": "fine; PERF-060 after a reaction"
+ },
+ "PUT /api/messages/conversations/:id/mute": {
+  "callers": "A chat's details, on action",
+  "queries": "5",
+  "cpuMs": 6,
+  "bytes": 15,
+  "verdict": "fine"
+ },
+ "GET /api/notifications/preferences": {
+  "callers": "Settings, and the app registering its device",
+  "queries": "4",
+  "cpuMs": 3,
+  "bytes": 502,
+  "verdict": "fine"
+ },
+ "PUT /api/notifications/preferences": {
+  "callers": "Settings, and the app registering its device",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 501,
+  "verdict": "fine"
+ },
+ "POST /api/notifications/offer/dismiss": {
+  "callers": "Settings, and the app registering its device",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "POST /api/notifications/devices": {
+  "callers": "Settings, and the app registering its device",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "POST /api/notifications/devices/native": {
+  "callers": "Settings, and the app registering its device",
+  "queries": "6 (suite)",
+  "cpuMs": 9,
+  "bytes": 33,
+  "verdict": "fine"
+ },
+ "PUT /api/notifications/pages/:pageId": {
+  "callers": "Settings, and the app registering its device",
+  "queries": "3 (suite)",
+  "cpuMs": 5,
+  "bytes": 527,
+  "verdict": "fine"
+ },
+ "GET /api/notifications/devices": {
+  "callers": "Settings, and the app registering its device",
+  "queries": "4",
+  "cpuMs": 3,
+  "bytes": 2,
+  "verdict": "fine"
+ },
+ "POST /api/notifications/devices/unregister": {
+  "callers": "Settings, and the app registering its device",
+  "queries": "2 (suite)",
+  "cpuMs": 4,
+  "bytes": 16,
+  "verdict": "fine"
+ },
+ "DELETE /api/notifications/devices/:id": {
+  "callers": "Settings, and the app registering its device",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "POST /api/notifications/activity/seen": {
+  "callers": "Opening Activity",
+  "queries": "49–52",
+  "cpuMs": 20,
+  "bytes": 21,
+  "verdict": "PERF-022 (part 4 note): builds Activity twice for a known answer"
+ },
+ "GET /api/nutrition/brands": {
+  "callers": "Food form, 1 per open",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 2713,
+  "verdict": "fine"
+ },
+ "POST /api/nutrition/brands": {
+  "callers": "Brands, on action",
+  "queries": "6",
+  "cpuMs": 5,
+  "bytes": 89,
+  "verdict": "fine: rare"
+ },
+ "PATCH /api/nutrition/brands/:id": {
+  "callers": "Brands, on action",
+  "queries": "7",
+  "cpuMs": 9,
+  "bytes": 89,
+  "verdict": "fine: rare"
+ },
+ "DELETE /api/nutrition/brands/:id": {
+  "callers": "Brands, on action",
+  "queries": "5",
+  "cpuMs": 7,
+  "bytes": 16,
+  "verdict": "fine: rare"
+ },
+ "POST /api/nutrition/brands/:id/publish": {
+  "callers": "Brands, on action",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "GET /api/nutrition/health": {
+  "callers": "Settings, Apple Health",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 16,
+  "verdict": "fine; PERF-068 for the first sync"
+ },
+ "DELETE /api/nutrition/health": {
+  "callers": "Settings, Apple Health",
+  "queries": "7 (suite)",
+  "cpuMs": 9,
+  "bytes": 36,
+  "verdict": "fine; PERF-068 for the first sync"
+ },
+ "POST /api/nutrition/health/device-key": {
+  "callers": "Settings, Apple Health",
+  "queries": "4 (suite)",
+  "cpuMs": 5,
+  "bytes": 53,
+  "verdict": "fine; PERF-068 for the first sync"
+ },
+ "POST /api/nutrition/health/device-upload": {
+  "callers": "The phone's Health sync",
+  "queries": "4 (suite)",
+  "cpuMs": 4,
+  "bytes": 27,
+  "verdict": "PERF-037 (no index on the key), PERF-068"
+ },
+ "POST /api/nutrition/health/native": {
+  "callers": "Settings, Apple Health",
+  "queries": "6 (suite)",
+  "cpuMs": 10,
+  "bytes": 27,
+  "verdict": "fine; PERF-068 for the first sync"
+ },
+ "GET /api/nutrition/meal-guess": {
+  "callers": "Food camera, food form, leftovers",
+  "queries": "13",
+  "cpuMs": 7,
+  "bytes": 69,
+  "verdict": "PERF-071"
+ },
+ "POST /api/nutrition/meal-guess": {
+  "callers": "Food camera, on action",
+  "queries": "16–22 (suite)",
+  "cpuMs": 17,
+  "bytes": 1611,
+  "verdict": "fine beside the seconds the model takes; PERF-071"
+ },
+ "POST /api/nutrition/meal-guess/label": {
+  "callers": "Food camera, on action",
+  "queries": "9 (suite)",
+  "cpuMs": 8,
+  "bytes": 313,
+  "verdict": "fine beside the seconds the model takes; PERF-071"
+ },
+ "POST /api/nutrition/meal-guess/leftovers": {
+  "callers": "Food camera, on action",
+  "queries": "8 (suite)",
+  "cpuMs": 10,
+  "bytes": 46,
+  "verdict": "fine beside the seconds the model takes; PERF-071"
+ },
+ "POST /api/nutrition/meal-guess/answer": {
+  "callers": "Food camera, on action",
+  "queries": "14–19 (suite)",
+  "cpuMs": 14,
+  "bytes": 1308,
+  "verdict": "fine beside the seconds the model takes; PERF-071"
+ },
+ "GET /api/nutrition/meal-guess/admin": {
+  "callers": "Admin",
+  "queries": "5 (suite)",
+  "cpuMs": 5,
+  "bytes": 1005,
+  "verdict": "fine: owner only"
+ },
+ "GET /api/nutrition/meal-guess/admin/runs": {
+  "callers": "Admin",
+  "queries": "4 (suite)",
+  "cpuMs": 30,
+  "bytes": 1584,
+  "verdict": "fine: owner only"
+ },
+ "DELETE /api/nutrition/meal-guess/admin/runs/:batchId": {
+  "callers": "Admin",
+  "queries": "4 (suite)",
+  "cpuMs": 5,
+  "bytes": 13,
+  "verdict": "fine: owner only"
+ },
+ "POST /api/nutrition/meal-guess/admin/compare": {
+  "callers": "Admin",
+  "queries": "19 (suite)",
+  "cpuMs": 78,
+  "bytes": 2632,
+  "verdict": "fine: owner only"
+ },
+ "GET /api/nutrition/meal-plans": {
+  "callers": "Meal plans",
+  "queries": "9",
+  "cpuMs": 8,
+  "bytes": 2,
+  "verdict": "PERF-067"
+ },
+ "POST /api/nutrition/meal-plans": {
+  "callers": "Meal plans",
+  "queries": "15",
+  "cpuMs": 24,
+  "bytes": 847,
+  "verdict": "PERF-067"
+ },
+ "GET /api/nutrition/meal-plans/following": {
+  "callers": "Food",
+  "queries": "10 (suite)",
+  "cpuMs": 9,
+  "bytes": 3151,
+  "verdict": "fine"
+ },
+ "PUT /api/nutrition/meal-plans/:id/follow": {
+  "callers": "Meal plans, on action",
+  "queries": "12",
+  "cpuMs": 13,
+  "bytes": 1453,
+  "verdict": "PERF-067 on follow; otherwise fine"
+ },
+ "DELETE /api/nutrition/meal-plans/:id/follow": {
+  "callers": "Meal plans, on action",
+  "queries": "11 (suite)",
+  "cpuMs": 11,
+  "bytes": 1581,
+  "verdict": "PERF-067 on follow; otherwise fine"
+ },
+ "PUT /api/nutrition/meal-plans/:id/day": {
+  "callers": "Meal plans, on action",
+  "queries": "12 (suite)",
+  "cpuMs": 11,
+  "bytes": 1588,
+  "verdict": "PERF-067 on follow; otherwise fine"
+ },
+ "PUT /api/nutrition/meal-plans/:id": {
+  "callers": "Meal plans, on action",
+  "queries": "from the code",
+  "verdict": "PERF-067"
+ },
+ "DELETE /api/nutrition/meal-plans/:id": {
+  "callers": "Meal plans, on action",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 48,
+  "verdict": "fine"
+ },
+ "POST /api/nutrition/meal-plans/:id/days/:dayId/log": {
+  "callers": "Meal plans, log a day",
+  "queries": "15",
+  "cpuMs": 15,
+  "bytes": 12,
+  "verdict": "PERF-067"
+ },
+ "GET /api/nutrition/meal-scans": {
+  "callers": "AI coach, scans",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 28,
+  "verdict": "fine"
+ },
+ "GET /api/nutrition/meal-scans/:id": {
+  "callers": "AI coach, scans",
+  "queries": "4 (suite)",
+  "cpuMs": 4,
+  "bytes": 705,
+  "verdict": "fine"
+ },
+ "POST /api/nutrition/meal-scans/:id/logged": {
+  "callers": "AI coach, scans",
+  "queries": "6 (suite)",
+  "cpuMs": 8,
+  "bytes": 721,
+  "verdict": "fine"
+ },
+ "DELETE /api/nutrition/meal-scans/:id": {
+  "callers": "AI coach, scans",
+  "queries": "5 (suite)",
+  "cpuMs": 11,
+  "bytes": 0,
+  "verdict": "fine"
+ },
+ "GET /api/nutrition/summary": {
+  "callers": "No screen (Home uses `/dashboard`)",
+  "queries": "8",
+  "cpuMs": 8,
+  "bytes": 3136,
+  "verdict": "PERF-014; check whether it can go"
+ },
+ "GET /api/nutrition/foods": {
+  "callers": "Pickers, meal plans",
+  "queries": "5",
+  "cpuMs": 5,
+  "bytes": 20654,
+  "verdict": "PERF-026, PERF-067 (counts the whole diary)"
+ },
+ "GET /api/nutrition/foods/lookup": {
+  "callers": "Food search, barcode",
+  "queries": "7 (suite)",
+  "cpuMs": 10,
+  "bytes": 5925,
+  "verdict": "fine; an outside service answers when the catalogue cannot (part 5: `world_foods`)"
+ },
+ "GET /api/nutrition/foods/lookup/barcode/:code": {
+  "callers": "Food search, barcode",
+  "queries": "6 (suite)",
+  "cpuMs": 7,
+  "bytes": 364,
+  "verdict": "fine; an outside service answers when the catalogue cannot (part 5: `world_foods`)"
+ },
+ "POST /api/nutrition/foods/world/:id": {
+  "callers": "Food, on action",
+  "queries": "12 (suite)",
+  "cpuMs": 15,
+  "bytes": 810,
+  "verdict": "fine: rare"
+ },
+ "POST /api/nutrition/foods/import": {
+  "callers": "Food, on action",
+  "queries": "10 (suite)",
+  "cpuMs": 12,
+  "bytes": 680,
+  "verdict": "fine: rare"
+ },
+ "GET /api/nutrition/foods/public": {
+  "callers": "Food search",
+  "queries": "8",
+  "cpuMs": 5,
+  "bytes": 22,
+  "verdict": "fine"
+ },
+ "POST /api/nutrition/foods/import-public/:id": {
+  "callers": "Food, on action",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "POST /api/nutrition/foods": {
+  "callers": "Food, on action",
+  "queries": "5",
+  "cpuMs": 6,
+  "bytes": 404,
+  "verdict": "fine: rare"
+ },
+ "PATCH /api/nutrition/foods/:id": {
+  "callers": "Food, on action",
+  "queries": "6–9",
+  "cpuMs": 7,
+  "bytes": 408,
+  "verdict": "fine; PERF-067 for the one food it returns"
+ },
+ "DELETE /api/nutrition/foods/:id": {
+  "callers": "Food, on action",
+  "queries": "8",
+  "cpuMs": 6,
+  "bytes": 49,
+  "verdict": "fine: rare"
+ },
+ "GET /api/nutrition/entries": {
+  "callers": "No screen with a range",
+  "queries": "4",
+  "cpuMs": 38,
+  "bytes": 506407,
+  "verdict": "PERF-070"
+ },
+ "POST /api/nutrition/entries/repeat": {
+  "callers": "Food diary, on action",
+  "queries": "6",
+  "cpuMs": 6,
+  "bytes": 492,
+  "verdict": "fine; PERF-003, PERF-049 (what follows the save)"
+ },
+ "PATCH /api/nutrition/entries/:id": {
+  "callers": "Food diary, on action",
+  "queries": "5",
+  "cpuMs": 4,
+  "bytes": 502,
+  "verdict": "fine; PERF-003, PERF-049 (what follows the save)"
+ },
+ "DELETE /api/nutrition/entries/:id": {
+  "callers": "Food diary, on action",
+  "queries": "4",
+  "cpuMs": 3,
+  "bytes": 48,
+  "verdict": "fine; PERF-003, PERF-049 (what follows the save)"
+ },
+ "GET /api/nutrition/meals": {
+  "callers": "Pickers, meal plans",
+  "queries": "6",
+  "cpuMs": 6,
+  "bytes": 2,
+  "verdict": "PERF-067"
+ },
+ "POST /api/nutrition/meals": {
+  "callers": "Recipes, on action",
+  "queries": "8",
+  "cpuMs": 8,
+  "bytes": 666,
+  "verdict": "fine; PERF-067"
+ },
+ "POST /api/nutrition/meals/from-day": {
+  "callers": "Recipes, on action",
+  "queries": "8",
+  "cpuMs": 8,
+  "bytes": 2501,
+  "verdict": "fine; PERF-067"
+ },
+ "PATCH /api/nutrition/meals/:id": {
+  "callers": "Recipes, on action",
+  "queries": "7",
+  "cpuMs": 7,
+  "bytes": 670,
+  "verdict": "fine; PERF-067"
+ },
+ "DELETE /api/nutrition/meals/:id": {
+  "callers": "Recipes, on action",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 48,
+  "verdict": "fine; PERF-067"
+ },
+ "POST /api/nutrition/meals/:id/log": {
+  "callers": "Recipes, on action",
+  "queries": "8",
+  "cpuMs": 8,
+  "bytes": 1156,
+  "verdict": "fine; PERF-067"
+ },
+ "PUT /api/nutrition/profile": {
+  "callers": "Settings, food profile",
+  "queries": "9",
+  "cpuMs": 10,
+  "bytes": 4932,
+  "verdict": "PERF-013, PERF-014"
+ },
+ "GET /api/nutrition/weigh-ins": {
+  "callers": "Progress, onboarding, Health",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 11941,
+  "verdict": "PERF-014, PERF-070"
+ },
+ "PUT /api/nutrition/weigh-ins": {
+  "callers": "Weigh-in, on action",
+  "queries": "4",
+  "cpuMs": 5,
+  "bytes": 198,
+  "verdict": "fine"
+ },
+ "DELETE /api/nutrition/weigh-ins/:id": {
+  "callers": "Weigh-in, on action",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 48,
+  "verdict": "fine"
+ },
+ "GET /api/nutrition/cheat": {
+  "callers": "Cheat meals",
+  "queries": "11",
+  "cpuMs": 15,
+  "bytes": 359,
+  "verdict": "PERF-067, PERF-014"
+ },
+ "POST /api/nutrition/cheat": {
+  "callers": "Cheat meals",
+  "queries": "15",
+  "cpuMs": 22,
+  "bytes": 618,
+  "verdict": "PERF-067, PERF-014"
+ },
+ "POST /api/nutrition/cheat/order": {
+  "callers": "Cheat meals",
+  "queries": "14",
+  "cpuMs": 14,
+  "bytes": 633,
+  "verdict": "PERF-067, PERF-014"
+ },
+ "PATCH /api/nutrition/cheat/:id": {
+  "callers": "Cheat meals",
+  "queries": "14",
+  "cpuMs": 15,
+  "bytes": 633,
+  "verdict": "PERF-067, PERF-014"
+ },
+ "DELETE /api/nutrition/cheat/:id": {
+  "callers": "Cheat meals, on action",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 48,
+  "verdict": "fine"
+ },
+ "POST /api/nutrition/cheat/:id/log": {
+  "callers": "Cheat meals",
+  "queries": "16",
+  "cpuMs": 24,
+  "bytes": 1342,
+  "verdict": "PERF-067, PERF-014"
+ },
+ "GET /api/nutrition/world/stats": {
+  "callers": "Admin",
+  "queries": "6 (suite)",
+  "cpuMs": 5,
+  "bytes": 1375,
+  "verdict": "fine: owner only; scans are part 5's"
+ },
+ "POST /api/nutrition/world/usda": {
+  "callers": "Admin",
+  "queries": "from the code",
+  "verdict": "fine: owner only; scans are part 5's"
+ },
+ "POST /api/nutrition/world/usda/restart": {
+  "callers": "Admin",
+  "queries": "from the code",
+  "verdict": "fine: owner only; scans are part 5's"
+ },
+ "POST /api/nutrition/world/everyday": {
+  "callers": "Admin, starts an import",
+  "queries": "9 (suite)",
+  "cpuMs": 6,
+  "bytes": 192,
+  "verdict": "fine: owner only; its background work is part 5's"
+ },
+ "GET /api/nutrition/world/curate": {
+  "callers": "Admin",
+  "queries": "2 (suite)",
+  "cpuMs": 3,
+  "bytes": 173,
+  "verdict": "fine: owner only; scans are part 5's"
+ },
+ "PATCH /api/nutrition/world/:id": {
+  "callers": "Admin",
+  "queries": "4 (suite)",
+  "cpuMs": 4,
+  "bytes": 369,
+  "verdict": "fine: owner only; scans are part 5's"
+ },
+ "POST /api/pages": {
+  "callers": "Page settings, on action",
+  "queries": "11 (suite)",
+  "cpuMs": 15,
+  "bytes": 174,
+  "verdict": "fine: rare"
+ },
+ "PATCH /api/pages/:id": {
+  "callers": "Page settings, on action",
+  "queries": "11 (suite)",
+  "cpuMs": 21,
+  "bytes": 152,
+  "verdict": "fine: rare"
+ },
+ "PUT /api/pages/:id/disabled": {
+  "callers": "Page settings, on action",
+  "queries": "5 (suite)",
+  "cpuMs": 7,
+  "bytes": 158,
+  "verdict": "fine: rare"
+ },
+ "PUT /api/pages/assistant": {
+  "callers": "Page settings, on action",
+  "queries": "4 (suite)",
+  "cpuMs": 6,
+  "bytes": 19,
+  "verdict": "fine: rare"
+ },
+ "DELETE /api/pages/:id": {
+  "callers": "Page settings, once",
+  "queries": "128–132 (suite)",
+  "cpuMs": 107,
+  "bytes": 16,
+  "verdict": "fine: deletes everything the page has, rare"
+ },
+ "GET /api/pages/invites/mine": {
+  "callers": "Profile switcher",
+  "queries": "2",
+  "cpuMs": 2,
+  "bytes": 2,
+  "verdict": "fine"
+ },
+ "PUT /api/pages/invites/:inviteId": {
+  "callers": "Page settings, on action",
+  "queries": "14 (suite)",
+  "cpuMs": 16,
+  "bytes": 218,
+  "verdict": "fine: rare"
+ },
+ "GET /api/pages/:id/managers": {
+  "callers": "Page settings, on action",
+  "queries": "4 (suite)",
+  "cpuMs": 7,
+  "bytes": 267,
+  "verdict": "fine: rare"
+ },
+ "POST /api/pages/:id/managers": {
+  "callers": "Page settings, on action",
+  "queries": "13 (suite)",
+  "cpuMs": 15,
+  "bytes": 294,
+  "verdict": "fine: rare"
+ },
+ "DELETE /api/pages/:id/managers/:personId": {
+  "callers": "Page settings, on action",
+  "queries": "6 (suite)",
+  "cpuMs": 8,
+  "bytes": 144,
+  "verdict": "fine: rare"
+ },
+ "PUT /api/pages/:id/owner": {
+  "callers": "Page settings, on action",
+  "queries": "6 (suite)",
+  "cpuMs": 7,
+  "bytes": 267,
+  "verdict": "fine: rare"
+ },
+ "DELETE /api/pages/:id/invites/:inviteId": {
+  "callers": "Page settings, on action",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "GET /api/people-admin": {
+  "callers": "Admin, People",
+  "queries": "6 (suite)",
+  "cpuMs": 7,
+  "bytes": 790,
+  "verdict": "fine: owner only; one follower count per page listed"
+ },
+ "PUT /api/people-admin/:id/page-limit": {
+  "callers": "Admin, People",
+  "queries": "2 (suite)",
+  "cpuMs": 3,
+  "bytes": 18,
+  "verdict": "fine: owner only; one follower count per page listed"
+ },
+ "PUT /api/pages/:id/official": {
+  "callers": "Page settings, on action",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "PUT /api/follows/:pageId": {
+  "callers": "A page, on action",
+  "queries": "7",
+  "cpuMs": 5,
+  "bytes": 18,
+  "verdict": "fine"
+ },
+ "DELETE /api/follows/:pageId": {
+  "callers": "A page, on action",
+  "queries": "7 (suite)",
+  "cpuMs": 8,
+  "bytes": 19,
+  "verdict": "fine"
+ },
+ "GET /api/identity": {
+  "callers": "Profile switcher",
+  "queries": "6 (suite)",
+  "cpuMs": 8,
+  "bytes": 267,
+  "verdict": "fine"
+ },
+ "PUT /api/portal": {
+  "callers": "Settings, on action",
+  "queries": "17 (suite)",
+  "cpuMs": 32,
+  "bytes": 801,
+  "verdict": "fine: rare; PERF-002"
+ },
+ "POST /api/posts/preview": {
+  "callers": "The composer, before posting",
+  "queries": "12–18 (suite)",
+  "cpuMs": 17,
+  "bytes": 810,
+  "verdict": "fine; PERF-002"
+ },
+ "POST /api/posts": {
+  "callers": "The composer",
+  "queries": "18–40 (suite)",
+  "cpuMs": 22,
+  "bytes": 1270,
+  "verdict": "fine: rare; PERF-002"
+ },
+ "GET /api/posts/search": {
+  "callers": "Search, each search",
+  "queries": "7–81",
+  "cpuMs": 14,
+  "bytes": 5089,
+  "verdict": "PERF-064, PERF-037"
+ },
+ "GET /api/posts/for-you/preferences": {
+  "callers": "Feed settings",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 16,
+  "verdict": "fine"
+ },
+ "PUT /api/posts/for-you/preferences": {
+  "callers": "Feed settings, on action",
+  "queries": "13",
+  "cpuMs": 12,
+  "bytes": 16,
+  "verdict": "fine: rare; PERF-002"
+ },
+ "POST /api/posts/for-you/reset": {
+  "callers": "Feed settings, on action",
+  "queries": "14",
+  "cpuMs": 9,
+  "bytes": 68,
+  "verdict": "fine: rare; PERF-002"
+ },
+ "PUT /api/posts/for-you/metrics": {
+  "callers": "Feed settings, on action",
+  "queries": "23",
+  "cpuMs": 10,
+  "bytes": 49,
+  "verdict": "fine: rare; PERF-002"
+ },
+ "POST /api/posts/for-you/metrics/events": {
+  "callers": "The feed, every 15 s while measured",
+  "queries": "14",
+  "cpuMs": 11,
+  "bytes": 27,
+  "verdict": "PERF-068"
+ },
+ "GET /api/posts/for-you/metrics/report": {
+  "callers": "Admin",
+  "queries": "from the code",
+  "verdict": "fine: owner only"
+ },
+ "GET /api/posts/moderation": {
+  "callers": "Admin, Reports",
+  "queries": "from the code",
+  "verdict": "fine: owner only"
+ },
+ "GET /api/posts/moderation/checks": {
+  "callers": "Admin, Reports",
+  "queries": "from the code",
+  "verdict": "fine: owner only"
+ },
+ "POST /api/posts/moderation/:postId/keep": {
+  "callers": "Admin, Reports",
+  "queries": "from the code",
+  "verdict": "fine: owner only"
+ },
+ "POST /api/posts/moderation/matches/:id/reported": {
+  "callers": "Admin, Reports",
+  "queries": "from the code",
+  "verdict": "fine: owner only"
+ },
+ "DELETE /api/posts/moderation/:postId": {
+  "callers": "Admin, Reports",
+  "queries": "from the code",
+  "verdict": "fine: owner only"
+ },
+ "GET /api/posts/reports": {
+  "callers": "Admin, Reports",
+  "queries": "from the code",
+  "verdict": "fine: owner only"
+ },
+ "DELETE /api/posts/reports/:id/post": {
+  "callers": "Admin, Reports",
+  "queries": "from the code",
+  "verdict": "fine: owner only"
+ },
+ "POST /api/posts/views": {
+  "callers": "The feed, 2 s after a new post is seen",
+  "queries": "12–16",
+  "cpuMs": 10,
+  "bytes": 13,
+  "verdict": "PERF-068"
+ },
+ "PUT /api/posts/:id/pin": {
+  "callers": "A page's post, on action",
+  "queries": "10 (suite)",
+  "cpuMs": 12,
+  "bytes": 15,
+  "verdict": "fine: rare"
+ },
+ "DELETE /api/posts/:id/pin": {
+  "callers": "A page's post, on action",
+  "queries": "9 (suite)",
+  "cpuMs": 9,
+  "bytes": 16,
+  "verdict": "fine: rare"
+ },
+ "GET /api/posts/:id/likes": {
+  "callers": "The likes list",
+  "queries": "22",
+  "cpuMs": 8,
+  "bytes": 1298,
+  "verdict": "PERF-069"
+ },
+ "PUT /api/posts/:id/repost": {
+  "callers": "A post, on action",
+  "queries": "23",
+  "cpuMs": 11,
+  "bytes": 78,
+  "verdict": "fine: rare; PERF-002 is most of it"
+ },
+ "DELETE /api/posts/:id/repost": {
+  "callers": "A post, on action",
+  "queries": "27",
+  "cpuMs": 11,
+  "bytes": 79,
+  "verdict": "fine: rare; PERF-002 is most of it"
+ },
+ "GET /api/posts/:id/comments/:commentId": {
+  "callers": "A comment opened from Activity",
+  "queries": "13",
+  "cpuMs": 8,
+  "bytes": 287,
+  "verdict": "PERF-063"
+ },
+ "GET /api/posts/:id/comments/:commentId/replies": {
+  "callers": "\"More replies\"",
+  "queries": "6",
+  "cpuMs": 4,
+  "bytes": 15,
+  "verdict": "PERF-063"
+ },
+ "POST /api/posts/:id/comments": {
+  "callers": "A post, on action",
+  "queries": "17–21",
+  "cpuMs": 12,
+  "bytes": 206,
+  "verdict": "PERF-002, PERF-060"
+ },
+ "PUT /api/posts/:id/comments/:commentId/like": {
+  "callers": "A comment, on action",
+  "queries": "19",
+  "cpuMs": 11,
+  "bytes": 28,
+  "verdict": "PERF-002, PERF-060"
+ },
+ "DELETE /api/posts/:id/comments/:commentId/like": {
+  "callers": "A comment, on action",
+  "queries": "18",
+  "cpuMs": 12,
+  "bytes": 29,
+  "verdict": "PERF-002, PERF-060"
+ },
+ "DELETE /api/posts/:id/comments/:commentId": {
+  "callers": "A comment, on action",
+  "queries": "16",
+  "cpuMs": 11,
+  "bytes": 16,
+  "verdict": "fine: rare; PERF-002"
+ },
+ "PATCH /api/posts/:id/audience": {
+  "callers": "Your own post, on action",
+  "queries": "10",
+  "cpuMs": 7,
+  "bytes": 21,
+  "verdict": "fine: rare; PERF-002"
+ },
+ "PATCH /api/posts/:id": {
+  "callers": "Your own post, on action",
+  "queries": "20",
+  "cpuMs": 9,
+  "bytes": 332,
+  "verdict": "fine: rare; PERF-002"
+ },
+ "DELETE /api/posts/:id": {
+  "callers": "Your own post, on action",
+  "queries": "12",
+  "cpuMs": 7,
+  "bytes": 16,
+  "verdict": "fine: rare; PERF-002"
+ },
+ "GET /api/posts/:id/import": {
+  "callers": "Copying from a post",
+  "queries": "10 (suite)",
+  "cpuMs": 8,
+  "bytes": 195,
+  "verdict": "fine: rare; PERF-002"
+ },
+ "POST /api/posts/:id/import": {
+  "callers": "Copying from a post",
+  "queries": "20–24 (suite)",
+  "cpuMs": 19,
+  "bytes": 92,
+  "verdict": "fine: rare; PERF-002"
+ },
+ "GET /api/posts/:id/training-copy": {
+  "callers": "Copying from a post",
+  "queries": "from the code",
+  "verdict": "fine: rare; PERF-002"
+ },
+ "POST /api/posts/:id/training-copy": {
+  "callers": "Copying from a post",
+  "queries": "30 (suite)",
+  "cpuMs": 29,
+  "bytes": 74,
+  "verdict": "fine: rare; PERF-002"
+ },
+ "PUT /api/posts/:id/not-interested": {
+  "callers": "A post's menu, on action",
+  "queries": "18",
+  "cpuMs": 8,
+  "bytes": 16,
+  "verdict": "fine: rare; PERF-002"
+ },
+ "DELETE /api/posts/:id/not-interested": {
+  "callers": "A post's menu, on action",
+  "queries": "18",
+  "cpuMs": 11,
+  "bytes": 16,
+  "verdict": "fine: rare; PERF-002"
+ },
+ "PUT /api/posts/:id/hide-author": {
+  "callers": "A post's menu, on action",
+  "queries": "18",
+  "cpuMs": 8,
+  "bytes": 16,
+  "verdict": "fine: rare; PERF-002"
+ },
+ "DELETE /api/posts/:id/hide-author": {
+  "callers": "A post's menu, on action",
+  "queries": "18",
+  "cpuMs": 8,
+  "bytes": 16,
+  "verdict": "fine: rare; PERF-002"
+ },
+ "POST /api/posts/:id/report": {
+  "callers": "A post's menu, on action",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "GET /api/page-insights/:pageId": {
+  "callers": "Page settings",
+  "queries": "18 (suite)",
+  "cpuMs": 15,
+  "bytes": 1292,
+  "verdict": "PERF-070 (all post ids); otherwise fine"
+ },
+ "GET /api/public/portals/:username": {
+  "callers": "A visitor without an account, once per visit",
+  "queries": "65–89 (suite)",
+  "cpuMs": 55,
+  "bytes": 1651,
+  "verdict": "PERF-072, PERF-012"
+ },
+ "GET /api/public/posts/:id/preview": {
+  "callers": "Link previews",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 173,
+  "verdict": "fine; no limit on how often (PERF-072)"
+ },
+ "GET /api/programmes": {
+  "callers": "A page's programmes",
+  "queries": "13 (suite)",
+  "cpuMs": 8,
+  "bytes": 449,
+  "verdict": "fine: rare; PERF-067 for a meal plan"
+ },
+ "POST /api/programmes": {
+  "callers": "A page's programmes",
+  "queries": "23 (suite)",
+  "cpuMs": 27,
+  "bytes": 420,
+  "verdict": "fine: rare; PERF-067 for a meal plan"
+ },
+ "PUT /api/programmes/:id": {
+  "callers": "A page's programmes",
+  "queries": "15 (suite)",
+  "cpuMs": 14,
+  "bytes": 306,
+  "verdict": "fine: rare; PERF-067 for a meal plan"
+ },
+ "DELETE /api/programmes/:id": {
+  "callers": "A page's programmes",
+  "queries": "2 (suite)",
+  "cpuMs": 3,
+  "bytes": 48,
+  "verdict": "fine: rare; PERF-067 for a meal plan"
+ },
+ "PUT /api/settings": {
+  "callers": "Settings, on action",
+  "queries": "2",
+  "cpuMs": 5,
+  "bytes": 568,
+  "verdict": "fine"
+ },
+ "PUT /api/social/me": {
+  "callers": "Profile settings, on action",
+  "queries": "9 (suite)",
+  "cpuMs": 11,
+  "bytes": 16,
+  "verdict": "fine: rare"
+ },
+ "PUT /api/social/me/avatar": {
+  "callers": "Profile settings, on action",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "DELETE /api/social/me/avatar": {
+  "callers": "Profile settings, on action",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "PUT /api/social/me/wallpaper": {
+  "callers": "Profile settings, on action",
+  "queries": "8 (suite)",
+  "cpuMs": 11,
+  "bytes": 33,
+  "verdict": "fine: rare"
+ },
+ "DELETE /api/social/me/wallpaper": {
+  "callers": "Profile settings, on action",
+  "queries": "5 (suite)",
+  "cpuMs": 6,
+  "bytes": 16,
+  "verdict": "fine: rare"
+ },
+ "GET /api/social/search": {
+  "callers": "People search, each search, every 30 s",
+  "queries": "9",
+  "cpuMs": 7,
+  "bytes": 196,
+  "verdict": "PERF-069, PERF-053"
+ },
+ "GET /api/social/usernames/:username": {
+  "callers": "Opening a portal's address",
+  "queries": "4",
+  "cpuMs": 3,
+  "bytes": 37,
+  "verdict": "fine"
+ },
+ "GET /api/social/profiles/:id": {
+  "callers": "A friend's portal, every 30 s",
+  "queries": "10–53",
+  "cpuMs": 7,
+  "bytes": 238,
+  "verdict": "PERF-012, PERF-053"
+ },
+ "GET /api/social/profiles/:id/food": {
+  "callers": "A friend's food diary, every 30 s",
+  "queries": "from the code",
+  "verdict": "PERF-053, PERF-013"
+ },
+ "PUT /api/social/connections/:id": {
+  "callers": "Friend request, accept, block",
+  "queries": "12–15 (suite)",
+  "cpuMs": 13,
+  "bytes": 16,
+  "verdict": "fine: rare; PERF-060"
+ },
+ "GET /api/tournaments": {
+  "callers": "Tournaments",
+  "queries": "4",
+  "cpuMs": 3,
+  "bytes": 54,
+  "verdict": "fine"
+ },
+ "POST /api/tournaments/entries": {
+  "callers": "Tournaments, on action",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "DELETE /api/tournaments/entries/:id": {
+  "callers": "Tournaments, on action",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "POST /api/tournaments/entries/:id/void": {
+  "callers": "Tournaments, on action",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "GET /api/tournaments/groups/:id": {
+  "callers": "A tournament group, on opening",
+  "queries": "from the code",
+  "verdict": "fine: rare; scores each member again while the month runs (PERF-004's shape), frozen after it closes"
+ },
+ "GET /api/training/catalogue-admin/exercises": {
+  "callers": "Admin",
+  "queries": "from the code",
+  "verdict": "fine: owner only"
+ },
+ "PATCH /api/training/catalogue-admin/exercises/:id": {
+  "callers": "Admin",
+  "queries": "from the code",
+  "verdict": "fine: owner only"
+ },
+ "GET /api/training/external-workouts": {
+  "callers": "Training, Apple Health",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 2,
+  "verdict": "fine"
+ },
+ "POST /api/training/external-workouts/sync": {
+  "callers": "The phone's Health sync",
+  "queries": "4–13",
+  "cpuMs": 6,
+  "bytes": 24,
+  "verdict": "PERF-068"
+ },
+ "DELETE /api/training/external-workouts": {
+  "callers": "Training, Apple Health",
+  "queries": "4 (suite)",
+  "cpuMs": 54,
+  "bytes": 13,
+  "verdict": "fine"
+ },
+ "POST /api/training/live-workout/key": {
+  "callers": "The lock-screen card",
+  "queries": "24",
+  "cpuMs": 21,
+  "bytes": 117,
+  "verdict": "PERF-073"
+ },
+ "POST /api/training/live-workout/sets": {
+  "callers": "The lock-screen card",
+  "queries": "16 (suite)",
+  "cpuMs": 18,
+  "bytes": 33,
+  "verdict": "PERF-073"
+ },
+ "GET /api/training/progress": {
+  "callers": "Progress photos",
+  "queries": "7",
+  "cpuMs": 5,
+  "bytes": 71,
+  "verdict": "fine"
+ },
+ "GET /api/training/progress/photos/:id": {
+  "callers": "Progress photos",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "POST /api/training/progress/consent": {
+  "callers": "Progress photos",
+  "queries": "4 (suite)",
+  "cpuMs": 71,
+  "bytes": 0,
+  "verdict": "fine"
+ },
+ "PUT /api/training/progress/angles": {
+  "callers": "Progress photos",
+  "queries": "5 (suite)",
+  "cpuMs": 8,
+  "bytes": 27,
+  "verdict": "fine"
+ },
+ "PUT /api/training/progress/photos": {
+  "callers": "Progress photos",
+  "queries": "6 (suite)",
+  "cpuMs": 10,
+  "bytes": 335,
+  "verdict": "fine"
+ },
+ "POST /api/training/progress/assign": {
+  "callers": "Progress photos",
+  "queries": "5 (suite)",
+  "cpuMs": 7,
+  "bytes": 14,
+  "verdict": "fine"
+ },
+ "PATCH /api/training/progress/photos/:id": {
+  "callers": "Progress photos",
+  "queries": "10 (suite)",
+  "cpuMs": 11,
+  "bytes": 336,
+  "verdict": "fine"
+ },
+ "GET /api/training/progress/analysis": {
+  "callers": "Progress photos",
+  "queries": "7",
+  "cpuMs": 5,
+  "bytes": 66,
+  "verdict": "fine"
+ },
+ "GET /api/training/progress/analyses": {
+  "callers": "Progress photos",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 2,
+  "verdict": "fine"
+ },
+ "POST /api/training/progress/analyses": {
+  "callers": "Progress photos, on action",
+  "queries": "12 (suite)",
+  "cpuMs": 25,
+  "bytes": 394,
+  "verdict": "fine beside the seconds the model takes"
+ },
+ "DELETE /api/training/progress/analyses/:id": {
+  "callers": "Progress photos",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "DELETE /api/training/progress/photos/:id": {
+  "callers": "Progress photos",
+  "queries": "6 (suite)",
+  "cpuMs": 7,
+  "bytes": 0,
+  "verdict": "fine"
+ },
+ "GET /api/training/level": {
+  "callers": "Training, the rank badge",
+  "queries": "5",
+  "cpuMs": 5,
+  "bytes": 78,
+  "verdict": "fine; PERF-004"
+ },
+ "PUT /api/training/profile": {
+  "callers": "Training settings",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 121,
+  "verdict": "fine"
+ },
+ "GET /api/training/exercises": {
+  "callers": "Exercises",
+  "queries": "5",
+  "cpuMs": 9,
+  "bytes": 5001,
+  "verdict": "fine"
+ },
+ "GET /api/training/exercises/offline": {
+  "callers": "The phone's copy of the exercises",
+  "queries": "7",
+  "cpuMs": 6,
+  "bytes": 9442,
+  "verdict": "fine on the server; PERF-050"
+ },
+ "GET /api/training/exercises/:id": {
+  "callers": "Exercises",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 200,
+  "verdict": "fine"
+ },
+ "GET /api/training/exercises/:id/history": {
+  "callers": "An exercise's page",
+  "queries": "7",
+  "cpuMs": 9,
+  "bytes": 20832,
+  "verdict": "fine; PERF-004, PERF-014"
+ },
+ "GET /api/training/exercises/:id/progress": {
+  "callers": "An exercise's page",
+  "queries": "8",
+  "cpuMs": 8,
+  "bytes": 5000,
+  "verdict": "fine; PERF-004, PERF-014"
+ },
+ "GET /api/training/exercises/:id/rank": {
+  "callers": "An exercise's page",
+  "queries": "9",
+  "cpuMs": 7,
+  "bytes": 159,
+  "verdict": "fine; PERF-004, PERF-014"
+ },
+ "GET /api/training/ranks": {
+  "callers": "Exercise picker",
+  "queries": "4",
+  "cpuMs": 3,
+  "bytes": 2,
+  "verdict": "fine; PERF-004"
+ },
+ "POST /api/training/exercises": {
+  "callers": "Exercises",
+  "queries": "4",
+  "cpuMs": 6,
+  "bytes": 196,
+  "verdict": "fine"
+ },
+ "PATCH /api/training/exercises/:id": {
+  "callers": "Exercises",
+  "queries": "6",
+  "cpuMs": 7,
+  "bytes": 200,
+  "verdict": "fine"
+ },
+ "DELETE /api/training/exercises/:id": {
+  "callers": "Exercises",
+  "queries": "7",
+  "cpuMs": 13,
+  "bytes": 48,
+  "verdict": "fine"
+ },
+ "GET /api/training/plans": {
+  "callers": "Plans",
+  "queries": "8",
+  "cpuMs": 6,
+  "bytes": 1413,
+  "verdict": "fine; PERF-052"
+ },
+ "GET /api/training/plans/suggested": {
+  "callers": "Training with no plan",
+  "queries": "8",
+  "cpuMs": 6,
+  "bytes": 202,
+  "verdict": "fine"
+ },
+ "GET /api/training/plans/:id": {
+  "callers": "Plans",
+  "queries": "7",
+  "cpuMs": 6,
+  "bytes": 6441,
+  "verdict": "fine; PERF-052"
+ },
+ "POST /api/training/plans": {
+  "callers": "Plans, on action",
+  "queries": "11",
+  "cpuMs": 10,
+  "bytes": 617,
+  "verdict": "fine: rare"
+ },
+ "PUT /api/training/plans/:id": {
+  "callers": "Plans, on action",
+  "queries": "10",
+  "cpuMs": 12,
+  "bytes": 621,
+  "verdict": "fine: rare"
+ },
+ "POST /api/training/plans/:id/copy": {
+  "callers": "Plans, on action",
+  "queries": "11",
+  "cpuMs": 12,
+  "bytes": 703,
+  "verdict": "fine: rare"
+ },
+ "DELETE /api/training/plans/:id": {
+  "callers": "Plans, on action",
+  "queries": "5",
+  "cpuMs": 4,
+  "bytes": 48,
+  "verdict": "fine: rare"
+ },
+ "GET /api/training/weigh-ins/recent": {
+  "callers": "The finish sheet",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 184,
+  "verdict": "fine"
+ },
+ "PUT /api/training/weigh-in": {
+  "callers": "The finish sheet, on action",
+  "queries": "6–9 (suite)",
+  "cpuMs": 13,
+  "bytes": 216,
+  "verdict": "fine"
+ },
+ "GET /api/training/sessions": {
+  "callers": "Training, History",
+  "queries": "8",
+  "cpuMs": 11,
+  "bytes": 9051,
+  "verdict": "fine; PERF-011"
+ },
+ "GET /api/training/sessions/:id": {
+  "callers": "One workout",
+  "queries": "12–27",
+  "cpuMs": 16,
+  "bytes": 5502,
+  "verdict": "PERF-004, PERF-005"
+ },
+ "PATCH /api/training/sessions/:id": {
+  "callers": "Workout notes or day",
+  "queries": "26",
+  "cpuMs": 20,
+  "bytes": 7298,
+  "verdict": "PERF-066"
+ },
+ "POST /api/training/sessions/:id/pause": {
+  "callers": "A pause",
+  "queries": "29",
+  "cpuMs": 32,
+  "bytes": 8456,
+  "verdict": "PERF-066"
+ },
+ "POST /api/training/sessions/:id/resume": {
+  "callers": "A pause",
+  "queries": "29",
+  "cpuMs": 25,
+  "bytes": 8491,
+  "verdict": "PERF-066"
+ },
+ "GET /api/training/sessions/:id/recap": {
+  "callers": "After every workout, and on each opening of one",
+  "queries": "20–52",
+  "cpuMs": 26,
+  "bytes": 408,
+  "verdict": "PERF-065"
+ },
+ "GET /api/training/sessions/:id/plan-update": {
+  "callers": "The finish sheet",
+  "queries": "8",
+  "cpuMs": 8,
+  "bytes": 2909,
+  "verdict": "fine"
+ },
+ "POST /api/training/sessions/:id/plan-update": {
+  "callers": "The finish sheet, on action",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "POST /api/training/sessions/:id/plan-save": {
+  "callers": "The finish sheet, on action",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "DELETE /api/training/sessions/:id": {
+  "callers": "The open workout, on action",
+  "queries": "7",
+  "cpuMs": 8,
+  "bytes": 48,
+  "verdict": "fine; PERF-003, PERF-011"
+ },
+ "PUT /api/training/sessions/:id/rest-alarm": {
+  "callers": "The open workout, on action",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 0,
+  "verdict": "fine; PERF-003, PERF-011"
+ },
+ "POST /api/training/sessions/:id/exercises": {
+  "callers": "The open workout, on action",
+  "queries": "9",
+  "cpuMs": 6,
+  "bytes": 280,
+  "verdict": "fine; PERF-003, PERF-011"
+ },
+ "POST /api/training/sessions/:id/exercises/order": {
+  "callers": "The open workout, on action",
+  "queries": "6",
+  "cpuMs": 7,
+  "bytes": 163,
+  "verdict": "fine; PERF-003, PERF-011"
+ },
+ "PATCH /api/training/sessions/:id/exercises/:weId": {
+  "callers": "The open workout, on action",
+  "queries": "7",
+  "cpuMs": 4,
+  "bytes": 775,
+  "verdict": "fine; PERF-003, PERF-011"
+ },
+ "POST /api/training/sessions/:id/exercises/:weId/swap": {
+  "callers": "The open workout, on action",
+  "queries": "11",
+  "cpuMs": 12,
+  "bytes": 280,
+  "verdict": "fine; PERF-003, PERF-011"
+ },
+ "DELETE /api/training/sessions/:id/exercises/:weId": {
+  "callers": "The open workout, on action",
+  "queries": "6",
+  "cpuMs": 4,
+  "bytes": 48,
+  "verdict": "fine; PERF-003, PERF-011"
+ },
+ "PATCH /api/training/sets/:setId": {
+  "callers": "The open workout, on action",
+  "queries": "10",
+  "cpuMs": 12,
+  "bytes": 282,
+  "verdict": "PERF-005, PERF-008"
+ },
+ "DELETE /api/training/sets/:setId": {
+  "callers": "The open workout, on action",
+  "queries": "4",
+  "cpuMs": 3,
+  "bytes": 48,
+  "verdict": "PERF-005, PERF-008"
+ },
+ "POST /api/training/import/match": {
+  "callers": "Importing workouts, once",
+  "queries": "4 (suite)",
+  "cpuMs": 46,
+  "bytes": 609,
+  "verdict": "fine: one-off; a file of many workouts is saved one by one"
+ },
+ "POST /api/training/import": {
+  "callers": "Importing workouts, once",
+  "queries": "12–15 (suite)",
+  "cpuMs": 19,
+  "bytes": 34,
+  "verdict": "fine: one-off; a file of many workouts is saved one by one"
+ },
+ "PUT /api/training/sessions/:id/photo": {
+  "callers": "A workout's photo",
+  "queries": "5 (suite)",
+  "cpuMs": 7,
+  "bytes": 252,
+  "verdict": "fine"
+ },
+ "DELETE /api/training/sessions/:id/photo": {
+  "callers": "A workout's photo",
+  "queries": "5 (suite)",
+  "cpuMs": 6,
+  "bytes": 0,
+  "verdict": "fine"
+ },
+ "GET /api/access/users/policies": {
+  "callers": "Admin, People and Modules",
+  "queries": "2",
+  "cpuMs": 2,
+  "bytes": 837,
+  "verdict": "fine: owner only"
+ },
+ "PUT /api/access/users/policies": {
+  "callers": "Admin, on action",
+  "queries": "from the code",
+  "verdict": "fine: owner only, rare"
+ },
+ "GET /api/access/users": {
+  "callers": "Admin, People and Modules",
+  "queries": "2",
+  "cpuMs": 3,
+  "bytes": 2260,
+  "verdict": "fine: owner only"
+ },
+ "PUT /api/access/users/:id": {
+  "callers": "Admin, on action",
+  "queries": "from the code",
+  "verdict": "fine: owner only, rare"
+ },
+ "GET /api/account/export": {
+  "callers": "Settings, once",
+  "queries": "76",
+  "cpuMs": 125,
+  "bytes": 2086899,
+  "verdict": "fine: rare; 2.1 MB built in memory, one at a time is fine"
+ },
+ "POST /api/account/delete": {
+  "callers": "Settings, once",
+  "queries": "131–261 (suite)",
+  "cpuMs": 135,
+  "bytes": 16,
+  "verdict": "fine: rare; PERF-074 for the password"
+ },
+ "POST /api/auth/apple/notifications": {
+  "callers": "Apple, when somebody revokes access",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "GET /api/ai/chat": {
+  "callers": "The coach's screen, 1 per open",
+  "queries": "12",
+  "cpuMs": 9,
+  "bytes": 249,
+  "verdict": "fine; PERF-002"
+ },
+ "POST /api/ai/chat/consent": {
+  "callers": "The coach, on action",
+  "queries": "4 (suite)",
+  "cpuMs": 5,
+  "bytes": 0,
+  "verdict": "fine"
+ },
+ "GET /api/ai/chat/progress": {
+  "callers": "The coach's screen, every 0.9 s while it answers",
+  "queries": "3 (suite)",
+  "cpuMs": 4,
+  "bytes": 55,
+  "verdict": "PERF-080"
+ },
+ "PUT /api/ai/chat/review": {
+  "callers": "The coach, on action",
+  "queries": "4 (suite)",
+  "cpuMs": 8,
+  "bytes": 0,
+  "verdict": "fine"
+ },
+ "PUT /api/ai/chat/coach": {
+  "callers": "The coach, on action",
+  "queries": "5 (suite)",
+  "cpuMs": 6,
+  "bytes": 0,
+  "verdict": "fine"
+ },
+ "POST /api/ai/chat/review": {
+  "callers": "The coach, look-back on request",
+  "queries": "56 (suite)",
+  "cpuMs": 52,
+  "bytes": 290,
+  "verdict": "PERF-080"
+ },
+ "POST /api/ai/chat/messages": {
+  "callers": "The coach, each message",
+  "queries": "42–99 (suite)",
+  "cpuMs": 37,
+  "bytes": 1358,
+  "verdict": "PERF-080"
+ },
+ "POST /api/ai/chat/scans/:scanId": {
+  "callers": "The coach, on action",
+  "queries": "8 (suite)",
+  "cpuMs": 11,
+  "bytes": 481,
+  "verdict": "fine"
+ },
+ "POST /api/ai/chat/messages/:id/cards/:cardId/log": {
+  "callers": "The coach, on action",
+  "queries": "10–33 (suite)",
+  "cpuMs": 14,
+  "bytes": 1250,
+  "verdict": "fine"
+ },
+ "POST /api/ai/chat/messages/:id/cards/:cardId/dismiss": {
+  "callers": "The coach, on action",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "DELETE /api/ai/chat/memories/:id": {
+  "callers": "The coach, on action",
+  "queries": "4 (suite)",
+  "cpuMs": 6,
+  "bytes": 0,
+  "verdict": "fine"
+ },
+ "DELETE /api/ai/chat": {
+  "callers": "The coach, on action",
+  "queries": "5 (suite)",
+  "cpuMs": 9,
+  "bytes": 0,
+  "verdict": "fine"
+ },
+ "POST /api/ai/plan/trial": {
+  "callers": "Plus offer, once",
+  "queries": "4 (suite)",
+  "cpuMs": 6,
+  "bytes": 113,
+  "verdict": "fine"
+ },
+ "POST /api/ai/plan/trial-offer-seen": {
+  "callers": "Plus offer, once",
+  "queries": "3 (suite)",
+  "cpuMs": 7,
+  "bytes": 73,
+  "verdict": "fine"
+ },
+ "GET /api/ai/usage": {
+  "callers": "Settings, AI usage; the coach's details",
+  "queries": "6",
+  "cpuMs": 4,
+  "bytes": 335,
+  "verdict": "fine"
+ },
+ "POST /api/ai/feedback": {
+  "callers": "The coach, on action",
+  "queries": "2 (suite)",
+  "cpuMs": 4,
+  "bytes": 0,
+  "verdict": "fine"
+ },
+ "GET /api/ai/admin/settings": {
+  "callers": "Admin, AI",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 2138,
+  "verdict": "fine: owner only"
+ },
+ "PUT /api/ai/admin/settings": {
+  "callers": "Admin, AI",
+  "queries": "8 (suite)",
+  "cpuMs": 11,
+  "bytes": 4777,
+  "verdict": "fine: owner only"
+ },
+ "GET /api/ai/admin/economics": {
+  "callers": "Admin, AI",
+  "queries": "8",
+  "cpuMs": 7,
+  "bytes": 737,
+  "verdict": "fine: owner only"
+ },
+ "GET /api/ai/admin/plus/:userId": {
+  "callers": "Admin, AI",
+  "queries": "2 (suite)",
+  "cpuMs": 4,
+  "bytes": 90,
+  "verdict": "fine: owner only"
+ },
+ "PUT /api/ai/admin/plus/:userId": {
+  "callers": "Admin, AI",
+  "queries": "5 (suite)",
+  "cpuMs": 7,
+  "bytes": 90,
+  "verdict": "fine: owner only"
+ },
+ "GET /api/usage/analytics": {
+  "callers": "Admin, Growth",
+  "queries": "23",
+  "cpuMs": 9,
+  "bytes": 6582,
+  "verdict": "PERF-075"
+ },
+ "POST /api/auth/apple/native/start": {
+  "callers": "Signing in with Google or Apple",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "POST /api/auth/apple/native": {
+  "callers": "Signing in with Google or Apple",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "GET /api/auth/apple/start": {
+  "callers": "Signing in with Google or Apple",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "POST /api/auth/apple/callback": {
+  "callers": "Signing in with Google or Apple",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "DELETE /api/auth/apple": {
+  "callers": "Signing in with Google or Apple",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "GET /api/auth/capabilities": {
+  "callers": "Sign-in page",
+  "queries": "0",
+  "cpuMs": 1,
+  "bytes": 122,
+  "verdict": "fine: no query"
+ },
+ "POST /api/auth/forgot-password": {
+  "callers": "Account, on action",
+  "queries": "4 (suite)",
+  "cpuMs": 6,
+  "bytes": 110,
+  "verdict": "fine: rare"
+ },
+ "POST /api/auth/reset-password/check": {
+  "callers": "Account, on action",
+  "queries": "2 (suite)",
+  "cpuMs": 3,
+  "bytes": 15,
+  "verdict": "fine: rare"
+ },
+ "POST /api/auth/reset-password": {
+  "callers": "Signing in and passwords",
+  "queries": "9 (suite)",
+  "cpuMs": 303,
+  "bytes": 16,
+  "verdict": "PERF-074"
+ },
+ "POST /api/auth/register": {
+  "callers": "Signing in and passwords",
+  "queries": "6 (suite)",
+  "cpuMs": 306,
+  "bytes": 75,
+  "verdict": "PERF-074"
+ },
+ "POST /api/auth/register/confirm": {
+  "callers": "Signing in and passwords",
+  "queries": "7 (suite)",
+  "cpuMs": 11,
+  "bytes": 1073,
+  "verdict": "PERF-074"
+ },
+ "POST /api/auth/login": {
+  "callers": "Signing in and passwords",
+  "queries": "7",
+  "cpuMs": 551,
+  "bytes": 1035,
+  "verdict": "PERF-074"
+ },
+ "POST /api/auth/refresh": {
+  "callers": "Every page load of the website; every 15 minutes",
+  "queries": "3 (suite)",
+  "cpuMs": 6,
+  "bytes": 713,
+  "verdict": "PERF-076"
+ },
+ "POST /api/auth/arrival": {
+  "callers": "Account, on action",
+  "queries": "2 (suite)",
+  "cpuMs": 8,
+  "bytes": 0,
+  "verdict": "fine: rare"
+ },
+ "POST /api/auth/logout": {
+  "callers": "Account, on action",
+  "queries": "3 (suite)",
+  "cpuMs": 5,
+  "bytes": 16,
+  "verdict": "fine: rare"
+ },
+ "POST /api/auth/logout-all": {
+  "callers": "Account, on action",
+  "queries": "3 (suite)",
+  "cpuMs": 6,
+  "bytes": 26,
+  "verdict": "fine: rare"
+ },
+ "POST /api/auth/change-password": {
+  "callers": "Signing in and passwords",
+  "queries": "6 (suite)",
+  "cpuMs": 918,
+  "bytes": 16,
+  "verdict": "PERF-074"
+ },
+ "POST /api/auth/verify-email/send": {
+  "callers": "Account, on action",
+  "queries": "7 (suite)",
+  "cpuMs": 8,
+  "bytes": 37,
+  "verdict": "fine: rare"
+ },
+ "POST /api/auth/verify-email": {
+  "callers": "Account, on action",
+  "queries": "4 (suite)",
+  "cpuMs": 6,
+  "bytes": 17,
+  "verdict": "fine: rare"
+ },
+ "GET /api/auth/sessions": {
+  "callers": "Settings, Devices",
+  "queries": "2",
+  "cpuMs": 3,
+  "bytes": 6355,
+  "verdict": "fine"
+ },
+ "POST /api/auth/sessions/revoke-others": {
+  "callers": "Settings, Devices",
+  "queries": "3 (suite)",
+  "cpuMs": 3,
+  "bytes": 26,
+  "verdict": "fine"
+ },
+ "POST /api/auth/accounts/:id/suspend": {
+  "callers": "Admin, People",
+  "queries": "7 (suite)",
+  "cpuMs": 7,
+  "bytes": 16,
+  "verdict": "fine: owner only"
+ },
+ "GET /api/auth/accounts/suspended": {
+  "callers": "Admin, People",
+  "queries": "2",
+  "cpuMs": 2,
+  "bytes": 2,
+  "verdict": "fine: owner only"
+ },
+ "POST /api/auth/accounts/:id/password": {
+  "callers": "Signing in and passwords",
+  "queries": "6 (suite)",
+  "cpuMs": 309,
+  "bytes": 16,
+  "verdict": "PERF-074"
+ },
+ "POST /api/auth/accounts/:id/unsuspend": {
+  "callers": "Admin, People",
+  "queries": "4 (suite)",
+  "cpuMs": 4,
+  "bytes": 16,
+  "verdict": "fine: owner only"
+ },
+ "DELETE /api/auth/sessions/:id": {
+  "callers": "Settings, Devices",
+  "queries": "3 (suite)",
+  "cpuMs": 6,
+  "bytes": 16,
+  "verdict": "fine"
+ },
+ "GET /api/auth/google/start": {
+  "callers": "Signing in with Google or Apple",
+  "queries": "2 (suite)",
+  "cpuMs": 3,
+  "bytes": 448,
+  "verdict": "fine: rare"
+ },
+ "GET /api/auth/google/callback": {
+  "callers": "Signing in with Google or Apple",
+  "queries": "4 (suite)",
+  "cpuMs": 8,
+  "bytes": 104,
+  "verdict": "fine: rare"
+ },
+ "POST /api/auth/google/exchange": {
+  "callers": "Signing in with Google or Apple",
+  "queries": "3–7 (suite)",
+  "cpuMs": 4,
+  "bytes": 1174,
+  "verdict": "fine: rare"
+ },
+ "POST /api/auth/google/link-with-password": {
+  "callers": "Signing in and passwords",
+  "queries": "12 (suite)",
+  "cpuMs": 323,
+  "bytes": 1099,
+  "verdict": "PERF-074"
+ },
+ "POST /api/auth/google/complete-signup": {
+  "callers": "Signing up with Google, once",
+  "queries": "13 (suite)",
+  "cpuMs": 17,
+  "bytes": 1174,
+  "verdict": "fine: rare"
+ },
+ "POST /api/auth/google/link-ticket": {
+  "callers": "Signing in with Google or Apple",
+  "queries": "2 (suite)",
+  "cpuMs": 4,
+  "bytes": 56,
+  "verdict": "fine: rare"
+ },
+ "GET /api/auth/methods": {
+  "callers": "Settings, Sign-in",
+  "queries": "4",
+  "cpuMs": 2,
+  "bytes": 68,
+  "verdict": "fine"
+ },
+ "DELETE /api/auth/google": {
+  "callers": "Signing in with Google or Apple",
+  "queries": "6 (suite)",
+  "cpuMs": 9,
+  "bytes": 67,
+  "verdict": "fine: rare"
+ },
+ "POST /api/sync/device-key": {
+  "callers": "The phone's background sync",
+  "queries": "1 (suite)",
+  "cpuMs": 2,
+  "bytes": 106,
+  "verdict": "fine"
+ },
+ "POST /api/sync/token": {
+  "callers": "The phone's background sync",
+  "queries": "2 (suite)",
+  "cpuMs": 4,
+  "bytes": 367,
+  "verdict": "fine"
+ },
+ "GET /api/billing": {
+  "callers": "Settings, Plus",
+  "queries": "6",
+  "cpuMs": 7,
+  "bytes": 267,
+  "verdict": "fine"
+ },
+ "POST /api/billing/checkout": {
+  "callers": "Plus, on action",
+  "queries": "3–6 (suite)",
+  "cpuMs": 4,
+  "bytes": 46,
+  "verdict": "fine: rare; waits for the payment provider"
+ },
+ "POST /api/billing/credits/checkout": {
+  "callers": "Plus, on action",
+  "queries": "3 (suite)",
+  "cpuMs": 6,
+  "bytes": 33,
+  "verdict": "fine: rare; waits for the payment provider"
+ },
+ "POST /api/billing/environment": {
+  "callers": "Plus, on action",
+  "queries": "9 (suite)",
+  "cpuMs": 9,
+  "bytes": 529,
+  "verdict": "fine: rare; waits for the payment provider"
+ },
+ "POST /api/billing/keep": {
+  "callers": "Plus, on action",
+  "queries": "10 (suite)",
+  "cpuMs": 11,
+  "bytes": 516,
+  "verdict": "fine: rare; waits for the payment provider"
+ },
+ "POST /api/billing/portal": {
+  "callers": "Plus, on action",
+  "queries": "2 (suite)",
+  "cpuMs": 5,
+  "bytes": 66,
+  "verdict": "fine: rare; waits for the payment provider"
+ },
+ "POST /api/billing/revenuecat-webhook": {
+  "callers": "The payment provider",
+  "queries": "6–20 (suite)",
+  "cpuMs": 7,
+  "bytes": 17,
+  "verdict": "fine: rare; re-reads the subscription from the provider"
+ },
+ "POST /api/billing/store/sync": {
+  "callers": "Plus, on action",
+  "queries": "10 (suite)",
+  "cpuMs": 14,
+  "bytes": 558,
+  "verdict": "fine: rare; waits for the payment provider"
+ },
+ "POST /api/billing/paddle-webhook": {
+  "callers": "The payment provider",
+  "queries": "7–16 (suite)",
+  "cpuMs": 8,
+  "bytes": 17,
+  "verdict": "fine: rare; re-reads the subscription from the provider"
+ },
+ "POST /api/billing/stripe-webhook": {
+  "callers": "The payment provider",
+  "queries": "4–7 (suite)",
+  "cpuMs": 5,
+  "bytes": 17,
+  "verdict": "fine: rare; re-reads the subscription from the provider"
+ },
+ "GET /api/boards": {
+  "callers": "Boards",
+  "queries": "5–9",
+  "cpuMs": 6,
+  "bytes": 709,
+  "verdict": "fine: team only"
+ },
+ "POST /api/boards": {
+  "callers": "Boards, on action",
+  "queries": "6",
+  "cpuMs": 8,
+  "bytes": 276,
+  "verdict": "fine: team only"
+ },
+ "GET /api/boards/:key": {
+  "callers": "Boards",
+  "queries": "6",
+  "cpuMs": 6,
+  "bytes": 10835,
+  "verdict": "fine: team only"
+ },
+ "PATCH /api/boards/:key": {
+  "callers": "Boards, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "DELETE /api/boards/:key": {
+  "callers": "Boards, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "GET /api/boards/:key/tasks": {
+  "callers": "Boards",
+  "queries": "5",
+  "cpuMs": 5,
+  "bytes": 10072,
+  "verdict": "fine: team only"
+ },
+ "POST /api/boards/:key/tasks": {
+  "callers": "Boards, on action",
+  "queries": "7",
+  "cpuMs": 6,
+  "bytes": 251,
+  "verdict": "fine: team only"
+ },
+ "PUT /api/boards/:key/tasks/order": {
+  "callers": "Boards, after a drag",
+  "queries": "from the code",
+  "verdict": "fine: one save per task, small lists, team only"
+ },
+ "PATCH /api/boards/tasks/:id": {
+  "callers": "Boards, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "DELETE /api/boards/tasks/:id": {
+  "callers": "Boards, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "POST /api/boards/:key/notes": {
+  "callers": "Boards, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "PATCH /api/boards/notes/:id": {
+  "callers": "Boards, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "DELETE /api/boards/notes/:id": {
+  "callers": "Boards, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "POST /api/boards/:key/people": {
+  "callers": "Boards, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "PATCH /api/boards/people/:id": {
+  "callers": "Boards, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "POST /api/boards/people/:id/one-on-one": {
+  "callers": "Boards, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "DELETE /api/boards/people/:id": {
+  "callers": "Boards, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "POST /api/boards/:key/contributions": {
+  "callers": "Boards, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "PATCH /api/boards/contributions/:id": {
+  "callers": "Boards, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "DELETE /api/boards/contributions/:id": {
+  "callers": "Boards, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "POST /api/boards/:key/wins": {
+  "callers": "Boards, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "PATCH /api/boards/wins/:id": {
+  "callers": "Boards, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "DELETE /api/boards/wins/:id": {
+  "callers": "Boards, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "GET /api/cashflow": {
+  "callers": "Cash flow, Home's money cards",
+  "queries": "35",
+  "cpuMs": 158,
+  "bytes": 89968,
+  "verdict": "PERF-081"
+ },
+ "GET /api/cashflow/summary": {
+  "callers": "Cash flow, Home's money cards",
+  "queries": "16",
+  "cpuMs": 53,
+  "bytes": 371,
+  "verdict": "PERF-081"
+ },
+ "GET /api/cashflow/snapshot": {
+  "callers": "Cash flow, Home's money cards",
+  "queries": "12",
+  "cpuMs": 46,
+  "bytes": 228,
+  "verdict": "PERF-081"
+ },
+ "GET /api/cashflow/balance": {
+  "callers": "Cash flow",
+  "queries": "4",
+  "cpuMs": 3,
+  "bytes": 205,
+  "verdict": "fine"
+ },
+ "PUT /api/cashflow/balance": {
+  "callers": "Cash flow, on action",
+  "queries": "from the code",
+  "verdict": "fine; the page is read again after it (PERF-081)"
+ },
+ "GET /api/cashflow/incomes": {
+  "callers": "Cash flow",
+  "queries": "4",
+  "cpuMs": 3,
+  "bytes": 610,
+  "verdict": "fine"
+ },
+ "POST /api/cashflow/incomes": {
+  "callers": "Cash flow, on action",
+  "queries": "from the code",
+  "verdict": "fine; the page is read again after it (PERF-081)"
+ },
+ "PATCH /api/cashflow/incomes/:id": {
+  "callers": "Cash flow, on action",
+  "queries": "from the code",
+  "verdict": "fine; the page is read again after it (PERF-081)"
+ },
+ "DELETE /api/cashflow/incomes/:id": {
+  "callers": "Cash flow, on action",
+  "queries": "from the code",
+  "verdict": "fine; the page is read again after it (PERF-081)"
+ },
+ "GET /api/cashflow/expenses": {
+  "callers": "Cash flow",
+  "queries": "4",
+  "cpuMs": 4,
+  "bytes": 5721,
+  "verdict": "fine"
+ },
+ "POST /api/cashflow/expenses": {
+  "callers": "Cash flow, on action",
+  "queries": "from the code",
+  "verdict": "fine; the page is read again after it (PERF-081)"
+ },
+ "PATCH /api/cashflow/expenses/:id": {
+  "callers": "Cash flow, on action",
+  "queries": "from the code",
+  "verdict": "fine; the page is read again after it (PERF-081)"
+ },
+ "DELETE /api/cashflow/expenses/:id": {
+  "callers": "Cash flow, on action",
+  "queries": "from the code",
+  "verdict": "fine; the page is read again after it (PERF-081)"
+ },
+ "PUT /api/creators/me/bio-name": {
+  "callers": "Creator page",
+  "queries": "4 (suite)",
+  "cpuMs": 6,
+  "bytes": 61,
+  "verdict": "fine: rare"
+ },
+ "GET /api/public/creators/bio/:name": {
+  "callers": "A creator's bio link",
+  "queries": "1 (suite)",
+  "cpuMs": 2,
+  "bytes": 19,
+  "verdict": "fine"
+ },
+ "GET /api/creators/admin/bonuses": {
+  "callers": "Admin, Creators",
+  "queries": "7 (suite)",
+  "cpuMs": 7,
+  "bytes": 1360,
+  "verdict": "fine: owner only"
+ },
+ "POST /api/creators/admin/bonuses/sent": {
+  "callers": "Admin, Creators",
+  "queries": "8 (suite)",
+  "cpuMs": 10,
+  "bytes": 206,
+  "verdict": "fine: owner only"
+ },
+ "PUT /api/creators/admin/bonuses/rate": {
+  "callers": "Admin, Creators",
+  "queries": "2 (suite)",
+  "cpuMs": 3,
+  "bytes": 15,
+  "verdict": "fine: owner only"
+ },
+ "GET /api/creators/me/videos/:code/media": {
+  "callers": "Creator page",
+  "queries": "2 (suite)",
+  "cpuMs": 4,
+  "bytes": 217,
+  "verdict": "fine: rare"
+ },
+ "GET /api/creators/me/stats": {
+  "callers": "Creator page",
+  "queries": "14–21 (suite)",
+  "cpuMs": 24,
+  "bytes": 957,
+  "verdict": "fine: rare; reads all visits of the creator's links"
+ },
+ "GET /api/creators/admin/performance": {
+  "callers": "Admin, Creators",
+  "queries": "15 (suite)",
+  "cpuMs": 39,
+  "bytes": 928,
+  "verdict": "fine: owner only; one call to Trybe per creator, kept for a while"
+ },
+ "GET /api/creators/admin/performance/:creatorId/videos/:code/media": {
+  "callers": "Admin, Creators",
+  "queries": "1 (suite)",
+  "cpuMs": 11,
+  "bytes": 217,
+  "verdict": "fine: owner only; one call to Trybe per creator, kept for a while"
+ },
+ "GET /api/creators/admin/performance/:creatorId": {
+  "callers": "Admin, Creators",
+  "queries": "17 (suite)",
+  "cpuMs": 14,
+  "bytes": 1371,
+  "verdict": "fine: owner only; one call to Trybe per creator, kept for a while"
+ },
+ "POST /api/creators/click": {
+  "callers": "The browser, after a creator link",
+  "queries": "3 (suite)",
+  "cpuMs": 17,
+  "bytes": 0,
+  "verdict": "fine: rare"
+ },
+ "GET /api/creators/me": {
+  "callers": "Creator page",
+  "queries": "2–5 (suite)",
+  "cpuMs": 3,
+  "bytes": 205,
+  "verdict": "fine: rare"
+ },
+ "POST /api/creators/me": {
+  "callers": "Creator page",
+  "queries": "3 (suite)",
+  "cpuMs": 4,
+  "bytes": 155,
+  "verdict": "fine: rare"
+ },
+ "POST /api/creators/me/trybe": {
+  "callers": "Creator page",
+  "queries": "7 (suite)",
+  "cpuMs": 10,
+  "bytes": 146,
+  "verdict": "fine: rare"
+ },
+ "GET /api/creators/admin": {
+  "callers": "Admin, Creators",
+  "queries": "4 (suite)",
+  "cpuMs": 4,
+  "bytes": 3271,
+  "verdict": "fine: owner only; one call to Trybe per creator, kept for a while"
+ },
+ "GET /api/creators/admin/trybe-creators": {
+  "callers": "Admin, Creators",
+  "queries": "1 (suite)",
+  "cpuMs": 2,
+  "bytes": 43,
+  "verdict": "fine: owner only"
+ },
+ "POST /api/creators/admin/:userId/approve": {
+  "callers": "Admin, Creators",
+  "queries": "7 (suite)",
+  "cpuMs": 10,
+  "bytes": 195,
+  "verdict": "fine: owner only"
+ },
+ "POST /api/creators/admin/:userId/decline": {
+  "callers": "Admin, Creators",
+  "queries": "4 (suite)",
+  "cpuMs": 6,
+  "bytes": 175,
+  "verdict": "fine: owner only"
+ },
+ "POST /api/creators/admin/:userId/revoke": {
+  "callers": "Admin, Creators",
+  "queries": "6 (suite)",
+  "cpuMs": 8,
+  "bytes": 205,
+  "verdict": "fine: owner only"
+ },
+ "PUT /api/creators/admin/:userId/trybe": {
+  "callers": "Admin, Creators",
+  "queries": "3 (suite)",
+  "cpuMs": 4,
+  "bytes": 65,
+  "verdict": "fine: owner only"
+ },
+ "GET /api/creators/admin/:userId/trybe": {
+  "callers": "Admin, Creators",
+  "queries": "2 (suite)",
+  "cpuMs": 4,
+  "bytes": 29,
+  "verdict": "fine: owner only"
+ },
+ "POST /api/errors/client": {
+  "callers": "The app, when it crashes",
+  "queries": "from the code",
+  "verdict": "fine: one upsert, at most 10 a minute per account"
+ },
+ "GET /api/errors": {
+  "callers": "Admin, Errors",
+  "queries": "2",
+  "cpuMs": 5,
+  "bytes": 927,
+  "verdict": "fine: owner only"
+ },
+ "POST /api/feedback": {
+  "callers": "Feedback, on action",
+  "queries": "3 (suite)",
+  "cpuMs": 4,
+  "bytes": 33,
+  "verdict": "fine"
+ },
+ "GET /api/feedback": {
+  "callers": "Admin, Feedback",
+  "queries": "2",
+  "cpuMs": 5,
+  "bytes": 2,
+  "verdict": "fine: owner only"
+ },
+ "GET /api/feedback/unseen": {
+  "callers": "Admin, 1 per open",
+  "queries": "2",
+  "cpuMs": 3,
+  "bytes": 11,
+  "verdict": "fine: owner only"
+ },
+ "POST /api/feedback/:id/seen": {
+  "callers": "Admin, Feedback",
+  "queries": "from the code",
+  "verdict": "fine: owner only"
+ },
+ "POST /api/feedback/:id/task": {
+  "callers": "Admin, Feedback",
+  "queries": "11 (suite)",
+  "cpuMs": 31,
+  "bytes": 15,
+  "verdict": "fine: owner only"
+ },
+ "GET /api/fx": {
+  "callers": "Cash flow, Settings",
+  "queries": "2",
+  "cpuMs": 3,
+  "bytes": 82,
+  "verdict": "fine"
+ },
+ "POST /api/fx/refresh": {
+  "callers": "Settings, on action",
+  "queries": "from the code",
+  "verdict": "fine: rare; waits for the National Bank"
+ },
+ "POST /api/fx/backfill": {
+  "callers": "Admin, once",
+  "queries": "from the code",
+  "verdict": "PERF-078"
+ },
+ "GET /api/items": {
+  "callers": "Items",
+  "queries": "7",
+  "cpuMs": 8,
+  "bytes": 3237,
+  "verdict": "fine"
+ },
+ "GET /api/items/summary": {
+  "callers": "Home's card",
+  "queries": "6",
+  "cpuMs": 6,
+  "bytes": 212,
+  "verdict": "fine"
+ },
+ "GET /api/items/:id": {
+  "callers": "Items",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "POST /api/items": {
+  "callers": "Items, on action",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "PATCH /api/items/:id": {
+  "callers": "Items, on action",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "POST /api/items/:id/sold": {
+  "callers": "Items, on action",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "DELETE /api/items/:id": {
+  "callers": "Items, on action",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "GET /api/loans": {
+  "callers": "Loans, Items, Stocks",
+  "queries": "50",
+  "cpuMs": 40,
+  "bytes": 44011,
+  "verdict": "PERF-081"
+ },
+ "GET /api/loans/summary": {
+  "callers": "Loans, Items, Stocks",
+  "queries": "16",
+  "cpuMs": 11,
+  "bytes": 297,
+  "verdict": "PERF-081"
+ },
+ "POST /api/loans": {
+  "callers": "Loans, on action",
+  "queries": "from the code",
+  "verdict": "fine; PERF-081 for what is read after it"
+ },
+ "PUT /api/loans/priority": {
+  "callers": "Loans, on action",
+  "queries": "from the code",
+  "verdict": "fine; PERF-081 for what is read after it"
+ },
+ "GET /api/loans/:id": {
+  "callers": "A loan",
+  "queries": "14",
+  "cpuMs": 13,
+  "bytes": 14556,
+  "verdict": "fine; PERF-081"
+ },
+ "PATCH /api/loans/:id": {
+  "callers": "Loans, on action",
+  "queries": "from the code",
+  "verdict": "fine; PERF-081 for what is read after it"
+ },
+ "DELETE /api/loans/:id": {
+  "callers": "Loans, on action",
+  "queries": "from the code",
+  "verdict": "fine; PERF-081 for what is read after it"
+ },
+ "GET /api/loans/:id/payments": {
+  "callers": "A loan",
+  "queries": "4",
+  "cpuMs": 3,
+  "bytes": 2581,
+  "verdict": "fine"
+ },
+ "POST /api/loans/:id/payments": {
+  "callers": "Loans, on action",
+  "queries": "from the code",
+  "verdict": "fine; PERF-081 for what is read after it"
+ },
+ "PATCH /api/loans/payments/:paymentId": {
+  "callers": "Loans, on action",
+  "queries": "from the code",
+  "verdict": "fine; PERF-081 for what is read after it"
+ },
+ "DELETE /api/loans/payments/:paymentId": {
+  "callers": "Loans, on action",
+  "queries": "from the code",
+  "verdict": "fine; PERF-081 for what is read after it"
+ },
+ "GET /api/loans/:id/plans": {
+  "callers": "A loan",
+  "queries": "4",
+  "cpuMs": 5,
+  "bytes": 422,
+  "verdict": "fine"
+ },
+ "POST /api/loans/:id/plans": {
+  "callers": "Loans, on action",
+  "queries": "from the code",
+  "verdict": "fine; PERF-081 for what is read after it"
+ },
+ "PATCH /api/loans/plans/:planId": {
+  "callers": "Loans, on action",
+  "queries": "from the code",
+  "verdict": "fine; PERF-081 for what is read after it"
+ },
+ "DELETE /api/loans/plans/:planId": {
+  "callers": "Loans, on action",
+  "queries": "from the code",
+  "verdict": "fine; PERF-081 for what is read after it"
+ },
+ "POST /api/mcp/token": {
+  "callers": "Settings, Assistant, once",
+  "queries": "3",
+  "cpuMs": 3,
+  "bytes": 239,
+  "verdict": "fine"
+ },
+ "GET /api/mcp/oauth/status": {
+  "callers": "Settings, Assistant",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "POST /api/mcp/oauth/revoke": {
+  "callers": "Settings, Assistant",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "GET /api/mcp/tools": {
+  "callers": "Assistants, once per connection",
+  "queries": "0",
+  "cpuMs": 10,
+  "bytes": 62170,
+  "verdict": "fine: no query; 62 KB built per call (part 5 notes)"
+ },
+ "GET /api/mcp/openapi.json": {
+  "callers": "Assistants, once per connection",
+  "queries": "0",
+  "cpuMs": 1,
+  "bytes": 1783,
+  "verdict": "fine: no query; 62 KB built per call (part 5 notes)"
+ },
+ "POST /api/mcp/call": {
+  "callers": "An assistant, each action",
+  "queries": "13–39 (suite)",
+  "cpuMs": 22,
+  "bytes": 10275,
+  "verdict": "fine; PERF-002"
+ },
+ "GET /api/mcp/sse": {
+  "callers": "Old assistants",
+  "queries": "from the code",
+  "verdict": "fine: at most 10 held"
+ },
+ "ALL /api/mcp": {
+  "callers": "An assistant, each action",
+  "queries": "from the code",
+  "verdict": "fine; the list of tools is 288 KB and rebuilt per call (part 5 notes)"
+ },
+ "GET /api/page-assistant/caps": {
+  "callers": "Settings, Pages",
+  "queries": "2",
+  "cpuMs": 3,
+  "bytes": 85,
+  "verdict": "fine: rare"
+ },
+ "PUT /api/page-assistant/caps": {
+  "callers": "Settings, Pages",
+  "queries": "3 (suite)",
+  "cpuMs": 4,
+  "bytes": 85,
+  "verdict": "fine: rare"
+ },
+ "PUT /api/page-assistant/caps/:personId": {
+  "callers": "Settings, Pages",
+  "queries": "2 (suite)",
+  "cpuMs": 3,
+  "bytes": 23,
+  "verdict": "fine: rare"
+ },
+ "GET /api/page-assistant/overview": {
+  "callers": "Settings, Pages, every 60 s while open",
+  "queries": "9",
+  "cpuMs": 6,
+  "bytes": 28,
+  "verdict": "fine: rare screen"
+ },
+ "GET /api/page-assistant/upcoming": {
+  "callers": "Settings, Pages, every 60 s while open",
+  "queries": "8",
+  "cpuMs": 5,
+  "bytes": 12,
+  "verdict": "fine: rare screen"
+ },
+ "DELETE /api/page-assistant/scheduled/:id": {
+  "callers": "Settings, Pages",
+  "queries": "4 (suite)",
+  "cpuMs": 4,
+  "bytes": 18,
+  "verdict": "fine: rare"
+ },
+ "PUT /api/page-assistant/official": {
+  "callers": "Settings, Pages",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "GET /api/page-assistant/activity/:pageId": {
+  "callers": "Settings, Pages",
+  "queries": "7 (suite)",
+  "cpuMs": 8,
+  "bytes": 1055,
+  "verdict": "fine: rare"
+ },
+ "GET /api/personal": {
+  "callers": "Personal plans, Home's card",
+  "queries": "7",
+  "cpuMs": 5,
+  "bytes": 219,
+  "verdict": "fine"
+ },
+ "GET /api/personal/summary": {
+  "callers": "Personal plans, Home's card",
+  "queries": "6",
+  "cpuMs": 8,
+  "bytes": 175,
+  "verdict": "fine"
+ },
+ "POST /api/personal": {
+  "callers": "Personal plans, on action",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "PATCH /api/personal/:id": {
+  "callers": "Personal plans, on action",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "DELETE /api/personal/:id": {
+  "callers": "Personal plans, on action",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "GET /api/roadmap": {
+  "callers": "Admin, Roadmap",
+  "queries": "3",
+  "cpuMs": 3,
+  "bytes": 18818,
+  "verdict": "fine: owner only"
+ },
+ "POST /api/spending/ingest": {
+  "callers": "The owner's phone, each bank message",
+  "queries": "7",
+  "verdict": "PERF-074 (a slow hash where a fast one is enough)",
+  "cpuMs": 290,
+  "bytes": 113
+ },
+ "GET /api/spending": {
+  "callers": "Cash flow",
+  "queries": "14",
+  "cpuMs": 143,
+  "bytes": 106255,
+  "verdict": "PERF-081"
+ },
+ "GET /api/spending/day": {
+  "callers": "Cash flow",
+  "queries": "12",
+  "cpuMs": 118,
+  "bytes": 1155,
+  "verdict": "PERF-081"
+ },
+ "GET /api/spending/savings": {
+  "callers": "Cash flow",
+  "queries": "23",
+  "cpuMs": 114,
+  "bytes": 2358,
+  "verdict": "PERF-081"
+ },
+ "GET /api/spending/payments": {
+  "callers": "Cash flow",
+  "queries": "4",
+  "cpuMs": 47,
+  "bytes": 911944,
+  "verdict": "PERF-081"
+ },
+ "POST /api/spending/payments": {
+  "callers": "Cash flow, on action",
+  "queries": "from the code",
+  "verdict": "fine; PERF-081 for what is read after it"
+ },
+ "PATCH /api/spending/payments/:id": {
+  "callers": "Cash flow, on action",
+  "queries": "from the code",
+  "verdict": "fine; PERF-081 for what is read after it"
+ },
+ "DELETE /api/spending/payments/:id": {
+  "callers": "Cash flow, on action",
+  "queries": "from the code",
+  "verdict": "fine; PERF-081 for what is read after it"
+ },
+ "PUT /api/spending/payments/:id/decision": {
+  "callers": "Cash flow, on action",
+  "queries": "from the code",
+  "verdict": "fine; PERF-081 for what is read after it"
+ },
+ "POST /api/spending/payments/:id/promote": {
+  "callers": "Cash flow, on action",
+  "queries": "from the code",
+  "verdict": "fine; PERF-081 for what is read after it"
+ },
+ "PUT /api/spending/order": {
+  "callers": "Cash flow, on action",
+  "queries": "from the code",
+  "verdict": "fine; PERF-081 for what is read after it"
+ },
+ "GET /api/spending/suggestions": {
+  "callers": "Cash flow",
+  "queries": "16",
+  "cpuMs": 113,
+  "bytes": 18,
+  "verdict": "PERF-081"
+ },
+ "POST /api/spending/suggestions/:expenseId/accept": {
+  "callers": "Cash flow, on action",
+  "queries": "from the code",
+  "verdict": "fine; PERF-081 for what is read after it"
+ },
+ "POST /api/spending/suggestions/:expenseId/dismiss": {
+  "callers": "Cash flow, on action",
+  "queries": "from the code",
+  "verdict": "fine; PERF-081 for what is read after it"
+ },
+ "GET /api/spending/gaps": {
+  "callers": "Cash flow",
+  "queries": "5",
+  "cpuMs": 44,
+  "bytes": 2,
+  "verdict": "fine"
+ },
+ "GET /api/spending/tokens": {
+  "callers": "Settings",
+  "queries": "4",
+  "cpuMs": 3,
+  "bytes": 184,
+  "verdict": "fine"
+ },
+ "POST /api/spending/tokens": {
+  "callers": "Settings, once",
+  "queries": "4",
+  "cpuMs": 302,
+  "bytes": 239,
+  "verdict": "PERF-074"
+ },
+ "DELETE /api/spending/tokens/:id": {
+  "callers": "Settings",
+  "queries": "4",
+  "cpuMs": 3,
+  "bytes": 182,
+  "verdict": "fine"
+ },
+ "GET /api/stocks": {
+  "callers": "Stocks",
+  "queries": "20",
+  "cpuMs": 10,
+  "bytes": 366,
+  "verdict": "fine; PERF-081 (the same rows more than once)"
+ },
+ "GET /api/stocks/summary": {
+  "callers": "Stocks, Home's card",
+  "queries": "12",
+  "cpuMs": 9,
+  "bytes": 152,
+  "verdict": "fine"
+ },
+ "GET /api/stocks/positions": {
+  "callers": "Stocks, Home's card",
+  "queries": "8",
+  "cpuMs": 4,
+  "bytes": 2,
+  "verdict": "fine"
+ },
+ "GET /api/stocks/history/:symbol": {
+  "callers": "Stocks, Home's card",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "POST /api/stocks/history/:symbol": {
+  "callers": "Stocks, on action",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "POST /api/stocks/lots": {
+  "callers": "Stocks, on action",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "GET /api/stocks/lots": {
+  "callers": "Stocks, Home's card",
+  "queries": "4",
+  "cpuMs": 6,
+  "bytes": 2,
+  "verdict": "fine"
+ },
+ "PATCH /api/stocks/lots/:id": {
+  "callers": "Stocks, on action",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "POST /api/stocks/lots/:id/sell": {
+  "callers": "Stocks, on action",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "DELETE /api/stocks/lots/:id": {
+  "callers": "Stocks, on action",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "GET /api/stocks/targets": {
+  "callers": "Stocks, Home's card",
+  "queries": "4",
+  "cpuMs": 5,
+  "bytes": 2,
+  "verdict": "fine"
+ },
+ "PUT /api/stocks/targets": {
+  "callers": "Stocks, on action",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "DELETE /api/stocks/targets/:symbol": {
+  "callers": "Stocks, on action",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "PUT /api/stocks/quote": {
+  "callers": "Stocks, on action",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "POST /api/stocks/refresh": {
+  "callers": "Stocks, on action",
+  "queries": "from the code",
+  "verdict": "fine: rare; waits for Finnhub"
+ },
+ "POST /api/stocks/refresh-fundamentals/:symbol": {
+  "callers": "Stocks, on action",
+  "queries": "from the code",
+  "verdict": "fine: rare; waits for Finnhub"
+ },
+ "GET /api/stocks/espp": {
+  "callers": "Stocks, Home's card",
+  "queries": "4",
+  "cpuMs": 3,
+  "bytes": 2,
+  "verdict": "fine"
+ },
+ "GET /api/stocks/espp/projection": {
+  "callers": "Stocks, Home's card",
+  "queries": "4",
+  "cpuMs": 5,
+  "bytes": 2,
+  "verdict": "fine"
+ },
+ "PUT /api/stocks/espp": {
+  "callers": "Stocks, on action",
+  "queries": "from the code",
+  "verdict": "fine"
+ },
+ "GET /api/sync-health": {
+  "callers": "Admin",
+  "queries": "2",
+  "cpuMs": 3,
+  "bytes": 236,
+  "verdict": "fine: owner only"
+ },
+ "POST /api/sync-health/device": {
+  "callers": "The phone, once a day",
+  "queries": "2 (suite)",
+  "cpuMs": 3,
+  "bytes": 0,
+  "verdict": "fine"
+ },
+ "GET /api/team/board": {
+  "callers": "The team board",
+  "queries": "7",
+  "cpuMs": 8,
+  "bytes": 8769,
+  "verdict": "fine: team only; reads every task and its commits"
+ },
+ "GET /api/team/tasks/:ref": {
+  "callers": "The team board, on action",
+  "queries": "7 (suite)",
+  "cpuMs": 7,
+  "bytes": 915,
+  "verdict": "fine: team only"
+ },
+ "POST /api/team/tasks": {
+  "callers": "The team board, on action",
+  "queries": "9 (suite)",
+  "cpuMs": 8,
+  "bytes": 519,
+  "verdict": "fine: team only"
+ },
+ "POST /api/team/tasks/:ref/move": {
+  "callers": "The team board, on action",
+  "queries": "5–9 (suite)",
+  "cpuMs": 7,
+  "bytes": 11,
+  "verdict": "fine: team only"
+ },
+ "PATCH /api/team/tasks/:ref": {
+  "callers": "The team board, on action",
+  "queries": "9–12 (suite)",
+  "cpuMs": 8,
+  "bytes": 660,
+  "verdict": "fine: team only"
+ },
+ "DELETE /api/team/tasks/:ref": {
+  "callers": "The team board, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "POST /api/team/tasks/:ref/comments": {
+  "callers": "The team board, on action",
+  "queries": "12 (suite)",
+  "cpuMs": 14,
+  "bytes": 765,
+  "verdict": "fine: team only"
+ },
+ "POST /api/team/bugs": {
+  "callers": "The team board, on action",
+  "queries": "13 (suite)",
+  "cpuMs": 10,
+  "bytes": 563,
+  "verdict": "fine: team only"
+ },
+ "POST /api/team/epics": {
+  "callers": "The team board, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "PUT /api/team/epics/:id": {
+  "callers": "The team board, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "GET /api/team/integrations": {
+  "callers": "The team board, on action",
+  "queries": "2",
+  "cpuMs": 3,
+  "bytes": 112,
+  "verdict": "fine: team only"
+ },
+ "POST /api/team/integrations/github": {
+  "callers": "The team board, on action",
+  "queries": "2 (suite)",
+  "cpuMs": 18,
+  "bytes": 61,
+  "verdict": "fine: team only"
+ },
+ "DELETE /api/team/integrations/:which": {
+  "callers": "The team board, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "PUT /api/team/integrations/render/key": {
+  "callers": "The team board, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "GET /api/team/integrations/render/services": {
+  "callers": "Admin, once",
+  "queries": "from the code",
+  "verdict": "PERF-083 (no time limit)"
+ },
+ "PUT /api/team/integrations/render/service": {
+  "callers": "The team board, on action",
+  "queries": "from the code",
+  "verdict": "fine: team only"
+ },
+ "POST /api/team/github": {
+  "callers": "GitHub, each push and run",
+  "queries": "4 (suite)",
+  "cpuMs": 4,
+  "bytes": 11,
+  "verdict": "fine"
+ },
+ "GET /api/themes": {
+  "callers": "Admin, Themes",
+  "queries": "3",
+  "cpuMs": 3,
+  "bytes": 2498,
+  "verdict": "fine: rare"
+ },
+ "POST /api/themes": {
+  "callers": "Admin, Themes",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "PATCH /api/themes/:id": {
+  "callers": "Admin, Themes",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "DELETE /api/themes/:id": {
+  "callers": "Admin, Themes",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "POST /api/themes/:id/activate": {
+  "callers": "Admin, Themes",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "GET /api/usage": {
+  "callers": "Admin, Numbers",
+  "queries": "12",
+  "cpuMs": 8,
+  "bytes": 4079,
+  "verdict": "PERF-075"
+ },
+ "POST /api/public/visit": {
+  "callers": "A visitor, once per visit",
+  "queries": "1 (suite)",
+  "cpuMs": 2,
+  "bytes": 0,
+  "verdict": "fine"
+ },
+ "GET /api/verification": {
+  "callers": "Verification",
+  "queries": "4",
+  "cpuMs": 5,
+  "bytes": 30,
+  "verdict": "fine: rare"
+ },
+ "POST /api/verification": {
+  "callers": "Verification",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "DELETE /api/verification": {
+  "callers": "Verification",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "GET /api/verification/admin": {
+  "callers": "Verification",
+  "queries": "2",
+  "cpuMs": 2,
+  "bytes": 2,
+  "verdict": "fine: rare"
+ },
+ "PUT /api/verification/admin/:userId": {
+  "callers": "Verification",
+  "queries": "from the code",
+  "verdict": "fine: rare"
+ },
+ "DELETE /api/verification/admin/:userId": {
+  "callers": "Verification",
+  "queries": "from the code",
+  "verdict": "fine: rare"
  }
 }

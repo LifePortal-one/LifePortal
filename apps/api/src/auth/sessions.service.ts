@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import type { AuthSessionInfo, RefreshRefusal } from '@life-portal/shared-types';
 import { AuthSessionRecord, type SessionRevokeReason } from './schemas/auth-session.schema';
+import { liveSessions } from './live-sessions';
 import { pairId, refreshFailure, type SessionState } from './session-rules';
 
 
@@ -56,7 +57,11 @@ export class SessionsService {
       },
       { projection: { _id: 1 } },
     );
-    if (rotated) return null;
+    if (rotated) {
+      // LP-382: the next request must read `pendingPair`, not the kept answer.
+      liveSessions.drop(input.userId, input.id);
+      return null;
+    }
 
     const state = await this.sessions
       .findOne(filter)
@@ -71,7 +76,10 @@ export class SessionsService {
         { $set: { tokenHash: input.nextHash, rotatedAt: now, lastUsedAt: now, expiresAt: input.expiresAt, pendingPair: pairId(input.nextHash) } },
         { projection: { _id: 1 } },
       );
-      if (reissued) return null;
+      if (reissued) {
+        liveSessions.drop(input.userId, input.id);
+        return null;
+      }
       await this.revoke(input.userId, input.id, 'replay');
       return 'REFRESH_REUSED';
     }
@@ -80,20 +88,26 @@ export class SessionsService {
   }
 
   /**
-   * Whether an access token's session is still signed in. One indexed read per request. LP-382:
-   * the first use of an access token from the newest pair (`pid`) clears `pendingPair`, so from
-   * then on the token it replaced is a replay again. One write per rotation, never awaited.
+   * Whether an access token's session is still signed in. Asked by every request, so a live answer
+   * is kept for half a minute (`live-sessions.ts`); whatever ends a session forgets it at once.
+   *
+   * LP-382: the first use of an access token from the newest pair (`pid`) clears `pendingPair`,
+   * so from then on the token it replaced is a replay again: one write per rotation, never
+   * awaited. A session whose pair is still unused is not kept, so that first use reaches here.
    */
-  async isLive(userId: string, id: string, pid?: string, now = new Date()): Promise<boolean> {
+  async isLive(userId: string, id: string, now = new Date(), pid?: string): Promise<boolean> {
     if (!Types.ObjectId.isValid(id) || !Types.ObjectId.isValid(userId)) return false;
+    if (liveSessions.has(userId, id, now.getTime())) return true;
+    const asked = liveSessions.generation();
     const found = await this.sessions
       .findOne({ _id: id, userId, revokedAt: null, expiresAt: { $gt: now } })
-      .select('pendingPair')
-      .lean<{ pendingPair?: string }>();
+      .select('expiresAt pendingPair')
+      .lean<{ expiresAt: Date; pendingPair?: string }>();
     if (!found) return false;
-    if (pid && found.pendingPair === pid) {
+    if (found.pendingPair && pid === found.pendingPair) {
       void this.sessions.updateOne({ _id: id, userId, pendingPair: pid }, { $unset: { pendingPair: 1 } }).catch(() => undefined);
     }
+    if (!found.pendingPair || pid === found.pendingPair) liveSessions.remember(userId, id, found.expiresAt.getTime(), now.getTime(), asked);
     return true;
   }
 
@@ -115,6 +129,7 @@ export class SessionsService {
   async revoke(userId: string, id: string, reason: SessionRevokeReason): Promise<void> {
     if (!Types.ObjectId.isValid(id)) return;
     await this.sessions.updateOne({ _id: id, userId, revokedAt: null }, { $set: { revokedAt: new Date(), revokedReason: reason } });
+    liveSessions.forget(userId);
   }
 
   /** Ends one of your own sessions; another account's id is simply not found. */
@@ -124,6 +139,7 @@ export class SessionsService {
       { _id: id, userId, revokedAt: null },
       { $set: { revokedAt: new Date(), revokedReason: 'revoked' } },
     );
+    liveSessions.forget(userId);
     if (result.matchedCount === 0) throw new NotFoundException('That session was not found.');
   }
 
@@ -132,6 +148,7 @@ export class SessionsService {
     const filter: Record<string, unknown> = { userId, revokedAt: null };
     if (keepId && Types.ObjectId.isValid(keepId)) filter['_id'] = { $ne: new Types.ObjectId(keepId) };
     const result = await this.sessions.updateMany(filter, { $set: { revokedAt: new Date(), revokedReason: reason } });
+    liveSessions.forget(userId);
     return result.modifiedCount;
   }
 }

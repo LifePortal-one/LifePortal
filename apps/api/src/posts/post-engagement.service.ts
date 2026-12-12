@@ -19,6 +19,7 @@ import {
   type PostPage,
 } from '@life-portal/shared-types';
 import type { ActivityRow } from '@life-portal/shared-domain';
+import type { PostAuthor } from '@life-portal/shared-types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PostsService } from './posts.service';
 import { assertFreeId, withId } from '../common/client-id';
@@ -209,7 +210,7 @@ export class PostEngagementService implements OnModuleInit {
 
   /** Tells the post's owner. Not awaited by callers, and never throws. */
   private notifyOwner(
-    post: FoodPost,
+    post: { id: string; ownerId: string; title: string },
     userId: string,
     actorName: string,
     extra:
@@ -219,11 +220,11 @@ export class PostEngagementService implements OnModuleInit {
   ) {
     void this.notifications.notify({
       ...extra,
-      recipientId: post.author.userId,
+      recipientId: post.ownerId,
       actorId: userId,
       actorName,
       targetId: post.id,
-      postTitle: post.title || post.contentLabel,
+      ...(post.title ? { postTitle: post.title } : {}),
     });
   }
   private async counts(
@@ -246,6 +247,11 @@ export class PostEngagementService implements OnModuleInit {
   async attach(userId: string, page: PostPage): Promise<PostPage> {
     const ids = [...new Set(page.posts.map((post) => post.id))];
     if (!ids.length) return page;
+    const counts = await this.countsOf(userId, ids);
+    return { ...page, posts: page.posts.map((post) => ({ ...post, engagement: counts.get(post.id) })) };
+  }
+  private async countsOf(userId: string, ids: string[]): Promise<Map<string, PostEngagement>> {
+    if (!ids.length) return new Map();
     const [likes, comments, mine, reposts] = await Promise.all([
       this.likes.aggregate<{ _id: string; n: number }>([{ $match: { postId: { $in: ids } } }, { $group: { _id: '$postId', n: { $sum: 1 } } }]),
       this.comments.aggregate<{ _id: string; n: number }>([{ $match: { postId: { $in: ids }, deleted: false } }, { $group: { _id: '$postId', n: { $sum: 1 } } }]),
@@ -255,18 +261,25 @@ export class PostEngagementService implements OnModuleInit {
     const likeCount = new Map(likes.map((row) => [row._id, row.n]));
     const commentCount = new Map(comments.map((row) => [row._id, row.n]));
     const liked = new Set(mine.map((row) => row.postId));
-    return {
-      ...page,
-      posts: page.posts.map((post) => ({
-        ...post,
-        engagement: {
-          likeCount: likeCount.get(post.id) ?? 0,
-          commentCount: commentCount.get(post.id) ?? 0,
-          liked: liked.has(post.id),
-          ...(reposts.get(post.id) ?? { repostCount: 0, reposted: false }),
+    return new Map(
+      ids.map((id) => [
+        id,
+        {
+          likeCount: likeCount.get(id) ?? 0,
+          commentCount: commentCount.get(id) ?? 0,
+          liked: liked.has(id),
+          ...(reposts.get(id) ?? { repostCount: 0, reposted: false }),
         },
-      })),
-    };
+      ]),
+    );
+  }
+  /**
+   * LP-373: the counts of several posts at once, for the cards on screen: only for those the
+   * viewer may read now; the others are left out, as if each had been refused.
+   */
+  async statsOf(userId: string, postIds: string[]): Promise<{ posts: Record<string, PostEngagement> }> {
+    const readable = await this.posts.readableAmong(userId, postIds);
+    return { posts: Object.fromEntries(await this.countsOf(userId, [...readable])) };
   }
   async stats(userId: string, postId: string) {
     // LP-156: only whether the viewer may read it (the same check as opening it), not the whole
@@ -276,7 +289,7 @@ export class PostEngagementService implements OnModuleInit {
   }
   /** LP-40: who liked a post, as this viewer may see them (`PostLikers`). */
   async likers(viewerId: string, postId: string, before?: string): Promise<PostLikers> {
-    const post = await this.posts.detail(viewerId, postId);
+    const post = await this.posts.assertReadable(viewerId, postId);
     if (before && !isValidObjectId(before)) throw new BadRequestException('Invalid cursor.');
     const [rows, total] = await Promise.all([
       this.likes
@@ -289,22 +302,22 @@ export class PostEngagementService implements OnModuleInit {
     const page = rows.slice(0, LIKERS_PAGE);
     const ids = page.map((row) => row.userId);
     const [connections, discoverable, pages, cards] = await Promise.all([
-      Promise.all(ids.map((id) => (id === viewerId ? null : this.graph.between(viewerId, id)))),
+      this.graph.betweenMany(viewerId, ids),
       this.social.discoverableIds(ids),
       this.social.pagesAmong(ids),
       this.social.authors(ids),
     ]);
     const people: PostLikers['people'] = [];
     let hidden = 0;
-    page.forEach((row, index) => {
-      const connection = connections[index];
+    page.forEach((row) => {
+      const connection = connections.get(row.userId);
       const card = cards.get(row.userId);
       const friend = connection?.state === 'accepted';
       // Blocked either way, or gone: never named, whoever asks.
       const shown =
         card &&
         !connection?.blockedBy.length &&
-        (post.isOwner || row.userId === viewerId || friend || discoverable.has(row.userId) || pages.has(row.userId));
+        (post.ownerId === viewerId || row.userId === viewerId || friend || discoverable.has(row.userId) || pages.has(row.userId));
       if (shown) people.push({ ...card, ...(friend ? { friend: true as const } : {}) });
       else hidden += 1;
     });
@@ -312,7 +325,7 @@ export class PostEngagementService implements OnModuleInit {
   }
 
   async setLike(userId: string, postId: string, liked: boolean) {
-    const post = await this.posts.detail(userId, postId);
+    const post = await this.posts.assertReadable(userId, postId);
     if (liked) {
       try {
         const result = await this.likes.updateOne(
@@ -331,7 +344,7 @@ export class PostEngagementService implements OnModuleInit {
     } else {
       const removed = await this.likes.deleteOne({ postId, userId });
       // LP-196: the like's notification goes from the owner's phone too.
-      if (removed?.deletedCount) void this.notifications.retract({ type: 'postLike', recipientId: post.author.userId, actorId: userId, targetId: post.id });
+      if (removed?.deletedCount) void this.notifications.retract({ type: 'postLike', recipientId: post.ownerId, actorId: userId, targetId: post.id });
     }
     return this.counts(userId, postId);
   }
@@ -340,12 +353,12 @@ export class PostEngagementService implements OnModuleInit {
       const { post, created } = await this.posts.repost(userId, postId);
       if (created) {
         const actor = await this.social.postAuthor(userId);
-        if (actor) this.notifyOwner(post, userId, actor.displayName, { type: 'postRepost' });
+        if (actor) this.notifyOwner({ id: post.id, ownerId: post.author.userId, title: post.title || post.contentLabel || '' }, userId, actor.displayName, { type: 'postRepost' });
       }
     } else {
       await this.posts.unrepost(userId, postId);
-      const post = await this.posts.detail(userId, postId).catch(() => null);
-      if (post) void this.notifications.retract({ type: 'postRepost', recipientId: post.author.userId, actorId: userId, targetId: post.id });
+      const post = await this.posts.assertReadable(userId, postId).catch(() => null);
+      if (post) void this.notifications.retract({ type: 'postRepost', recipientId: post.ownerId, actorId: userId, targetId: post.id });
     }
     return this.counts(userId, postId);
   }
@@ -354,7 +367,9 @@ export class PostEngagementService implements OnModuleInit {
     viewerId: string,
     owner: boolean,
   ): Promise<PostComment> {
-    const author = await this.social.postAuthor(row.userId);
+    return this.commentOf(row, (await this.social.postAuthor(row.userId)) ?? undefined, viewerId, owner);
+  }
+  private commentOf(row: PostCommentRecord & { _id: unknown }, author: PostAuthor | undefined, viewerId: string, owner: boolean): PostComment {
     return {
       id: String(row._id),
       text: row.text,
@@ -369,27 +384,28 @@ export class PostEngagementService implements OnModuleInit {
       ...(row.byPerson ? { byPerson: true } : {}),
     };
   }
-  /** Comments the viewer may see: not from someone blocked either way. */
-  private async visibleTo(rows: (PostCommentRecord & { _id: unknown })[], viewerId: string, owner: boolean): Promise<PostComment[]> {
+  /**
+   * Comments the viewer may see: not from someone blocked either way. Five reads for any number of
+   * comments (LP-373); `blocked` when the caller has already asked who is.
+   */
+  private async visibleTo(all: (PostCommentRecord & { _id: unknown })[], viewerId: string, owner: boolean, blocked?: string[]): Promise<PostComment[]> {
+    if (!all.length) return [];
+    const hidden = new Set(blocked ?? (await this.graph.blockedUserIds(viewerId)));
+    const rows = all.filter((row) => row.userId === viewerId || !hidden.has(row.userId));
     const ids = rows.map((row) => String(row._id));
-    const [counts, mine] = ids.length
+    const [counts, mine, authors] = ids.length
       ? await Promise.all([
           this.commentLikes.aggregate<{ _id: string; n: number }>([{ $match: { commentId: { $in: ids } } }, { $group: { _id: '$commentId', n: { $sum: 1 } } }]),
           this.commentLikes.find({ commentId: { $in: ids }, userId: viewerId }).select('commentId').lean(),
+          this.social.authors([...new Set(rows.map((row) => row.userId))]),
         ])
-      : [[], []];
+      : [[], [], new Map<string, PostAuthor>()];
     const countOf = new Map(counts.map((row) => [row._id, row.n]));
     const liked = new Set(mine.map((row) => row.commentId));
-    const shown = await Promise.all(
-      rows.map(async (row) => {
-        if (row.userId !== viewerId && (await this.graph.between(viewerId, row.userId))?.blockedBy.length) return null;
-        const dto = await this.commentDto(row, viewerId, owner);
-        const id = String(row._id);
-        const shown: PostComment = { ...dto, likeCount: countOf.get(id) ?? 0, liked: liked.has(id) };
-        return shown;
-      }),
-    );
-    return shown.filter((row): row is PostComment => row !== null);
+    return rows.map((row) => {
+      const id = String(row._id);
+      return { ...this.commentOf(row, authors.get(row.userId), viewerId, owner), likeCount: countOf.get(id) ?? 0, liked: liked.has(id) };
+    });
   }
 
   /**
@@ -397,7 +413,7 @@ export class PostEngagementService implements OnModuleInit {
    * it has and its newest ones, so a thread can be shown without asking for every reply.
    */
   async list(userId: string, postId: string, before?: string, limit = COMMENTS_MORE): Promise<PostCommentsPage> {
-    const post = await this.posts.detail(userId, postId);
+    const isOwner = (await this.posts.assertReadable(userId, postId)).ownerId === userId;
     if (before && !isValidObjectId(before)) throw new BadRequestException('Invalid comment cursor.');
     const size = Math.min(Math.max(1, Math.floor(limit) || COMMENTS_MORE), COMMENTS_PAGE_MAX);
     const rows = await this.comments
@@ -414,21 +430,30 @@ export class PostEngagementService implements OnModuleInit {
         { $match: { postId, deleted: false, parentId: { $in: ids }, ...(blocked.length ? { userId: { $nin: blocked } } : {}) } },
         { $group: { _id: '$parentId', n: { $sum: 1 } } },
       ]),
-      Promise.all(ids.map((id) => this.comments.find({ postId, deleted: false, parentId: id }).sort({ _id: -1 }).limit(REPLIES_FIRST).lean())),
+      // The newest replies of each, in one read.
+      ids.length
+        ? this.comments.aggregate<{ _id: string; rows: (PostCommentRecord & { _id: unknown })[] }>([
+            { $match: { postId, deleted: false, parentId: { $in: ids } } },
+            { $sort: { _id: -1 } },
+            { $group: { _id: '$parentId', rows: { $firstN: { input: '$$ROOT', n: REPLIES_FIRST } } } },
+          ])
+        : [],
     ]);
     const countOf = new Map(counts.map((row) => [row._id, row.n]));
-    const comments = await this.visibleTo(page, userId, post.isOwner);
+    const repliesOf = new Map(newest.map((group) => [group._id, group.rows] as const));
+    // Comments and their replies together, so the authors and likes are read once for all.
+    const shown = new Map((await this.visibleTo([...page, ...newest.flatMap((group) => group.rows)], userId, isOwner, blocked)).map((row) => [row.id, row]));
+    const comments = page.flatMap((row) => shown.get(String(row._id)) ?? []);
     for (const comment of comments) {
-      const index = ids.indexOf(comment.id);
       comment.replyCount = countOf.get(comment.id) ?? 0;
-      comment.replies = (await this.visibleTo(newest[index] ?? [], userId, post.isOwner)).reverse();
+      comment.replies = (repliesOf.get(comment.id) ?? []).flatMap((row) => shown.get(String(row._id)) ?? []).reverse();
     }
     return { comments, ...(rows.length > size ? { nextCursor: String(page[page.length - 1]._id) } : {}) };
   }
 
   /** The replies under one comment, newest first, `limit` at a time. */
   async replies(userId: string, postId: string, commentId: string, before?: string, limit = REPLIES_MORE): Promise<PostCommentsPage> {
-    const post = await this.posts.detail(userId, postId);
+    const isOwner = (await this.posts.assertReadable(userId, postId)).ownerId === userId;
     if (!isValidObjectId(commentId) || (before && !isValidObjectId(before))) throw new BadRequestException('Invalid comment cursor.');
     const size = Math.min(Math.max(1, Math.floor(limit) || REPLIES_MORE), COMMENTS_PAGE_MAX);
     const rows = await this.comments
@@ -438,12 +463,13 @@ export class PostEngagementService implements OnModuleInit {
       .lean();
     const page = rows.slice(0, size);
     return {
-      comments: await this.visibleTo(page, userId, post.isOwner),
+      comments: await this.visibleTo(page, userId, isOwner),
       ...(rows.length > size ? { nextCursor: String(page[page.length - 1]._id) } : {}),
     };
   }
   async add(userId: string, postId: string, text: string, requestId: string, id?: string, parentId?: string, options: { byHand?: boolean } = {}) {
-    const post = await this.posts.detail(userId, postId);
+    const post = await this.posts.assertReadable(userId, postId);
+    const isOwner = post.ownerId === userId;
     // A reply answers a comment on this post that is still there. Answering a reply lands under
     // the same top-level comment: one level, never a tree.
     let parent: { id: string; userId: string } | undefined;
@@ -487,7 +513,7 @@ export class PostEngagementService implements OnModuleInit {
       const commentId = String(row._id);
       this.notifyOwner(post, userId, actor.displayName, { type: 'postComment', commentText: value, commentId });
       // The person answered hears about it too, unless they are the post's owner (told above).
-      if (parent && parent.userId !== userId && parent.userId !== post.author.userId)
+      if (parent && parent.userId !== userId && parent.userId !== post.ownerId)
         void this.notifications.notify({
           type: 'commentReply',
           recipientId: parent.userId,
@@ -498,7 +524,7 @@ export class PostEngagementService implements OnModuleInit {
           commentId,
         });
     }
-    return this.commentDto(row, userId, post.isOwner);
+    return this.commentDto(row, userId, isOwner);
   }
 
   /**
@@ -506,25 +532,25 @@ export class PostEngagementService implements OnModuleInit {
    * reply count, and the reply itself when the link is to a reply. 404 when it is gone or hidden.
    */
   async thread(userId: string, postId: string, commentId: string): Promise<PostComment> {
-    const post = await this.posts.detail(userId, postId);
+    const isOwner = (await this.posts.assertReadable(userId, postId)).ownerId === userId;
     const gone = () => new NotFoundException({ code: 'COMMENT_GONE', message: 'That comment is no longer there.' });
     const target = isValidObjectId(commentId) ? await this.comments.findOne({ _id: commentId, postId, deleted: false }).lean() : null;
     if (!target) throw gone();
     const top = target.parentId ? await this.comments.findOne({ _id: target.parentId, postId, deleted: false }).lean() : target;
     if (!top) throw gone();
-    const [thread] = await this.visibleTo([top], userId, post.isOwner);
+    const blocked = await this.graph.blockedUserIds(userId);
+    const [thread] = await this.visibleTo([top], userId, isOwner, blocked);
     if (!thread) throw gone();
     const replies = target.parentId
       ? [target]
       : await this.comments.find({ postId, deleted: false, parentId: String(top._id) }).sort({ _id: -1 }).limit(REPLIES_FIRST).lean();
-    const blocked = await this.graph.blockedUserIds(userId);
     thread.replyCount = await this.comments.countDocuments({
       postId,
       deleted: false,
       parentId: String(top._id),
       ...(blocked.length ? { userId: { $nin: blocked } } : {}),
     });
-    thread.replies = (await this.visibleTo(replies, userId, post.isOwner)).reverse();
+    thread.replies = (await this.visibleTo(replies, userId, isOwner, blocked)).reverse();
     if (target.parentId && !thread.replies.length) throw gone();
     return thread;
   }
@@ -534,7 +560,7 @@ export class PostEngagementService implements OnModuleInit {
    * is removed or either side blocked the other.
    */
   async setCommentLike(userId: string, postId: string, commentId: string, liked: boolean): Promise<{ likeCount: number; liked: boolean }> {
-    const post = await this.posts.detail(userId, postId);
+    const post = await this.posts.assertReadable(userId, postId);
     const gone = () => new NotFoundException({ code: 'COMMENT_GONE', message: 'That comment is no longer there.' });
     const comment = isValidObjectId(commentId) ? await this.comments.findOne({ _id: commentId, postId, deleted: false }).lean() : null;
     if (!comment) {
@@ -571,20 +597,21 @@ export class PostEngagementService implements OnModuleInit {
   }
 
   async remove(userId: string, postId: string, commentId: string) {
-    const post = await this.posts.detail(userId, postId);
+    const post = await this.posts.assertReadable(userId, postId);
+    const isOwner = post.ownerId === userId;
     if (!isValidObjectId(commentId))
       throw new NotFoundException('Comment not found.');
-    const removing = await this.comments.findOne({ _id: commentId, postId, deleted: false, ...(!post.isOwner ? { userId } : {}) }).lean();
+    const removing = await this.comments.findOne({ _id: commentId, postId, deleted: false, ...(!isOwner ? { userId } : {}) }).lean();
     const result = await this.comments.updateOne(
       {
         _id: commentId,
         postId,
         deleted: false,
-        ...(!post.isOwner ? { userId } : {}),
+        ...(!isOwner ? { userId } : {}),
       },
       { $set: { deleted: true, text: '' } },
     );
-    if (result.matchedCount && removing && post.author) void this.retractComment(post.author.userId, post.id, removing);
+    if (result.matchedCount && removing) void this.retractComment(post.ownerId, post.id, removing);
     // A removed comment takes its replies with it.
     if (result.matchedCount) await this.comments.updateMany({ postId, parentId: commentId, deleted: false }, { $set: { deleted: true, text: '' } });
     if (!result.matchedCount) {
@@ -593,7 +620,7 @@ export class PostEngagementService implements OnModuleInit {
         _id: commentId,
         postId,
         deleted: true,
-        ...(!post.isOwner ? { userId } : {}),
+        ...(!isOwner ? { userId } : {}),
       });
       if (!gone) throw new NotFoundException('Comment not found.');
     }

@@ -16,11 +16,33 @@ import { AccessService } from '../access/access.module';
 import { NutritionService } from '../nutrition/nutrition.service';
 import { CatalogueService } from './catalogue.service';
 import { TrainingProfileService } from './profile.service';
+import type { SharedProgress } from './progress.service';
 import type { SetRow } from './set-row';
 import { WorkoutExercise, WorkoutSession, WorkoutSet , NOT_IMPORTED } from './training.schemas';
 
 type SessionRow = Pick<WorkoutSession, 'day' | 'startedAt'> & { _id: unknown };
 type ExerciseRow = Pick<WorkoutExercise, 'machineId'> & { _id: unknown; snapshot?: { measure?: string } };
+
+/** The loaded sets that counted by the end of this workout, as the domain reads them. */
+function setsBy(own: SharedProgress, until: { day: string; startedAt: Date }, weighIns: Parameters<typeof bodyWeightOn>[0]): RankSet[] {
+  return own.sets.flatMap((set): RankSet[] => {
+    const done = own.sessions.get(set.sessionId);
+    if (!done?.counts || done.day > until.day || (done.day === until.day && done.startedAt.getTime() > until.startedAt.getTime())) return [];
+    return [
+      {
+        id: set.id,
+        sessionId: set.sessionId,
+        day: set.day,
+        type: set.type,
+        reps: set.reps,
+        weightGrams: set.weightGrams,
+        assistGrams: set.assistGrams,
+        body: bodyWeightOn(weighIns, set.day),
+        machine: own.machines.has(own.rows.get(set.id)?.workoutExerciseId ?? ''),
+      },
+    ];
+  });
+}
 
 /**
  * Strength ranks (issue #5b), behind `trainingRanks`. Every read recomputes the rank from the
@@ -148,24 +170,45 @@ export class TrainingRankService {
   }
 
   /**
-   * Issue #25: one exercise's rank as of a finished workout, without and with that workout's sets.
-   * Only sessions done by then count (a later workout on the same day is left out), and the
-   * benchmark is the one that applied on that day. No feature check: the recap has done it.
+   * Issue #25: its exercises' ranks as of a finished workout, without and with that workout's sets,
+   * in the order asked. Only sessions done by then count (a later workout on the same day is left
+   * out), and the benchmark is the one that applied on that day. LP-374: the sets come from the
+   * `progress` the workout itself was read with. No feature check: the recap has done it.
    */
   async aroundSession(
     userId: string,
-    exerciseId: string,
+    exerciseIds: string[],
     session: { id: string; day: string; startedAt: Date },
-  ): Promise<{ before: ExerciseRankView; after: ExerciseRankView; name: string } | undefined> {
-    const exercise = await this.catalogue.readable(userId, exerciseId, { includeArchived: true }).catch(() => undefined);
-    if (!exercise) return undefined;
+    progress: ReadonlyMap<string, SharedProgress>,
+  ): Promise<({ before: ExerciseRankView; after: ExerciseRankView; name: string } | undefined)[]> {
+    if (!exerciseIds.length) return [];
+    const [catalogue, profile, weighIns] = await Promise.all([
+      this.catalogue.readableMany(userId, exerciseIds),
+      this.profiles.read(userId),
+      this.nutrition.weighInsUpTo(userId, session.day),
+    ]);
+    return Promise.all(
+      exerciseIds.map(async (exerciseId) => {
+        const exercise = catalogue.get(exerciseId);
+        return exercise && this.aroundOne(userId, exercise, session, profile.rankStandards, weighIns, progress.get(`${exerciseId}:${exercise.measure}`));
+      }),
+    );
+  }
+
+  private async aroundOne(
+    userId: string,
+    exercise: Awaited<ReturnType<CatalogueService['readable']>>,
+    session: { id: string; day: string; startedAt: Date },
+    standards: RankStandards | undefined,
+    weighIns: Parameters<typeof bodyWeightOn>[0],
+    own: SharedProgress | undefined,
+  ) {
+    const exerciseId = String(exercise._id);
     const measure = exercise.measure as Measure;
     const seedKey = exercise.userId ? undefined : exercise.seedKey;
-    const [profile, sets] = await Promise.all([
-      this.profiles.read(userId),
-      this.load(userId, exerciseId, measure, session.day, undefined, session),
-    ]);
-    const input = { exerciseId, seedKey, measure, standards: profile.rankStandards, today: session.day };
+    // The catalogue's measure changed since this workout: its sets were not loaded under it.
+    const sets = own ? setsBy(own, session, weighIns) : await this.load(userId, exerciseId, measure, session.day, undefined, session);
+    const input = { exerciseId, seedKey, measure, standards, today: session.day };
     return {
       before: exerciseRank({ ...input, sets: sets.filter((set) => set.sessionId !== session.id) }),
       after: exerciseRank({ ...input, sets }),

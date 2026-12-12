@@ -250,7 +250,7 @@ function WorldFoodsCard() {
         </Status>
         {data.everyday.missing.length > 0 && (
           <p className="text-xs text-ink-muted">
-            Not among the basic foods yet: {data.everyday.missing.join(', ')}. They are tried again every hour, and when the USDA import finishes.
+            Not among the basic foods yet: {data.everyday.missing.join(', ')}. They are tried again when the USDA import runs.
           </p>
         )}
         <button

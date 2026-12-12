@@ -2,7 +2,7 @@
 
 import clsx from 'clsx';
 import { useState } from 'react';
-import { mutate } from 'swr';
+import { mutate } from '../../lib/mutate';
 import { ClipboardList, Clock, Copy, Dumbbell, Trophy } from 'lucide-react';
 import {
   PLAN_LIMITS,

@@ -8,11 +8,72 @@ User-visible changes. Newest first.
   signed you out (it looked like a stolen sign-in). Now the app is signed in again instead
   (LP-382).
 
+## 2026-12-12: The app does less work for every tap
+
+- Every request is lighter: the sign-in check, the feature switches, settings and the food profile no
+  longer cost database work each time, and training figures are no longer copied for every reader.
+  Signing out, on one device or all of them, still works at once (LP-372).
+- For You, Following, Explore, search, comments and the list of who liked a post ask the database two
+  to five times less, however many people wrote them. The counts under posts arrive with the feed and
+  are refreshed together, once a minute, instead of each card asking for its own (LP-373).
+- Workouts: starting one, logging a set, pausing and finishing are much lighter, and cost the same
+  with nine exercises as with two. "Syncing" ends as soon as the set is saved. An open workout is no
+  longer asked for every ten seconds: your other phone, or a set from the lock screen, tells the app
+  when something changed (LP-374).
+- Portals open faster: a portal reads only what it shows, where it used to build its owner's whole
+  Home. A portal opened without an account is prepared once a minute for all its visitors, and still
+  hides at once what its owner hides. Home, the phone's widgets and the list of pages to follow ask
+  for less too, and screens no longer ask again every 30 seconds while nothing happens (LP-375).
+
+## 2026-12-12: Food → Today reads better on a phone
+
+- In a meal's line, a letter and its number stay together: when the line is too long, "F 8g" moves
+  down whole instead of leaving "F" behind (LP-368).
+- What your targets still need reads as a sentence: "your sex, a weigh-in, your height and your date
+  of birth", here and under You (LP-369).
+
+## 2026-12-12: Corrected everyday foods stay corrected
+
+- A name, photo or "checked" mark the admin or an assistant corrects on an everyday food now stays.
+  Before, an hourly job put the list's own version back (LP-370).
+- The server starts with less to do: it no longer asks for the exchange rates of past weekends each
+  time (LP-371).
+
+## 2026-12-12: "Delivered" means delivered
+
+- "Delivered" under a message you sent now appears only when the message's own notification went out
+  to the other person's phone, or their app has read it in. It used to appear for any notification
+  they were sent, such as a like on one of their posts, even one that failed (LP-367).
+
+## 2026-12-12: Screens show what is true now, and Home keeps your place
+
+- Liking a post opened from Home shows at once and stays. Before, the heart could jump back.
+- After you log a meal, Home shows the new calories when you return to it, also within half a
+  minute.
+- Coming back to Home, or to Search's posts, leaves the feed where you were. After 15 minutes away
+  it starts again from the top with new posts; pull down to refresh it sooner.
+- Opening the app from a notification, a link or a widget is lighter: it loads that screen only, and
+  the tabs behind it when you open them (LP-364).
+
+## 2026-12-12: "Log it again" counts foods properly
+
+- A recipe with a single food reads "1 food" there, not "1 items"; larger ones say "2 foods", as in
+  the day's meals (LP-363).
+- Logging such a recipe says "1 food, logged at 100% of the recipe. You can change it after.",
+  without "each" and "any one of them" (LP-365).
+- The card no longer promises "in one tap": a recipe first asks how much and which meal (LP-366).
+
+## 2026-12-12: A friend's training week starts on Monday
+
+- The bars under "This week" in Training on a portal run from Monday to Sunday, like the workouts
+  and the streak beside them. They used to show the last seven days (LP-362).
+
 ## 2026-12-12: Saving works when the phone's storage stops answering
 
 - When the iPhone app comes back from the background and its storage stops answering, a meal, a
   set or a post is now sent straight to the server instead of failing with "This phone's storage
   is not answering". That message now shows only when the phone is offline as well (LP-359).
+- The first save after that no longer waits about 13 seconds: it is sent after 3 (LP-361).
 - On coming back, the app also restarts its page on its own to get working storage again, unless
   something is being written or a window is open.
 - Developer: Menu → Sync health shows how often devices' storage stalled, how often saves went

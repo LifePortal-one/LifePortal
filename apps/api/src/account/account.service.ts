@@ -10,6 +10,7 @@ import { accountDeletedEmail } from '../auth/emails';
 import { RATE_RULES } from '../auth/security/rate-limit-rules';
 import { SecurityService, type RequestContext } from '../auth/security/security.service';
 import { StorageService } from '../storage/storage.module';
+import { liveSessions } from '../auth/live-sessions';
 import { ACCOUNT_PLAN, FILE_COLLECTIONS } from './account-plan';
 import { revokeAppleIdentity } from '../auth/apple/apple-auth.service';
 
@@ -158,7 +159,10 @@ export class AccountService {
     const userId = link ? String(link['userId']) : '';
     if (!userId) return;
     await this.security.record('apple_notice', {}, userId, notice.type);
-    const endSessions = () => this.store.updateMany('auth_sessions', { userId, revokedAt: null }, { $set: { revokedAt: new Date(), revokedReason: 'revoked' } });
+    const endSessions = async () => {
+      await this.store.updateMany('auth_sessions', { userId, revokedAt: null }, { $set: { revokedAt: new Date(), revokedReason: 'revoked' } });
+      liveSessions.forget(userId);
+    };
     if (notice.type === 'email-disabled' || notice.type === 'email-enabled') {
       await this.store.updateMany('user_identities', { _id: link['_id'] }, notice.type === 'email-disabled' ? { $set: { emailForwardingOff: true } } : { $unset: { emailForwardingOff: '' } });
       return;
@@ -222,6 +226,7 @@ export class AccountService {
     for (const collection of ['auth_sessions', 'mcp_oauth_credentials', 'ingest_tokens', 'push_devices', 'auth_email_tokens']) {
       await this.store.deleteMany(collection, { userId });
     }
+    liveSessions.forget(userId);
 
     // 3. What other people's records hold of this account.
     const postIds = (await this.store.find('food_posts', { userId })).map((row) => String(row['_id']));

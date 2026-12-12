@@ -1,4 +1,4 @@
-import { copyOf, perRequest } from '../common/request-memo';
+import { perRequest } from '../common/request-memo';
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
@@ -51,13 +51,39 @@ export interface ExerciseProgress {
   sets: ProgressSet[];
   byId: Map<string, ProgressSet>;
   rows: Map<string, SetRow>;
-  sessions: Map<string, { day: string; startedAt: Date }>;
+  sessions: Map<string, ProgressSession>;
   marks: Map<string, RecordKind[]>;
   /**
    * Sets of this exercise logged under another measure (the catalogue changed how it is logged).
    * They stay in their workouts as logged, and are not counted here.
    */
   otherMeasureSets: number;
+  /** The workout exercises logged on a private machine (before #14): a rank marks their sets. */
+  machines: Set<string>;
+}
+
+/** A workout as progress reads it; `counts`: finished here, not imported, so a rank may use it. */
+export interface ProgressSession {
+  day: string;
+  startedAt: Date;
+  counts: boolean;
+}
+
+/** What progress reads of a set: its values and what `toSet` returns, not its bookkeeping. */
+const SET_FIELDS =
+  'sessionId workoutExerciseId exerciseId order type reps weightGrams assistGrams durationSeconds distanceMeters rpe restSeconds loggedAt version';
+
+/** `ExerciseProgress` as `load()` hands it out: shared with the rest of the request, so read-only. */
+export interface SharedProgress {
+  readonly measure: Measure;
+  readonly sets: readonly Readonly<ProgressSet>[];
+  readonly byId: ReadonlyMap<string, Readonly<ProgressSet>>;
+  readonly rows: ReadonlyMap<string, Readonly<SetRow>>;
+  readonly sessions: ReadonlyMap<string, Readonly<ProgressSession>>;
+  readonly marks: ReadonlyMap<string, readonly RecordKind[]>;
+  readonly otherMeasureSets: number;
+  /** The workout exercises logged on a private machine (before #14): a rank marks their sets. */
+  readonly machines: ReadonlySet<string>;
 }
 
 /**
@@ -87,11 +113,13 @@ export class ProgressService {
   async load(
     userId: string,
     wanted: { exerciseId: string; measure: Measure }[],
-  ): Promise<Map<string, ExerciseProgress>> {
+  ): Promise<ReadonlyMap<string, SharedProgress>> {
     if (!wanted.length) return new Map();
     // LP-325: the portal's records, level and ranks ask for the same lifts; one read per GET request.
-    const key = wanted.map((item) => `${item.exerciseId}/${item.measure}`).join(',');
-    return copyOf(await perRequest(`progress:${userId}:${key}`, () => this.read(userId, wanted)));
+    const key = wanted.map((item) => `${item.exerciseId}/${item.measure}`).sort().join(',');
+    // LP-372: shared, not copied (the copy was a quarter of the API's CPU): the type is read-only,
+    // so a caller that tried to change it would not compile.
+    return perRequest(`progress:${userId}:${key}`, () => this.read(userId, wanted));
   }
 
   private async read(
@@ -103,19 +131,25 @@ export class ProgressService {
     const [workoutExercises, rows] = await Promise.all([
       this.workoutExercises
         .find({ userId, exerciseId: { $in: exerciseIds } })
-        .select('_id snapshot.measure')
+        .select('_id snapshot.measure machineId')
         .lean<ExerciseRow[]>(),
-      this.sets.find({ userId, exerciseId: { $in: exerciseIds } }).lean<SetRow[]>(),
+      this.sets.find({ userId, exerciseId: { $in: exerciseIds } }).select(SET_FIELDS).lean<SetRow[]>(),
     ]);
+    const machines = new Set(workoutExercises.filter((row) => row.machineId).map((row) => String(row._id)));
     const measureOf = new Map(workoutExercises.map((row) => [String(row._id), row.snapshot?.measure as Measure]));
     const sessionIds = [...new Set(rows.map((row) => row.sessionId))];
     const sessionRows = sessionIds.length
       ? await this.sessions
           .find({ userId, _id: { $in: sessionIds } })
-          .select('day startedAt')
+          .select('day startedAt status imported.source')
           .lean<SessionRow[]>()
       : [];
-    const sessions = new Map(sessionRows.map((row) => [String(row._id), { day: row.day, startedAt: row.startedAt }]));
+    const sessions = new Map(
+      sessionRows.map((row): [string, ProgressSession] => [
+        String(row._id),
+        { day: row.day, startedAt: row.startedAt, counts: row.status === 'finished' && !row.imported },
+      ]),
+    );
     const latestDay = sessionRows.reduce((max, row) => (row.day > max ? row.day : max), '');
     const weighIns: BodyWeight[] =
       latestDay && wanted.some((item) => NEEDS_BODY_WEIGHT.has(item.measure))
@@ -156,6 +190,7 @@ export class ProgressService {
         byId: new Map(sets.map((set) => [set.id, set])),
         rows: new Map(mine.map(({ row }) => [String(row._id), row])),
         sessions,
+        machines,
         marks: personalRecords(measure, sets).marks,
         otherMeasureSets: rows.filter(
           (row) =>
@@ -177,14 +212,14 @@ export class ProgressService {
     setId: string,
   ): Promise<{ records: RecordKind[]; effectiveLoad?: SetLoad }> {
     const progress = (await this.load(userId, [{ exerciseId, measure }])).get(`${exerciseId}:${measure}`);
-    return { records: progress?.marks.get(setId) ?? [], ...ProgressService.loadField(progress, setId) };
+    return { records: [...(progress?.marks.get(setId) ?? [])], ...ProgressService.loadField(progress, setId) };
   }
 
   /**
    * `{effectiveLoad}` for a bodyweight or assisted set with a weigh-in on or before its day, else
    * `{}`: a plain weight × reps set's load is its weight, and without a weigh-in there is none.
    */
-  static loadField(progress: ExerciseProgress | undefined, setId: string): { effectiveLoad?: SetLoad } {
+  static loadField(progress: SharedProgress | undefined, setId: string): { effectiveLoad?: SetLoad } {
     if (!progress || !NEEDS_BODY_WEIGHT.has(progress.measure)) return {};
     const set = progress.byId.get(setId);
     const load = set && effectiveLoadGrams(progress.measure, set, set.body);
@@ -192,7 +227,7 @@ export class ProgressService {
   }
 
   /** The best estimate among one session's sets of an exercise. */
-  static sessionOneRepMax(progress: ExerciseProgress | undefined, sessionId: string): OneRepMaxEstimate | undefined {
+  static sessionOneRepMax(progress: SharedProgress | undefined, sessionId: string): OneRepMaxEstimate | undefined {
     if (!progress) return undefined;
     return bestOneRepMax(progress.measure, progress.sets.filter((set) => set.sessionId === sessionId));
   }
@@ -229,7 +264,7 @@ export class ProgressService {
       sets: group.sets.flatMap((set) => {
         const row = progress?.rows.get(set.id);
         return row
-          ? [{ ...toSet(row), records: progress?.marks.get(set.id) ?? [], ...ProgressService.loadField(progress, set.id) }]
+          ? [{ ...toSet(row), records: [...(progress?.marks.get(set.id) ?? [])], ...ProgressService.loadField(progress, set.id) }]
           : [];
       }),
       bestSetId: bestSetOf(measure, group.sets),

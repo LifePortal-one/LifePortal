@@ -1,0 +1,130 @@
+import { randomUUID } from 'node:crypto';
+import type { Page } from '@playwright/test';
+import { account, type Account, call, expect, signIn, test } from '../support';
+
+/** LP-364: what is on screen is fresh, and what is not on screen asks for nothing. */
+
+/** The API reads the page sent since the last call to `take()`, without their query. */
+function reads(page: Page) {
+  let paths: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (request.method() === 'GET' && url.pathname.startsWith('/api/')) paths.push(url.pathname.slice(4));
+  });
+  return { take: () => paths.splice(0), clear: () => void (paths = []) };
+}
+const post = (who: Account, caption: string) =>
+  call<{ id: string }>(who, 'POST', '/posts', { requestId: randomUUID(), title: '', caption, audience: 'public' });
+const tab = (page: Page, href: string) => page.locator(`nav[aria-label="Main navigation"] a[href="${href}"]`).filter({ visible: true }).first();
+
+test('a like stays on a post opened from Home', async ({ page }) => {
+  const ana = await account('Ana');
+  const mine = await post(ana, 'LP-364: like me');
+  await signIn(page, ana);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Following' }).or(page.getByRole('tab', { name: 'Following' })).first().click();
+  await expect(page.getByText('LP-364: like me').filter({ visible: true }).first()).toBeVisible();
+  // Home has read this post's counts itself, so it is the first reader of them.
+  const like = () => page.locator('button[aria-pressed]').filter({ hasText: /^\s*Like/, visible: true }).first();
+  await like().click();
+  await expect(like()).toHaveAttribute('aria-pressed', 'true');
+  await page.locator(`a[href="/posts/${mine.id}"]`).filter({ visible: true }).first().click();
+  await expect(page).toHaveURL(/\/posts\//);
+  await expect(like()).toHaveAttribute('aria-pressed', 'true');
+  const sent = page.waitForResponse((response) => response.request().method() === 'DELETE' && response.url().includes('/like'));
+  await like().click();
+  await sent;
+  // It went back to "liked" once the server had answered.
+  await page.waitForTimeout(1500);
+  await expect(like()).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('Home shows a meal logged a moment ago', async ({ page }) => {
+  const ana = await account('Ana');
+  await call(ana, 'POST', '/nutrition/foods', { name: 'E2E rice', unit: 'g', servingSize: 100, entryMode: 'per_100', energyKcal: 321, proteinMg: 7000, carbMg: 70000, fatMg: 1000 });
+  await signIn(page, ana);
+  await page.goto('/');
+  const open = page.getByRole('link', { name: /Food/ }).filter({ visible: true }).first();
+  await expect(open).toBeVisible();
+  await page.waitForTimeout(1500);
+  await open.click();
+  await expect(page).toHaveURL(/\/nutrition/);
+  const log = page.getByRole('button', { name: 'Log food' }).filter({ visible: true }).first();
+  await log.click();
+  const sheet = page.getByRole('dialog').first();
+  await sheet.getByRole('combobox', { name: 'Search foods' }).fill('E2E rice');
+  await page.getByRole('option', { name: /E2E rice/ }).first().click();
+  const saved = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/nutrition/entries'));
+  await page.getByRole('button', { name: 'Record meal' }).filter({ visible: true }).first().click();
+  await saved;
+  await tab(page, '/').click();
+  // Home's own panel: Food, still on screen for a moment, shows the same figure.
+  await expect(page).toHaveURL(/:\d+\/$/);
+  await expect(page.locator('[data-tab-panel]:not([inert])').getByText('321').filter({ visible: true }).first()).toBeVisible();
+});
+
+test('a start on a screen that is not a tab leaves the tabs alone', async ({ page }) => {
+  const ana = await account('Ana');
+  await signIn(page, ana);
+  const seen = reads(page);
+  await page.goto('/nutrition');
+  await expect(page.getByRole('button', { name: 'Log food' }).filter({ visible: true }).first()).toBeVisible();
+  await page.waitForTimeout(3500);
+  const asked = seen.take();
+  for (const path of ['/messages/conversations', '/posts/explore', '/posts/for-you', '/social/connections', '/dashboard']) expect(asked).not.toContain(path);
+  // A tab opened now reads what it waited for.
+  await tab(page, '/').click();
+  await expect.poll(() => seen.take().includes('/dashboard') || undefined).toBe(true);
+});
+
+test('Home keeps its place in the feed, and asks little, after half a minute away', async ({ page }) => {
+  const ana = await account('Ana');
+  // For You shows people who chose to be found, at most two posts of one person on a page.
+  for (let at = 0; at < 10; at += 1) {
+    const writer = await account(`Writer ${at}`);
+    await call(writer, 'PUT', '/social/me', { username: `w-${randomUUID().slice(0, 8)}`, displayName: `Writer ${at}`, bio: '', discoverable: true });
+    for (let each = 0; each < 3; each += 1) await post(writer, `LP-364 feed ${at * 3 + each}`);
+  }
+  await page.clock.install();
+  await signIn(page, ana);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'For You' }).or(page.getByRole('tab', { name: 'For You' })).first().click();
+  const cards = page.locator('[data-tab-panel]:not([inert]) article').filter({ hasText: /LP-364 feed \d+/ });
+  await expect(cards.first()).toBeVisible();
+  const first = await cards.count();
+  await expect
+    .poll(async () => {
+      await page.mouse.wheel(0, 1500);
+      await page.waitForTimeout(150);
+      return cards.count();
+    })
+    .toBeGreaterThan(first);
+  await page.waitForTimeout(800);
+  const loaded = await cards.count();
+  const at = await page.evaluate(() => Math.round(window.scrollY));
+  const captions = await cards.allInnerTexts();
+
+  const seen = reads(page);
+  await tab(page, '/profile').click();
+  await expect(page).toHaveURL(/\/profile/);
+  await page.clock.fastForward(40_000);
+  await page.waitForTimeout(500);
+  seen.clear();
+  await tab(page, '/').click();
+  await page.waitForTimeout(1500);
+  const asked = seen.take();
+  expect(asked).not.toContain('/posts/for-you');
+  expect(asked.filter((path) => path.endsWith('/engagement')).length).toBeLessThanOrEqual(4);
+  expect(await cards.count()).toBe(loaded);
+  expect((await cards.allInnerTexts()).map((text) => text.match(/LP-364 feed \d+/)?.[0])).toEqual(captions.map((text) => text.match(/LP-364 feed \d+/)?.[0]));
+  expect(Math.abs((await page.evaluate(() => window.scrollY)) - at)).toBeLessThan(30);
+
+  // A quarter of an hour later it begins again from the top.
+  await tab(page, '/profile').click();
+  await expect(page).toHaveURL(/\/profile/);
+  await page.clock.fastForward(16 * 60_000);
+  seen.clear();
+  await tab(page, '/').click();
+  await expect.poll(() => seen.take().includes('/posts/for-you') || undefined).toBe(true);
+  expect(await page.evaluate(() => window.scrollY)).toBeLessThan(30);
+});

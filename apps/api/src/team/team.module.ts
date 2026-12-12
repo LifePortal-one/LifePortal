@@ -99,6 +99,7 @@ export class TeamTaskRecord {
   updatedAt?: Date;
 }
 export const TeamTaskSchema = SchemaFactory.createForClass(TeamTaskRecord);
+TeamTaskSchema.index({ foundInId: 1 }, { sparse: true });
 
 @Schema({ collection: 'team_task_comments', timestamps: true })
 export class TeamCommentRecord {

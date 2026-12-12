@@ -16,7 +16,7 @@ const USER = 'aaaaaaaaaaaaaaaaaaaaaaaa';
 function fixture(
   options: {
     user?: { cohort?: string; featureOverrides?: object; suspendedAt?: Date; kind?: 'page' } | null;
-    policy?: { overrides: object } | null;
+    policy?: { cohort?: string; overrides: object } | null;
     developerUserId?: string;
   } = {},
 ) {
@@ -29,11 +29,17 @@ function fixture(
     find: jest.fn(),
   };
   const policies = {
-    findOne: jest
-      .fn()
-      .mockReturnValue({ lean: jest.fn().mockResolvedValue(options.policy ?? null) }),
     findOneAndUpdate: jest.fn(),
-    find: jest.fn(),
+    // Every group holds the same policy here, unless a test says which group it is.
+    find: jest.fn().mockReturnValue({
+      lean: jest.fn().mockResolvedValue(
+        !options.policy
+          ? []
+          : options.policy.cohort
+            ? [options.policy]
+            : ['internal', 'production'].map((cohort) => ({ cohort, overrides: options.policy?.overrides })),
+      ),
+    }),
   };
   const config = {
     developerUserId:
@@ -59,10 +65,11 @@ describe('feature access resolution', () => {
   it('turns measurement on for the developer only with the internal group (#11)', async () => {
     const f = fixture({
       user: { cohort: 'production', featureOverrides: { forYouMetrics: true } },
-      policy: { overrides: { forYouMetrics: true } },
+      policy: { cohort: 'internal', overrides: { forYouMetrics: true } },
     });
     expect((await f.service.forUser(DEV)).access.forYouMetrics).toBe(true);
-    expect(f.policies.findOne).toHaveBeenCalledWith({ cohort: 'internal' });
+    const elsewhere = fixture({ user: { cohort: 'production' }, policy: { cohort: 'production', overrides: { forYouMetrics: true } } });
+    expect((await elsewhere.service.forUser(DEV)).access.forYouMetrics).toBe(false);
     const off = fixture({ user: { cohort: 'production', featureOverrides: { forYouMetrics: true } } });
     // The developer's own stored overrides are not used; only the internal policy is.
     expect((await off.service.forUser(DEV)).access.forYouMetrics).toBe(false);
@@ -131,6 +138,37 @@ describe('feature access resolution', () => {
       ForbiddenException,
     );
     await expect(f.service.require(USER, 'nutrition')).resolves.toBeUndefined();
+  });
+});
+
+describe('what is kept between reads (LP-372)', () => {
+  it('reads the group policies once a minute and the account every time', async () => {
+    jest.useFakeTimers();
+    try {
+      const f = fixture({ user: { cohort: 'production' }, policy: { overrides: { money: true } } });
+      await Promise.all([f.service.forUser(USER), f.service.forUser(USER)]);
+      await f.service.forUser(USER);
+      expect(f.policies.find).toHaveBeenCalledTimes(1);
+      expect(f.users.findById).toHaveBeenCalledTimes(3);
+      jest.advanceTimersByTime(60_001);
+      await f.service.forUser(USER);
+      expect(f.policies.find).toHaveBeenCalledTimes(2);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it('follows a switch the admin saves at once, and never keeps a failed read', async () => {
+    const f = fixture({ user: { cohort: 'production' }, policy: { overrides: { money: false } } });
+    expect((await f.service.forUser(USER)).access.money).toBe(false);
+    f.policies.find.mockReturnValue({ lean: jest.fn().mockResolvedValue([{ cohort: 'production', overrides: { money: true } }]) });
+    await f.service.updatePolicy(DEV, { cohort: 'production', overrides: { money: true } });
+    expect((await f.service.forUser(USER)).access.money).toBe(true);
+
+    const down = fixture({ user: { cohort: 'production' } });
+    down.policies.find.mockReturnValueOnce({ lean: jest.fn().mockRejectedValue(new Error('down')) });
+    await expect(down.service.forUser(USER)).rejects.toThrow('down');
+    await expect(down.service.forUser(USER)).resolves.toBeDefined();
   });
 });
 

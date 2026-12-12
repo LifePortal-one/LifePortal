@@ -93,8 +93,8 @@ Enabling one category does not reveal another. Food database publishing is indep
 sharing, but either-direction blocking also removes foods from browse/count/import endpoints.
 Already imported independent food copies remain the recipient's data.
 
-Social browser reads include an explicit browser-local nutrition day and poll visible pages
-periodically, revalidating on focus. Every API read checks current flags/relationships/privacy;
+Social browser reads include an explicit browser-local nutrition day. They are read when a screen
+opens, when the app comes back, when pulled and after what the person does; there is no timer (LP-375). Every API read checks current flags/relationships/privacy;
 privacy changes cannot erase information already seen, but later reads return only current access.
 
 ## UI
@@ -133,7 +133,17 @@ opens on its posts. The tab bar says "Portal". A portal's address is
   Nothing else is reachable. The web (`components/public-portal.tsx`) shows it and covers the
   page with a join popup once the visitor scrolls past it or taps another tab; sign-in and
   sign-up come back to the portal (`lib/next-path.ts`, same-app paths only).
-- Tested in `integration/public-portal.integration.ts` and the screen test.
+- **Kept for a minute (LP-375).** Anyone may ask for this as often as they like, so the widgets are
+  built once a minute per portal and day (`SharedWidgetsService.forPublic`, in memory, at most 500,
+  shared while being built). Who may see it, what is public and every sharing switch inside Food and
+  Training are read on **every** visit, and a copy made under other choices is never used: hiding
+  something shows at once, and only the figures can be a minute old. A new sharing switch must be
+  part of `choices` there (Food's are picked up by their `share` prefix, Training's in
+  `TrainingPortalService.sharing()`). `today` may be at most a day from the server's. One address
+  gets 60 visits a minute, then 429 (`AddressLimit`, in memory); the other two open reads have no
+  such limit because our own web server asks for them, from one address for everybody.
+- Tested in `integration/public-portal.integration.ts`, `integration/portal-reads.integration.ts`
+  and the screen test.
 
 **Widgets (slice 2, reworked the same day).** The Portal tab and the visitor's view draw each
 shared module as a read-only widget in Home's glass look (`components/portal-grid.tsx`). The grid
@@ -154,8 +164,8 @@ shared, targets only with targets shared. Tested in `integration/portal-widgets.
 
 **Same card as Home (2026-11-26).** A portal widget two squares tall or more is Home's own widget
 component (`HomeWidget` with `readOnly`: no links, no quick action, no menu), fed by Home's own
-card: `DashboardService.portalCards()` builds the owner's dashboard and returns the cards of the
-modules the viewer may see, without `quickAction` or `alert`. Training's card needs workouts
+card: `DashboardService.portalCards()` builds only the cards of the modules the viewer may see
+(`build(…, only)`, LP-375; nothing else of the owner's is read), without `quickAction` or `alert`. Training's card needs workouts
 shared and carries its record only with records shared; Food's card is made in the browser from
 its shared parts. One square tall shows the card's first figure as a line; one square wide is the
 icon. The folder still shows the module's shared detail; making it the module's own screens in

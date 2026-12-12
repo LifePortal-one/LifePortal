@@ -117,7 +117,9 @@ export function LogRecipeSheet({
             {kcal.toLocaleString('en-GB')} kcal · P {grams(meal.totals.proteinMg)} g · C {grams(meal.totals.carbMg)} g · F {grams(meal.totals.fatMg)} g
           </p>
           <p className="mt-0.5 text-xs text-ink-muted">
-            {meal.components.length} {meal.components.length === 1 ? 'food' : 'foods'}, each logged at {Math.round(share * 100)}% of the recipe. You can change any one of them after.
+            {meal.components.length === 1
+              ? `1 food, logged at ${Math.round(share * 100)}% of the recipe. You can change it after.`
+              : `${meal.components.length} foods, each logged at ${Math.round(share * 100)}% of the recipe. You can change any one of them after.`}
           </p>
         </div>
         {problem && <p className="text-xs text-warning">{problem}</p>}

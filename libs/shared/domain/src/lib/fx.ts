@@ -45,6 +45,16 @@ export function ratePointFor(
 }
 
 /**
+ * Whether the archive already knows what was published for `day`: a point of its own, or a day the
+ * bank answered with an earlier one (a weekend, a holiday). Unlike `ratePointFor`, a gap nobody
+ * asked about is not known.
+ */
+export function rateKnownOn(history: FxRateHistory | null | undefined, day: string): boolean {
+  const target = toDay(day);
+  return !!history?.points?.some((point) => toDay(point.date) <= target && target <= toDay(point.until ?? point.date));
+}
+
+/**
  * Expands one day's base-quoted rates into the flat `FROM_TO` table `convertCents` reads,
  * cross rates included.
  *

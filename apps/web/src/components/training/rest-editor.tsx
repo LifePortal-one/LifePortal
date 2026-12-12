@@ -2,7 +2,7 @@
 
 import clsx from 'clsx';
 import { useState } from 'react';
-import { mutate } from 'swr';
+import { mutate } from '../../lib/mutate';
 import { PLAN_LIMITS, type PlanDetail, type SessionDetail, type SessionExercise } from '@life-portal/shared-types';
 import { Input, Modal } from '../ui';
 import { api, ApiError, NetworkError } from '../../lib/api';

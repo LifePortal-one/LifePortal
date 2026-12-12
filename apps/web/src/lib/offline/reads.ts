@@ -7,6 +7,7 @@ import { waitForOfflineCache } from './runtime';
 import { keptSeen, seenReadKey } from './seen-reads';
 import { nativePlatform } from '../native';
 import { setFromDevice } from './device-copies';
+import { readEngagement } from '../engagement';
 
 /**
  * Which reads are kept on the device for offline use (specs 028 and 029), and under what cache
@@ -86,6 +87,15 @@ export function offlineReadKey(path: string): string | undefined {
   return undefined;
 }
 
+/**
+ * LP-374: keeps what a screen now shows for `path` (a write's answer put into it), so the copy used
+ * without a connection is not older than the screen. Only for the plainly listed reads.
+ */
+export function keepAnswer(path: string, data: unknown): void {
+  const key = NUTRITION_DAY.test(path) ? undefined : offlineReadKey(path);
+  if (key) void waitForOfflineCache().then((cache) => cache?.put(key, data ?? null)).catch(() => undefined);
+}
+
 export { isDeviceCopy, oldestDeviceCopy, onDeviceCopies, forgetDeviceCopies } from './device-copies';
 
 /**
@@ -100,7 +110,7 @@ export async function getWithOfflineCopy<T>(path: string): Promise<T> {
   const filtered = offlineReadKey(path) || seen ? undefined : filteredRead(path);
   const key = offlineReadKey(path) ?? seen ?? filtered?.key;
   try {
-    const data = await api.get<T>(path);
+    const data = (await (readEngagement(path) ?? api.get<T>(path))) as T;
     setFromDevice(path, undefined);
     if (seen && !offlineReadKey(path)) {
       void waitForOfflineCache()

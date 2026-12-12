@@ -16,6 +16,8 @@ import { api, externalApiUrl, tokens } from './api';
 export type LiveEvent =
   | { type: 'chat'; conversationId: string }
   | { type: 'activity' }
+  /** This person's workout changed, perhaps on another of their devices (LP-374). */
+  | { type: 'training' }
   /** Someone you chat with came online or went away (both of you show it). */
   | { type: 'presence'; userId: string; online: boolean }
   /** The other member is typing in this conversation. */
@@ -84,7 +86,7 @@ async function open() {
     const data = event as { type?: string; conversationId?: string; userId?: string; online?: boolean };
     let out: LiveEvent | undefined;
     if (data.type === 'chat' && typeof data.conversationId === 'string') out = { type: 'chat', conversationId: data.conversationId };
-    else if (data.type === 'activity') out = { type: 'activity' };
+    else if (data.type === 'activity' || data.type === 'training') out = { type: data.type };
     else if (data.type === 'presence' && typeof data.userId === 'string') out = { type: 'presence', userId: data.userId, online: data.online === true };
     else if (data.type === 'typing' && typeof data.conversationId === 'string') out = { type: 'typing', conversationId: data.conversationId };
     if (out) for (const listener of listeners) listener(out);

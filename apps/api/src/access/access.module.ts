@@ -1,4 +1,4 @@
-import { perRequest } from '../common/request-memo';
+import { forgetAccess, perRequestAlways } from '../common/request-memo';
 import {
   BadRequestException,
   Body,
@@ -108,6 +108,8 @@ class UpdateAccessDto {
   @Type(() => FeatureOverridesDto)
   overrides!: FeatureOverridesDto;
 }
+const POLICIES_FOR_MS = 60_000;
+
 @Injectable()
 export class AccessService {
   constructor(
@@ -118,15 +120,38 @@ export class AccessService {
   ) {}
   async forUser(userId: string) {
     // LP-325: guards and every widget of a screen ask this; one read per GET request.
-    const found = await perRequest(`access:${userId}`, () => this.readAccess(userId));
+    // LP-372: and per write, which asks for the same accounts again in its notifications.
+    const found = await perRequestAlways(`access:${userId}`, () => this.readAccess(userId));
     return { ...found, access: { ...found.access } };
   }
 
+  /**
+   * LP-372: the groups' switches, one small row per group, kept for a minute and read again as
+   * soon as one is saved here. What belongs to one account (its group, its own switches, a
+   * suspension) is still read on every request.
+   */
+  private async policyMap(): Promise<Map<string, Partial<FeatureAccess> | undefined>> {
+    if (this.keptPolicies && Date.now() - this.keptPolicies.at < POLICIES_FOR_MS) return this.keptPolicies.rows;
+    const asked = { at: Date.now(), rows: this.readPolicies() };
+    this.keptPolicies = asked;
+    asked.rows.catch(() => {
+      if (this.keptPolicies === asked) this.keptPolicies = undefined;
+    });
+    return asked.rows;
+  }
+
+  private keptPolicies?: { at: number; rows: Promise<Map<string, Partial<FeatureAccess> | undefined>> };
+
+  private async readPolicies() {
+    const rows = await this.policies.find().lean();
+    return new Map(rows.map((row) => [row.cohort as string, row.overrides as Partial<FeatureAccess> | undefined]));
+  }
+
   private async readAccess(userId: string) {
-    const user = await this.users
-      .findById(userId)
-      .select('cohort featureOverrides suspendedAt disabledAt kind')
-      .lean();
+    const [user, policies] = await Promise.all([
+      this.users.findById(userId).select('cohort featureOverrides suspendedAt disabledAt kind').lean(),
+      this.policyMap(),
+    ]);
     if (!user) throw new UnauthorizedException('Account not found.');
     const cohort: UserCohort | 'developer' =
       userId === this.config.developerUserId
@@ -137,15 +162,13 @@ export class AccessService {
     // Spec 049: the team group has the developer's features: no policy of its own, and the
     // default-off ones follow the internal group's switch.
     const likeDeveloper = cohort === 'developer' || cohort === 'team';
-    const policy = await this.policies
-      .findOne({ cohort: likeDeveloper ? 'internal' : cohort })
-      .lean();
+    const policy = policies.get(likeDeveloper ? 'internal' : cohort);
     const overrides =
       likeDeveloper
         ? Object.fromEntries(
-            DEFAULT_OFF_FEATURES.map((id) => [id, policy?.overrides?.[id]]),
+            DEFAULT_OFF_FEATURES.map((id) => [id, policy?.[id]]),
           )
-        : { ...policy?.overrides, ...user.featureOverrides };
+        : { ...policy, ...user.featureOverrides };
     // Spec 040: a page's features are fixed. The owner's switches are for people.
     const access = user.kind === 'page' ? pageAccess() : resolveFeatureAccess(cohort, overrides);
     // Spec 039: a suspended account has nothing switched on, so nothing of it is shown.
@@ -160,11 +183,10 @@ export class AccessService {
   async forUsers(userIds: string[]): Promise<Map<string, FeatureAccess>> {
     const ids = [...new Set(userIds)].filter((id) => isValidObjectId(id));
     if (!ids.length) return new Map();
-    const [users, policies] = await Promise.all([
+    const [users, policyOf] = await Promise.all([
       this.users.find({ _id: { $in: ids } }).select('cohort featureOverrides suspendedAt disabledAt kind').lean(),
-      this.policies.find().lean(),
+      this.policyMap(),
     ]);
-    const policyOf = new Map(policies.map((policy) => [policy.cohort, policy.overrides]));
     const out = new Map<string, FeatureAccess>();
     for (const user of users) {
       const id = String(user._id);
@@ -252,6 +274,7 @@ export class AccessService {
       { $set: { overrides: dto.overrides } },
       { upsert: true },
     );
+    this.keptPolicies = undefined;
     return { success: true };
   }
   async listUsers(userId: string): Promise<AccessUser[]> {
@@ -285,6 +308,7 @@ export class AccessService {
       $set: { cohort: dto.cohort, featureOverrides: dto.overrides },
     });
     if (!found) throw new NotFoundException('Account not found.');
+    forgetAccess(targetId);
     return { success: true };
   }
 }

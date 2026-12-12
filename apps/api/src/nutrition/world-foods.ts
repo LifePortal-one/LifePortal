@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { BadRequestException, Body, Controller, Get, Inject, Injectable, Logger, NotFoundException, Param, Patch, Post } from '@nestjs/common';
 import { IsBoolean, IsOptional, IsString, MaxLength } from 'class-validator';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
@@ -65,6 +66,8 @@ export class WorldFoodRow {
   @Prop() checked?: boolean;
   /** LP-261: who made a photo the developer chose (a licence that allows it), shown with the source. */
   @Prop({ maxlength: 200 }) photoCredit?: string;
+  /** LP-370: what a person corrected (`curate()`); the everyday-foods job never writes over these. */
+  @Prop({ type: [String], default: undefined }) byHand?: ('name' | 'checked' | 'photo')[];
   /** How many times someone has added it to their foods. A count, never who. */
   @Prop({ default: 0 }) uses!: number;
   @Prop() lastUsedAt?: Date;
@@ -83,6 +86,11 @@ export class WorldFoodImportRow {
   /** LP-261, the everyday foods: how many have a photo, and which could not be found yet. */
   @Prop() photos?: number;
   @Prop({ type: [String], default: undefined }) missing?: string[];
+  /** LP-370: everyday foods whose photo has not come yet, and hourly tries since the last one came. */
+  @Prop({ type: [String], default: undefined }) waiting?: string[];
+  @Prop() tries?: number;
+  /** LP-370: which version of `EVERYDAY_FOODS` was applied, so a changed list is applied once. */
+  @Prop() list?: string;
   @Prop({ default: 0 }) imported!: number;
   @Prop() error?: string;
 }
@@ -101,6 +109,10 @@ const USDA_PAGE_SIZE = 200;
 const PHOTO_WAIT_MS = 1500;
 /** A photo that could not be fetched is tried again after this long. */
 const PHOTO_RETRY_MS = 7 * 24 * 60 * 60 * 1000;
+/** LP-370: hourly tries for the everyday photos that did not come; then only the button tries again. */
+const EVERYDAY_TRIES = 24;
+/** Changes when `EVERYDAY_FOODS` does. */
+const EVERYDAY_LIST = createHash('sha256').update(JSON.stringify(EVERYDAY_FOODS)).digest('hex').slice(0, 16);
 const USDA_BASE = 'https://api.nal.usda.gov/fdc/v1';
 const USDA_ATTRIBUTION = 'Source: USDA FoodData Central (public domain).';
 
@@ -439,6 +451,11 @@ export class WorldFoodsService {
     const row = await this.get(id);
     const set: Record<string, unknown> = {};
     const unset: Record<string, ''> = {};
+    const byHand = [
+      ...(change.name !== undefined ? ['name'] : []),
+      ...(change.checked !== undefined ? ['checked'] : []),
+      ...(change.photoUrl || change.photoCredit !== undefined ? ['photo'] : []),
+    ];
     if (change.name !== undefined) {
       const name = change.name.trim().slice(0, 120);
       if (name) set['curatedName'] = name;
@@ -461,7 +478,10 @@ export class WorldFoodsService {
     // Words come from every name it may be found by.
     const curatedName = (set['curatedName'] as string | undefined) ?? (unset['curatedName'] === '' ? undefined : row.curatedName);
     set['words'] = searchWords(row.name, row.brand, curatedName);
-    await this.rows.updateOne({ _id: row._id }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) });
+    await this.rows.updateOne(
+      { _id: row._id },
+      { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}), ...(byHand.length ? { $addToSet: { byHand: { $each: byHand } } } : {}) },
+    );
     return (await this.show([await this.get(id)], 0))[0];
   }
 
@@ -514,9 +534,13 @@ export class WorldFoodsService {
     if (this.config.disableSchedules) return;
     const state = await this.imports.findOne({ key: 'usda' }).lean();
     if (state && (state.status === 'paused' || state.status === 'running')) this.runUsda();
-    // LP-261: everyday foods a past run could not find, or whose photo did not come, are tried again.
+    // LP-370: the everyday foods run again only for a reason: the list changed (a deploy), a restart
+    // cut a run short, or a photo may still come. A food that is missing waits for the next import,
+    // which applies them at its end.
     const everyday = await this.imports.findOne({ key: 'everyday' }).lean();
-    if (everyday && everyday.status !== 'running' && (everyday.missing?.length || (everyday.photos ?? 0) < everyday.imported)) void this.applyEveryday();
+    if (!everyday || this.everydayRun) return;
+    if (everyday.list !== EVERYDAY_LIST || everyday.status === 'running') void this.applyEveryday();
+    else if (everyday.waiting?.length && (everyday.tries ?? 0) < EVERYDAY_TRIES) void this.applyEveryday(true);
   }
 
   /**
@@ -538,28 +562,40 @@ export class WorldFoodsService {
   /** Between two photo fetches; tests set it to 0. */
   everydayPause = 1500;
 
-  /** Each everyday food matched to its USDA row by description (exactly, else every word, shortest). */
-  async applyEveryday(): Promise<void> {
+  /**
+   * Each everyday food matched to its USDA row by description (exactly, else every word, shortest).
+   * Writes only what differs, and never what a person corrected (`byHand`, LP-370). `retry`: the
+   * hourly try for photos that did not come, counted until one does.
+   */
+  async applyEveryday(retry = false): Promise<void> {
     if (this.everydayRun) {
       this.everydayAgain = true;
       return this.everydayRun;
     }
     this.everydayRun = (async () => {
       const state = (fields: Partial<WorldFoodImportRow>) => this.imports.updateOne({ key: 'everyday' }, { $set: fields }, { upsert: true });
+      const before = await this.imports.findOne({ key: 'everyday' }).lean();
       await state({ status: 'running' });
       let applied = 0;
       let photos = 0;
       const missing: string[] = [];
+      const waiting: string[] = [];
       for (const food of EVERYDAY_FOODS) {
-        const row =
-          ((await this.rows.findOne({ source: 'usda', name: new RegExp(`^${escape(food.usda)}$`, 'i') }).lean()) as Row | null) ??
-          (((await this.rows.find({ source: 'usda', words: { $all: searchWords(food.usda) } }).lean()) as Row[]).sort((a, b) => a.name.length - b.name.length)[0] ?? null);
+        // By its words, which have an index; the exact name is among them (LP-370).
+        const rows = ((await this.rows.find({ source: 'usda', words: { $all: searchWords(food.usda) } }).lean()) as Row[]).sort((a, b) => a.name.length - b.name.length);
+        const row = rows.find((each) => each.name.toLowerCase() === food.usda.toLowerCase()) ?? rows[0];
         if (!row) {
           missing.push(food.key);
           continue;
         }
-        const set: Record<string, unknown> = { curatedName: food.name, checked: true, words: searchWords(row.name, row.brand, food.name) };
-        if (food.photo && (!row.image || row.photoCredit !== food.photo.credit)) {
+        const set: Record<string, unknown> = {};
+        const byHand = new Set(row.byHand ?? []);
+        if (!byHand.has('name') && row.curatedName !== food.name) {
+          set['curatedName'] = food.name;
+          set['words'] = searchWords(row.name, row.brand, food.name);
+        }
+        if (!byHand.has('checked') && !row.checked) set['checked'] = true;
+        if (food.photo && !byHand.has('photo') && (!row.image || row.photoCredit !== food.photo.credit)) {
           // The copy the app ships, else the file's address (a photo added to the list later).
           const shipped = await everydayPhoto(food.key);
           const image = shipped
@@ -569,15 +605,17 @@ export class WorldFoodsService {
             set['image'] = image;
             set['photoCredit'] = food.photo.credit;
             set['photoTriedAt'] = new Date();
-          }
+          } else waiting.push(food.key);
           // Gently: one photo at a time, as Wikimedia asks; one it refuses is fetched in a later hour.
           if (!shipped) await new Promise((resolve) => setTimeout(resolve, this.everydayPause));
         }
-        await this.rows.updateOne({ _id: row._id }, { $set: set });
+        // A correction made while the photo was being fetched wins too.
+        if (Object.keys(set).length) await this.rows.updateOne({ _id: row._id, byHand: row.byHand ?? { $exists: false } }, { $set: set });
         applied += 1;
-        if (set['image'] || (row.image && row.photoCredit === food.photo?.credit)) photos += 1;
+        if (set['image'] || row.image) photos += 1;
       }
-      await state({ status: missing.length ? 'paused' : 'done', imported: applied, photos, missing });
+      const tries = retry && waiting.length >= (before?.waiting?.length ?? 0) ? (before?.tries ?? 0) + 1 : 0;
+      await state({ status: missing.length || waiting.length ? 'paused' : 'done', imported: applied, photos, missing, waiting, tries, list: EVERYDAY_LIST });
       this.logger.log(`Everyday foods: ${applied} named, ${photos} with a photo, ${missing.length} not found yet.`);
     })()
       .catch((error: unknown) => {

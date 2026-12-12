@@ -4713,6 +4713,10 @@ done twice.
   and at most once every five minutes, so it can never loop. A native restart of the web view
   (an App Store build) was the alternative. The `stuckAfterReload` count tells us whether a page
   reload is enough; if it stays above zero, that native step is next.
+- **A silent store gets 3 seconds (LP-361).** Waiting for it to fail took the first save about 13.
+  The store is still asked behind the direct send, so a phone that is offline with a slow store
+  keeps the write as before. The limit is the save's alone: reads and the queue keep the longer one,
+  because replacing the connection does rescue some of them (LP-166).
 - **Counted per device, not per account**, in `sync_health_daily` under metric `storage`, the same
   content-free rule as issue #22.
 
@@ -4727,8 +4731,9 @@ replaced token: an honest device looked exactly like a thief.
 - **How a lost answer is told apart:** the rotation stores `pendingPair`, and every access token
   names its pair (`pid`). The first request made with the new pair clears it. A device that sends
   the previous token while the pair is still unused cannot have received it, so it gets a new pair.
-- **Cost:** `isLive()` reads the session row instead of `exists()` (still one read) and writes once
-  per rotation. PERF-001 (caching that read) must keep the clearing write.
+- **Cost:** one write per rotation. With LP-372's 30-second memory of live sessions, a rotation
+  drops its session from that memory and an unused pair is not remembered, so the first request
+  of the new pair still reads the row; at most one extra read per rotation.
 - **What it gives up:** a thief holding the previous refresh token can use it after the grace
   window, but only until the owner's phone uses its new pair. The owner's next refresh is then a
   replay and the session ends for both, as before. Rejected instead: a longer grace window for
@@ -4736,3 +4741,94 @@ replaced token: an honest device looked exactly like a thief.
 - **On the device:** a `REFRESH_SUPERSEDED` with no new tokens in sight no longer signs out; it
   counts as offline and tries later. The page's own reload for a stuck storage (LP-359) first
   waits for any refresh in flight and for the Keychain write of its tokens.
+
+## 2026-12-12: A hidden tab reads nothing, forgets nothing, and a feed keeps its place (LP-364)
+
+The performance audit (LP-357, PERF-045 to 047) found three faults in how tabs out of sight are
+paused (LP-156):
+
+- **A start on a screen that is not a tab paused nothing,** so all five tabs loaded and kept polling
+  behind it. The first call of `setActiveRefreshScope()` now always counts, also with no tab.
+- **A refresh could reach only a hidden tab.** SWR's `mutate` asks the component that read a key
+  first. When that was Home, hidden behind an open post, it was paused and nobody read. Now a reader
+  outside the tabs counts as on screen, and `isPaused` lets any reader of a key answer while the key
+  is on screen somewhere. What is asked of a tab out of sight is remembered and read when it opens.
+- **That memory is in `lib/mutate.ts`, not in `isPaused`.** We tried `isPaused` first: SWR also calls
+  it on every render, so each redraw of a hidden tab looked like a request, and Home read everything
+  again. A lint rule keeps SWR's own `mutate` out of the app. The audit's other idea, reading each
+  key ourselves and writing it to the cache, would have put a second fetch path beside SWR's.
+- **A feed stays still on return.** `useApi`'s `onReturn: 'feed'` (For You, Explore) keeps the posts
+  and the reader's place for 15 minutes; after that it starts over from the top, as a pull does.
+  `onReturn: 'keep'` (a post's counts) is never read only because the tab opened: there is one per
+  loaded card, and cards in view refresh every minute. The price is that a hidden card's counts can
+  be up to a minute old. Following keeps its 30 seconds: it is in date order, so reading its first
+  page again moves nobody unless there are new posts.
+
+## 2026-12-12: What every request asks is kept in memory for a moment (LP-372)
+
+The audit (LP-357) showed that each request paid three to five database operations before its own
+code ran, and that the same few answers were read again and again.
+
+- **A live sign-in is remembered for 30 seconds** (`auth/live-sessions.ts`), in this process only. The
+  rule of issue #27 stays: signing out, "sign out everywhere", a password change, a suspension and
+  deleting an account count **at once**, because each of them forgets the account's sessions right
+  after its write. A check that was already on its way when that happened is not kept (the
+  `generation` counter), only a live answer is kept, and never past the session's own end. **What
+  this costs:** with a second API instance, or a hand-made change in the database, an ended session
+  could work for up to 30 seconds more. We run one instance. Whoever adds a second one must decide
+  this again.
+- **The groups' feature switches are kept for a minute**, and dropped when one is saved. The account's
+  own row (its group, its own switches, a suspension) is still read on every request, so suspending
+  someone never waits.
+- **A write shares the access check too** (`perRequestAlways`), where before only a GET did: a like
+  asked the same question five times. Code that changes an account's access calls `forgetAccess()`.
+  Nothing is shared once a request is 10 seconds old, so work left running behind it reads fresh.
+- **Training progress is shared, not copied.** Copying each answer was a quarter of the API's CPU. The
+  type is read-only instead, so code that would change it does not compile.
+- **Settings and the food profile are read, not upserted.** Only an account without one costs a write.
+
+## 2026-12-12: A page of posts reads its people once (LP-373)
+
+- **The facts are batched, the decision is not.** A page reads its authors' connections, switches and
+  names together, and then asks the same `readable()` about every post. No list has its own shorter
+  version of the rule, so a new audience or a new kind of hold still has one place.
+- **Counts come with the feed.** A card shows what its page brought; a fresh page corrects the cards on
+  screen. A like made here in the last 15 seconds wins over a page that was already on its way. A pull
+  no longer asks for each card, and the cards in view refresh together on the whole minute.
+- **Who engaged with a post is counted in the database** for For You's ranking; reading every like of
+  400 posts grew with both. The rule is the same: each member once, never the author, the viewer or
+  someone the viewer hid.
+- **Pages' ids are kept in memory for a minute.** They are public. A page made a moment ago may be
+  ranked as a person for that minute.
+
+## 2026-12-12: A workout write puts its own answer on screen (LP-374)
+
+- **The answer is the truth for its row, so nothing waits for a second read.** Before, each set read
+  every training screen again, and "Syncing" lasted as long as the slowest of them. Now the answer
+  goes into the copy the screens read and one read follows 1.5 seconds after the last write, for the
+  records. A record badge can therefore appear a moment after the set. Records are still never worked
+  out on the device.
+- **The device's copy gets the write too.** Otherwise losing the connection in that moment would bring
+  back an older copy without the set.
+- **The live event goes to the sender as well.** The socket does not know which device wrote; both
+  ask for the same delayed read, so it is still one.
+- **No in-memory cache of progress.** The audit's third step (PERF-004) would keep each person's
+  records in memory and drop them on every write. Narrow reads, and none for lifts without a set,
+  already took most of the cost; a stale record mark is not worth the rest.
+- **Pause, resume and a change of notes answer with what changed.** No screen read the whole workout
+  from them.
+
+## 2026-12-12: A portal builds what it shows, and an open one is kept for a minute (LP-375)
+
+- **An open portal's copy is checked, not cleared.** Clearing it from every place that can hide
+  something (settings, Food's and Training's switches, suspension, deletion) would one day miss one.
+  Each visit reads the choices again, five small reads, and a copy made under other choices is never
+  used. What a minute can make old is a figure, never what is allowed.
+- **Only an answer for nobody in particular is kept.** Friends and signed-in people get a fresh one.
+- **Our limit per address covers only the read the visitor's own browser makes.** Link previews and
+  creators' links are asked for by our web server: limiting those by address would limit everyone.
+- **One read of two years of workouts, with few fields,** replaces nine narrower ones in a portal:
+  the streak already read those rows.
+- **No timer on social reads.** A profile, a feed or a friends list changes when someone does
+  something, and the live connection says so for what matters (messages, the bell, presence). Comments
+  still ask once a minute, because their live event goes only to the people they notify.

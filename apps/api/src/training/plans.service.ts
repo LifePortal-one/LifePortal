@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { perRequest } from '../common/request-memo';
 import { isValidObjectId, Types, type Model, type QueryFilter } from 'mongoose';
 import {
   PLAN_LIMITS,
@@ -89,20 +90,20 @@ export class PlansService {
     const of = planIds ? { $in: planIds } : { $exists: true };
     const day = since ? { day: { $gte: since } } : {};
     const fields = 'plan.planId plan.planWorkoutId planUpdate.planId planUpdate.planWorkoutId day startedAt';
-    const [started, saved] = await Promise.all([
-      this.sessions.find({ userId, 'plan.planId': of, ...day }).select(fields).lean<Row[]>(),
-      this.sessions.find({ userId, 'plan.planId': { $exists: false }, 'planUpdate.planId': of, ...day }).select(fields).lean<Row[]>(),
-    ]);
-    return [...started, ...saved].flatMap((row) => {
+    const rows = await this.sessions
+      .find({ userId, $or: [{ 'plan.planId': of }, { 'plan.planId': { $exists: false }, 'planUpdate.planId': of }], ...day })
+      .select(fields)
+      .lean<Row[]>();
+    return rows.flatMap((row) => {
       const ref = row.plan ?? row.planUpdate;
       if (!ref) return [];
       return [{ planId: ref.planId, planWorkoutId: ref.planWorkoutId, day: row.day, startedAt: row.startedAt ? new Date(row.startedAt).getTime() : 0 }];
     });
   }
 
-  private async withProgress(userId: string, rows: PlanRow[]): Promise<PlanListItem[]> {
+  private async withProgress(userId: string, rows: PlanRow[], read?: PlanSessionRef[]): Promise<PlanListItem[]> {
     const ids = rows.map((row) => String(row._id));
-    const sessions = ids.length ? await this.sessionRefs(userId, { planIds: ids }) : [];
+    const sessions = read ?? (ids.length ? await this.sessionRefs(userId, { planIds: ids }) : []);
     return rows.map((row) => {
       const item = toListItem(row);
       const id = String(row._id);
@@ -122,14 +123,18 @@ export class PlansService {
 
   /** Up to three plans the caller used in the 28 days up to `today`, most recent first. */
   async suggested(userId: string, today: string): Promise<PlanListItem[]> {
-    const sessions = await this.sessionRefs(userId, { since: addDays(today, -27) });
+    // LP-375: every workout started from a plan, once: the recent ones say which plans, and all of
+    // them which day of the plan comes next.
+    const every = await this.sessionRefs(userId, {});
+    const since = addDays(today, -27);
+    const sessions = every.filter((each) => each.day >= since);
     // Plans deleted or archived since drop out; look at a few more so three can still show.
     const ids = recentPlanIds(sessions, today, 28, 10).filter(isValidObjectId);
     if (!ids.length) return [];
     const rows = await this.plans.find(this.visible(userId, { _id: { $in: ids }, archived: false })).lean<PlanRow[]>();
     const byId = new Map(rows.map((row) => [String(row._id), row]));
     const ordered = ids.flatMap((id) => byId.get(id) ?? []).slice(0, 3);
-    return this.withProgress(userId, ordered);
+    return this.withProgress(userId, ordered, every);
   }
 
   /**
@@ -137,7 +142,7 @@ export class PlansService {
    * among `suggested()`, or undefined when none was used in the last 28 days.
    */
   async nextUp(userId: string, today: string): Promise<NextPlanWorkout | undefined> {
-    const [plan] = await this.suggested(userId, today);
+    const [plan] = await perRequest(`plans-suggested:${userId}:${today}`, () => this.suggested(userId, today));
     if (!plan?.nextWorkout) return undefined;
     return { planId: plan.id, planName: plan.name, planWorkoutId: plan.nextWorkout.id, workoutName: plan.nextWorkout.name };
   }

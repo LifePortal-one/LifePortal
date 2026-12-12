@@ -1,3 +1,4 @@
+import { copyOf, perRequest } from '../common/request-memo';
 import type {
   Audience,
   ModuleId,
@@ -164,11 +165,18 @@ export class SettingsService {
    * directly into Mongo still gets sane defaults.
    */
   async get(userId: string): Promise<UserSettingsDto> {
-    const found = await this.model.findOneAndUpdate(
-      { userId },
-      { $setOnInsert: { userId, ...DEFAULT_SETTINGS } },
-      { new: true, upsert: true },
-    );
+    return copyOf(await perRequest(`settings:${userId}`, () => this.read(userId)));
+  }
+
+  /** LP-372: a plain read; only an account without settings costs a write. */
+  private async read(userId: string): Promise<UserSettingsDto> {
+    const found =
+      (await this.model.findOne({ userId })) ??
+      (await this.model.findOneAndUpdate(
+        { userId },
+        { $setOnInsert: { userId, ...DEFAULT_SETTINGS } },
+        { new: true, upsert: true },
+      ));
     return found.toJSON() as unknown as UserSettingsDto;
   }
 

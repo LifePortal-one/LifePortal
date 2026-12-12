@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import { engagementChanged, engagementKey } from './engagement';
 import { revalidate } from './hooks';
 import { newObjectId } from './offline/planned-row-id';
 import { enqueueWrite, outbox, outboxItems, outboxSyncing, subscribeOutbox, useOutbox } from './offline/runtime';
@@ -21,9 +22,12 @@ import type { OutboxItem, WriteMethod } from './offline/types';
 const socialWrites$ = moduleWrites('social.', async (item) => {
   const meta = socialMetaOf(item.meta);
   if (!meta) return;
+  // LP-373: only what the write changed. A like does not touch the comments, nor a comment's like
+  // the post's own counts.
+  engagementChanged(meta.postId);
   await Promise.all([
-    revalidate(`/posts/${meta.postId}/engagement`),
-    revalidate(`/posts/${meta.postId}/comments`),
+    ...(meta.op === 'comment.like' ? [] : [revalidate(engagementKey(meta.postId))]),
+    ...(meta.op === 'like' || meta.op === 'repost' ? [] : [revalidate(`/posts/${meta.postId}/comments`)]),
     ...(meta.op === 'repost' ? [revalidate('/posts?')] : []),
   ]);
 });

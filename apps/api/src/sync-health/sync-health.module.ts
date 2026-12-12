@@ -1,7 +1,7 @@
 import { applyDecorators, Body, Controller, Get, HttpCode, Module, Post, Query } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, Max, Min, ValidateNested } from 'class-validator';
+import { IsDefined, IsIn, IsInt, IsObject, IsOptional, Max, Min, ValidateNested } from 'class-validator';
 import { SYNC_HEALTH_RANGES } from '@life-portal/shared-types';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { STORAGE_EVENTS_MAX, SyncHealthDaily, SyncHealthDailySchema, SyncHealthService } from './sync-health.service';
@@ -22,7 +22,8 @@ export class StorageEventCountsDto {
 }
 
 export class StorageEventsDto {
-  @ValidateNested() @Type(() => StorageEventCountsDto) storage!: StorageEventCountsDto;
+  /** Required, and one object: `@ValidateNested()` alone lets a missing value or a list through (LP-360). */
+  @IsDefined() @IsObject() @ValidateNested() @Type(() => StorageEventCountsDto) storage!: StorageEventCountsDto;
 }
 
 /**

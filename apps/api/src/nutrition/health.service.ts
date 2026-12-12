@@ -68,6 +68,8 @@ export const HealthDaySchema = SchemaFactory.createForClass(HealthDay);
 HealthDaySchema.index({ userId: 1, connectionId: 1, day: 1 }, { unique: true });
 export const HealthConnectionSchema =
   SchemaFactory.createForClass(HealthConnection);
+// LP-373: every health sync from a phone finds its connection by the device's key.
+HealthConnectionSchema.index({ 'deviceKeys.hash': 1 }, { sparse: true });
 /** LP-132: one hour's total of steps or active energy, as the iPhone app reads it from HealthKit. */
 class HourDto {
   @IsIn(['activeEnergy', 'steps']) type!: HealthSample['type'];

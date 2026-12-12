@@ -34,7 +34,7 @@ import {
 import { CatalogueService } from './catalogue.service';
 import { WorkoutPhotosService } from './workout-photos';
 import { PlansService, toTarget } from './plans.service';
-import { ProgressService } from './progress.service';
+import { ProgressService, type SharedProgress } from './progress.service';
 import { toSet, type SetRow } from './set-row';
 import { assertBase, atVersion, BUMP, rowDeleted, staleEdit } from '../common/row-version';
 import { plannedRowId } from './planned-row-id';
@@ -43,6 +43,19 @@ import { WorkoutExercise, WorkoutSession, WorkoutSet , NOT_IMPORTED } from './tr
 type SessionRow = WorkoutSession & { _id: unknown };
 type SetResult = { set: WorkoutSetDto; records: RecordKind[] };
 type ExerciseRow = WorkoutExercise & { _id: unknown };
+/** LP-374: a pause or resume answers with what it changed; the phone already shows the rest. */
+export interface PauseResult {
+  id: string;
+  version?: number;
+  status: SessionDetail['status'];
+  pauses: SessionPause[];
+}
+const pauseResult = (session: SessionRow): PauseResult => ({
+  id: String(session._id),
+  ...(session.version ? { version: session.version } : {}),
+  status: session.status as SessionDetail['status'],
+  pauses: pausesOf(session) ?? [],
+});
 
 const PAGE_SIZE = 20;
 /** LP-274: at most this many more workouts to finish a page's last month. */
@@ -150,7 +163,16 @@ export class SessionsService {
     if (Boolean(input.planId) !== Boolean(input.planWorkoutId)) {
       throw new BadRequestException('Send both planId and planWorkoutId, or neither.');
     }
-    const retried = await this.sessions.findOne({ userId, requestId: input.requestId }).lean<SessionRow>();
+    // LP-374: asked together (each was a trip to the database of its own), then decided in the same
+    // order as before; what a decision does not get to is never looked at.
+    const free = assertFreeId(this.sessions, input.id);
+    const planned = input.planId && input.planWorkoutId ? this.planWorkout(userId, input.planId, input.planWorkoutId) : undefined;
+    free.catch(() => undefined);
+    planned?.catch(() => undefined);
+    const [retried, open] = await Promise.all([
+      this.sessions.findOne({ userId, requestId: input.requestId }).lean<SessionRow>(),
+      this.sessions.findOne({ userId, status: 'open' }).lean<SessionRow>(),
+    ]);
     if (retried) {
       await this.finishPlanStart(userId, retried, input.choices);
       return this.detailOf(userId, retried, nowMs);
@@ -158,13 +180,10 @@ export class SessionsService {
     const recorded = input.startedAt ? Date.parse(input.startedAt) : NaN;
     if (Number.isFinite(recorded) && recorded < nowMs - MAX_CLIENT_BACKDATE_MS)
       throw clientTimeTooOld(input.startedAt as string);
-    const open = await this.sessions.findOne({ userId, status: 'open' }).lean<SessionRow>();
     if (open && input.id) throw this.sessionConflict(open);
     if (open) return { ...(await this.detailOf(userId, open, nowMs)), resumed: true };
-    await assertFreeId(this.sessions, input.id);
-    const fromPlan = input.planId && input.planWorkoutId
-      ? await this.planWorkout(userId, input.planId, input.planWorkoutId)
-      : undefined;
+    await free;
+    const fromPlan = await planned;
     try {
       const created = await this.sessions.create({
         ...withId(input.id),
@@ -187,8 +206,9 @@ export class SessionsService {
           : {}),
       });
       const row = created.toObject() as SessionRow;
-      if (fromPlan) await this.addPlanned(userId, row, fromPlan.workout, input.choices);
-      return this.detailOf(userId, row, nowMs);
+      const added = fromPlan ? await this.addPlanned(userId, row, fromPlan.workout, input.choices) : [];
+      // Just made: what is in it is known, and it has no sets.
+      return this.detailOf(userId, row, nowMs, added && { exercises: added, sets: [] });
     } catch (error) {
       if (!isDuplicateKey(error)) throw error;
       // Lost a race: the same request retried, or another device opened a session first.
@@ -259,7 +279,31 @@ export class SessionsService {
       page.push(...rest);
       more = rest.length >= MONTH_CAP || (await this.sessions.exists({ userId, day: { $lt: monthStart } })) !== null;
     }
+    const sessions = await this.listItems(userId, page);
+    const last = page[page.length - 1];
+    return {
+      sessions,
+      nextCursor:
+        more && last
+          ? encodeCursor({ day: last.day, startedAt: last.startedAt.toISOString() })
+          : undefined,
+    };
+  }
+
+  /** The newest workouts finished here (none imported), as History lists them, for a portal (LP-375). */
+  async recentOwn(userId: string, limit: number): Promise<SessionListItem[]> {
+    const rows = await this.sessions
+      .find({ userId, status: 'finished', ...NOT_IMPORTED })
+      .sort({ day: -1, startedAt: -1 })
+      .limit(limit)
+      .select('day status startedAt endedAt pauses plan.planName plan.workoutName')
+      .lean<SessionRow[]>();
+    return this.listItems(userId, rows);
+  }
+
+  private async listItems(userId: string, page: SessionRow[]): Promise<SessionListItem[]> {
     const ids = page.map((row) => String(row._id));
+    if (!ids.length) return [];
     const [exercises, sets] = await Promise.all([
       this.exercises
         .find({ userId, sessionId: { $in: ids } })
@@ -272,7 +316,7 @@ export class SessionsService {
         .lean<SetRow[]>(),
     ]);
     const photos = await Promise.all(page.map((row) => this.photos?.signed(row, false)));
-    const sessions: SessionListItem[] = page.map((row, index) => {
+    return page.map((row, index) => {
       const photo = photos[index];
       const id = String(row._id);
       const own = sets.filter((set) => set.sessionId === id);
@@ -298,14 +342,6 @@ export class SessionsService {
         ...(photo ? { photo } : {}),
       };
     });
-    const last = page[page.length - 1];
-    return {
-      sessions,
-      nextCursor:
-        more && last
-          ? encodeCursor({ day: last.day, startedAt: last.startedAt.toISOString() })
-          : undefined,
-    };
   }
 
   async update(
@@ -313,7 +349,7 @@ export class SessionsService {
     id: string,
     patch: { day?: string; notes?: string; baseVersion?: number },
     nowMs = Date.now(),
-  ): Promise<SessionDetail> {
+  ): Promise<{ id: string; version?: number; day: string; notes?: string }> {
     const base = patch.baseVersion;
     const session = await assertBase(
       await this.findOwned<SessionRow>(this.sessions, userId, id),
@@ -336,7 +372,15 @@ export class SessionsService {
       );
       if (!result.matchedCount) await this.raceLost(this.sessions, userId, id, (row) => this.detailOf(userId, row as SessionRow, nowMs));
     }
-    return this.detail(userId, id, nowMs);
+    // LP-374: what changed, not the workout worked out again; the page has the rest. Another edit
+    // may have landed in between (no `baseVersion`), so the row is read, by its id.
+    const after = await this.ownedSession(userId, id);
+    return {
+      id,
+      ...(after.version ? { version: after.version } : {}),
+      day: after.day,
+      ...(after.notes ? { notes: after.notes } : {}),
+    };
   }
 
   /**
@@ -351,13 +395,11 @@ export class SessionsService {
     /** Spec 028: when it was really finished (offline); never before its last set. */
     endedAtIso?: string,
   ): Promise<SessionDetail> {
-    const session = await this.ownedSession(userId, id);
+    const [session, lastSet] = await Promise.all([
+      this.ownedSession(userId, id),
+      this.sets.findOne({ userId, sessionId: id }).sort({ loggedAt: -1 }).select('loggedAt').lean<SetRow>(),
+    ]);
     if (session.status === 'finished') return this.detailOf(userId, session, nowMs);
-    const lastSet = await this.sets
-      .findOne({ userId, sessionId: id })
-      .sort({ loggedAt: -1 })
-      .select('loggedAt')
-      .lean<SetRow>();
     if (!lastSet) {
       throw new ConflictException({
         code: 'EMPTY_SESSION',
@@ -371,44 +413,47 @@ export class SessionsService {
       : at === 'lastSet'
         ? lastSet.loggedAt
         : new Date(Math.max(nowMs, session.startedAt.getTime()));
-    await this.sessions.updateOne(
+    const { matchedCount } = await this.sessions.updateOne(
       { _id: session._id, userId, status: 'open' },
       { $set: { status: 'finished', endedAt } },
     );
     // Finished while paused: the pause ends with the workout.
-    await this.closePause(session, endedAt);
-    return this.detail(userId, id, nowMs);
+    const ended = await this.closePause(session, endedAt);
+    // LP-374: the row in hand with what was just written to it; read again only when another
+    // device finished it first.
+    return matchedCount ? this.detailOf(userId, { ...ended, status: 'finished', endedAt }, nowMs) : this.detail(userId, id, nowMs);
   }
 
   /**
    * A workout paused: its clock stops and the time does not count. Pausing a paused workout, or a
    * finished one, changes nothing (a retry from the outbox is harmless).
    */
-  async pause(userId: string, id: string, atIso?: string, nowMs = Date.now()): Promise<SessionDetail> {
+  async pause(userId: string, id: string, atIso?: string, nowMs = Date.now()): Promise<PauseResult> {
     const session = await this.ownedSession(userId, id);
-    if (session.status !== 'open' || isPaused(pausesOf(session))) return this.detailOf(userId, session, nowMs);
+    if (session.status !== 'open' || isPaused(pausesOf(session))) return pauseResult(session);
     const last = session.pauses?.[session.pauses.length - 1]?.until?.getTime() ?? 0;
     const at = clientTime(atIso, Math.max(session.startedAt.getTime(), last), nowMs);
     await this.sessions.updateOne({ _id: session._id, userId, status: 'open' }, { $push: { pauses: { at } } });
-    return this.detail(userId, id, nowMs);
+    return pauseResult({ ...session, pauses: [...(session.pauses ?? []), { at }] });
   }
 
   /** The paused workout goes on. Resuming one that is not paused changes nothing. */
-  async resume(userId: string, id: string, atIso?: string, nowMs = Date.now()): Promise<SessionDetail> {
+  async resume(userId: string, id: string, atIso?: string, nowMs = Date.now()): Promise<PauseResult> {
     const session = await this.ownedSession(userId, id);
     const open = session.pauses?.[session.pauses.length - 1];
-    if (session.status !== 'open' || !open || open.until) return this.detailOf(userId, session, nowMs);
-    await this.closePause(session, clientTime(atIso, open.at.getTime(), nowMs));
-    return this.detail(userId, id, nowMs);
+    if (session.status !== 'open' || !open || open.until) return pauseResult(session);
+    return pauseResult(await this.closePause(session, clientTime(atIso, open.at.getTime(), nowMs)));
   }
 
-  /** Ends the open pause, if there is one, at `until` (never before it began). */
-  private async closePause(session: SessionRow, until: Date) {
+  /** Ends the open pause, if there is one, at `until` (never before it began). The row with it. */
+  private async closePause(session: SessionRow, until: Date): Promise<SessionRow> {
     const index = (session.pauses?.length ?? 0) - 1;
     const open = session.pauses?.[index];
-    if (!open || open.until) return;
+    if (!session.pauses || !open || open.until) return session;
     const end = new Date(Math.max(until.getTime(), open.at.getTime()));
+    const pauses = [...session.pauses.slice(0, index), { at: open.at, until: end }];
     await this.sessions.updateOne({ _id: session._id, [`pauses.${index}.until`]: { $exists: false } }, { $set: { [`pauses.${index}.until`]: end } });
+    return { ...session, pauses };
   }
 
   /** Spec 030: deleting a workout already gone (from another device) counts as done. */
@@ -637,22 +682,23 @@ export class SessionsService {
     input: SetInput,
     nowMs = Date.now(),
   ): Promise<SetResult> {
-    const parent = await this.ownedExercise(userId, sessionId, workoutExerciseId);
-    const retried = await this.sets.findOne({ userId, requestId: input.requestId }).lean<SetRow>();
+    // LP-374: one trip for everything a set is checked against, decided in the same order as before.
+    const free = assertFreeId(this.sets, input.id);
+    free.catch(() => undefined);
+    const [parent, retried, last, session] = await Promise.all([
+      this.ownedExercise(userId, sessionId, workoutExerciseId),
+      this.sets.findOne({ userId, requestId: input.requestId }).lean<SetRow>(),
+      this.sets.findOne({ userId, workoutExerciseId }).sort({ order: -1 }).select('order').lean<SetRow>(),
+      this.sessions.findOne({ _id: sessionId, userId }).select('startedAt pauses').lean<SessionRow>(),
+    ]);
     if (retried) return this.withRecords(userId, parent, retried);
-    await assertFreeId(this.sets, input.id);
+    await free;
     const values = pickValues(input);
     this.assertValid(parent.snapshot.measure as Measure, values, input.rpe);
-    const last = await this.sets
-      .findOne({ userId, workoutExerciseId })
-      .sort({ order: -1 })
-      .select('order')
-      .lean<SetRow>();
+    if (input.loggedAt && !session) throw new NotFoundException(`Workout ${sessionId} not found`);
     try {
       // Spec 028: a set logged offline keeps the time it was done, within its workout.
-      const loggedAt = input.loggedAt
-        ? clientTime(input.loggedAt, (await this.ownedSession(userId, sessionId)).startedAt.getTime(), nowMs)
-        : new Date(nowMs);
+      const loggedAt = input.loggedAt && session ? clientTime(input.loggedAt, session.startedAt.getTime(), nowMs) : new Date(nowMs);
       const created = await this.sets.create({
         ...withId(input.id),
         userId,
@@ -668,7 +714,6 @@ export class SessionsService {
         loggedAt,
       });
       // A set logged while paused means the workout goes on.
-      const session = await this.sessions.findOne({ _id: sessionId, userId }).lean<SessionRow>();
       if (session) await this.closePause(session, loggedAt);
       return this.withRecords(userId, parent, created.toObject() as SetRow);
     } catch (error) {
@@ -776,18 +821,21 @@ export class SessionsService {
       }[];
     },
     choices?: Record<string, string>,
-  ) {
+  ): Promise<ExerciseRow[] | undefined> {
     const sessionId = String(session._id);
     // Spec 056: which option each slot with alternatives is done with. The device's choice when it
     // is one of the slot's options (it decided offline, or the person picked), otherwise the
     // rotation from the option last done; the same rule the device applies.
     const slots = workout.exercises.map((planned) => ({ ...planned, targets: planned.targets.map(toTarget) }));
-    const lastDone = (await this.plans?.lastDoneOptions(userId, slots.map((slot) => ({ id: slot.id, options: slotOptions(slot) })))) ?? new Map<string, string>();
-    const readable = async (exerciseId: string) => this.catalogue.readable(userId, exerciseId, { includeArchived: true }).catch(() => null);
+    const [done, readable] = await Promise.all([
+      this.plans?.lastDoneOptions(userId, slots.map((slot) => ({ id: slot.id, options: slotOptions(slot) }))),
+      this.catalogue.readableMany(userId, slots.flatMap((slot) => slotOptions(slot))),
+    ]);
+    const lastDone = done ?? new Map<string, string>();
     const rows = await Promise.all(
       slots.map(async (slot) => {
         const options = slotOptions(slot);
-        const found = await Promise.all(options.map(readable));
+        const found = options.map((option) => readable.get(option));
         const usable = options.filter((_, index) => found[index]);
         let exerciseId = chosenOption(slot, { choice: choices?.[slot.id], lastDone: lastDone.get(slot.id) });
         if (!usable.includes(exerciseId)) exerciseId = slot.exerciseId;
@@ -802,9 +850,7 @@ export class SessionsService {
         return { slot, exercise, targets: optionTargets(slot, exerciseId), rest: optionRest(slot, exerciseId), frozen };
       }),
     );
-    for (const [order, { slot: planned, exercise, targets, rest, frozen }] of rows.entries()) {
-      try {
-        await this.exercises.create({
+    const planned = rows.map(({ slot: planned, exercise, targets, rest, frozen }, order) => ({
           // Spec 028: derived, so a device that started this workout offline already knows it.
           _id: new Types.ObjectId(plannedRowId(session.requestId, planned.id)),
           userId,
@@ -822,11 +868,23 @@ export class SessionsService {
           },
           // Spec 025: the superset is copied like the targets, but the person may change it.
           ...(planned.superset ? { superset: planned.superset } : {}),
-        });
+    }));
+    try {
+      const made = await this.exercises.insertMany(planned);
+      return made.map((row) => row.toObject() as ExerciseRow);
+    } catch (error) {
+      if (!isDuplicateKey(error)) throw error;
+    }
+    // Some are there already (a start that died half way, or two retries at once): the missing ones
+    // one by one, and whoever asked reads what is there.
+    for (const row of planned) {
+      try {
+        await this.exercises.create(row);
       } catch (error) {
         if (!isDuplicateKey(error)) throw error;
       }
     }
+    return undefined;
   }
 
   /** A retried plan start whose first attempt died before adding its exercises. */
@@ -843,14 +901,11 @@ export class SessionsService {
 
   /** On finish, planned exercises with nothing logged are not part of the workout (FR-016). */
   private async dropUnloggedPlanned(userId: string, sessionId: string) {
-    const planned = await this.exercises
-      .find({ userId, sessionId, planned: { $exists: true } })
-      .select('_id')
-      .lean<ExerciseRow[]>();
-    if (!planned.length) return;
-    const logged = new Set(
-      (await this.sets.distinct('workoutExerciseId', { userId, sessionId })).map(String),
-    );
+    const [planned, withSets] = await Promise.all([
+      this.exercises.find({ userId, sessionId, planned: { $exists: true } }).select('_id').lean<ExerciseRow[]>(),
+      this.sets.distinct('workoutExerciseId', { userId, sessionId }),
+    ]);
+    const logged = new Set(withSets.map(String));
     const unlogged = planned.map((row) => String(row._id)).filter((id) => !logged.has(id));
     if (unlogged.length) await this.exercises.deleteMany({ userId, sessionId, _id: { $in: unlogged } });
   }
@@ -884,6 +939,12 @@ export class SessionsService {
     throw now ? staleEdit(await present(now)) : rowDeleted();
   }
 
+  /** LP-374: their open workout exists (the lock screen's key and sets); 404 when finished or not theirs. */
+  async assertOpen(userId: string, id: string): Promise<void> {
+    if (!isValidObjectId(id) || !(await this.sessions.exists({ _id: id, userId, status: 'open' })))
+      throw new NotFoundException('This workout is not open.');
+  }
+
   private async ownedSession(userId: string, id: string): Promise<SessionRow> {
     if (!isValidObjectId(id)) throw new NotFoundException(`Workout ${id} not found`);
     const row = await this.sessions.findOne({ _id: id, userId }).lean<SessionRow>();
@@ -900,24 +961,49 @@ export class SessionsService {
     return row;
   }
 
-  private async detailOf(userId: string, session: SessionRow, nowMs: number): Promise<SessionDetail> {
+  private async detailOf(userId: string, session: SessionRow, nowMs: number, known?: { exercises: ExerciseRow[]; sets: SetRow[] }): Promise<SessionDetail> {
+    return (await this.detailAndProgress(userId, session, nowMs, known)).detail;
+  }
+
+  /**
+   * A finished workout with the progress its marks came from, so the recap asks for neither again
+   * (LP-374). `previous` is not in it: a recap says nothing about last time.
+   */
+  async forRecap(userId: string, id: string, nowMs = Date.now()) {
+    return this.detailAndProgress(userId, await this.ownedSession(userId, id), nowMs, undefined, false);
+  }
+
+  private async detailAndProgress(
+    userId: string,
+    session: SessionRow,
+    nowMs: number,
+    known?: { exercises: ExerciseRow[]; sets: SetRow[] },
+    withPrevious = true,
+  ): Promise<{ detail: SessionDetail; progress: ReadonlyMap<string, SharedProgress> }> {
     const id = String(session._id);
-    const [exercises, sets] = await Promise.all([
-      this.exercises.find({ userId, sessionId: id }).sort({ order: 1 }).lean<ExerciseRow[]>(),
-      this.sets.find({ userId, sessionId: id }).sort({ order: 1, loggedAt: 1 }).lean<SetRow[]>(),
-    ]);
-    const [previous, progress] = await Promise.all([
-      this.previousSets(userId, id, session.startedAt, exercises),
+    const [exercises, sets] = known
+      ? [known.exercises, known.sets]
+      : await Promise.all([
+          this.exercises.find({ userId, sessionId: id }).sort({ order: 1 }).lean<ExerciseRow[]>(),
+          this.sets.find({ userId, sessionId: id }).sort({ order: 1, loggedAt: 1 }).lean<SetRow[]>(),
+        ]);
+    // Only a set can hold a mark or an estimate, so the history of a lift with none here is not read.
+    const done = new Set(sets.map((set) => set.workoutExerciseId));
+    const [previous, loadNotes, progress] = await Promise.all([
+      withPrevious ? this.previousSets(userId, id, session.startedAt, exercises) : new Map<string, SessionExercise['previous']>(),
+      withPrevious && exercises.length ? this.catalogue.loadNotes(userId, exercises.map((exercise) => exercise.exerciseId)) : new Map<string, string>(),
       this.progress.load(
         userId,
-        exercises.map((exercise) => ({ exerciseId: exercise.exerciseId, measure: exercise.snapshot.measure as Measure })),
+        exercises
+          .filter((exercise) => done.has(String(exercise._id)))
+          .map((exercise) => ({ exerciseId: exercise.exerciseId, measure: exercise.snapshot.measure as Measure })),
       ),
     ]);
     const lastSetAt = latest(sets.map((set) => set.loggedAt));
     const startedAt = session.startedAt.toISOString();
     const status = session.status as SessionDetail['status'];
     const photo = await this.photos?.signed(session, true);
-    return {
+    const detail: SessionDetail = {
       id,
       day: session.day,
       status,
@@ -942,14 +1028,16 @@ export class SessionsService {
           ...item,
           sets: item.sets.map((set) => ({
             ...set,
-            records: own?.marks.get(set.id) ?? [],
+            records: [...(own?.marks.get(set.id) ?? [])],
             ...ProgressService.loadField(own, set.id),
           })),
           previous: previous.get(exercise.exerciseId),
           oneRepMax: ProgressService.sessionOneRepMax(own, id),
+          ...(loadNotes.has(exercise.exerciseId) ? { loadNote: loadNotes.get(exercise.exerciseId) } : {}),
         };
       }),
     };
+    return { detail, progress };
   }
 
   /**
@@ -964,25 +1052,28 @@ export class SessionsService {
   ): Promise<Map<string, SessionExercise['previous']>> {
     const result = new Map<string, SessionExercise['previous']>();
     const exerciseIds = [...new Set(exercises.map((exercise) => exercise.exerciseId))];
-    await Promise.all(
-      exerciseIds.map(async (exerciseId) => {
-        const latestSet = await this.sets
-          .findOne({ userId, exerciseId, sessionId: { $ne: sessionId }, loggedAt: { $lt: before } })
-          .sort({ loggedAt: -1 })
-          .select('sessionId')
-          .lean<SetRow>();
-        if (!latestSet) return;
-        const [session, sets] = await Promise.all([
-          this.sessions.findOne({ _id: latestSet.sessionId, userId }).select('day').lean<SessionRow>(),
-          this.sets
-            .find({ userId, exerciseId, sessionId: latestSet.sessionId })
-            .sort({ order: 1, loggedAt: 1 })
-            .lean<SetRow[]>(),
-        ]);
-        if (!session) return;
-        result.set(exerciseId, { sessionId: latestSet.sessionId, day: session.day, sets: sets.map(toSet) });
-      }),
-    );
+    if (!exerciseIds.length) return result;
+    // LP-374: the workout each was last done in, for all of them at once, then those workouts.
+    const last = await this.sets.aggregate<{ _id: string; sessionId: string }>([
+      { $match: { userId, exerciseId: { $in: exerciseIds }, sessionId: { $ne: sessionId }, loggedAt: { $lt: before } } },
+      { $sort: { exerciseId: 1, loggedAt: -1 } },
+      { $group: { _id: '$exerciseId', sessionId: { $first: '$sessionId' } } },
+    ]);
+    if (!last.length) return result;
+    const sessionIds = [...new Set(last.map((row) => row.sessionId))];
+    const [sessions, sets] = await Promise.all([
+      this.sessions.find({ _id: { $in: sessionIds }, userId }).select('day').lean<SessionRow[]>(),
+      this.sets
+        .find({ userId, sessionId: { $in: sessionIds }, exerciseId: { $in: last.map((row) => row._id) } })
+        .sort({ order: 1, loggedAt: 1 })
+        .lean<SetRow[]>(),
+    ]);
+    const dayOf = new Map(sessions.map((row) => [String(row._id), row.day]));
+    for (const { _id: exerciseId, sessionId: from } of last) {
+      const day = dayOf.get(from);
+      if (day === undefined) continue;
+      result.set(exerciseId, { sessionId: from, day, sets: sets.filter((set) => set.exerciseId === exerciseId && set.sessionId === from).map(toSet) });
+    }
     return result;
   }
 

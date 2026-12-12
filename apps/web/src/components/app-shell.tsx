@@ -50,6 +50,7 @@ import { goBack, screenCommitted, setScreenNav, startScreenNav } from '../lib/sc
 import { startImageFallback } from '../lib/image-fallback';
 import { useNativeOutbox } from '../lib/native-outbox';
 import { startLive, useLiveConnected, useLiveEvents } from '../lib/live';
+import { workoutChangedElsewhere } from '../lib/training-after-write';
 import { usePresenceBridge } from '../lib/presence';
 import { requestRefresh } from './pull-to-refresh';
 import { ProfileView } from './social';
@@ -158,6 +159,7 @@ function Portal({ children }: { children: ReactNode }) {
   useEffect(() => (userId ? startLive(userId) : undefined), [userId]);
   useLiveEvents((event) => {
     if (event.type === 'chat' || event.type === 'resync') void revalidateLive('/messages');
+    if (event.type === 'training') workoutChangedElsewhere();
     if (event.type === 'activity' || event.type === 'resync') {
       void revalidateLive('/notifications');
       void revalidateLive('/social/requests');

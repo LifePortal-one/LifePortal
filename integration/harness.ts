@@ -36,6 +36,11 @@ export interface TestApi {
   ): Promise<Answer<T>>;
   /** Registers an account with every feature on (the `internal` cohort) and signs it in. */
   account(name?: string): Promise<Account>;
+  /**
+   * LP-373: how many database commands `work` caused, once whatever came before it has settled, so a
+   * test can hold that a list does not cost more for every row in it.
+   */
+  counted<T>(work: () => Promise<T>): Promise<{ result: T; commands: string[] }>;
   /** LP-48: the code the last sign-up for this address was emailed (from `dev_mail`). */
   signupCode(email: string): Promise<string>;
   /** LP-48: signs up with the emailed code, as the web app does; answers what the confirm answered. */
@@ -59,7 +64,8 @@ export function mongoBase(): string {
 /** `env` is applied last, so a file can turn something on (an invite code, Google) for its own API. */
 export async function startApi(env: Record<string, string> = {}): Promise<TestApi> {
   const dbName = `lp-int-${randomBytes(6).toString('hex')}`;
-  process.env['MONGODB_URI'] = `${mongoBase()}/${dbName}`;
+  // Commands are announced (`counted` below listens to them).
+  process.env['MONGODB_URI'] = `${mongoBase()}/${dbName}?monitorCommands=true`;
   process.env['JWT_SECRET'] = randomBytes(32).toString('hex');
   process.env['DISABLE_SCHEDULES'] = 'true';
   delete process.env['REGISTRATION_INVITE_CODE'];
@@ -108,7 +114,7 @@ export async function startApi(env: Record<string, string> = {}): Promise<TestAp
 
   const signupCode: TestApi['signupCode'] = async (email) => {
     // The send is not awaited by the sign-up's answer, so the message can land a moment later.
-    for (let tries = 0; tries < 40; tries += 1) {
+    for (let tries = 0; tries < 300; tries += 1) {
       const mail = await db.collection('dev_mail').findOne({ to: email.toLowerCase(), subject: /is your LifePortal code$/ }, { sort: { createdAt: -1 } });
       if (mail) return /^(\d{6})/.exec(String(mail['subject']))?.[1] ?? '';
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -138,11 +144,33 @@ export async function startApi(env: Record<string, string> = {}): Promise<TestAp
     return { id: sub, email, accessToken: login.body.accessToken, refreshToken: login.body.refreshToken };
   };
 
+  const QUIET = /^(hello|ping|endSessions|getMore|killCursors)$/;
+  const counted: TestApi['counted'] = async (work) => {
+    let commands: string[] = [];
+    let last = Date.now();
+    const heard = (event: { commandName: string; command: Record<string, unknown> }) => {
+      if (QUIET.test(event.commandName)) return;
+      last = Date.now();
+      commands.push(`${String(event.command[event.commandName])}.${event.commandName}`);
+    };
+    const client = db.getClient();
+    client.on('commandStarted', heard);
+    try {
+      for (const from = Date.now(); Date.now() - last < 150 && Date.now() - from < 5_000; ) await new Promise((resolve) => setTimeout(resolve, 25));
+      commands = [];
+      const result = await work();
+      return { result, commands: [...commands] };
+    } finally {
+      client.off('commandStarted', heard);
+    }
+  };
+
   return {
     url,
     app,
     db,
     call,
+    counted,
     account,
     signupCode,
     signUp,

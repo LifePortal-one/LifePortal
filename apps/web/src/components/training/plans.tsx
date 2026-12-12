@@ -3,7 +3,7 @@
 import { OPEN_PLAN_EVENT } from '../../lib/training-workout';
 import { actingPageId } from '../../lib/identity';
 import { useEffect, useRef, useState } from 'react';
-import { mutate } from 'swr';
+import { mutate } from '../../lib/mutate';
 import { ChevronLeft, ChevronRight, Copy, Pencil, Play, Plus, Repeat, Trash2 } from 'lucide-react';
 import type { PlanDetail as PlanDetailData, PlanList, PlanListItem, PlanTarget, WeightUnit } from '@life-portal/shared-types';
 import clsx from 'clsx';

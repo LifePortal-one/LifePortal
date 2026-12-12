@@ -14,6 +14,9 @@ export class FxRatePointSub {
   @Prop(requiredDayField) date!: string;
 
   @Prop({ type: Object, required: true }) rates!: Record<string, number>;
+
+  /** LP-371: the last past day the bank answered with this point. See `FxRatePoint.until`. */
+  @Prop({ match: /^\d{4}-\d{2}-\d{2}$/ }) until?: string;
 }
 
 /**

@@ -107,6 +107,8 @@ FoodSchema.index(
   },
 );
 FoodSchema.index({ userId: 1, favourite: -1 });
+// LP-373: copies of a shared food, across accounts (a page's insights, deleting an account).
+FoodSchema.index({ sourceRef: 1 }, { sparse: true });
 FoodSchema.index({ userId: 1, barcode: 1 }, { sparse: true });
 
 // ------------------------------------------------------------------ meal entries

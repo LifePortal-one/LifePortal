@@ -447,7 +447,7 @@ function TrainingBody({ widget, w, h }: { widget: SharedWidget; w: number; h: nu
   );
 }
 
-/** Minutes trained on each of the last seven days; in a folder, touch a bar for its minutes. */
+/** Minutes trained each day of this week, Monday to Sunday; in a folder, touch a bar for its minutes. */
 function MinutesBars({ widget, tall = false, interactive = false }: { widget: SharedWidget; tall?: boolean; interactive?: boolean }) {
   const days = widget.training!.workouts!.days;
   return (
@@ -457,7 +457,7 @@ function MinutesBars({ widget, tall = false, interactive = false }: { widget: Sh
       barClass="bg-train-arms-solid/70"
       max={30}
       interactive={interactive}
-      bars={days.map((day) => ({ key: day.day, value: day.minutes, axis: weekLetter(day.day), valueText: day.minutes ? minutesText(day.minutes) : 'No workout', when: barDay(day.day) }))}
+      bars={days.map((day) => ({ key: day.day, value: day.minutes, axis: weekLetter(day.day), valueText: day.minutes ? minutesText(day.minutes) : day.upcoming ? 'Still to come' : 'No workout', when: barDay(day.day) }))}
     />
   );
 }

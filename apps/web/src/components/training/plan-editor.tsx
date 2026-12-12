@@ -34,7 +34,7 @@ import {
   planKey,
   useWeightUnit,
 } from '../../lib/training';
-import { mutate } from 'swr';
+import { mutate } from '../../lib/mutate';
 import { ExerciseSearch } from './exercise-picker';
 
 /**

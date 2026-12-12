@@ -64,6 +64,8 @@ function fixture() {
     forUser: jest.fn().mockResolvedValue({
       access: { social: true, nutrition: true, foodPosts: true },
     }),
+    // LP-373: a page reads its authors' facts at once; each batch read answers as the single one.
+    forUsers: jest.fn(async (ids: string[]) => new Map(await Promise.all(ids.map(async (id) => [id, (await access.forUser(id)).access] as const)))),
   };
   const social = {
     postAuthor: jest.fn().mockResolvedValue({
@@ -71,9 +73,11 @@ function fixture() {
       displayName: 'Owner',
       username: 'owner',
     }),
+    authors: jest.fn(async (ids: string[]) => new Map(await Promise.all(ids.map(async (id) => [id, await social.postAuthor(id)] as const)))),
   };
   const graph = {
     between: jest.fn().mockResolvedValue({ state: 'none', blockedBy: [] }),
+    betweenMany: jest.fn(async (viewer: string, ids: string[]) => new Map(await Promise.all(ids.filter((id) => id !== viewer).map(async (id) => [id, await graph.between(viewer, id)] as const)))),
   };
   const media = {
     sign: jest.fn().mockResolvedValue([]),
@@ -363,9 +367,12 @@ describe('reposts (spec 016)', () => {
   });
 
   function feed(f: ReturnType<typeof fixture>, rows: object[]) {
-    (f.posts as { find?: jest.Mock }).find = jest.fn().mockReturnValue({
-      sort: () => ({ limit: () => ({ lean: jest.fn().mockResolvedValue(rows) }) }),
-    });
+    (f.posts as { find?: jest.Mock }).find = jest.fn((filter: { _id?: unknown }) =>
+      // The originals of a page's reposts, read together.
+      filter._id
+        ? { lean: async () => [await f.posts.findOne(filter).lean()] }
+        : { sort: () => ({ limit: () => ({ lean: jest.fn().mockResolvedValue(rows) }) }) },
+    );
     (f.graph as { wallAuthorIds?: jest.Mock }).wallAuthorIds = jest
       .fn()
       .mockResolvedValue(['ben']);

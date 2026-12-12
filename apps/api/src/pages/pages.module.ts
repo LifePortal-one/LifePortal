@@ -1,3 +1,4 @@
+import { forgetAccess } from '../common/request-memo';
 import {
   BadRequestException,
   Body,
@@ -187,14 +188,19 @@ export class PagesService {
   async mine(personId: string): Promise<MyPages> {
     const { access } = await this.access.forUser(personId);
     if (!access.pages) return { pages: [], remaining: 0, assistant: false };
-    const [rows, person, created, own, plus] = await Promise.all([
-      this.users.find({ kind: 'page', managers: personId }).sort({ createdAt: 1 }).lean<PageRow[]>(),
-      this.users.findById(personId).select('pageLimit assistantPages').lean(),
-      this.users.countDocuments({ kind: 'page', createdBy: personId }),
+    // LP-375: the person and the pages they manage or made are one read.
+    const [accounts, own, plus] = await Promise.all([
+      this.users
+        .find({ $or: [{ _id: new Types.ObjectId(personId) }, { kind: 'page', managers: personId }, { kind: 'page', createdBy: personId }] })
+        .sort({ createdAt: 1 })
+        .lean<(PageRow & { pageLimit?: number; assistantPages?: boolean })[]>(),
       // The person's own photo: while acting as a page, "my profile" is the page's.
       this.social.summaries([personId]),
       this.onPlus(personId),
     ]);
+    const person = accounts.find((row) => String(row._id) === personId);
+    const rows = accounts.filter((row) => row.kind === 'page' && row.managers?.includes(personId));
+    const created = accounts.filter((row) => row.kind === 'page' && row.createdBy === personId).length;
     const personAvatarUrl = own.get(personId)?.avatarUrl;
     return {
       ...(personAvatarUrl ? { personAvatarUrl } : {}),
@@ -245,6 +251,7 @@ export class PagesService {
       await this.users.deleteOne({ _id: id });
       throw error;
     }
+    this.follows.forgetPages();
     const [summary] = await this.summaries([(await this.users.findById(id).lean<PageRow>()) as PageRow]);
     return summary;
   }
@@ -275,6 +282,7 @@ export class PagesService {
     if (!isValidObjectId(pageId)) throw notManager();
     const changed = await this.users.updateOne({ _id: pageId, kind: 'page' }, official ? { $set: { official: true } } : { $unset: { official: '' } });
     if (!changed.matchedCount) throw notManager();
+    this.follows.forgetPages();
     await this.social.setOfficial(pageId, official);
     return { official };
   }
@@ -400,6 +408,8 @@ export class PagesService {
   async setDisabled(personId: string, pageId: string, disabled: boolean): Promise<PageSummary> {
     const row = await this.managed(personId, pageId);
     await this.users.updateOne({ _id: row._id }, disabled ? { $set: { disabledAt: new Date() } } : { $unset: { disabledAt: '' } });
+    forgetAccess(String(row._id));
+    this.follows.forgetPages();
     const [summary] = await this.summaries([(await this.users.findById(row._id).lean<PageRow>()) as PageRow]);
     return summary;
   }
@@ -785,14 +795,12 @@ export class FollowsController {
   /** `?all=1`: Search's list of pages to follow (spec 045): 30, whatever the viewer follows. */
   @Get('suggested')
   async suggested(@CurrentUser('userId') userId: string, @Query('all') all?: string): Promise<SuggestedPage[]> {
-    const ids = all === '1' ? await this.follows.suggested(userId, 30, true) : await this.follows.suggested(userId);
-    const profiles = await this.social.pageCards(ids);
-    const out: SuggestedPage[] = [];
-    for (const id of ids) {
+    const pages = all === '1' ? await this.follows.suggested(userId, 30, true) : await this.follows.suggested(userId);
+    const profiles = await this.social.pageCards(pages.map((page) => page.id));
+    return pages.flatMap(({ id, followers }) => {
       const profile = profiles.get(id);
-      if (profile) out.push({ ...profile, followerCount: await this.follows.followerCount(id) });
-    }
-    return out;
+      return profile ? [{ ...profile, followerCount: followers }] : [];
+    });
   }
 
   @Put(':pageId')

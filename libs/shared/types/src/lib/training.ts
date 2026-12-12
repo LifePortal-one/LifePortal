@@ -152,6 +152,13 @@ export interface TrainingProfile {
   shareRanks: boolean;
 }
 
+/** One bar of the portal's week; `upcoming` is a day of this week that has not come yet (LP-362). */
+export interface PortalTrainingDay {
+  day: string;
+  minutes: number;
+  upcoming?: boolean;
+}
+
 /** Spec 046: Training on a portal, each part only behind its own switch. */
 export interface PortalTraining {
   weightUnit: WeightUnit;
@@ -161,7 +168,8 @@ export interface PortalTraining {
     streakWeeks: number;
     /** LP-273: days trained in the streak (the number people see); `streakWeeks` is how long it ran. */
     streakDays: number;
-    days: { day: string; minutes: number }[];
+    /** This week, Monday to Sunday. */
+    days: PortalTrainingDay[];
     /** Finished workouts, newest first, as Training's History lists them, without their ids. */
     recent: Omit<SessionListItem, 'id' | 'startedAt' | 'endedAt'>[];
     /** Training's own week summary, for its hero; the record only with records shared. */
@@ -347,6 +355,8 @@ export interface SessionExercise {
   restSeconds?: number;
   /** Spec 025: exercises next to each other with the same key are a superset. */
   superset?: string;
+  /** LP-374: how its weight is meant ("per dumbbell"). Derived on read, never in `snapshot`. */
+  loadNote?: string;
 }
 
 export interface SessionListItem {

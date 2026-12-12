@@ -550,15 +550,23 @@ describe('portal training (spec 046)', () => {
     // An import older than the streak is no part of it.
     expect(trainingStreakWithImports(['2026-11-24'], ['2026-11-03'], '2026-11-26').imported).toEqual({ weeks: 0, days: 0 });
   });
-  it('adds up minutes per day over the last seven days', () => {
+  it('adds up minutes per day from Monday to Sunday, the days to come marked (LP-362)', () => {
     const week = portalTrainingWeek('2026-11-26', [
       { day: '2026-11-26', durationSeconds: 1800 },
       { day: '2026-11-26', durationSeconds: 1200 },
-      { day: '2026-11-20', durationSeconds: 3600 },
-      { day: '2026-11-19', durationSeconds: 3600 },
+      { day: '2026-11-23', durationSeconds: 3600 },
+      { day: '2026-11-22', durationSeconds: 3600 },
     ]);
-    expect(week.map((row) => row.minutes)).toEqual([60, 0, 0, 0, 0, 0, 50]);
-    expect(week[0].day).toBe('2026-11-20');
+    expect(week.map((row) => row.minutes)).toEqual([60, 0, 0, 50, 0, 0, 0]);
+    expect(week.map((row) => row.upcoming ?? false)).toEqual([false, false, false, false, true, true, true]);
+    expect([week[0].day, week[6].day]).toEqual(['2026-11-23', '2026-11-29']);
+  });
+  it('holds nothing of last week on a Monday, and the whole week on a Sunday', () => {
+    const sunday = [{ day: '2026-11-29', durationSeconds: 3600 }];
+    expect(portalTrainingWeek('2026-11-30', sunday).map((row) => row.minutes)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+    const full = portalTrainingWeek('2026-11-29', sunday);
+    expect(full[6]).toEqual({ day: '2026-11-29', minutes: 60 });
+    expect(full.some((row) => row.upcoming)).toBe(false);
   });
 });
 

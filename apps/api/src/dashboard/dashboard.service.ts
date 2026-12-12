@@ -70,23 +70,26 @@ export class DashboardService {
    */
   async portalCards(ownerId: string, today: string, modules: readonly ModuleId[], training: { workouts: boolean; records: boolean }): Promise<Map<ModuleId, WidgetCard>> {
     const out = new Map<ModuleId, WidgetCard>();
-    if (!modules.some((id) => id !== 'nutrition')) return out;
-    const dashboard = await this.build(ownerId, today);
+    // LP-375: only what is asked for is read. Training has its own summary, for other people's eyes.
+    const others = modules.filter((id) => id !== 'nutrition' && id !== 'epam' && id !== 'training');
+    const [dashboard, summary] = await Promise.all([
+      others.length ? this.build(ownerId, today, others) : undefined,
+      // LP-303: other people never see imported workouts in the week's count, minutes and last
+      // workout; the streak is the person's own, imports included (LP-291, owner 2026-12-12).
+      modules.includes('training') && training.workouts ? this.training.summary(ownerId, today, { withoutImports: true }) : undefined,
+    ]);
     const cardId: Partial<Record<ModuleId, string>> = { money: 'cashflow' };
     for (const module of modules) {
       if (module === 'nutrition' || module === 'epam') continue;
       let card: WidgetCard | undefined;
       if (module === 'training') {
-        // LP-303: other people never see imported workouts in the week's count, minutes and last
-        // workout; the streak is the person's own, imports included (LP-291, owner 2026-12-12).
-        const summary = dashboard.summaries.training && training.workouts ? await this.training.summary(ownerId, today, { withoutImports: true }) : undefined;
         if (summary)
           card = this.trainingCard({
             ...summary,
             latestRecord: training.records ? summary.latestRecord : undefined,
             openSessionId: undefined,
           });
-      } else card = dashboard.cards.find((row) => row.id === (cardId[module] ?? module));
+      } else card = dashboard?.cards.find((row) => row.id === (cardId[module] ?? module));
       if (!card) continue;
       const { quickAction: _action, alert: _alert, size: _size, ...shown } = card;
       out.set(module, shown);
@@ -94,13 +97,13 @@ export class DashboardService {
     return out;
   }
 
-  async build(userId: string, today: string): Promise<DashboardResponse> {
-    const settings = await this.settings.get(userId);
-    const identity = await this.access.forUser(userId);
+  /** `only`: just these modules, of those the person selected and may use (a portal's cards). */
+  async build(userId: string, today: string, only?: readonly ModuleId[]): Promise<DashboardResponse> {
+    const [settings, identity] = await Promise.all([this.settings.get(userId), this.access.forUser(userId)]);
     const selected = selectedAvailableModules(
       settings.selectedModules,
       identity.access,
-    );
+    ).filter((id) => !only || only.includes(id));
     const has = (id: ModuleId) => selected.includes(id);
     const finance = ['money', 'stocks', 'loans', 'items', 'personal'].some(
       (id) => selected.includes(id as ModuleId),

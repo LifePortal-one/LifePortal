@@ -28,6 +28,8 @@ import { useAuth } from '../lib/auth-context';
 import { overlayComments, overlayEngagement, type ShownComment } from '../lib/offline/social-overlay';
 import { socialWrites, useOffline, useSocialWrites } from '../lib/social-offline';
 import { useInView } from '../lib/in-view';
+import { useLiveConnected } from '../lib/live';
+import { engagementKey, onTheMinute } from '../lib/engagement';
 
 export function PostEngagement({
   post,
@@ -52,9 +54,13 @@ export function PostEngagement({
   const inView = useInView(box);
   // LP-156: a feed page brings the counts with it; the card asks again only after a minute on
   // screen, when focused, or after a like or comment changed them.
-  const stats = useApi<Engagement>(`/posts/${post.id}/engagement`, {
-    refreshInterval: inView ? 60_000 : 0,
+  const stats = useApi<Engagement>(engagementKey(post.id), {
+    // Every card on the same minute, so they share one request (`readEngagement`).
+    refreshInterval: inView ? onTheMinute : 0,
     revalidateOnFocus: inView,
+    // LP-364: opening the tab again does not ask for every loaded card; the minute's read does.
+    // LP-373: nor does a pull: the feed it refreshes brings the counts. A post's own page asks.
+    onReturn: post.engagement ? 'keep' : 'refresh',
     ...(post.engagement ? { fallbackData: post.engagement, revalidateOnMount: false } : {}),
   });
   const [busy, setBusy] = useState(false);
@@ -294,8 +300,11 @@ function PostComments({
   /** A comment or reply to load, scroll to and point out: where a notification's link leads. */
   focusId?: string;
 }) {
+  const liveUp = useLiveConnected();
   const result = useApi<PostCommentsPage>(`/posts/${postId}/comments?limit=${COMMENTS_FIRST}`, {
-    refreshInterval: 15000,
+    // A comment tells the people it is for over the live connection, not everybody reading the
+    // post, so this still asks, once a minute while that connection is up (LP-375).
+    refreshInterval: liveUp ? 60_000 : 15_000,
     revalidateOnFocus: true,
   });
   /** Earlier comments, loaded on request. */

@@ -7,6 +7,7 @@ import {
   type Measure,
   type Muscle,
   type OneRepMaxEstimate,
+  type PortalTrainingDay,
   type RecordEntry,
   type RecordKind,
   type SetType,
@@ -764,12 +765,15 @@ export function trainingWeekStreak(workoutDays: readonly string[], today: string
 }
 
 /**
- * Spec 046: the last seven days of training on a portal, oldest first: the minutes trained each
- * day (all of that day's workouts), for the week chart.
+ * Spec 046: this week's training on a portal, Monday to Sunday like the count and the streak beside
+ * it (LP-362): the minutes trained each day (all of that day's workouts), for the week chart. Days
+ * after today are marked `upcoming`.
  */
-export function portalTrainingWeek(today: string, sessions: readonly { day: string; durationSeconds: number }[]): { day: string; minutes: number }[] {
+export function portalTrainingWeek(today: string, sessions: readonly { day: string; durationSeconds: number }[]): PortalTrainingDay[] {
+  const monday = mondayOf(today);
   return Array.from({ length: 7 }, (_, i) => {
-    const day = addDays(today, i - 6);
+    const day = addDays(monday, i);
+    if (day > today) return { day, minutes: 0, upcoming: true };
     const seconds = sessions.filter((row) => row.day === day).reduce((sum, row) => sum + row.durationSeconds, 0);
     return { day, minutes: Math.round(seconds / 60) };
   });

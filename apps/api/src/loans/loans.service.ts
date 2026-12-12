@@ -1,3 +1,4 @@
+import { perRequest } from '../common/request-memo';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
@@ -308,7 +309,12 @@ export class LoansService {
     };
   }
 
-  async summary(userId: string, today: string): Promise<LoansSummary> {
+  /** Once per GET request (LP-375): a portal's widget and its Home card show the same figures. */
+  summary(userId: string, today: string): Promise<LoansSummary> {
+    return perRequest(`loans-summary:${userId}:${today}`, () => this.readSummary(userId, today));
+  }
+
+  private async readSummary(userId: string, today: string): Promise<LoansSummary> {
     const loans = await this.list(userId);
     const allPayments = await this.listPayments(userId);
 

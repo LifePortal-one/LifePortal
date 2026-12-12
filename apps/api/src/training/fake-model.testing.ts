@@ -213,6 +213,41 @@ export class FakeModel {
     return { matchedCount: 0, modifiedCount: 0, upsertedCount: 1 };
   }
 
+  /** All or up to the first that breaks a unique index, like an ordered `insertMany`. */
+  async insertMany(rows: Record<string, unknown>[]) {
+    const made = [];
+    for (const row of rows) made.push(await this.create(row));
+    return made;
+  }
+
+  /** `$match`, `$sort` and a `$group` of `$first` and `$sum: 1`: what the services under test ask. */
+  async aggregate<T>(stages: Record<string, Record<string, unknown>>[]): Promise<T[]> {
+    let rows: Doc[] = this.docs.map((doc) => clone(doc));
+    for (const stage of stages) {
+      const [[op, arg]] = Object.entries(stage);
+      if (op === '$match') rows = rows.filter((row) => matches(row, arg));
+      else if (op === '$sort')
+        rows.sort((a, b) => Object.entries(arg as Record<string, 1 | -1>).map(([key, dir]) => compare(a[key], b[key]) * dir).find(Boolean) ?? 0);
+      else if (op === '$group') {
+        const groups = new Map<unknown, Doc[]>();
+        for (const row of rows) {
+          const key = row[String(arg['_id']).slice(1)];
+          groups.set(key, [...(groups.get(key) ?? []), row]);
+        }
+        rows = [...groups].map(([key, members]) => {
+          const out: Record<string, unknown> = { _id: key };
+          for (const [field, spec] of Object.entries(arg)) {
+            if (field === '_id') continue;
+            const [kind, of] = Object.entries(spec as Record<string, unknown>)[0];
+            out[field] = kind === '$first' ? members[0][String(of).slice(1)] : members.length;
+          }
+          return out as Doc;
+        });
+      } else throw new Error(`fake model: unsupported stage ${op}`);
+    }
+    return rows as T[];
+  }
+
   async deleteOne(filter: Filter) {
     const index = this.docs.findIndex((row) => matches(row, filter));
     if (index >= 0) this.docs.splice(index, 1);

@@ -69,7 +69,13 @@ const ORIGINAL = { repostOf: { $exists: false } };
 const repostRequest = (postId: string) => `repost:${postId}`;
 type PostRow = FoodPostRecord & { _id: Types.ObjectId };
 /** LP-156: one request's author facts for `readableAuthor()`, by author id. Never kept across requests. */
-type AuthorFactsCache = Map<string, Promise<[Awaited<ReturnType<SocialGraphService['between']>> | null, boolean, PostAuthor | null]>>;
+type AuthorFacts = [Awaited<ReturnType<SocialGraphService['between']>> | null, boolean, PostAuthor | null];
+type AuthorFactsCache = Map<string, Promise<AuthorFacts>>;
+/** LP-373: what one batch of feed rows was read with (`pageFacts`). */
+interface PageFacts {
+  originals: Map<string, PostRow>;
+  reported: Set<string>;
+}
 type Feed = 'wall' | 'forYou';
 /** For You shows at most this many posts by one author on a page; the rest are skipped. */
 export const FOR_YOU_AUTHOR_CAP = 2;
@@ -400,6 +406,50 @@ export class PostsService {
     ]);
     return author && !reported ? author : null;
   }
+  /**
+   * LP-373: puts the facts of every author of a page in `cache` with three reads in all (what is
+   * between each and the viewer, what each has switched on, who each is), instead of three per
+   * author. They are the facts `readableAuthor()` would read itself, and it still decides post by
+   * post; an author missing here is read there.
+   */
+  private primeAuthors(viewerId: string, authorIds: string[], cache: AuthorFactsCache): void {
+    const ids = [...new Set(authorIds)].filter((id) => !cache.has(id));
+    if (ids.length < 2) return;
+    // The viewer's own posts need no look at what is between them and themselves.
+    const facts = Promise.all([this.graph.betweenMany(viewerId, ids), this.access.forUsers(ids), this.social.authors(ids)]);
+    for (const id of ids) {
+      const one = facts.then(([connections, features, authors]): AuthorFacts => {
+        const on = features.get(id);
+        return [connections.get(id) ?? null, !!on?.social && !!on.nutrition && !!on.foodPosts, authors.get(id) ?? null];
+      });
+      // Whoever asks for it sees the failure; an author nobody asked about must not crash the API.
+      one.catch(() => undefined);
+      cache.set(id, one);
+    }
+  }
+  /** The viewer's own reports among these posts, read once for a page (`readable()`). */
+  private async reportedAmong(viewerId: string, postIds: string[]): Promise<Set<string>> {
+    if (!postIds.length) return new Set();
+    const rows = await this.reports.find({ userId: viewerId, postId: { $in: postIds } }).select('postId').lean();
+    return new Set(rows.map((row) => row.postId));
+  }
+  /** LP-373: which of these posts the viewer may read now, by the same rules as opening each. */
+  async readableAmong(viewerId: string, postIds: string[]): Promise<Set<string>> {
+    await this.requireEnabled(viewerId);
+    const ids = [...new Set(postIds)].filter((id) => isValidObjectId(id));
+    if (!ids.length) return new Set();
+    const [rows, reported] = await Promise.all([
+      this.posts
+        .find({ _id: { $in: ids }, deleted: { $ne: true }, ...ORIGINAL })
+        .select('userId audience heldAt linkKey linkViewers')
+        .lean<PostRow[]>(),
+      this.reportedAmong(viewerId, ids),
+    ]);
+    const facts: AuthorFactsCache = new Map();
+    this.primeAuthors(viewerId, rows.map((row) => row.userId), facts);
+    const authors = await Promise.all(rows.map((row) => this.readable(viewerId, row, facts, reported)));
+    return new Set(rows.filter((_, at) => authors[at]).map((row) => String(row._id)));
+  }
   /** Everything `readable()` checks except the viewer's report of this one post. */
   private async readableAuthor(
     viewerId: string,
@@ -436,9 +486,13 @@ export class PostsService {
       ? author
       : null;
   }
-  /** LP-156: refuses exactly as opening the post would, without building it. */
-  async assertReadable(viewerId: string, id: string): Promise<void> {
-    await this.read(viewerId, id);
+  /**
+   * LP-156: refuses exactly as opening the post would, without building it. Answers what a like,
+   * a comment or a list of likers needs to know about the post (LP-373).
+   */
+  async assertReadable(viewerId: string, id: string): Promise<{ id: string; ownerId: string; title: string }> {
+    const { row } = await this.read(viewerId, id);
+    return { id: String(row._id), ownerId: row.userId, title: row.title || row.publication?.label || '' };
   }
   private async read(viewerId: string, id: string) {
     await this.requireEnabled(viewerId);
@@ -665,9 +719,10 @@ export class PostsService {
         );
       // LP-156: each card is several queries; they are built a batch at a time, together, then
       // taken in order with the same rules (one card per post, ten a page).
+      const page = await this.pageFacts(userId, rows.filter(wanted), shown, authorFacts);
       for (let start = 0; start < rows.length; start += CARD_BATCH) {
         const batch = rows.slice(start, start + CARD_BATCH);
-        const cards = await Promise.all(batch.map((row) => (wanted(row) ? this.card(userId, row, shown, authorFacts) : Promise.resolve(null))));
+        const cards = await Promise.all(batch.map((row) => (wanted(row) ? this.card(userId, row, shown, authorFacts, page) : Promise.resolve(null))));
         for (const [at, row] of batch.entries()) {
           scanned++;
           last = row;
@@ -776,11 +831,11 @@ export class PostsService {
         .sort({ createdAt: -1, _id: -1 })
         .limit(SCAN_BATCH)
         .lean();
-      const [discoverable, reports] = await Promise.all([
+      const [discoverable, reportedIds] = await Promise.all([
         this.social.discoverableIds([...new Set(rows.map((row) => row.userId))]),
-        this.reports.find({ userId, postId: { $in: rows.map((row) => String(row._id)) } }).select('postId').lean(),
+        this.reportedAmong(userId, rows.map((row) => String(row._id))),
       ]);
-      const reportedIds = new Set(reports.map((report) => report.postId));
+      this.primeAuthors(userId, rows.filter((row) => discoverable.has(row.userId)).map((row) => row.userId), authorFacts);
       // LP-156: who may read each row is decided together, then the rows are taken in order with
       // the same rules. Author facts once per author, the viewer's reports once per batch.
       const authors = await Promise.all(
@@ -889,9 +944,30 @@ export class PostsService {
    * `reportedIds` when the rows were just read through `forYouEligible()`, which left out the
    * viewer's reports.
    */
+  async forYouCards(userId: string, rows: PostRow[], cache: AuthorFactsCache): Promise<Map<string, FoodPost>> {
+    this.primeAuthors(userId, rows.map((row) => row.userId), cache);
+    const noneReported = new Set<string>();
+    const cards = await Promise.all(rows.map((row) => this.forYouCard(userId, row, cache, noneReported)));
+    return new Map(cards.flatMap((card) => (card ? [[card.id, card] as const] : [])));
+  }
   async forYouCard(userId: string, row: PostRow, cache?: AuthorFactsCache, reportedIds?: Set<string>): Promise<FoodPost | null> {
     const author = await this.readable(userId, row, cache, reportedIds);
     return author ? this.dto(row, author, userId, true) : null;
+  }
+  /**
+   * LP-373: what a batch of feed rows shares: the originals of its reposts, the viewer's reports
+   * among all of them, and their authors' facts. Three rounds at most, however many rows.
+   */
+  private async pageFacts(viewerId: string, rows: PostRow[], shown: Set<string>, cache: AuthorFactsCache): Promise<PageFacts> {
+    const originalIds = [...new Set(rows.flatMap((row) => (row.repostOf && !shown.has(row.repostOf) && isValidObjectId(row.repostOf) ? [row.repostOf] : [])))];
+    const [originals, reported] = await Promise.all([
+      originalIds.length
+        ? this.posts.find({ _id: { $in: originalIds }, deleted: { $ne: true }, ...ORIGINAL }).lean<PostRow[]>()
+        : ([] as PostRow[]),
+      this.reportedAmong(viewerId, [...rows.map((row) => String(row._id)), ...originalIds]),
+    ]);
+    this.primeAuthors(viewerId, [...rows, ...originals].map((row) => row.userId), cache);
+    return { originals: new Map(originals.map((row) => [String(row._id), row])), reported };
   }
   /**
    * One feed card. A repost must pass the audience check for its reposter *and* the original for
@@ -902,21 +978,24 @@ export class PostsService {
     row: PostRow,
     shown: Set<string>,
     cache?: AuthorFactsCache,
+    page?: PageFacts,
   ): Promise<FoodPost | null> {
     if (!row.repostOf) {
       if (shown.has(String(row._id))) return null;
-      const author = await this.readable(viewerId, row, cache);
+      const author = await this.readable(viewerId, row, cache, page?.reported);
       return author ? this.dto(row, author, viewerId, true) : null;
     }
     if (shown.has(row.repostOf)) return null;
-    const by = await this.readable(viewerId, row, cache);
+    const by = await this.readable(viewerId, row, cache, page?.reported);
     if (!by) return null;
-    const original = isValidObjectId(row.repostOf)
-      ? await this.posts
-          .findOne({ _id: row.repostOf, deleted: { $ne: true }, ...ORIGINAL })
-          .lean()
-      : null;
-    const author = original ? await this.readable(viewerId, original, cache) : null;
+    const original = page
+      ? (page.originals.get(row.repostOf) ?? null)
+      : isValidObjectId(row.repostOf)
+        ? await this.posts
+            .findOne({ _id: row.repostOf, deleted: { $ne: true }, ...ORIGINAL })
+            .lean()
+        : null;
+    const author = original ? await this.readable(viewerId, original, cache, page?.reported) : null;
     if (!original || !author) return null;
     return {
       ...(await this.dto(original, author, viewerId, true)),

@@ -12,30 +12,65 @@ import type { NextFunction, Request, Response } from 'express';
  * kept, so the next caller tries again. Callers get the same object: keep what is shared plain and
  * hand out a copy where a caller could change it.
  */
-const store = new AsyncLocalStorage<Map<string, Promise<unknown>>>();
+interface Memo {
+  /** A GET or HEAD: `perRequest()` may share. */
+  reads: boolean;
+  startedAt: number;
+  kept: Map<string, Promise<unknown>>;
+}
+
+const store = new AsyncLocalStorage<Memo>();
+
+/** Work a request leaves running behind it keeps its store; past this age nothing is shared. */
+const SHARED_FOR_MS = 10_000;
 
 export function requestMemo() {
-  return (req: Request, _res: Response, next: NextFunction) => {
-    if (req.method !== 'GET' && req.method !== 'HEAD') return next();
-    store.run(new Map(), next);
-  };
+  return (req: Request, _res: Response, next: NextFunction) =>
+    store.run({ reads: req.method === 'GET' || req.method === 'HEAD', startedAt: Date.now(), kept: new Map() }, next);
 }
 
 /** Runs `read` once per GET request for `key`; every other caller in that request gets its answer. */
 export function perRequest<T>(key: string, read: () => Promise<T>): Promise<T> {
   const memo = store.getStore();
-  if (!memo) return read();
-  const kept = memo.get(key) as Promise<T> | undefined;
+  return memo?.reads ? shared(memo, key, read) : read();
+}
+
+/**
+ * LP-372: as `perRequest()`, in writes too. Only for an answer a request does not change for
+ * itself, or that calls `forgetRequest()` when it does: what an account may use (`AccessService`).
+ */
+export function perRequestAlways<T>(key: string, read: () => Promise<T>): Promise<T> {
+  const memo = store.getStore();
+  return memo && Date.now() - memo.startedAt < SHARED_FOR_MS ? shared(memo, key, read) : read();
+}
+
+/** Drops an answer this request already has, after changing what it was read from. */
+export function forgetRequest(key: string): void {
+  store.getStore()?.kept.delete(key);
+}
+
+/** After changing an account's group, switches, suspension or disabling within a request. */
+export function forgetAccess(userId: string): void {
+  forgetRequest(`access:${userId}`);
+}
+
+function shared<T>(memo: Memo, key: string, read: () => Promise<T>): Promise<T> {
+  const kept = memo.kept.get(key) as Promise<T> | undefined;
   if (kept) return kept;
   const pending = read();
-  memo.set(key, pending);
-  pending.catch(() => memo.delete(key));
+  memo.kept.set(key, pending);
+  pending.catch(() => memo.kept.delete(key));
   return pending;
 }
 
-/** For tests: runs `body` as if inside one GET request. */
-export function withRequestMemo<T>(body: () => T): T {
-  return store.run(new Map(), body);
+/** For tests: runs `body` as if inside one GET request (or one write, with `reads: false`). */
+export function withRequestMemo<T>(body: () => T, reads = true): T {
+  return store.run({ reads, startedAt: Date.now(), kept: new Map() }, body);
+}
+
+/** As `perRequest()`, with a copy for each caller: for rows a caller may change. */
+export async function perRequestCopy<T>(key: string, read: () => Promise<T>): Promise<T> {
+  return copyOf(await perRequest(key, read));
 }
 
 /**

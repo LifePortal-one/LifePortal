@@ -156,7 +156,8 @@ Messages ([messages](messages.md)) was added exactly this way and is the worked 
      so `sw.js` always shows what it receives.
 3. Call `notify()` after the write, without awaiting it.
 4. If the unread state is not Activity, for example unread messages, register a
-   `registerBadgeSource({unseen})` so it is added to the icon badge.
+   `registerBadgeSource({unseen})` so it is added to the icon badge. It runs for every push, so it
+   must only count, never change anything.
 5. Add an Activity source with `registerActivitySource({rows})` if the events belong in
    Activity. Rows come from the module's own collections. The service removes the member's own
    actions (except for a `selfAllowed` type) and anyone blocked.

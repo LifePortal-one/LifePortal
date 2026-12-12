@@ -71,7 +71,9 @@ describe('imported workouts on a portal (LP-303)', () => {
     await api.call(ana, 'POST', `/training/sessions/${session.id}/exercises/${added.id}/sets`, { requestId: randomUUID(), reps: 8, weightGrams: 40_000 });
     expect((await api.call(ana, 'POST', `/training/sessions/${session.id}/finish`, { endedAt: new Date().toISOString() })).status).toBe(200);
 
-    const both = await widget();
+    // As someone signed in sees it: without an account the figures may be a minute old (LP-375).
+    const beka = await api.account('beka');
+    const both = (await api.call<{ widgets: SharedWidget[] }>(beka, 'GET', `/social/profiles/${ana.id}?today=${today}`)).body.widgets.find((row) => row.module === 'training');
     expect(both?.training?.workouts).toMatchObject({ thisWeek: 1, streakDays: 1 });
     expect(both?.training?.workouts?.minutesThisWeek).toBeLessThan(5);
     expect(both?.training?.workouts?.summary).toMatchObject({ workoutsThisWeek: 1, daysSinceLast: 0 });

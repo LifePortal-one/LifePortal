@@ -12,6 +12,7 @@ import {
   Injectable,
   Module,
   type NestInterceptor,
+  Optional,
   Param,
   Patch,
   Post,
@@ -22,6 +23,8 @@ import {
 } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 import type { Response } from 'express';
+import { tap } from 'rxjs';
+import { LiveHub } from '../live/live';
 import { PROGRESS_RANGES, type ProgressRange, type SetInput, type SetPatch } from '@life-portal/shared-types';
 import { RequireModule } from '../access/access.module';
 import { WorkoutPhotosController, WorkoutPhotosService } from './workout-photos';
@@ -97,6 +100,22 @@ export class TrainingNoStore implements NestInterceptor {
   }
 }
 
+/**
+ * LP-374: tells the person's open apps that their workout changed (`training`, no content), so
+ * another phone, or this one after a set from the lock screen, reads it then instead of every ten
+ * seconds. After the answer, and never in its way.
+ */
+@Injectable()
+export class WorkoutChanged implements NestInterceptor {
+  constructor(@Optional() private readonly live?: LiveHub) {}
+
+  intercept(context: ExecutionContext, next: CallHandler) {
+    const request = context.switchToHttp().getRequest<{ method: string; path: string; user?: { userId: string } }>();
+    if (request.method === 'GET' || !/\/training\/(sessions|sets)(\/|$)/.test(request.path) || request.path.endsWith('/rest-alarm')) return next.handle();
+    return next.handle().pipe(tap({ complete: () => request.user && this.live?.publish([request.user.userId], { type: 'training' }) }));
+  }
+}
+
 const toInt = (value?: string) => {
   const parsed = value === undefined ? undefined : Number.parseInt(value, 10);
   return parsed === undefined || Number.isNaN(parsed) ? undefined : parsed;
@@ -104,7 +123,7 @@ const toInt = (value?: string) => {
 
 /** Spec 020. Contract: `specs/020-training-logging/contracts/api.md`. */
 @RequireModule('training')
-@UseInterceptors(TrainingNoStore)
+@UseInterceptors(TrainingNoStore, WorkoutChanged)
 @Controller('training')
 export class TrainingController {
   constructor(

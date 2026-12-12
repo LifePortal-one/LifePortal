@@ -31,6 +31,11 @@ test('logs a recipe in portions and shows it as one row that opens to its foods'
   await signIn(page, ana);
   await page.goto('/nutrition');
   await expect(page.getByRole('heading', { name: 'Breakfast' })).toBeVisible();
+  await expect(page.getByText('they need your sex, a weigh-in, your height and your date of birth.')).toBeVisible();
+  // However the meal's line wraps, a letter stays with its number (LP-368).
+  const fat = page.locator('span.whitespace-nowrap', { hasText: /^F 8g$/ }).first();
+  await expect(fat).toBeVisible();
+  expect(await fat.evaluate((el) => new Set([...el.getClientRects()].map((r) => Math.round(r.top))).size)).toBe(1);
   await snap(page, '02-food-day');
 
   // Log it again → the recipe → one and a half servings.
@@ -135,4 +140,36 @@ test('a food added while logging is chosen at once', async ({ page }) => {
   await sheet.getByRole('button', { name: 'Record meal' }).click();
   await expect(sheet).toBeHidden();
   await expect(page.getByText(name).first()).toBeVisible();
+});
+
+// LP-361: iOS can leave IndexedDB without any answer after the app comes back from the background.
+test('saves a meal within seconds when the phone storage has stopped answering', async ({ page }) => {
+  const ana = await account('Ana');
+  const rice = await call<{ id: string }>(ana, 'POST', '/nutrition/foods', food('E2E rice', 130, 3));
+  await call(ana, 'POST', '/nutrition/meals', { name: 'E2E rice bowl', servings: 1, defaultSlot: 'lunch', components: [{ foodId: rice.id, amount: 300 }] });
+  await page.addInitScript(() => {
+    const state = window as unknown as { storageSilent?: boolean };
+    const silence = (prototype: object, method: string) => {
+      const real = (prototype as Record<string, (...args: unknown[]) => unknown>)[method];
+      (prototype as Record<string, unknown>)[method] = function (this: unknown, ...args: unknown[]) {
+        return state.storageSilent ? {} : real.apply(this, args);
+      };
+    };
+    for (const method of ['get', 'getAll', 'put', 'delete', 'count']) silence(IDBObjectStore.prototype, method);
+    silence(IDBFactory.prototype, 'open');
+  });
+  await signIn(page, ana);
+  await page.goto('/nutrition');
+  const row = page.locator('li', { hasText: 'E2E rice bowl' }).filter({ has: page.getByRole('button', { name: 'Log' }) });
+  // LP-363: one food is "1 food".
+  await expect(row).toContainText('· 1 food');
+  await expect(row).not.toContainText('foods');
+  await row.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1000);
+  await page.evaluate(() => ((window as unknown as { storageSilent?: boolean }).storageSilent = true));
+  await row.getByRole('button', { name: 'Log' }).click();
+  await page.getByRole('button', { name: 'Log it' }).click();
+  // Finding the storage out takes about 12 seconds; the save must not wait for it.
+  await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 8000 });
+  expect(await (await db()).collection('meal_entries').countDocuments({ userId: ana.id })).toBe(1);
 });

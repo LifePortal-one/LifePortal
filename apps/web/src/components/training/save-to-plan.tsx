@@ -2,7 +2,7 @@
 
 import { Check, ClipboardPlus } from 'lucide-react';
 import { useState } from 'react';
-import { mutate } from 'swr';
+import { mutate } from '../../lib/mutate';
 import { PLAN_LIMITS, type PlanDayUpdatePreview, type PlanDayUpdateResult, type PlanList } from '@life-portal/shared-types';
 import { api, ApiError, NetworkError } from '../../lib/api';
 import { useApi } from '../../lib/hooks';

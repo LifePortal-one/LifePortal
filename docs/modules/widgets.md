@@ -36,7 +36,8 @@ GET /widgets/today?today=  →  web app (lib/native-widgets.ts)  →  LpWidgets 
   module is on. Food: `NutritionService.summary()` plus `loggedDays()`, with the streak counted to
   today, or to yesterday while today is empty (an empty morning does not break it). Training:
   `TrainingSummaryService.summary()` (open workout, next plan workout, this week) and
-  `TrainingPortalService.weekStreak()`. No collection of its own.
+  `TrainingPortalService.weekStreak()`. No collection of its own. The quick-log buttons are counted
+  in the database, one row per food and meal (`quickLog`, LP-375).
 - Taps open `https://lifeportal.one/nutrition` or `/training`, which the app routes like any link
   to its own site (`appUrlOpen`, `inAppPath`).
 

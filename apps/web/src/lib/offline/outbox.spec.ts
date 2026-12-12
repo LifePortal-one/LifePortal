@@ -1,7 +1,7 @@
 import { ApiError, NetworkError } from '../api';
 import { CACHE_TTL_MS, OfflineCache } from './cache';
 import { memoryDb } from './memory-store';
-import { backoff, classify, HOLD_AFTER_MS, Outbox, type EnqueueInput } from './outbox';
+import { backoff, classify, HOLD_AFTER_MS, Outbox, PATIENCE_MS, type EnqueueInput } from './outbox';
 import type { OutboxItem } from './types';
 
 /** A server that records what it got and answers from a script. */
@@ -428,5 +428,120 @@ describe('a stuck storage (LP-359)', () => {
       stalled: (error) => error instanceof Stuck,
     });
     await expect(outbox.enqueue(f.write('meal-1'))).rejects.toThrow('quota');
+  });
+});
+
+describe('a storage that is silent before it fails (LP-361)', () => {
+  class Stuck extends Error {}
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  /** An outbox whose store answers only when told to, and whose patience runs out only when told to. */
+  function silentFixture() {
+    const db = memoryDb();
+    const received: OutboxItem[] = [];
+    const done: string[] = [];
+    const counted: string[] = [];
+    const timers: { ms: number; fn: () => void }[] = [];
+    let answer: () => unknown = () => ({ ok: true });
+    let open!: () => void;
+    let fail!: (error: Error) => void;
+    const gate: Promise<void> = new Promise((resolve, reject) => {
+      open = resolve;
+      fail = reject;
+    });
+    gate.catch(() => undefined);
+    const outbox = new Outbox({
+      store: { ...db.outbox, all: () => gate.then(() => db.outbox.all()) },
+      send: async (item) => {
+        received.push(item);
+        const result = await answer();
+        if (result instanceof Error) throw result;
+        return result;
+      },
+      onDone: (item) => done.push(item.id),
+      setTimer: (fn, ms) => {
+        const timer = { ms, fn };
+        timers.push(timer);
+        return timer;
+      },
+      clearTimer: (timer) => void timers.splice(timers.indexOf(timer as (typeof timers)[number]) >>> 0, 1),
+      stalled: (error) => error instanceof Stuck,
+      onStall: () => counted.push('stall'),
+      onDirect: () => counted.push('direct'),
+    });
+    const write = (id: string): EnqueueInput => ({ id, kind: 'nutrition.entry', method: 'POST', path: '/nutrition/entries', body: { id } });
+    const runOut = () => timers.find((timer) => timer.ms === PATIENCE_MS)?.fn();
+    return { db, outbox, write, received, done, counted, timers, runOut, answerStore: () => open(), failStore: () => fail(new Stuck()), setAnswer: (fn: () => unknown) => (answer = fn) };
+  }
+
+  it('sends the write once patience runs out, without waiting for the store to fail', async () => {
+    const f = silentFixture();
+    const saving = f.outbox.enqueue(f.write('meal-1'));
+    await settle();
+    expect(f.received).toEqual([]);
+    f.runOut();
+    await saving;
+    expect(f.received.map((item) => item.id)).toEqual(['meal-1']);
+    expect(f.done).toEqual(['meal-1']);
+    expect(f.counted).toEqual(['stall', 'direct']);
+    f.failStore();
+    await settle();
+    expect(f.received.length).toBe(1);
+  });
+
+  it('keeps nothing when the store answers after the server did', async () => {
+    const f = silentFixture();
+    const saving = f.outbox.enqueue(f.write('meal-1'));
+    f.runOut();
+    await saving;
+    f.answerStore();
+    await settle();
+    expect(await f.db.outbox.all()).toEqual([]);
+    expect(f.received.length).toBe(1);
+    expect(f.done).toEqual(['meal-1']);
+  });
+
+  it('keeps nothing that the server refused', async () => {
+    const f = silentFixture();
+    f.setAnswer(() => new ApiError('no such food', 404));
+    const saving = f.outbox.enqueue(f.write('meal-1'));
+    f.runOut();
+    await expect(saving).rejects.toMatchObject({ status: 404 });
+    f.answerStore();
+    await settle();
+    expect(await f.db.outbox.all()).toEqual([]);
+  });
+
+  it('is kept after all when there is no connection and the store answers late', async () => {
+    const f = silentFixture();
+    f.setAnswer(() => new NetworkError());
+    const saving = f.outbox.enqueue(f.write('meal-1'));
+    f.runOut();
+    await settle();
+    f.answerStore();
+    await saving;
+    // No answer does not mean it did not arrive.
+    expect(await f.db.outbox.all()).toMatchObject([{ id: 'meal-1', state: 'pending', maybeSent: true }]);
+  });
+
+  it('fails with the storage error when there is no connection and the store fails too', async () => {
+    const f = silentFixture();
+    f.setAnswer(() => new NetworkError('offline', true));
+    const saving = f.outbox.enqueue(f.write('meal-1'));
+    f.runOut();
+    await settle();
+    f.failStore();
+    await expect(saving).rejects.toBeInstanceOf(Stuck);
+    expect(f.counted).toEqual(['stall']);
+  });
+
+  it('leaves no timer behind when the store answers in time', async () => {
+    const f = silentFixture();
+    f.answerStore();
+    await f.outbox.enqueue(f.write('meal-1'));
+    await f.outbox.drain();
+    expect(f.timers).toEqual([]);
+    expect(f.counted).toEqual([]);
+    expect(f.done).toEqual(['meal-1']);
   });
 });

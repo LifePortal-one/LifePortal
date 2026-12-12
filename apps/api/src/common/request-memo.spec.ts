@@ -1,6 +1,6 @@
 import { Types } from 'mongoose';
 import { NutritionService } from '../nutrition/nutrition.service';
-import { copyOf, perRequest, requestMemo, withRequestMemo } from './request-memo';
+import { copyOf, forgetRequest, perRequest, perRequestAlways, requestMemo, withRequestMemo } from './request-memo';
 
 /** LP-325: a screen's call reads the same thing once, and only a GET shares anything. */
 describe('perRequest', () => {
@@ -40,6 +40,29 @@ describe('perRequest', () => {
         }),
       );
       expect(read).toHaveBeenCalledTimes(method === 'GET' ? 1 : 2);
+    }
+  });
+});
+
+describe('perRequestAlways (LP-372)', () => {
+  it('shares in a write too, until the answer is dropped or the request is old', async () => {
+    jest.useFakeTimers();
+    try {
+      const read = jest.fn(async () => 1);
+      await withRequestMemo(async () => {
+        await perRequestAlways('access:u', read);
+        await perRequestAlways('access:u', read);
+        expect(read).toHaveBeenCalledTimes(1);
+        forgetRequest('access:u');
+        await perRequestAlways('access:u', read);
+        expect(read).toHaveBeenCalledTimes(2);
+        // Work left running behind the answer must not live on an old one.
+        jest.setSystemTime(Date.now() + 10_001);
+        await perRequestAlways('access:u', read);
+        expect(read).toHaveBeenCalledTimes(3);
+      }, false);
+    } finally {
+      jest.useRealTimers();
     }
   });
 });

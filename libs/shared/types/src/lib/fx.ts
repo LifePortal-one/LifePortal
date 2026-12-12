@@ -17,6 +17,11 @@ export interface FxRatePoint {
   date: IsoDate;
   /** Keyed by currency code. `{ USD: 2.6121 }` means 1 USD buys 2.6121 base units. */
   rates: Record<string, FxRate>;
+  /**
+   * The last day the bank was asked about and answered with this point: over a weekend or a
+   * holiday nothing newer was published, so the days up to here need no second question (LP-371).
+   */
+  until?: IsoDate;
 }
 
 /**

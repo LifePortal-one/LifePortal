@@ -201,3 +201,5 @@ export type UserDocument = HydratedDocument<User>;
 export const UserSchema = SchemaFactory.createForClass(User);
 UserSchema.index({ managers: 1 }, { sparse: true });
 UserSchema.index({ createdBy: 1 }, { sparse: true });
+// LP-373: the pages, a few rows among all accounts (suggested pages, on every Home).
+UserSchema.index({ kind: 1 }, { partialFilterExpression: { kind: 'page' } });

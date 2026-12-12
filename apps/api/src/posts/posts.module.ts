@@ -22,7 +22,14 @@ import {
   Query,
   UseInterceptors,
   HttpCode,
+  BadRequestException,
+  HttpException,
+  HttpStatus,
+  Req,
 } from '@nestjs/common';
+import type { Request } from 'express';
+import { addDays } from '@life-portal/shared-domain';
+import { AddressLimit } from '../common/address-limit';
 import { MongooseModule } from '@nestjs/mongoose';
 import { RequireModule } from '../access/access.module';
 import { CurrentUser, Public } from '../auth/current-user.decorator';
@@ -218,6 +225,15 @@ class PostsController {
   }
   @Delete(':id/pin') unpin(@CurrentUser('userId') userId: string, @Param('id') id: string) {
     return this.posts.setPinned(userId, id, false);
+  }
+  /**
+   * LP-373: the counts of the cards on screen, at most 30 posts, in one request. A post the viewer
+   * may not read is left out. Before `:id`, like for-you.
+   */
+  @Get('engagement') engagementOf(@CurrentUser('userId') userId: string, @Query('ids') ids?: string) {
+    const asked = typeof ids === 'string' ? ids.split(',').filter(Boolean) : [];
+    if (!asked.length || asked.length > 30) throw new BadRequestException('Ask for 1 to 30 posts.');
+    return this.engagement.statsOf(userId, asked);
   }
   /** LP-40: who liked it, as this viewer may see them. */
   @Get(':id/likes') likers(
@@ -422,14 +438,20 @@ class PageInsightsController {
 @UseInterceptors(SocialNoStore)
 @Controller('public/portals')
 class PublicPortalController {
+  // The browser asks for this itself, so the address is the visitor's. The other open reads are
+  // asked for by our own web server, one address for everybody: never limit those this way.
+  private readonly visits = new AddressLimit(60);
   constructor(
     private readonly social: SocialService,
     private readonly posts: PostsService,
   ) {}
   @Public()
   @Get(':username')
-  async portal(@Param('username') username: string, @Query('today') today?: string): Promise<PublicPortal> {
-    const day = typeof today === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(today) ? today : new Date().toISOString().slice(0, 10);
+  async portal(@Req() req: Request, @Param('username') username: string, @Query('today') today?: string): Promise<PublicPortal> {
+    if (!this.visits.allow(req.ip)) throw new HttpException({ code: 'TOO_MANY_REQUESTS', message: 'Too many tries. Wait a minute and open it again.' }, HttpStatus.TOO_MANY_REQUESTS);
+    // Today somewhere in the world: no other day may be asked for, so a kept answer is reused.
+    const now = new Date().toISOString().slice(0, 10);
+    const day = typeof today === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(today) && today >= addDays(now, -1) && today <= addDays(now, 1) ? today : now;
     const { userId, ...portal } = await this.social.publicPortal(username, day);
     return { ...portal, posts: await this.posts.latestPublicPreviews(userId, 2) };
   }

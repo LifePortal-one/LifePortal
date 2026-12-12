@@ -507,7 +507,8 @@ All under `/api/training`. Full contract: `specs/020-training-logging/contracts/
 | `POST` | `/sessions` `{requestId, day, id?, startedAt?}` | Returns the open session with `resumed: true` instead of a second one. With a client `id` (spec 028) it is 409 `SESSION_CONFLICT` `{openSessionId}` instead, and 409 `ID_TAKEN` if any user has that id. `startedAt` is kept as recorded within 14 days (only a future time is moved to now); one older than 14 days is refused with 422 `CLIENT_TIME_TOO_OLD` `{recordedAt}` and never moved (spec 034). The sync sheet then shows the recorded time and the proposed one, and on confirmation the whole workout is moved so it ends now, its sets keeping their spacing. Plan rows get ids derived from `requestId` (see Web). |
 | `GET` | `/sessions/current` | 204 when none is open. |
 | `GET` | `/sessions?cursor=` | 20 a page, newest day first. |
-| `GET`/`PATCH`/`DELETE` | `/sessions/:id` | Detail includes each exercise's `previous` sets. Delete removes its exercises and sets. |
+| `GET`/`PATCH`/`DELETE` | `/sessions/:id` | Detail includes each exercise's `previous` sets and `loadNote` (how its weight is meant, "per dumbbell"; derived, never in `snapshot`). PATCH answers only `{id, version?, day, notes?}` (LP-374); a 409 `STALE_EDIT` still carries the whole workout. Delete removes its exercises and sets. |
+| `POST` | `/sessions/:id/pause`, `/resume` `{at?}` | Answers `{id, version?, status, pauses}`, not the workout (LP-374). |
 | `POST` | `/sessions/:id/finish` `{at?: now\|lastSet, endedAt?}` | 409 `EMPTY_SESSION` when it has no sets. `endedAt` (spec 028) is clamped to ≥ the start and the last set, ≤ now. |
 | `POST` | `/sessions/:id/exercises` `{requestId, exerciseId, id?}` | Builds the snapshot. No `machineId` since #14. `id`: spec 028 client id. |
 | `POST` | `/sessions/:id/exercises/order` `{ids}` | The complete id array. |
@@ -601,6 +602,25 @@ issue on #25.
 - `previous`: per exercise, the person's sets of it from their most recent session that started
   before this one.
 - Set counts and exercise names in the history list.
+
+### What a workout costs (LP-374)
+
+- **The number of database commands does not depend on the number of exercises** (9 cost what 2 do):
+  `integration/training-reads.integration.ts` holds the limits. Last time's sets are one aggregation
+  (the latest earlier workout per exercise) and two finds; a start reads the plan's exercises at once
+  and adds them with one `insertMany`; a set is checked in one round. The *decisions* keep their
+  order: a retry first, then an open workout, a taken id, the plan.
+- **Progress is loaded only for exercises with a set in the workout shown**: only a set can hold a
+  mark. The recap and its ranks use the progress the workout itself was read with.
+- **`summary()` is one read for both readers** (`figures()`, once per GET): for a portal the imported
+  workouts drop out in memory, so "never imported" (LP-291) is decided from the same rows.
+- **The web puts a write's answer on screen** (`lib/training-after-write.ts`) and the device's copy,
+  which ends "Syncing"; 1.5 s after the last write it reads the open workout once, for what only the
+  server works out. Finishing also reads the summary, level, History and plans. A new kind of write
+  needs its case there, or it reads every training screen again.
+- **No ten-second poll.** Every workout write publishes the live event `training`
+  (`WorkoutChanged`), and the app reads the open workout then; once a minute only while the live
+  connection is down.
 
 ### Progress and records (US3)
 
@@ -1196,8 +1216,8 @@ shapes these services use. Manual checks: `specs/020-training-logging/quickstart
 
 Training is shareable since 046 (no longer in `UNSHAREABLE_MODULES`): its audience is chosen like
 any module's, and four switches on the training profile decide what shows, all off until turned
-on: `shareWorkouts` (this week's workouts and time, the training streak, the last seven days in
-minutes, the twenty newest finished workouts as History's rows — `SessionListItem` without `id`,
+on: `shareWorkouts` (this week's workouts and time, the training streak, this week from Monday to
+Sunday in minutes with the days still to come marked `upcoming` (LP-362), the twenty newest finished workouts as History's rows — `SessionListItem` without `id`,
 `startedAt` or `endedAt` — and Training's own week summary for the hero, its `latestRecord` only
 with `shareRecords` and never one from a weigh-in), `shareRecords` (the five newest records of the last 60 days, newest first across every exercise: by day, then by when the set was logged; LP-326),
 `shareLevel` and `shareRanks` (each ranked lift's tier and division, current or past).

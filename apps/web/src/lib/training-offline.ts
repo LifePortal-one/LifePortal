@@ -18,7 +18,8 @@ import type {
 } from '@life-portal/shared-types';
 import { chosenOption, hasAlternatives, optionRest, optionTargets, type RotationSlot } from '@life-portal/shared-domain';
 import { api, ApiError, NetworkError } from './api';
-import { revalidate, useApi } from './hooks';
+import { useApi } from './hooks';
+import { useLiveConnected } from './live';
 import { getWithOfflineCopy } from './offline/reads';
 import { enqueueWrite, outbox, outboxItems, subscribeOutbox, useOutbox } from './offline/runtime';
 import { moduleWrites } from './offline/settling';
@@ -35,6 +36,7 @@ import {
 } from './offline/training-overlay';
 import { earlierEditsOf } from './offline/conflicts';
 import type { OutboxItem, WriteMethod } from './offline/types';
+import { afterTrainingWrite } from './training-after-write';
 import { clearDrafts } from './training-drafts';
 import { CURRENT_KEY, planKey, revalidateTraining, sessionKey, useWorkoutDay } from './training';
 
@@ -57,7 +59,10 @@ export const OFFLINE_EXERCISES_KEY = '/training/exercises/offline';
 
 // ------------------------------------------------------------------ what the screens read
 
-const writesOf = moduleWrites('training.', () => revalidateTraining());
+const writesOf = moduleWrites('training.', async (item, result) => {
+  const meta = metaOf(item);
+  await (meta ? afterTrainingWrite(meta, result) : revalidateTraining());
+});
 const isTraining = writesOf.owns;
 
 if (typeof window !== 'undefined') {
@@ -152,13 +157,15 @@ export async function discardRefusedTraining(): Promise<void> {
 
 /** The open workout, with this device's writes applied. */
 export function useCurrentSession(enabled = true) {
+  const liveUp = useLiveConnected();
   // Spec 040: a page never has a workout.
   const result = useApi<SessionDetail | null | undefined>(enabled && !actingPageId() ? CURRENT_KEY : null, {
     // A workout started on another device shows up when this one comes back to the app.
     revalidateOnFocus: true,
     // LP-135: while one is open, a set logged on another device (or from the lock screen) shows
-    // here without a pull to refresh. Only while the page is visible (SWR's default).
-    refreshInterval: (latest) => (latest?.status === 'open' ? 10_000 : 0),
+    // here without a pull to refresh: the live connection says so (LP-374). Asked for once a
+    // minute only while that is down, and only while the page is visible (SWR's default).
+    refreshInterval: (latest) => (latest?.status === 'open' && !liveUp ? 60_000 : 0),
   });
   const writes = useTrainingWrites();
   const data = useMemo(
@@ -684,7 +691,6 @@ export function useStartWorkout() {
       setError(null);
       try {
         await trainingWrites.start(workoutDay(), plan);
-        void revalidate('/dashboard');
         router.push('/training');
       } catch (caught) {
         if (caught instanceof StartCancelled) return;

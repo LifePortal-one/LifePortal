@@ -773,7 +773,7 @@ function ExerciseBlock({
       {editingRest && (
         <RestEditor session={session} exercise={exercise} defaultSeconds={defaultRest} onClose={() => setEditingRest(false)} />
       )}
-      <LoadHint exerciseId={exercise.exerciseId} />
+      {exercise.loadNote && <p className="mt-1 text-xs text-ink-faint">Weight: {exercise.loadNote}</p>}
       {/* The rows are the plan's sets; only the plan's note is said here. */}
       {exercise.planned?.note && <p className="mb-2 mt-1 text-xs text-ink-faint">{exercise.planned.note}</p>}
       {exercise.previous && (
@@ -808,16 +808,6 @@ function ExerciseBlock({
       )}
     </section>
   );
-}
-
-/**
- * How to enter the weight for this exercise (per dumbbell, the bar and plates, one stack…), from
- * its rank standard, so a set is logged the way its rank reads it. Nothing for other exercises.
- */
-function LoadHint({ exerciseId }: { exerciseId: string }) {
-  const { data } = useApi<ExerciseListItem>(`/training/exercises/${exerciseId}`);
-  if (!data?.loadNote) return null;
-  return <p className="mt-1 text-xs text-ink-faint">Weight: {data.loadNote}</p>;
 }
 
 function EditSet({

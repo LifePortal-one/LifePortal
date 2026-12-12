@@ -29,6 +29,8 @@ Schemas are in `apps/api/src/messages/messages.schemas.ts`. Nothing derived is s
     once per 10 seconds per person), when a push of a message is accepted for one of their
     devices (the notification type's `onDelivered`), and by every `sync`. It only moves when
     something from someone else arrived after it, and each move tells the others live.
+    Counting unread messages for the app icon's number (`countUnread()`, the badge source) never
+    sets it: the server does that for every push, whether or not the phone gets it (LP-367).
   - A future group conversation keeps the members shape and has no `pair`.
 - **`messages`**:
   - Fields: `conversationId`, `senderId`, `requestId` (client UUID; unique per conversation and

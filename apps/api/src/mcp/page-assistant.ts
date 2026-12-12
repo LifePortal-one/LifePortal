@@ -1356,7 +1356,7 @@ export class PageAssistantService {
         shape: { pageId },
         run: async (personId, args) => {
           const page = await this.acting(personId, args);
-          const ids = await this.follows.suggested(page);
+          const ids = (await this.follows.suggested(page)).map((row) => row.id);
           const cards = await this.social.pageCards(ids);
           return ids.flatMap((pageIdOf) => {
             const card = cards.get(pageIdOf);

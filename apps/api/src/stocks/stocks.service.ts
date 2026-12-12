@@ -1,3 +1,4 @@
+import { perRequest, perRequestCopy } from '../common/request-memo';
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
@@ -64,8 +65,10 @@ export class StocksService {
   // ---------------------------------------------------------------- lots
 
   async listLots(userId: string): Promise<StockLotDto[]> {
-    const rows = await this.lots.find({ userId }).sort({ symbol: 1, purchaseDate: 1 });
-    return rows.map((r) => r.toJSON() as unknown as StockLotDto);
+    return perRequestCopy(`stock-lots:${userId}`, async () => {
+      const rows = await this.lots.find({ userId }).sort({ symbol: 1, purchaseDate: 1 });
+      return rows.map((r) => r.toJSON() as unknown as StockLotDto);
+    });
   }
 
   async createLot(userId: string, dto: CreateLotDto): Promise<StockLotDto> {
@@ -448,7 +451,16 @@ export class StocksService {
 
   // ---------------------------------------------------------------- summary
 
-  async summary(
+  /** Once per GET request (LP-375): a portal's widget and its Home card show the same figures. */
+  summary(
+    userId: string,
+    today: string,
+    options: { taxRate: number; currency?: Currency; fx?: FxContext },
+  ): Promise<StocksSummary> {
+    return perRequest(`stocks-summary:${userId}:${today}:${options.taxRate}:${options.currency}:${!!options.fx}`, () => this.readSummary(userId, today, options));
+  }
+
+  private async readSummary(
     userId: string,
     today: string,
     options: { taxRate: number; currency?: Currency; fx?: FxContext },

@@ -1,3 +1,4 @@
+import { forgetAccess } from '../common/request-memo';
 import { cleanTrybeClick, cleanTrybeVid, latestClick, type TrybeClick } from '../billing/trybe-rules';
 import { cleanTag } from '@life-portal/shared-domain';
 import type { VisitSource } from '@life-portal/shared-types';
@@ -381,6 +382,7 @@ export class AuthService {
     if (userId === this.config.developerUserId) throw new BadRequestException('The developer account cannot be suspended.');
     const result = await this.userModel.updateOne({ _id: userId }, { $set: { suspendedAt: new Date(), suspendedReason: reason.trim().slice(0, 200) } });
     if (!result.matchedCount) throw new BadRequestException('Unknown account.');
+    forgetAccess(userId);
     await this.sessions.revokeAll(userId, 'suspended');
     await this.security.record('account_suspended', ctx, userId);
     const user = await this.userModel.findById(userId).select('email name kind managers').lean();
@@ -435,6 +437,7 @@ export class AuthService {
   async unsuspend(userId: string, ctx: RequestContext = {}): Promise<{ success: true }> {
     if (!Types.ObjectId.isValid(userId)) throw new BadRequestException('Unknown account.');
     await this.userModel.updateOne({ _id: userId }, { $unset: { suspendedAt: 1, suspendedReason: 1 } });
+    forgetAccess(userId);
     // Spec 045: a page suspended only for want of a manager comes back with one.
     await this.userModel.updateMany({ kind: 'page', managers: userId, suspendedForManagers: true }, { $unset: { suspendedAt: 1, suspendedReason: 1, suspendedForManagers: 1 } });
     await this.security.record('account_restored', ctx, userId);

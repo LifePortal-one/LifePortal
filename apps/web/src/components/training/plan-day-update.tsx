@@ -3,7 +3,7 @@
 import clsx from 'clsx';
 import { ArrowRightLeft, Check, ClipboardList, Clock, Link2, MoveVertical, Plus, X } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { mutate } from 'swr';
+import { mutate } from '../../lib/mutate';
 import type { PlanDayChange, PlanDayLine, PlanDayUpdatePreview, PlanDayUpdateResult } from '@life-portal/shared-types';
 import { describeTarget, formatDuration } from '@life-portal/shared-domain';
 import { api, ApiError, NetworkError } from '../../lib/api';

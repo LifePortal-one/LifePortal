@@ -56,6 +56,7 @@ function fixture(
   };
   const graph = {
     between: jest.fn().mockResolvedValue(options.row ?? null),
+    betweenMany: jest.fn().mockResolvedValue(new Map()),
     blockedUserIds: jest.fn().mockResolvedValue(options.blocked ?? []),
     isBlocked: jest.fn().mockResolvedValue(!!options.row?.blockedBy.length),
     act: jest.fn().mockResolvedValue(true),
@@ -65,6 +66,7 @@ function fixture(
     forUser: jest.fn().mockImplementation(async (userId: string) => ({
       access: resolveFeatureAccess('internal', { social: !off.has(userId) }),
     })),
+    forUsers: jest.fn(async (ids: string[]) => new Map(ids.map((id) => [id, resolveFeatureAccess('internal', { social: !off.has(id) })]))),
   };
   const shared = {
     forViewer: jest.fn().mockResolvedValue([]),

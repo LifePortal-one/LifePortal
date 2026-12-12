@@ -24,7 +24,7 @@ it('leaves paused time out of the workout', async () => {
 
   await api.call(me, 'POST', `/training/sessions/${session}/pause`, { at: ago(50) });
   await api.call(me, 'POST', `/training/sessions/${session}/pause`, { at: ago(45) });
-  let detail = (await api.call<SessionDetail>(me, 'POST', `/training/sessions/${session}/resume`, { at: ago(30) })).body;
+  let detail: Pick<SessionDetail, 'pauses' | 'durationSeconds'> = (await api.call<SessionDetail>(me, 'POST', `/training/sessions/${session}/resume`, { at: ago(30) })).body;
   expect(detail.pauses).toHaveLength(1);
   expect(Math.round((Date.parse(detail.pauses![0].until!) - Date.parse(detail.pauses![0].at)) / 60_000)).toBe(20);
 

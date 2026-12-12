@@ -43,7 +43,10 @@ export function MacroLine({ totals, className }: { totals: SlotTotals['totals'];
       {parts.map(([letter, color, grams], index) => (
         <span key={letter}>
           {index > 0 && ' · '}
-          <span className={clsx('font-semibold', color)}>{letter}</span> {grams}g
+          {/* A letter and its number never part, so a line that must wrap moves "F 8g" down whole. */}
+          <span className="whitespace-nowrap">
+            <span className={clsx('font-semibold', color)}>{letter}</span> {grams}g
+          </span>
         </span>
       ))}
     </span>

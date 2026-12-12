@@ -6,7 +6,8 @@ import type { Currency, UserSettings } from '@life-portal/shared-types';
 import { ApiError, NetworkError } from './api';
 import { getWithOfflineCopy, offlineReadKey } from './offline/reads';
 import { loadErrorKind, retriesOnItsOwn, retryDelayMs } from './load-error';
-import { isRefreshScopeActive, markStale, onScreen, RefreshScope, registerRefreshKey } from './refresh-scope';
+import { isRefreshScopeActive, keepsItself, markSkipped, onScreen, type OnReturn, readOnScreen, RefreshScope, registerRefreshKey } from './refresh-scope';
+import { mutate } from './mutate';
 import { nativePlatform } from './native';
 import { seenReadKey } from './offline/seen-reads';
 import { waitForOfflineCache } from './offline/runtime';
@@ -18,10 +19,11 @@ import { waitForOfflineCache } from './offline/runtime';
  * behind their back, and refetching everything on every tab switch would burn the Finnhub
  * rate limit for no benefit.
  */
-export function useApi<T>(path: string | null, config?: SWRConfiguration<T>) {
+export function useApi<T>(path: string | null, options?: SWRConfiguration<T> & { onReturn?: OnReturn }) {
+  const { onReturn, ...config } = options ?? {};
   // Which tab reads it, so pull-to-refresh leaves the tabs out of sight alone.
   const scope = useContext(RefreshScope);
-  useEffect(() => (path ? registerRefreshKey(scope, path) : undefined), [scope, path]);
+  useEffect(() => (path ? registerRefreshKey(scope, path, onReturn) : undefined), [scope, path, onReturn]);
   // Spec 028: the reads offline screens need are kept on the device (`offline/reads.ts`).
   const result = useSWR<T>(path, async (key: string) => answerOf(await getWithOfflineCopy<T>(key)), {
     revalidateOnFocus: false,
@@ -29,7 +31,14 @@ export function useApi<T>(path: string | null, config?: SWRConfiguration<T>) {
     ...config,
     // LP-156: a tab out of sight stays mounted; its reads do not refresh on their own (the server
     // was answering five tabs' polling at once). It reads again when it opens (`tab-host.tsx`).
-    isPaused: () => !isRefreshScopeActive(scope) || (config?.isPaused?.() ?? false),
+    // So for a hidden tab: no timers and no focus reads, and no second read of what is known.
+    isVisible: () => isRefreshScopeActive(scope) && document.visibilityState !== 'hidden',
+    revalidateIfStale: isRefreshScopeActive(scope) && (config.revalidateIfStale ?? true),
+    // LP-364: SWR asks only the component that read a key first to read it again, and that one may
+    // be in a hidden tab while the screen in front shows the same thing: a like on a post opened
+    // from Home never showed. So it answers when the key is on screen anywhere. SWR calls this on
+    // every render, so it must do nothing else; `mutate.ts` remembers what was asked for.
+    isPaused: () => (config.isPaused?.() ?? false) || !(isRefreshScopeActive(scope) || (!!path && readOnScreen(path))),
   });
   // LP-137: in the app, a screen seen before draws its kept copy at once while the fresh answer is
   // on its way (and is replaced when it arrives), instead of a spinner.
@@ -155,8 +164,11 @@ export function useDefaultCurrency(): Currency {
  */
 export function refreshAll(): Promise<unknown> {
   return globalMutate((key) => {
-    if (typeof key !== 'string' || onScreen(key)) return true;
-    markStale(key);
+    if (typeof key !== 'string') return true;
+    // LP-373: a feed card's counts come with the feed this same pull refreshes.
+    if (keepsItself(key)) return false;
+    if (onScreen(key)) return true;
+    markSkipped(key);
     return false;
   });
 }
@@ -169,15 +181,18 @@ export function revalidateLive(prefix: string | RegExp): Promise<unknown> {
   return globalMutate((key) => {
     if (typeof key !== 'string' || !(typeof prefix === 'string' ? key.startsWith(prefix) : prefix.test(key))) return false;
     if (onScreen(key)) return true;
-    markStale(key);
+    markSkipped(key);
     return false;
   });
 }
 
-/** Refetches every query whose key starts with `prefix`. */
+/**
+ * Refetches every query whose key starts with `prefix`; those only a hidden tab reads are read when
+ * it opens (`useApi`). One prefix over many cards (`/posts`) leaves the hidden cards' counts alone.
+ */
 export function revalidate(prefix: string): Promise<unknown> {
-  return globalMutate(
-    (key) => typeof key === 'string' && key.startsWith(prefix),
+  return mutate(
+    (key) => typeof key === 'string' && key.startsWith(prefix) && (key === prefix || readOnScreen(key) || !keepsItself(key)),
   );
 }
 
@@ -189,7 +204,7 @@ export function revalidate(prefix: string): Promise<unknown> {
  * writes revalidate the affected roots — cheap, and impossible to get subtly wrong.
  */
 export function revalidateLinked(): Promise<unknown> {
-  return globalMutate(
+  return mutate(
     (key) =>
       typeof key === 'string' &&
       [

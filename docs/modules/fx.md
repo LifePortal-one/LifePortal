@@ -63,8 +63,10 @@ a rate outage must leave the app showing unconverted amounts, never break a page
 in the evening marked valid from the following day, an evening job would only ever file
 *tomorrow's* rate and today would forever fall back to yesterday's.
 
-`onModuleInit` tops the archive up when it holds nothing for today. That covers a host that sleeps
-the process and so is never awake at 6am, and it is what fills the archive on the very first boot.
+`onModuleInit` asks for today's rate when the archive has none to use, then runs the backfill, which
+asks for today when it is missing. That covers a host that sleeps the process and so is never awake
+at 6am, and it is what fills the archive on the very first boot. All of it is **detached**: a start
+never waits for the bank (LP-371).
 `POST /api/fx/refresh` does it by hand.
 
 ### Backfill
@@ -73,13 +75,17 @@ the process and so is never awake at 6am, and it is what fills the archive on th
 the app's first run would stay unconverted forever. `backfill(from, to)` fills a range one request
 per day, sequentially — a courtesy to a free public endpoint, and never on a user-facing path.
 
-It runs **detached** on first boot for the last 120 days: 120 requests take about 20 seconds and
-`onModuleInit` is awaited by Nest, so awaiting it would hold boot open that long.
+It runs at every start for the last 120 days: 120 requests (some 20 seconds) the first time, then only
+for days still unknown.
 
 Asking for a Saturday answers with Friday's rate carrying Friday's `validFromDate`, so a weekend
 collapses into the one publication it belongs to — 120 requests yield about 85 points. The backfill
-keys by that date, so `added` counts rates filed rather than requests made, and days already held
-are skipped.
+keys by that date, so `added` counts rates filed rather than requests made.
+
+**A weekend is asked about once (LP-371).** The point that answered it keeps `until`, the last past day
+it was the answer for, and `rateKnownOn()` skips those days. Before, they never counted as held, so
+every start asked about 35 of them again. Today is never marked: its rate may still be published.
+`until` says only what was asked; conversions still go by `ratePointFor()`.
 
 ## Endpoints
 

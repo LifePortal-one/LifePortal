@@ -32,6 +32,7 @@ import { keptDashboard, keptStartupProfile } from '../lib/offline/startup';
 import { HomeSkeleton } from './skeletons';
 import { useSocialApi } from '../lib/social-hooks';
 import { SuggestedPages } from './follow';
+import { useIsDesktop } from '../lib/desk';
 import {
   EmptyState,
   ErrorNote,
@@ -56,6 +57,7 @@ export function Dashboard() {
   const portalLive = useApi<PortalState>('/portal');
   const portal = { ...portalLive, data: useOfflineCopy('shell:portal', portalLive, { startup: true }).data };
   // The same read as the tab bar's photo, so the wallpaper costs no extra request.
+  const desktop = useIsDesktop();
   const meLive = useSocialApi<SocialProfile>(portal.data?.access.social ? '/social/me?preview=normal&widgets=none' : null);
   // LP-147: the wallpaper from the last start, at once.
   const me = useOfflineCopy('social:me:startup', meLive, { startup: true, keep: keptStartupProfile });
@@ -295,7 +297,7 @@ export function Dashboard() {
           are none), so it is not empty once setup is done. The phone keeps them in the feed. */}
       {portal.data?.access.social && portal.data.access.forYou && !isPage && (
         <div className="hidden desk:block">
-          <SuggestedPages />
+          <SuggestedPages on={desktop} />
         </div>
       )}
       {portal.data && !portal.data.setupCompleted && (

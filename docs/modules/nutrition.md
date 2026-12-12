@@ -342,9 +342,12 @@ for the catalogue, for Open Food Facts' live answers and (matching only) for the
   file page are kept). Menu → Team integrations → "Name and photograph the everyday foods"
   (`POST /nutrition/world/everyday`) matches each among the imported basic foods (exactly, else
   every word, shortest), sets `curatedName`, `checked` and the photo, and starts the USDA import
-  when it has not finished; the import's end runs it again, and the hourly job retries what was
-  missing or whose photo did not come. Progress is `world_food_imports` key `everyday`, shown in
-  the stats. A person's food added from one keeps the credit in its attribution label.
+  when it has not finished; the import's end runs it again. **A correction always wins (LP-370):**
+  `curate()` notes what a person changed in `byHand` (`name`, `checked`, `photo`) and the job never
+  writes over those, nor anything that is already right. The hourly job applies the list again only
+  when the list changed (`list`, a hash of it), when a restart cut a run short, or for a photo that
+  has not come (`waiting`, at most 24 hourly `tries`); a missing food waits for the next import.
+  Progress is `world_food_imports` key `everyday`, shown in the stats. A person's food added from one keeps the credit in its attribution label.
 - Tests: `food-search.spec.ts`, `integration/world-foods.integration.ts` (LP-261 cases),
   `integration/page-assistant.integration.ts` (the two tools).
 

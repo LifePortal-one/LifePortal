@@ -2,7 +2,7 @@
 
 import { Avatar } from './avatar';
 import clsx from 'clsx';
-import { mutate } from 'swr';
+import { mutate } from '../lib/mutate';
 import Link from 'next/link';
 import dynamic from 'next/dynamic';
 import { setScreenNav } from '../lib/screen-nav';

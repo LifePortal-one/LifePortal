@@ -1,8 +1,9 @@
 'use client';
 
 import { useRouter } from 'next/navigation';
-import { mutate } from 'swr';
+import { mutate } from '../lib/mutate';
 import { resetGlass } from '../lib/glass-reset';
+import { REFRESH_EVENT } from './pull-to-refresh';
 import { RefreshScope, setActiveRefreshScope } from '../lib/refresh-scope';
 import {
   useEffect,
@@ -97,7 +98,13 @@ export function TabHost({
 
   // Pull-to-refresh refetches only the tab on screen; a tab it skipped catches up when opened.
   useEffect(() => {
-    const due = setActiveRefreshScope(active);
+    const { due, startOver } = setActiveRefreshScope(active);
+    if (startOver) {
+      // LP-364: a feed left a quarter of an hour ago begins again, as if pulled. Sooner than that
+      // it is where the reader left it.
+      window.dispatchEvent(new Event(REFRESH_EVENT));
+      window.scrollTo(0, 0);
+    }
     if (due.length) void mutate((key) => typeof key === 'string' && due.includes(key));
   }, [active]);
 

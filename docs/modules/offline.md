@@ -186,7 +186,8 @@ Module-level request ids (training's `requestId`) remain; the header is the gene
   name a row before the server has answered (`dependsOn` the write that creates it).
 - **Shown = cached copy + writes.** `lib/offline/training-overlay.ts` applies the outbox's
   training writes (`meta.op`) to the cached server copy, in order; each op is idempotent, so an
-  acknowledged write stays applied ("settling") until the refetch lands. Refused writes (`error`)
+  acknowledged write stays applied ("settling") until its answer is in the copy on screen
+  (training, LP-374: `training-after-write.ts`) or the refetch lands (food). Refused writes (`error`)
   are not applied; `conflict` ones are, until the person resolves them.
 - **Cached reads.** `lib/offline/reads.ts` maps the reads a workout needs to `training:*` /
   `nutrition:profile` cache keys; `useApi` goes through `getWithOfflineCopy()`, which answers from
@@ -390,6 +391,12 @@ What follows a second silence (LP-359):
   does not when an earlier write is `pending` (it would overtake it) or the write `dependsOn` one
   still held. No answer at all, or a write that must wait, throws the storage's error, which is
   what the person sees (now only when offline too); a refusal is thrown as the server gave it.
+- **The first save does not wait for that second silence (LP-361).** Finding out that the store is
+  stuck takes about twelve seconds (4 s, then 8 s for a new connection). `enqueue()` waits
+  `PATIENCE_MS` (3 s) for the store and then sends the write directly under the rules above, while
+  the store goes on being asked behind it. If the server answered, a copy the store keeps late is
+  removed. If nothing answered, a store that recovers still keeps the write (`maybeSent` when it
+  may have arrived); one that does not gives the storage's error.
 - **The page recovers itself.** On coming back to the app (`visibilitychange`) the runtime calls
   `db.probe()`, a count with the usual reconnect. If it does not answer, and `reloadIsSafe()` (no
   dialog, no focused field, no text box with anything in it, not on `/new` or `/log`), the page

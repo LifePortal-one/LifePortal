@@ -1,10 +1,11 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import { Body, CanActivate, Controller, ExecutionContext, Inject, Injectable, NotFoundException, Post, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
+import { Body, CanActivate, Controller, ExecutionContext, Inject, Injectable, Optional, Post, Req, UnauthorizedException, UseGuards } from '@nestjs/common';
 import { IsMongoId } from 'class-validator';
 import type { SetInput } from '@life-portal/shared-types';
 import { AccessService, RequireModule } from '../access/access.module';
 import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
 import { CONFIG, type AppConfig } from '../config/configuration';
+import { LiveHub } from '../live/live';
 import { SessionsService } from './sessions.service';
 import { CreateSetDto } from './training.dto';
 
@@ -72,15 +73,15 @@ export class LiveWorkoutController {
   constructor(
     private readonly keys: LiveWorkoutKeys,
     private readonly sessions: SessionsService,
+    @Optional() private readonly live?: LiveHub,
   ) {}
 
   /** The page asks for its open workout's key and hands it to the phone. Closed to pages. */
   @RequireModule('training')
   @Post('key')
   async key(@CurrentUser('userId') userId: string, @Body() dto: SessionRefDto) {
-    const session = await this.sessions.detail(userId, dto.sessionId);
-    if (session.status !== 'open') throw new NotFoundException('This workout is not open.');
-    return { key: this.keys.issue(userId, session.id) };
+    await this.sessions.assertOpen(userId, dto.sessionId);
+    return { key: this.keys.issue(userId, dto.sessionId) };
   }
 
   /** Set done on the lock screen: the same write as the app's, idempotent by `requestId`. */
@@ -90,9 +91,10 @@ export class LiveWorkoutController {
   async set(@Req() req: { liveWorkout: { userId: string; sessionId: string } }, @Body() dto: LiveSetDto) {
     const { workoutExerciseId, ...input } = dto;
     const { userId, sessionId } = req.liveWorkout;
-    const session = await this.sessions.detail(userId, sessionId);
-    if (session.status !== 'open') throw new NotFoundException('This workout is not open.');
+    await this.sessions.assertOpen(userId, sessionId);
     const result = await this.sessions.addSet(userId, sessionId, workoutExerciseId, input as SetInput);
+    // Logged by the phone, not by the page: the app reads the workout again when it is looked at.
+    this.live?.publish([userId], { type: 'training' });
     return { id: result.set.id };
   }
 }

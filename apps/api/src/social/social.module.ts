@@ -120,6 +120,8 @@ class SocialProfile {
   @Prop() hideTyping?: boolean;
 }
 const ProfileSchema = SchemaFactory.createForClass(SocialProfile);
+// LP-373: the pages' ids, for every For You.
+ProfileSchema.index({ kind: 1, userId: 1 }, { partialFilterExpression: { kind: 'page' } });
 export class ProfileUpdateDto implements SocialProfileUpdate {
   @Matches(/^[a-z0-9][a-z0-9_-]{2,29}$/, {
     message: 'Use 3–30 lowercase letters, numbers, underscores or hyphens.',
@@ -184,6 +186,8 @@ export class SocialNoStore implements NestInterceptor {
     return next.handle();
   }
 }
+const PAGE_IDS_FOR_MS = 60_000;
+
 @Injectable()
 export class SocialService implements OnModuleInit {
   constructor(
@@ -317,11 +321,21 @@ export class SocialService implements OnModuleInit {
     const rows = await this.profiles.find({ username: { $regex: `^${prefix}` } }).select('userId').limit(200).lean();
     return rows.map((row) => row.userId);
   }
-  /** Every page's id. Pages are few (hundreds), so this is one small read. */
+  /**
+   * Every page's id. Pages are few (hundreds) and their ids are public, so the list is kept for a
+   * minute (LP-373): it only tells pages' posts from people's in For You.
+   */
   async allPageIds(): Promise<string[]> {
-    const rows = await this.profiles.find({ kind: 'page' }).select('userId').limit(5000).lean();
-    return rows.map((row) => row.userId);
+    if (!this.keptPageIds || Date.now() - this.keptPageIds.at > PAGE_IDS_FOR_MS) {
+      const kept = { at: Date.now(), ids: this.profiles.find({ kind: 'page' }).select('userId').limit(5000).lean().then((rows) => rows.map((row) => row.userId)) };
+      this.keptPageIds = kept;
+      kept.ids.catch(() => {
+        if (this.keptPageIds === kept) this.keptPageIds = undefined;
+      });
+    }
+    return this.keptPageIds.ids;
   }
+  private keptPageIds?: { at: number; ids: Promise<string[]> };
   /** Live presence: of these people (never pages), those who show when they are online. */
   async showingOnline(userIds: string[]): Promise<Set<string>> {
     if (!userIds.length) return new Set();
@@ -457,7 +471,7 @@ export class SocialService implements OnModuleInit {
       ...(identity.official ? { official: true as const } : {}),
       ...(identity.aiManaged ? { aiManaged: true as const } : {}),
       ...(await this.wallpaperOf(profile).then((wallpaper) => (wallpaper ? { wallpaper } : {}))),
-      widgets: profile.kind === 'page' ? [] : await this.shared.forViewer(profile.userId, owner.access, false, today),
+      widgets: profile.kind === 'page' ? [] : await this.shared.forPublic(profile.userId, owner.access, today),
     };
   }
 
@@ -709,11 +723,12 @@ export class SocialService implements OnModuleInit {
       .skip(query.skip)
       .limit(21)
       .lean();
+    const ids = rows.slice(0, 20).map((row) => row.userId);
+    const [features, connections] = await Promise.all([this.access.forUsers(ids), this.graph.betweenMany(userId, ids)]);
     const people = await Promise.all(
       rows.slice(0, 20).map(async (p) => {
-        if (!(await this.enabled(p.userId))) return null;
-        const connection = await this.graph.between(userId, p.userId);
-        if (connection?.blockedBy.length) return null;
+        const connection = connections.get(p.userId) ?? null;
+        if (!features.get(p.userId)?.social || connection?.blockedBy.length) return null;
         return await this.person(p, relationshipFor(connection, userId, p.userId));
       }),
     );

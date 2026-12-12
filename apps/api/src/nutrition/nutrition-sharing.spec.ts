@@ -31,10 +31,17 @@ function fixture(flags: {
     entryCount: 1,
     targetKcal: 2345,
   } as never);
-  const weights = jest.spyOn(service, 'listWeighIns').mockResolvedValue([
-    { day: '2026-10-20', weightGrams: 74000 },
-    { day: '2026-10-25', weightGrams: 75000 },
-  ] as never);
+  const rows = [
+    { _id: 'w2', day: '2026-10-25', weightGrams: 75000 },
+    { _id: 'w1', day: '2026-10-20', weightGrams: 74000 },
+  ];
+  // The one weigh-in in effect on a day: the newest on or before it.
+  const weights = jest.fn((filter: { userId: string; day: { $lte: string } }) => ({
+    sort: (order: object) => ({
+      lean: async () => (expect(order).toEqual({ day: -1 }), rows.find((row) => filter.userId === 'owner' && row.day <= filter.day.$lte) ?? null),
+    }),
+  }));
+  Object.assign(service, { weighIns: { findOne: weights } });
   return { service, profile, summary, weights };
 }
 describe('food sharing categories', () => {

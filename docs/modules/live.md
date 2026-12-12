@@ -11,6 +11,7 @@ Only "this changed", never content:
 |---|---|---|
 | `{type: 'chat', conversationId}` | the other member, and the sender's other devices | a message sent, a message unsent, a chat read by the other member (only when something of theirs was unread) |
 | `{type: 'activity'}` | the recipient | every `notify()` (likes, comments, requests, messages, …), whether or not a push is sent |
+| `{type: 'training'}` | the person's own open apps | their workout changed: any write under `/training/sessions` or `/training/sets`, the lock screen's included (LP-374) |
 | `{type: 'ready'}` | the socket itself | after it proved itself |
 
 The app then reads through the normal routes (`sync`, the inbox, the bell), so every access rule
@@ -69,6 +70,8 @@ With the live connection up, the app polls less:
   60 s; an `activity` event re-reads the counts and comments of posts on screen at once;
 - friend requests (`/social/requests/count`) every 5 minutes, re-read on every `activity` event;
   every 30 s when the connection is down;
+- the open workout (`/training/sessions/current`) not at all: it is read on a `training` event, and
+  once a minute only when the connection is down (LP-374; it was every 10 s);
 - `/portal` (what the account may use) every 5 minutes and on returning to the app.
 
 Production, 3 December: about 26 requests a minute from open apps at rest, against about one a
