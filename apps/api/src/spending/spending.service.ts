@@ -229,10 +229,14 @@ export class SpendingService {
     });
   }
 
-  /** LP-380: the payments of the newest `days` days that have any, for a list read day by day. */
+  /**
+   * LP-380: the payments of the newest `days` days that have any, for a list read day by day. A
+   * day holding only messages that could not be read does not count: the list does not show those,
+   * so counting it would come up a day short and look like the end.
+   */
   async newestDays(userId: string, days: number): Promise<SpendPaymentDto[]> {
     const [oldest] = await this.payments.aggregate<{ _id: string }>([
-      { $match: this.scoped(userId, {}) },
+      { $match: this.scoped(userId, { status: { $ne: 'unparsed' } }) },
       { $group: { _id: '$day' } },
       { $sort: { _id: -1 } },
       { $limit: days },

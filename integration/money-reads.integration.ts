@@ -91,3 +91,11 @@ it('the list of every payment comes a few days at a time', async () => {
   expect(await days('?days=15')).toEqual(await days(''));
   expect(await days('')).toHaveLength(5);
 });
+
+it('a day with only a message that could not be read is not one of the days asked for', async () => {
+  const who = await api.account('money-unread');
+  const row = (back: number, status: string) => ({ userId: who.id, amountCents: status === 'unparsed' ? 0 : 100, currency: 'GEL', at: `${day(back)}T10:00:00+04:00`, day: day(back), direction: 'out', source: 'sms', status, createdAt: new Date(), updatedAt: new Date() });
+  await api.db.collection('spend_payments').insertMany([row(0, 'unparsed'), row(2, 'unparsed'), ...[1, 3, 4, 5].map((back) => row(back, 'recorded'))]);
+  const shown = (await api.call<{ day: string; status: string }[]>(who, 'GET', '/spending/payments?days=3')).body.filter((payment) => payment.status !== 'unparsed');
+  expect(shown.map((payment) => payment.day)).toEqual([day(1), day(3), day(4)]);
+});
