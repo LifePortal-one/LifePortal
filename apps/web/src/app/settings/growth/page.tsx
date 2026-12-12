@@ -80,7 +80,8 @@ function CsvButton({ name, rows }: { name: string; rows: Record<string, string |
  */
 function Growth() {
   const portal = useApi<PortalState>('/portal');
-  const today = todayLocal();
+  // The calendar day, as Numbers uses: sign-ups and visits are counted by it, not by the food day (LP-395).
+  const today = todayLocal(0);
   const [range, setRange] = useState<number | 'custom'>(30);
   const [custom, setCustom] = useState({ from: addDays(today, -29), to: today });
   const period = range === 'custom' ? custom : { from: addDays(today, -(range - 1)), to: today };

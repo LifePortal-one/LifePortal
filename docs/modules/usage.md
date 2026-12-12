@@ -109,7 +109,8 @@ Our own counter, not an outside analytics service (the privacy page says there i
   twelfth), paying and in a free week now, and feature use per day. **Activated** = food or a
   workout on 3 different days within the first 7 (`ACTIVATION_DAYS`, `ACTIVATION_WINDOW_DAYS`).
   Revenue is the list price, before fees, per currency (not converted). At most 400 days.
-- **The screen**: Menu → Growth (`/settings/growth`, linked from Numbers): 7/30/90 days or dates,
+- **The screen**: Menu → Growth (`/settings/growth`, linked from Numbers): 7/30/90 days or dates up to
+  the calendar day, as on Numbers (not the food day, which starts at 4 a.m.; LP-395),
   the funnel against the period before, tables with a CSV download each (counts only, made in the
   browser), retention, charts of subscription events, revenue and feature use, and a link to AI
   economics for AI cost.
