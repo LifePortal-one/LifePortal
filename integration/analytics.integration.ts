@@ -4,6 +4,7 @@
  */
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { SubscriptionEventsService } from '../apps/api/src/billing/subscription-events';
+import { usageDay } from '../apps/api/src/usage/usage.module';
 import { startApi, type TestApi } from './harness';
 
 let api: TestApi;
@@ -12,7 +13,8 @@ beforeAll(async () => {
 });
 afterAll(() => api?.close());
 
-const today = new Date().toISOString().slice(0, 10);
+// The report's own day, not the UTC one: they differ from 20:00 to 24:00 UTC (LP-391).
+const today = usageDay();
 
 describe('growth analytics', () => {
   it('follows a campaign from the visit to the payment, for the developer only', async () => {

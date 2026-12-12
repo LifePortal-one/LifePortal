@@ -95,7 +95,8 @@ Our own counter, not an outside analytics service (the privacy page says there i
   ended; `SubscriptionEventsService.changed()` is called from the App Store, Paddle and Stripe
   syncs, and refunds are recorded from Paddle's adjustment. Each row: day, kind, provider, plan,
   currency, the list price as an estimated amount, and the account's arrival group, campaign and
-  sign-up week. Sandbox purchases are not counted.
+  sign-up week. The day and the week are in `USAGE_TIMEZONE`, like sign-ups and visits (LP-391; rows
+  from before 2026-12-13 keep their UTC day). Sandbox purchases are not counted.
 - **The report** (`GET /usage/analytics?from&to&today`, developer only, `AnalyticsModule`):
   `analyticsReport()` (domain, pure) builds it from accounts with their arrival
   (`UsageStore.arrivals`, team and pages left out), who-did-something-which-day pairs and rows per

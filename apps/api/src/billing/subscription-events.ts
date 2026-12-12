@@ -4,6 +4,7 @@ import type { Model } from 'mongoose';
 import { PLUS_PRICE_DEFAULT, type SubscriptionEventKind, type SubscriptionProvider } from '@life-portal/shared-types';
 import { addDays, campaignKey, subscriptionEvents, type SubscriptionSnapshot } from '@life-portal/shared-domain';
 import { User } from '../auth/schemas/user.schema';
+import { usageDay } from '../usage/usage.module';
 
 /**
  * Spec 059: one thing that happened to a subscription, counted for Menu → Numbers. Holds no
@@ -27,7 +28,7 @@ export class SubscriptionEventRow {
 }
 export const SubscriptionEventSchema = SchemaFactory.createForClass(SubscriptionEventRow);
 
-/** The Monday of a day's week, in UTC. */
+/** The Monday of a calendar day's week. */
 export function weekOf(day: string): string {
   const weekday = (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
   return addDays(day, -weekday);
@@ -57,10 +58,11 @@ export class SubscriptionEventsService {
     if (kinds.length) await this.record(userId, provider, kinds, plan);
   }
 
-  async record(userId: string, provider: SubscriptionProvider, kinds: SubscriptionEventKind[], plan: { interval?: string; currency?: string } = {}): Promise<void> {
+  async record(userId: string, provider: SubscriptionProvider, kinds: SubscriptionEventKind[], plan: { interval?: string; currency?: string } = {}, now = new Date()): Promise<void> {
     try {
       const user = await this.users.findById(userId).select('arrival createdAt').lean<{ arrival?: { group: string; source?: string; campaign?: string }; createdAt?: Date }>();
-      const day = new Date().toISOString().slice(0, 10);
+      // LP-391: the day sign-ups and visits are counted in, or a night's payment falls on the day before its sign-up.
+      const day = usageDay(now);
       const currency = plan.currency ?? 'usd';
       const prices = plan.interval === 'year' ? PLUS_PRICE_DEFAULT.year : plan.interval === 'month' ? PLUS_PRICE_DEFAULT.month : undefined;
       const price = prices ? (prices as Record<string, number>)[currency] : undefined;
@@ -73,7 +75,7 @@ export class SubscriptionEventsService {
           currency,
           ...((kind === 'paid' || kind === 'renewal') && price ? { amountCents: price } : {}),
           ...(user?.arrival ? { group: user.arrival.group, ...(user.arrival.source || user.arrival.campaign ? { campaign: campaignKey(user.arrival) } : {}) } : {}),
-          ...(user?.createdAt ? { signupWeek: weekOf(user.createdAt.toISOString().slice(0, 10)) } : {}),
+          ...(user?.createdAt ? { signupWeek: weekOf(usageDay(user.createdAt)) } : {}),
         })),
       );
     } catch (error) {
