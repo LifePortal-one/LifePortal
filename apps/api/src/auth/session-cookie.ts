@@ -1,4 +1,4 @@
-import { UnauthorizedException } from '@nestjs/common';
+import { HttpException, HttpStatus, UnauthorizedException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 
 /**
@@ -54,6 +54,15 @@ export function refreshCookie(token: string | null, options: { secure: boolean; 
 export function fromOwnOrigin(headers: Request['headers'], allowedOrigins: readonly string[]): boolean {
   const origin = headers['origin'];
   return typeof origin === 'string' && allowedOrigins.includes(origin);
+}
+
+/**
+ * LP-384: whether a failed refresh means the cookie is useless and must go. Only a 401 says so (the
+ * session is over, or the token is not one). A 409 `REFRESH_SUPERSEDED`, a 429 or a 5xx leaves the
+ * session alive, and clearing then would throw away a cookie another request has just renewed.
+ */
+export function endsSession(error: unknown): boolean {
+  return error instanceof HttpException && error.getStatus() === HttpStatus.UNAUTHORIZED;
 }
 
 /** Applies the rules to one request; built per controller from config. */

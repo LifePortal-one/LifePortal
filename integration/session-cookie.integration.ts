@@ -92,6 +92,43 @@ describe('cookie mode', () => {
     expect((await raw('/auth/refresh', { body: {}, headers: { ...cookieMode, cookie } })).status).toBe(200);
   });
 
+  it('keeps the cookie when two refreshes arrive together, after a lost answer too (LP-384)', async () => {
+    for (const lostAnswer of [false, true]) {
+      const { registered } = await person();
+      const cookie = `lp_refresh=${valueOf(registered.cookies[0])}`;
+      const refresh = (sent = cookie) => raw('/auth/refresh', { body: {}, headers: { ...cookieMode, cookie: sent } });
+      if (lostAnswer) {
+        expect((await refresh()).status).toBe(200);
+        const userId = (registered.body['user'] as { id: string }).id;
+        const aged = await api.db
+          .collection('auth_sessions')
+          .updateMany({ userId }, { $set: { rotatedAt: new Date(Date.now() - 10 * 60_000) } });
+        expect(aged.modifiedCount).toBe(1);
+      }
+      const [a, b] = await Promise.all([refresh(), refresh()]);
+      const [winner, loser] = a.status === 200 ? [a, b] : [b, a];
+      expect([winner.status, loser.status]).toEqual([200, 409]);
+      // The losing answer may arrive last: it must leave the winner's cookie alone.
+      expect(loser.cookies).toEqual([]);
+      expect((await refresh(`lp_refresh=${valueOf(winner.cookies[0])}`)).status).toBe(200);
+    }
+  });
+
+  it('keeps the cookie when refreshes are rate limited (LP-384)', async () => {
+    const { registered } = await person();
+    const headers = { ...cookieMode, cookie: `lp_refresh=${valueOf(registered.cookies[0])}`, 'X-Forwarded-For': '10.30.0.1' };
+    // One address, junk tokens, until its limit (300 in 15 minutes) is spent. The window follows
+    // the clock, so a run that crosses a quarter hour needs a second helping.
+    let limited = false;
+    for (let i = 0; i < 601 && !limited; i++) {
+      limited = (await raw('/auth/refresh', { body: { refreshToken: 'junk' }, headers: { 'X-Forwarded-For': '10.30.0.1' } })).status === 429;
+    }
+    expect(limited).toBe(true);
+    const refused = await raw('/auth/refresh', { body: {}, headers });
+    expect(refused.status).toBe(429);
+    expect(refused.cookies).toEqual([]);
+  });
+
   it('clears the cookie on sign-out', async () => {
     const { registered } = await person();
     const out = await raw('/auth/logout', { headers: { ...cookieMode, authorization: `Bearer ${registered.body['accessToken']}` } });

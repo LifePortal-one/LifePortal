@@ -1,5 +1,6 @@
+import { ConflictException, HttpException, InternalServerErrorException, UnauthorizedException } from '@nestjs/common';
 import type { Request, Response } from 'express';
-import { REFRESH_COOKIE, SessionCookies, fromOwnOrigin, readCookie, refreshCookie, wantsCookie } from './session-cookie';
+import { REFRESH_COOKIE, SessionCookies, endsSession, fromOwnOrigin, readCookie, refreshCookie, wantsCookie } from './session-cookie';
 
 const ORIGINS = ['https://app.example'];
 const cookies = new SessionCookies(ORIGINS, 2_592_000);
@@ -34,6 +35,16 @@ describe('the refresh cookie (#29)', () => {
     expect(fromOwnOrigin({ origin: 'https://app.example' }, ORIGINS)).toBe(true);
     expect(fromOwnOrigin({ origin: 'https://evil.example' }, ORIGINS)).toBe(false);
     expect(fromOwnOrigin({}, ORIGINS)).toBe(false);
+  });
+});
+
+describe('endsSession (LP-384)', () => {
+  it('is only a 401', () => {
+    expect(endsSession(new UnauthorizedException({ code: 'SESSION_ENDED' }))).toBe(true);
+    expect(endsSession(new ConflictException({ code: 'REFRESH_SUPERSEDED' }))).toBe(false);
+    expect(endsSession(new HttpException({ code: 'RATE_LIMITED' }, 429))).toBe(false);
+    expect(endsSession(new InternalServerErrorException())).toBe(false);
+    expect(endsSession(new Error('the database is away'))).toBe(false);
   });
 });
 

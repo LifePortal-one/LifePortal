@@ -118,7 +118,10 @@ first-party. A cookie on `onrender.com` would be third-party to `vercel.app`: ne
   Another site cannot add the header without a CORS preflight, which the API refuses for
   origins it does not list, and `SameSite=Strict` keeps the cookie off cross-site requests
   anyway. Data routes still take the bearer access token, which a browser never attaches by
-  itself. A refused cookie refresh clears the cookie; `logout` and `logout-all` clear it too.
+  itself. A cookie refresh refused with a 401 clears the cookie, and
+  `logout` and `logout-all` clear it too. A 409, a 429 or a 5xx never does (`endsSession()`,
+  LP-384): the session is alive, and the losing answer of two simultaneous refreshes may arrive
+  after the winner's and would delete its new cookie.
 - **Storage keeps only `lp.session`**: the signed-in account's id, a hint that a cookie may
   exist and whose. It is not a credential. It decides whether the app tries to restore a session
   at boot (`tokens.present`), and it is what spec 034's replay check compares while no access

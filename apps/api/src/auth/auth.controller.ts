@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Headers, HttpCode, Inject, Ip, Param, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { CONFIG, type AppConfig } from '../config/configuration';
-import { SessionCookies } from './session-cookie';
+import { SessionCookies, endsSession } from './session-cookie';
 import type { AuthCapabilities, AuthSession, RegisterResult, AuthSessionInfo, AuthTokens, SuspendedAccount, User } from '@life-portal/shared-types';
 import { AuthService } from './auth.service';
 import {
@@ -139,14 +139,15 @@ export class AuthController {
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ): Promise<AuthTokens> {
-    // A refused refresh token is useless: drop the cookie so the browser stops sending it.
+    // A refused refresh token is useless: drop the cookie so the browser stops sending it. Any
+    // other failure (409, 429, 5xx) leaves the session alive, and its cookie with it (LP-384).
     let fromCookie = false;
     try {
       const sent = this.cookies.refreshTokenOf(req, dto.refreshToken);
       fromCookie = sent.fromCookie;
       return this.cookies.deliver(req, res, await this.auth.refresh(sent.token, { ip }));
     } catch (error) {
-      if (fromCookie || !dto.refreshToken) this.cookies.clear(req, res);
+      if (endsSession(error) && (fromCookie || !dto.refreshToken)) this.cookies.clear(req, res);
       throw error;
     }
   }
