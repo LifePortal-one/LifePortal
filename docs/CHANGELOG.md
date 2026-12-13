@@ -30,6 +30,8 @@ User-visible changes. Newest first.
   exercises, and as many as its card counts. It showed only the first of each exercise (LP-408).
 - In a workout's records, the dot after a long exercise name stays with the name. It could end up alone on
   its own line (LP-409).
+- "Share" and "Post later" on a new post are easy to read in dark mode, and so is the tick on a person you sent
+  a post to. They were white on pale blue (LP-410).
 
 ## 2026-12-13: Home opens and refreshes with less waiting
 

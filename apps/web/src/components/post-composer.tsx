@@ -605,7 +605,7 @@ export function PostComposer({
             keepForLater ? (
               <button
                 type="button"
-                className="rounded-full bg-accent px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40"
+                className="rounded-full bg-accent-solid px-4 py-1.5 text-sm font-semibold text-on-accent disabled:opacity-40"
                 disabled={!canKeep}
                 onClick={() => void keepDraft()}
               >
@@ -614,7 +614,7 @@ export function PostComposer({
             ) : (
               <button
                 type="button"
-                className="rounded-full bg-accent px-4 py-1.5 text-sm font-semibold text-white disabled:opacity-40"
+                className="rounded-full bg-accent-solid px-4 py-1.5 text-sm font-semibold text-on-accent disabled:opacity-40"
                 disabled={!ready}
                 onClick={() => void publish()}
               >

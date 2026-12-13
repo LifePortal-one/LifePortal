@@ -275,7 +275,7 @@ export function PostShareSheet({
                         <span className="relative">
                           <Avatar name={head.displayName} url={head.avatarUrl} size={56} />
                           {(done || sending === head.userId) && (
-                            <span className="absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-surface-raised bg-accent text-white">
+                            <span className="absolute -bottom-0.5 -right-0.5 flex h-6 w-6 items-center justify-center rounded-full border-2 border-surface-raised bg-accent-solid text-on-accent">
                               {done ? (
                                 <Check size={13} strokeWidth={3} />
                               ) : (
