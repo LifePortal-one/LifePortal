@@ -1121,6 +1121,10 @@ and anyone else's rows are refused.
 | Plan | name, description, the chosen workouts in plan order with their targets (the author's plan weights included: they wrote them), "N of M workouts" | | the workouts left out, even their names |
 | Exercise | name, muscles, equipment, measure, instructions, photo | | history, records, ranks |
 
+The opened post lists the records under the exercises, one line per exercise with each kind once, and
+the card in a list counts the same ones (`recordsByLift` in `training-post.tsx`, LP-408). A post shared
+before LP-406 may hold several steps of one kind; the last is shown and counted.
+
 An exercise from the shared catalogue is referenced by id (`exerciseId`); one that was the author's
 own carries its details (`own`, `sourceId`), so the post is readable and copyable without access
 to their private exercises. Names in a workout are the workout's own frozen snapshot.

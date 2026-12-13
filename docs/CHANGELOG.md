@@ -26,6 +26,8 @@ User-visible changes. Newest first.
   used to list every step on the way ("12 personal records" for two lifts). A shared workout counts them
   the same way (LP-406).
 - A shared workout with one set says "1 set" on its card in a feed or on a portal. It said "1 sets" (LP-407).
+- An opened post with a workout lists every record it was shared with, one line per exercise under the
+  exercises, and as many as its card counts. It showed only the first of each exercise (LP-408).
 
 ## 2026-12-13: Home opens and refreshes with less waiting
 

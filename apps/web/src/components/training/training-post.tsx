@@ -9,6 +9,7 @@ import {
   type PlanList,
   type PlanTarget,
   type PortalState,
+  type PublishedRecord,
   type PublishedSet,
   type TrainingAttachment,
   type TrainingCopyPreview,
@@ -61,7 +62,22 @@ function grouped(sets: readonly (PlanTarget | PublishedSet)[], unit: WeightUnit)
   return out.map((row) => (row.count > 1 ? `${row.count} × ${row.text}` : row.text)).join(', ');
 }
 
-function ExerciseLine({ exercise, detail, record }: { exercise: Published; detail: string; record?: string }) {
+/**
+ * A shared workout's records, one group per exercise, in the snapshot's order (LP-408). A post shared
+ * before LP-406 may hold every step of a climb: the last of each kind is the one that stands.
+ */
+function recordsByLift(records: readonly PublishedRecord[] = []): PublishedRecord[][] {
+  const lifts = new Map<string, Map<PublishedRecord['kind'], PublishedRecord>>();
+  for (const record of records) {
+    const kinds = lifts.get(record.key) ?? new Map<PublishedRecord['kind'], PublishedRecord>();
+    lifts.set(record.key, kinds.set(record.kind, record));
+  }
+  return [...lifts.values()].map((kinds) => [...kinds.values()]);
+}
+
+const recordCountText = (count: number) => `${count} record${count === 1 ? '' : 's'}`;
+
+function ExerciseLine({ exercise, detail }: { exercise: Published; detail: string }) {
   const style = GROUP_STYLES[exerciseGroup(exercise.primaryMuscles, exercise.measure)];
   const Icon = style.icon;
   return (
@@ -83,11 +99,6 @@ function ExerciseLine({ exercise, detail, record }: { exercise: Published; detai
         <span className="block truncate text-sm font-medium">{exercise.name}</span>
         <span className="block truncate text-xs text-ink-faint">{detail}</span>
       </span>
-      {record && (
-        <span className="flex shrink-0 items-center gap-1 rounded-full bg-warning-solid/15 px-2 py-0.5 text-[11px] font-semibold text-warning">
-          <Trophy className="h-3 w-3" aria-hidden /> {record}
-        </span>
-      )}
     </li>
   );
 }
@@ -142,6 +153,7 @@ function CompactAttachment({ training }: { training: TrainingAttachment }) {
   const { workout, plan } = training;
   if (workout) {
     const sets = workout.exercises.reduce((sum, row) => sum + row.setTypes.length, 0);
+    const recordCount = recordsByLift(workout.records).flat().length;
     const names = of(workout.exercises.map((row) => row.key)).map((exercise) => exercise.name);
     return (
       <div className="space-y-2">
@@ -153,9 +165,9 @@ function CompactAttachment({ training }: { training: TrainingAttachment }) {
           <span>
             {workout.exercises.length} exercise{workout.exercises.length === 1 ? '' : 's'} · {setCountText(sets)}
           </span>
-          {!!workout.records?.length && (
+          {recordCount > 0 && (
             <span className="flex items-center gap-1 font-semibold text-warning">
-              <Trophy className="h-3.5 w-3.5" aria-hidden /> {workout.records.length} record{workout.records.length === 1 ? '' : 's'}
+              <Trophy className="h-3.5 w-3.5" aria-hidden /> {recordCountText(recordCount)}
             </span>
           )}
         </p>
@@ -211,6 +223,7 @@ export function TrainingAttachmentView({ training, compact = false }: { training
   const unit = useViewerUnit();
   const byKey = new Map(training.exercises.map((exercise) => [exercise.key, exercise]));
   const { workout, plan } = training;
+  const lifts = recordsByLift(workout?.records);
   const single = training.exercise ? byKey.get(training.exercise.key) : undefined;
   return (
     <div className="space-y-3" data-training-kind={training.kind}>
@@ -244,17 +257,36 @@ export function TrainingAttachmentView({ training, compact = false }: { training
             {workout.exercises.map((row, index) => {
               const exercise = byKey.get(row.key);
               if (!exercise) return null;
-              const record = workout.records?.find((item) => item.key === row.key);
               return (
                 <ExerciseLine
                   key={`${row.key}-${index}`}
                   exercise={exercise}
                   detail={row.logged ? grouped(row.logged, unit) : `${row.setTypes.length} set${row.setTypes.length === 1 ? '' : 's'}`}
-                  record={record ? `${RECORD_LABELS[record.kind]}: ${formatRecordValue({ ...record, setId: '', sessionId: '', day: workout.day }, unit)}` : undefined}
                 />
               );
             })}
           </ul>
+          {lifts.length > 0 && (
+            <div className="flex gap-2.5 rounded-xl bg-warning-solid/10 px-2.5 py-2">
+              <Trophy className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
+              <div className="min-w-0 flex-1 text-xs">
+                <p className="font-semibold text-warning">{recordCountText(lifts.flat().length)}</p>
+                <ul className="mt-0.5 space-y-0.5">
+                  {lifts.map((lift) => (
+                    <li key={lift[0].key} className="flex flex-wrap gap-x-1">
+                      <span className="font-medium">{byKey.get(lift[0].key)?.name} ·</span>
+                      {lift.map((record, index) => (
+                        <span key={record.kind} className="text-ink-muted">
+                          {RECORD_LABELS[record.kind]} {formatRecordValue({ ...record, setId: '', sessionId: '', day: workout.day }, unit)}
+                          {index < lift.length - 1 && ' ·'}
+                        </span>
+                      ))}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            </div>
+          )}
         </>
       )}
 

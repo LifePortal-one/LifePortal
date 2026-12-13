@@ -56,6 +56,34 @@ describe('TrainingAttachmentView (spec 036)', () => {
     expect(screen.getByText(/100 kg/)).toBeTruthy();
   });
 
+  it('shows every record of a lift once, and as many as the card counts (LP-408)', () => {
+    const twice = workout(false, true);
+    twice.workout!.exercises.push({ key: '0', setTypes: ['working'] });
+    twice.workout!.records = [
+      { key: '0', kind: 'heaviest', value: 68_000 },
+      { key: '0', kind: 'best_1rm', value: 79_330 },
+    ];
+    const { unmount } = render(<TrainingAttachmentView training={twice} />);
+    expect(screen.getByText('2 records')).toBeTruthy();
+    expect(screen.getAllByText(/Heaviest 68 kg/)).toHaveLength(1);
+    expect(screen.getAllByText(/Best est\. 1RM 79\.33 kg/)).toHaveLength(1);
+    unmount();
+    render(<TrainingAttachmentView training={twice} compact />);
+    expect(screen.getByText('2 records')).toBeTruthy();
+  });
+
+  it('counts a climb in an older post as one record, the last step (LP-408)', () => {
+    const climb = workout(false, true);
+    climb.workout!.records = [55_000, 60_000, 68_000].map((value) => ({ key: '0', kind: 'heaviest' as const, value }));
+    const { unmount } = render(<TrainingAttachmentView training={climb} />);
+    expect(screen.getByText('1 record')).toBeTruthy();
+    expect(screen.getByText(/Heaviest 68 kg/)).toBeTruthy();
+    expect(screen.queryByText(/55 kg/)).toBeNull();
+    unmount();
+    render(<TrainingAttachmentView training={climb} compact />);
+    expect(screen.getByText('1 record')).toBeTruthy();
+  });
+
   it('says a partial plan is part of a larger one, and shows its planned sets', () => {
     render(<TrainingAttachmentView training={plan} />);
     expect(screen.getByText(/1 of 5 workouts/)).toBeTruthy();
