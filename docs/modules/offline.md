@@ -251,6 +251,9 @@ Module-level request ids (training's `requestId`) remain; the header is the gene
   3. previews the food;
   4. creates the post with the draft's `requestId`, so a repeat returns the same post.
   If the server no longer has a photo (`MEDIA_GONE`), the sender uploads it again, once.
+- **The button follows the connection** (LP-411). `useOffline()` listens to the browser's `online`
+  and `offline` events (`lib/browser-offline.ts`), so "Share" and "Post later" change without
+  typing. Never read `navigator.onLine` while drawing: it shows the old answer until a redraw.
 - **Meals first.** A draft of something eaten waits for every meal write still on the device.
   Discarding that meal discards the draft too, since it could not be published.
 - **Visible states.** `components/post-drafts.tsx` shows each draft above the feed: a draft,

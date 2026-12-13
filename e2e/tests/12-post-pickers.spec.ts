@@ -47,3 +47,23 @@ test('a finished workout is attached from the Training picker, and Food makes a 
   await food.getByRole('button', { name: 'New recipe' }).click();
   await expect(page.getByRole('dialog').last()).toBeVisible();
 });
+
+test('the Share button follows the connection while a post is being written (LP-411)', async ({ page }) => {
+  const ana = await account('Ana');
+  await signIn(page, ana);
+  await page.goto('/new');
+  await page.getByPlaceholder(/title/i).first().fill('Written on the train');
+  const share = page.getByRole('button', { name: 'Share', exact: true });
+  const later = page.getByRole('button', { name: 'Post later', exact: true });
+  await expect(share).toBeEnabled();
+
+  // Nothing is typed or tapped from here on: the connection alone changes the button.
+  await page.context().setOffline(true);
+  await expect(later).toBeVisible();
+  await expect(page.getByText(/^No connection/)).toBeVisible();
+  await snap(page, '12-composer-offline');
+
+  await page.context().setOffline(false);
+  await expect(share).toBeVisible();
+  await expect(later).toHaveCount(0);
+});

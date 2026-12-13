@@ -32,6 +32,8 @@ User-visible changes. Newest first.
   its own line (LP-409).
 - "Share" and "Post later" on a new post are easy to read in dark mode, and so is the tick on a person you sent
   a post to. They were white on pale blue (LP-410).
+- When the connection drops while you write a post, "Share" becomes "Post later" at once. It waited until
+  you typed again or tapped it (LP-411).
 
 ## 2026-12-13: Home opens and refreshes with less waiting
 

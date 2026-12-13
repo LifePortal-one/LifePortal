@@ -7,6 +7,7 @@ import { usePublishing } from '../lib/offline/post-draft-send';
 import type { PostDraftBody, PostDraftMeta } from '../lib/offline/post-drafts';
 import { outbox, useOutbox } from '../lib/offline/runtime';
 import type { OutboxItem } from '../lib/offline/types';
+import { useOffline } from '../lib/social-offline';
 import { dismissPosted, usePostDrafts, useRecentlyPosted } from '../lib/post-drafts';
 
 /**
@@ -59,6 +60,7 @@ function summary(meta: PostDraftMeta | undefined): string {
 
 function DraftRow({ item }: { item: OutboxItem<PostDraftMeta> }) {
   const snapshot = useOutbox();
+  const offline = useOffline();
   const publishing = usePublishing();
   const [confirm, setConfirm] = useState(false);
   const photo = (item.body as PostDraftBody | undefined)?.photos?.[0]?.blob;
@@ -81,7 +83,7 @@ function DraftRow({ item }: { item: OutboxItem<PostDraftMeta> }) {
         ? 'Sign in again to post it'
         : waitingOn
           ? 'Draft · posts after your meal is saved'
-          : snapshot.offline || (typeof navigator !== 'undefined' && navigator.onLine === false)
+          : offline
             ? 'Draft · posts when you’re back online'
             : 'Draft · waiting to post';
 

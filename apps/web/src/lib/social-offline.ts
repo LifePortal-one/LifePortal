@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo } from 'react';
+import { useBrowserOffline } from './browser-offline';
 import { engagementChanged, engagementKey } from './engagement';
 import { revalidate } from './hooks';
 import { newObjectId } from './offline/planned-row-id';
@@ -60,10 +61,11 @@ export function useSocialWrites(): SocialWrite[] {
   }, [items, snapshot]);
 }
 
-/** Whether a write made now is unlikely to reach the server at once (for measurement only). */
+/** Whether a write made now is unlikely to reach the server at once. Follows the connection (LP-411). */
 export function useOffline(): boolean {
   const snapshot = useOutbox();
-  return snapshot.offline || (typeof navigator !== 'undefined' && navigator.onLine === false);
+  const browserOffline = useBrowserOffline();
+  return snapshot.offline || browserOffline;
 }
 
 async function write(meta: SocialWriteMeta, request: { method: WriteMethod; path: string; body?: unknown }, label: string, id = crypto.randomUUID()) {
