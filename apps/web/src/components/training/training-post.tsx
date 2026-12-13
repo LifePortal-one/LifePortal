@@ -274,7 +274,7 @@ export function TrainingAttachmentView({ training, compact = false }: { training
                 <ul className="mt-0.5 space-y-0.5">
                   {lifts.map((lift) => (
                     <li key={lift[0].key} className="flex flex-wrap gap-x-1">
-                      <span className="font-medium">{byKey.get(lift[0].key)?.name} ·</span>
+                      <span className="font-medium">{byKey.get(lift[0].key)?.name}&nbsp;·</span>
                       {lift.map((record, index) => (
                         <span key={record.kind} className="text-ink-muted">
                           {RECORD_LABELS[record.kind]} {formatRecordValue({ ...record, setId: '', sessionId: '', day: workout.day }, unit)}

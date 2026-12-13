@@ -168,6 +168,7 @@ describe('the recap (#25)', () => {
     render(<WorkoutRecapView session={finished} onClose={jest.fn()} />);
     expect(screen.getByText('3 personal records')).toBeTruthy();
     const lines = screen.getAllByRole('listitem').map((item) => item.textContent);
-    expect(lines.filter((line) => line?.includes('Heaviest'))).toEqual(['Bench Press ·Heaviest 68 kg ·Best est. 1RM 79.33 kg', 'Row ·Heaviest 54 kg']);
+    // The space after a name does not break, so its dot never wraps alone (LP-409).
+    expect(lines.filter((line) => line?.includes('Heaviest'))).toEqual(['Bench Press\u00a0·Heaviest 68 kg ·Best est. 1RM 79.33 kg', 'Row\u00a0·Heaviest 54 kg']);
   });
 });

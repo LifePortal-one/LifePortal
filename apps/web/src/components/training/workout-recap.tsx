@@ -655,7 +655,7 @@ function Achievements({
             <ul className="mt-0.5 space-y-0.5 text-sm">
               {recordsByLift(recap.records).map((lift) => (
                 <li key={lift[0].exerciseId} className="flex flex-wrap gap-x-1">
-                  <span className="font-medium">{lift[0].name} ·</span>
+                  <span className="font-medium">{lift[0].name}&nbsp;·</span>
                   {lift.map((record, index) => (
                     <span key={record.kind} className="text-ink-faint">
                       {RECORD_LABELS[record.kind]}

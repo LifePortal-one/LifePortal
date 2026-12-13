@@ -28,6 +28,8 @@ User-visible changes. Newest first.
 - A shared workout with one set says "1 set" on its card in a feed or on a portal. It said "1 sets" (LP-407).
 - An opened post with a workout lists every record it was shared with, one line per exercise under the
   exercises, and as many as its card counts. It showed only the first of each exercise (LP-408).
+- In a workout's records, the dot after a long exercise name stays with the name. It could end up alone on
+  its own line (LP-409).
 
 ## 2026-12-13: Home opens and refreshes with less waiting
 
