@@ -80,6 +80,8 @@ never queries another module's collections.
 
   It is throttled to once per 30 s per tab, with a trailing call so a quick second action is
   still checked. Meals logged through MCP or a Shortcut are picked up at the next app start.
+  When a check awards something, the browser reads the bell and Activity again at once (LP-399):
+  the server sends no live event for what is the person's own.
 
 **Earned date (research R7).** An award is dated the day the history reached the tier: the day
 the streak or count crossed it, the post's day, the acceptance day, or the account's creation

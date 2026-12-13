@@ -43,3 +43,24 @@ describe('badge checks after writes', () => {
     }
   });
 });
+
+/** LP-399: nothing tells the app of a badge it just earned, so the check itself refreshes the bell. */
+describe('the bell after a check', () => {
+  async function refreshedAfter(newBadgeIds: string[]) {
+    jest.resetModules();
+    const revalidate = jest.fn();
+    const forgetShellPart = jest.fn();
+    jest.doMock('./hooks', () => ({ revalidate, useApi: jest.fn() }));
+    jest.doMock('./shell-read', () => ({ forgetShellPart }));
+    global.fetch = jest.fn(async () => ({ ok: true, status: 200, json: async () => ({ newBadgeIds }) })) as unknown as typeof fetch;
+    const { checkBadges } = await import('./badges');
+    checkBadges();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    return { read: revalidate.mock.calls.map(([prefix]) => prefix), forgot: forgetShellPart.mock.calls.flat() };
+  }
+
+  it('reads Activity again when a badge was awarded, and nothing when none was', async () => {
+    expect(await refreshedAfter(['logging-streak'])).toEqual({ read: ['/badges', '/notifications/activity'], forgot: ['/notifications/activity/unseen'] });
+    expect(await refreshedAfter([])).toEqual({ read: [], forgot: [] });
+  });
+});

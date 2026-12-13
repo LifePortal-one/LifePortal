@@ -57,6 +57,14 @@ it('hands out nothing from before a change, or of another account', async () => 
   expect(asked).toEqual([`/shell?today=${day()}&with=%2Fdashboard`]);
 });
 
+it('LP-399: one part that changed is asked again, and the others are still handed out', async () => {
+  await shell.readShell('/auth/me');
+  shell.forgetShellPart('/messages/unread');
+  await expect(shell.readShell('/messages/unread')).resolves.toEqual({ own: '/messages/unread' });
+  await expect(shell.readShell('/portal')).resolves.toEqual({ cohort: 'public' });
+  expect(asked.slice(1)).toEqual(['/messages/unread']);
+});
+
 it('LP-397: opens on Home with its cards, elsewhere and as a page without them', async () => {
   answers['/shell'] = { status: 200, body: { today: day(), at: 5000, parts: { '/auth/me': { id: 'u1' }, '/dashboard': { widgets: [] }, '/training/sessions/current': null } } };
   await shell.readShell('/auth/me');

@@ -5,6 +5,7 @@ import type { BadgeCheckResult } from '@life-portal/shared-types';
 import { api, onSuccessfulWrite, tokens } from './api';
 import { revalidate, useApi } from './hooks';
 import { todayLocal } from './local-day';
+import { forgetShellPart } from './shell-read';
 
 /**
  * Profile badges (spec 022). There is no event bus on the API, so the browser asks for an
@@ -45,6 +46,10 @@ export function checkBadges(): void {
       if (!result.newBadgeIds.length) return;
       result.newBadgeIds.forEach((id) => recentlyEarned.add(id));
       void revalidate('/badges');
+      // LP-399: a new badge is in Activity, and the server tells no live connection of what is the
+      // person's own doing. The bell is read again, not from the frame the app opened with.
+      forgetShellPart('/notifications/activity/unseen');
+      void revalidate('/notifications/activity');
     })
     .catch(() => undefined);
 }

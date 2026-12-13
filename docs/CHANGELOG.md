@@ -2,10 +2,11 @@
 
 User-visible changes. Newest first.
 
-## 2026-12-13: The workout bar, a small correction
+## 2026-12-13: The workout bar and the bell, small corrections
 
 - A workout just started with nothing in it says "No exercises yet" in the bar under the header. It
   said "Ready to finish" (LP-398).
+- The bell counts a badge as soon as you earn it, not minutes later (LP-399).
 
 ## 2026-12-13: Home opens and refreshes with less waiting
 

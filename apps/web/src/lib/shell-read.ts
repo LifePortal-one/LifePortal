@@ -149,6 +149,11 @@ export function forgetShell() {
   frame = null;
 }
 
+/** One part changed and the rest did not: whoever asks for it next reads it fresh. */
+export function forgetShellPart(part: string) {
+  frame?.taken.add(part);
+}
+
 /** Another account signed in: its frame is asked for as one again. */
 export function openShellAgain() {
   forgetShell();
