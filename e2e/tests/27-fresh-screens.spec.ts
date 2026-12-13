@@ -358,3 +358,35 @@ test('LP-396: the sync pill stays on one line and clear of the title, beside a b
     await fits();
   }
 });
+
+test('LP-412: opened without a connection, Home says "offline" once above its cards and posts', async ({ page }) => {
+  const ana = await account('Ana');
+  await post(ana, 'LP-412 post');
+  await signIn(page, ana);
+  await page.goto('/');
+  const home = page.locator('[data-tab-panel]:not([inert])');
+  await page.getByRole('tab', { name: 'Following' }).click();
+  const card = home.locator('article').filter({ hasText: 'LP-412 post', visible: true });
+  await expect(card).toBeVisible();
+  // With the copies kept on the device.
+  await page.waitForTimeout(3_000);
+  // A new start on another screen: Home has nothing in memory when it is opened.
+  await page.goto('/new');
+  await page.getByPlaceholder(/title/i).first().fill('Written on the train');
+  await page.context().setOffline(true);
+  await page.getByRole('button', { name: 'Post later', exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  const bar = page.getByRole('status').filter({ hasText: 'Offline · last updated' });
+  const again = home.getByText('Showing what was last loaded').filter({ visible: true });
+  await expect(bar).toHaveCount(1);
+  await page.waitForTimeout(2_500);
+  await snap(page, '27-home-offline-once');
+  await expect(bar).toHaveCount(1);
+  await expect(again).toHaveCount(0);
+  // Back online, nothing is left saying so, without a tap.
+  await page.context().setOffline(false);
+  await expect(bar).toHaveCount(0, { timeout: 20_000 });
+  await page.waitForTimeout(3_000);
+  await snap(page, '27-home-online-again');
+  await expect(again).toHaveCount(0, { timeout: 20_000 });
+});

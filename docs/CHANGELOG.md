@@ -34,6 +34,8 @@ User-visible changes. Newest first.
   a post to. They were white on pale blue (LP-410).
 - When the connection drops while you write a post, "Share" becomes "Post later" at once. It waited until
   you typed again or tapped it (LP-411).
+- Opened without a connection, Home and a portal say "Offline" once, in the bar at the top with the time of
+  the last update. Home repeated it in a yellow box above the cards and again above the posts (LP-412).
 
 ## 2026-12-13: Home opens and refreshes with less waiting
 

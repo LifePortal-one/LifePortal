@@ -454,3 +454,9 @@ fetched again (each at most every 30 s, so a read that keeps failing on its own 
 The bar sits above every screen and Safari has no scroll anchoring, so it is wrapped in `KeepsPlace`
 (`components/keeps-place.tsx`, shared with `LoadProblemBarAbove`): below the top of the page, the
 scroll moves by the bar's height as it comes and goes (LP-388).
+
+While this bar is on screen, `LoadProblemBar` and `LoadProblemBarAbove` show nothing when their own
+reason is also "offline" (LP-412), so one screen says it once. They still say "can't reach" and server
+errors, and come back as soon as the offline bar goes while their read still fails. Their
+"Try again" is not missed: the first answer from the server takes the offline bar away and reads those
+screens again (`serverAnswered()`), and pull-to-refresh works.

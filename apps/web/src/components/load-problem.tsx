@@ -1,7 +1,8 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { loadErrorKind, loadErrorMessage, type LoadErrorKind } from '../lib/load-error';
+import { oldestDeviceCopy, onDeviceCopies } from '../lib/offline/device-copies';
 import { KeepsPlace } from './keeps-place';
 
 /**
@@ -32,8 +33,20 @@ export function LoadProblem({ error, onRetry, children }: { error: unknown; onRe
   );
 }
 
+/**
+ * LP-412: while `OfflineCopyBar` says "Offline · last updated …" above the screen, a bar whose reason
+ * is also "offline" would only repeat it. Any other reason is still said here.
+ */
+function useSaidAbove(error: unknown): boolean {
+  const offlineBar = useSyncExternalStore(onDeviceCopies, () => oldestDeviceCopy() !== undefined, () => false);
+  return offlineBar && loadErrorKind(error) === 'offline';
+}
+
 /** LP-387: the bar over a list someone may have scrolled down, which it must not move. */
 export function LoadProblemBarAbove(props: { error: unknown; onRetry: () => void }) {
+  // Decided out here too, so `KeepsPlace` comes and goes with the bar.
+  const saidAbove = useSaidAbove(props.error);
+  if (saidAbove) return null;
   return (
     <KeepsPlace>
       <LoadProblemBar {...props} />
@@ -42,6 +55,8 @@ export function LoadProblemBarAbove(props: { error: unknown; onRetry: () => void
 }
 
 export function LoadProblemBar({ error, onRetry }: { error: unknown; onRetry: () => void }) {
+  const saidAbove = useSaidAbove(error);
+  if (saidAbove) return null;
   const kind = loadErrorKind(error);
   return (
     <div className="mb-3 rounded-lg bg-surface">
