@@ -11,6 +11,8 @@ User-visible changes. Newest first.
   it until the app was reloaded (LP-400).
 - With every set logged, the workout bar's second line says "Every exercise done". It was cut off
   while the rest timer ran (LP-401).
+- A training plan with one exercise says "1 exercise" in the list of plans and in a programme. It said
+  "1 exercises" (LP-404).
 
 ## 2026-12-13: Home opens and refreshes with less waiting
 

@@ -204,7 +204,7 @@ function PlanCards({ plans, shared = false, onOpen }: { plans: PlanListItem[]; s
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{plan.name}</span>
                   <span className="block truncate text-xs text-white/80">
-                    {plan.workoutCount} {plan.workoutCount === 1 ? 'workout' : 'workouts'} · {plan.exerciseCount} exercises
+                    {plan.workoutCount} {plan.workoutCount === 1 ? 'workout' : 'workouts'} · {plan.exerciseCount} {plan.exerciseCount === 1 ? 'exercise' : 'exercises'}
                   </span>
                 </span>
                 <ChevronRight className="h-5 w-5 shrink-0 text-white/80" />

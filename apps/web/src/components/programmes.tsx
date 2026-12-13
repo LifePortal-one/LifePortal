@@ -113,7 +113,7 @@ export function Programmes({ canUse }: { canUse: boolean }) {
                       <span className="min-w-0 flex-1 truncate">
                         {programme.trainingPlan.name}
                         <span className="ml-2 text-xs text-ink-faint">
-                          {programme.trainingPlan.workoutCount} {programme.trainingPlan.workoutCount === 1 ? 'workout' : 'workouts'} · {programme.trainingPlan.exerciseCount} exercises
+                          {programme.trainingPlan.workoutCount} {programme.trainingPlan.workoutCount === 1 ? 'workout' : 'workouts'} · {programme.trainingPlan.exerciseCount} {programme.trainingPlan.exerciseCount === 1 ? 'exercise' : 'exercises'}
                         </span>
                       </span>
                     </li>
