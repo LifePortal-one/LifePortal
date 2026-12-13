@@ -48,6 +48,17 @@ export interface TestApi {
   close(): Promise<void>;
 }
 
+/**
+ * LP-402: the sign-in limits count in windows on the clock (`rate-limit-rules.ts`), so a test that
+ * spends a limit across the end of one finds attempts left. Waits for the next window when this one
+ * ends within 20 seconds. All the windows start on a quarter hour, so this serves the hourly ones too.
+ */
+export async function roomInWindow(needMs = 20_000): Promise<void> {
+  const quarter = 15 * 60_000;
+  const left = quarter - (Date.now() % quarter);
+  if (left < needMs) await new Promise((resolve) => setTimeout(resolve, left + 50));
+}
+
 export function mongoBase(): string {
   const uri = process.env['INTEGRATION_MONGODB_URI']?.trim();
   if (!uri) {

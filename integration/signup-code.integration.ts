@@ -4,7 +4,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { AuthSession, SignupPending, User } from '@life-portal/shared-types';
-import { startApi, type TestApi } from './harness';
+import { roomInWindow, startApi, type TestApi } from './harness';
 
 let api: TestApi;
 beforeAll(async () => {
@@ -82,6 +82,7 @@ it('replaces the code when someone signs up again', async () => {
 
 it('limits sign-ups to 5 an hour per address, new or registered alike', async () => {
   const email = address();
+  await roomInWindow();
   for (let i = 0; i < 5; i++) expect((await start(email)).status).toBe(201);
   expect((await start(email)).status).toBe(429);
   // Its own sign-up was the first of the five.

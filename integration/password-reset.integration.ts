@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { AuthSession } from '@life-portal/shared-types';
-import { startApi, type TestApi } from './harness';
+import { roomInWindow, startApi, type TestApi } from './harness';
 
 let api: TestApi;
 beforeAll(async () => {
@@ -78,6 +78,7 @@ describe('asking for a link', () => {
 
   it('limits requests per address to 3 an hour', async () => {
     const who = await person();
+    await roomInWindow();
     for (let i = 0; i < 3; i++) expect((await forgot(who.email)).status).toBe(202);
     expect((await forgot(who.email)).status).toBe(429);
   });

@@ -6,7 +6,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { AuthSession } from '@life-portal/shared-types';
-import { startApi, type TestApi } from './harness';
+import { roomInWindow, startApi, type TestApi } from './harness';
 
 let api: TestApi;
 beforeAll(async () => {
@@ -29,6 +29,7 @@ describe('sign-in limits', () => {
   it('locks one account after 10 attempts in the window, even with the right password, and only that account', async () => {
     const target = await person();
     const other = await person();
+    await roomInWindow();
     for (let i = 0; i < 10; i++) {
       const wrong = await api.call(null, 'POST', '/auth/login', { email: target.email, password: 'wrong-password' }, from());
       expect(wrong.status).toBe(401);
@@ -44,12 +45,11 @@ describe('sign-in limits', () => {
 
   it('limits one IP across accounts', async () => {
     const address = ip();
-    let last = 0;
-    // Twice the limit: the window is a quarter-hour bucket, and a run can straddle its edge.
-    for (let i = 0; i < 62; i++) {
-      last = (await api.call(null, 'POST', '/auth/login', { email: `nobody-${i}@int.test`, password: 'whatever-123' }, from(address))).status;
-    }
-    expect(last).toBe(429);
+    const attempt = async (i: number) =>
+      (await api.call(null, 'POST', '/auth/login', { email: `nobody-${i}@int.test`, password: 'whatever-123' }, from(address))).status;
+    await roomInWindow();
+    for (let i = 0; i < 30; i++) expect(await attempt(i)).toBe(401);
+    expect(await attempt(30)).toBe(429);
     const someone = await person();
     expect((await api.call(null, 'POST', '/auth/login', someone.creds, from())).status).toBe(200);
   });

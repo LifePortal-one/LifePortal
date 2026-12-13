@@ -105,5 +105,8 @@ write gives the same refusal.
   INTEGRATION_MONGODB_URI=mongodb://127.0.0.1:27020 npm run test:integration
   ```
 
+  A test that spends a sign-in limit calls `roomInWindow()` (`integration/harness.ts`) first: the limits
+  count in windows on the clock, and a run across the end of one finds attempts left (LP-402).
+
   Never point it at a database you care about. CI runs it in `.github/workflows/integration.yml`
   with a Mongo service container.

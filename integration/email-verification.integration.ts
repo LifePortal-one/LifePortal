@@ -4,7 +4,7 @@
  */
 import { randomUUID } from 'node:crypto';
 import type { AuthSession, User } from '@life-portal/shared-types';
-import { startApi, type Account, type TestApi } from './harness';
+import { roomInWindow, startApi, type Account, type TestApi } from './harness';
 
 let api: TestApi;
 beforeAll(async () => {
@@ -87,6 +87,7 @@ it('does not confirm an address the account no longer has', async () => {
 });
 
 it('limits sending to 5 an hour per account', async () => {
+  await roomInWindow();
   const who = await person();
   // person() already sent one.
   for (let i = 0; i < 4; i++) expect((await api.call(who, 'POST', '/auth/verify-email/send')).status).toBe(200);
