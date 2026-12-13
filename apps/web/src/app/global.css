@@ -535,6 +535,11 @@ html {
   width: clamp(34px, 100%, 78px);
   container-type: inline-size;
 }
+/* LP-413: "Set nutrition goals" takes a line of the same fixed height, so the rings give it up: 98px
+   are left, and the two lines of text under a ring take up to 38.5px of them. */
+.home-widget .widget-rings.above-goals-link .nutrition-ring {
+  width: clamp(34px, 100%, 59px);
+}
 .home-widget .nutrition-ring-value {
   font-size: clamp(10px, 20cqi, 19px);
 }

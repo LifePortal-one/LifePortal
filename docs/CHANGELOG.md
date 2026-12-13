@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-14: Home's Food card on large phones
+
+- With no nutrition goals set, "No goal" is readable under every ring on a large phone. Its lower half was
+  cut off (LP-413).
+
 ## 2026-12-13: Workouts save and finish with less waiting
 
 - Logging a set is one save, and nothing is loaded again after it: records and estimates come with the

@@ -173,3 +173,21 @@ test('saves a meal within seconds when the phone storage has stopped answering',
   await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 8000 });
   expect(await (await db()).collection('meal_entries').countDocuments({ userId: ana.id })).toBe(1);
 });
+
+test('the Food card on Home shows all of "No goal" under every ring, on phones of every width (LP-413)', async ({ page }) => {
+  const nia = await account('Nia');
+  await signIn(page, nia);
+  for (const [width, height] of [[375, 667], [390, 844], [412, 915], [430, 932], [480, 932]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/');
+    await expect(page.getByRole('link', { name: 'Set nutrition goals →' })).toBeVisible();
+    const rings = page.locator('.home-widget .widget-rings');
+    await expect(rings.getByText('No goal')).toHaveCount(4);
+    // The link around the rings hides what does not fit the card's fixed height.
+    const cut = await rings.evaluate((element) => {
+      const box = element.parentElement!;
+      return box.scrollHeight - box.clientHeight;
+    });
+    expect(cut, `cut off at ${width} px`).toBeLessThanOrEqual(0);
+  }
+});

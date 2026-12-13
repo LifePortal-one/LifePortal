@@ -210,6 +210,7 @@ export function HomeWidget({
 }) {
   const Icon = WIDGET_ICONS[card.key];
   const hue = WIDGET_HUES[card.key];
+  const showGoalsLink = !!nutrition && !nutrition.targetsAvailable && !readOnly;
   const metrics: NutritionMetric[] | undefined = nutrition && [
     {
       label: 'Calories',
@@ -330,7 +331,12 @@ export function HomeWidget({
       >
         {metrics ? (
           <>
-            <div className="widget-rings grid grid-cols-4 items-start gap-1 sm:gap-3">
+            <div
+              className={clsx(
+                'widget-rings grid grid-cols-4 items-start gap-1 sm:gap-3',
+                showGoalsLink && 'above-goals-link',
+              )}
+            >
               {metrics.map((metric) => (
                 <NutritionRing key={metric.label} metric={metric} />
               ))}
@@ -389,7 +395,7 @@ export function HomeWidget({
           {card.alert}
         </div>
       )}
-      {nutrition && !nutrition.targetsAvailable && !readOnly && (
+      {showGoalsLink && (
         <Link
           className="mt-1 text-center text-[11px] text-accent"
           href="/nutrition?tab=you"
