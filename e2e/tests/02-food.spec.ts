@@ -191,3 +191,40 @@ test('the Food card on Home shows all of "No goal" under every ring, on phones o
     expect(cut, `cut off at ${width} px`).toBeLessThanOrEqual(0);
   }
 });
+
+test('the Food card on Home keeps "est" with the calories figure, on phones of every width (LP-414)', async ({ page }) => {
+  const eva = await account('Eva');
+  await (await db()).collection('nutrition_profiles').updateOne(
+    { userId: eva.id },
+    { $set: { sex: 'female', heightCm: 170, birthDate: '1995-05-05', activityLevel: 'light', goal: 'maintain', cheatDays: [], dayStartHour: 4, energyOverrideKcal: 2400, proteinOverrideG: 150, fatOverrideG: 80, carbOverrideG: 270 } },
+    { upsert: true },
+  );
+  await call(eva, 'PUT', '/nutrition/weigh-ins', { day: today(), weightGrams: 70_000 });
+  const feast = await call<{ id: string }>(eva, 'POST', '/nutrition/foods', food('E2E feast', 400, 30));
+  await signIn(page, eva);
+
+  const check = async (figure: string) => {
+    for (const [width, height] of [[360, 740], [375, 667], [390, 844], [412, 915], [430, 932], [480, 932]]) {
+      await page.setViewportSize({ width, height });
+      await page.goto('/');
+      const rings = page.locator('.home-widget .widget-rings');
+      await expect(rings.getByText(figure)).toBeVisible();
+      await expect(rings.getByText('est', { exact: true }).first()).toBeVisible();
+      const seen = await rings.evaluate((element) => {
+        const box = element.parentElement!;
+        const lines = [...element.querySelectorAll('.ring-left')];
+        return {
+          cut: box.scrollHeight - box.clientHeight,
+          tooWide: Math.max(...lines.map((line) => line.scrollWidth - line.clientWidth)),
+          tops: lines.map((line) => line.firstElementChild!.getBoundingClientRect().top),
+        };
+      });
+      expect(seen.cut, `cut off at ${width} px`).toBeLessThanOrEqual(0);
+      expect(seen.tooWide, `wider than its column at ${width} px`).toBeLessThanOrEqual(0);
+      expect(Math.max(...seen.tops) - Math.min(...seen.tops), `not level at ${width} px`).toBeLessThan(0.6);
+    }
+  };
+  await check('2,400 left');
+  await call(eva, 'POST', '/nutrition/entries', { day: today(), slot: 'lunch', foodId: feast.id, amount: 900 });
+  await check('1,200 over');
+});

@@ -550,10 +550,25 @@ html {
   font-size: clamp(10px, 3.8cqw, 12px);
   white-space: nowrap;
 }
-/* The estimate mark sits on the line, so it cannot push the text out of the card. */
-.home-widget .ring-left sup,
+/*
+ * LP-414: "est" never moves the figure it marks. Under a ring it sits on the line, close to its
+ * figure; where the column has no room for both it goes under the figure (a ring that narrow leaves
+ * the height free), never into the next column. With a mark in the row all four lines are a little
+ * smaller, so the two fit side by side on most phones.
+ */
+.home-widget .estimate-mark {
+  line-height: 0;
+}
 .home-widget .ring-left .estimate-mark {
+  display: inline-block;
+  margin-left: 2px;
+  font-size: 9px;
   line-height: 1;
+  vertical-align: baseline;
+}
+.home-widget .widget-rings:has(.estimate-mark) .ring-left {
+  font-size: clamp(10px, 3.2cqw, 12px);
+  white-space: normal;
 }
 .home-widget .widget-subtitle {
   font-size: clamp(12px, 3.8cqw, 14px);

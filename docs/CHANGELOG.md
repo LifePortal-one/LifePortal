@@ -2,10 +2,12 @@
 
 User-visible changes. Newest first.
 
-## 2026-12-14: Home's Food card on large phones
+## 2026-12-14: Home's Food card, small corrections
 
 - With no nutrition goals set, "No goal" is readable under every ring on a large phone. Its lower half was
   cut off (LP-413).
+- With goals set, "est" stays with the calories figure and the four lines under the rings are level. On small
+  phones it ran into Protein's column (LP-414). The mark no longer lowers figures on Home's other cards.
 
 ## 2026-12-13: Workouts save and finish with less waiting
 

@@ -449,7 +449,7 @@ export function ErrorNote({ message }: { message: string }) {
 export function EstimateMark({ basis }: { basis?: string }) {
   return (
     <span
-      className="ml-1 cursor-help align-super text-[10px] text-ink-faint"
+      className="estimate-mark ml-1 cursor-help align-super text-[10px] text-ink-faint"
       title={basis ?? 'Estimated, not recorded'}
     >
       est

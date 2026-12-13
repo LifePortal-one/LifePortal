@@ -95,7 +95,7 @@ export function NutritionRing({ metric }: { metric: NutritionMetric }) {
           over ? 'text-danger' : 'text-ink-muted',
         )}
       >
-        {remainingText(metric, true)}
+        <span className="whitespace-nowrap">{remainingText(metric, true)}</span>
         {metric.basis && <EstimateMark basis={metric.basis} />}
       </p>
     </div>
