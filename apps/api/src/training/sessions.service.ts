@@ -995,7 +995,7 @@ export class SessionsService {
           ? this.previousFrom(userId, id, session.startedAt, exercises, history)
           : this.previousSets(userId, id, session.startedAt, exercises),
       notes ?? (withPrevious && exercises.length ? this.catalogue.loadNotes(userId, exercises.map((exercise) => exercise.exerciseId)) : new Map<string, string>()),
-      this.progress.load(userId, lifts),
+      history ?? this.progress.load(userId, lifts),
     ]);
     const lastSetAt = latest(sets.map((set) => set.loggedAt));
     const startedAt = session.startedAt.toISOString();

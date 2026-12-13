@@ -44,17 +44,29 @@ const savedSet = (meta: TrainingWriteMeta, result: unknown): Partial<SavedSet> |
 
 /** An exercise with the figures of its lift: a new set can take a record from one before it. */
 function withLift(exercise: SessionDetail['exercises'][number], lift: WorkoutLift): SessionDetail['exercises'][number] {
-  if (exercise.exerciseId !== lift.exerciseId || exercise.snapshot.measure !== lift.measure) return exercise;
+  if (!isOf(exercise, lift)) return exercise;
   const { oneRepMax: _old, ...rest } = exercise;
   return {
     ...rest,
     ...(lift.oneRepMax ? { oneRepMax: lift.oneRepMax } : {}),
     sets: exercise.sets.map((set) => {
       const { effectiveLoad: _load, ...plain } = set;
-      // A set not on the server yet (more were logged meanwhile) keeps what it has.
       return set.id in lift.sets ? { ...plain, ...lift.sets[set.id] } : set;
     }),
   };
+}
+
+const isOf = (exercise: SessionDetail['exercises'][number], lift: WorkoutLift) =>
+  exercise.exerciseId === lift.exerciseId && exercise.snapshot.measure === lift.measure;
+
+/**
+ * Whether the answer speaks of exactly the sets held. Not when another device added or removed one,
+ * or when a write sent again got its first answer, from before later sets: then the workout is read.
+ */
+function coversLift(session: SessionDetail, lift: WorkoutLift | undefined): boolean {
+  if (!lift) return false;
+  const held = session.exercises.filter((exercise) => isOf(exercise, lift)).flatMap((exercise) => exercise.sets.map((set) => set.id));
+  return held.length === Object.keys(lift.sets).length && held.every((id) => id in lift.sets);
 }
 
 type Held = SessionDetail | null | undefined;
@@ -101,7 +113,7 @@ export async function afterTrainingWrite(meta: TrainingWriteMeta, result: unknow
       const current = await put(CURRENT_KEY, change);
       await put(sessionKey(id), change);
       if (current?.id === id) {
-        if (!savedSet(meta, result)?.lift) refetchSoon('current', (key) => key === CURRENT_KEY);
+        if (!coversLift(current, savedSet(meta, result)?.lift)) refetchSoon('current', (key) => key === CURRENT_KEY);
         return;
       }
       refetchSoon('current', (key) => key === CURRENT_KEY);

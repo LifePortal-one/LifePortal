@@ -110,6 +110,16 @@ it('LP-403: a set that says what it did to its lift is on screen whole, and read
   expect(reads).toEqual([]);
 });
 
+it('LP-403: reads the workout after an answer that does not speak of exactly the sets here', async () => {
+  const saved = (id: string, sets: string[]) => ({ set: { id, records: [] }, records: [], lift: { exerciseId: 'x1', measure: 'weight_reps', sets: Object.fromEntries(sets.map((each) => [each, { records: [] }])) } });
+  // The first set: known whole. Then one another device logged, then a first answer sent again.
+  for (const [id, sets, asks] of [['a', ['a'], 0], ['b', ['a', 'b', 'theirs'], 1], ['c', ['c'], 2]] as const) {
+    await afterTrainingWrite(add(id), saved(id, [...sets]));
+    jest.advanceTimersByTime(REFETCH_AFTER_MS);
+    expect(reads).toHaveLength(asks);
+  }
+});
+
 it('LP-403: hands the recap and the plan update that came with a finish to who asks, once, and not past a change', async () => {
   global.fetch = jest.fn(async () => ({ ok: true, status: 204, json: async () => undefined })) as unknown as typeof fetch;
   const done = { ...open(), status: 'finished' } as SessionDetail;

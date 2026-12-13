@@ -637,8 +637,9 @@ issue on #25.
   the id is free or the set was already saved is not asked: the unique indexes refuse the insert, and
   then the saved one is answered, or 409 `ID_TAKEN`.
 - **The answer carries `lift`**, because a new set can take a record from an earlier one. The app puts it
-  on every set of that exercise (`withLift()`) and reads nothing. An answer without it (an older server)
-  is followed by the read, as before. Removing a set, and every other edit, still is.
+  on every set of that exercise (`withLift()`) and reads nothing. An answer without it (an older server),
+  or one that does not speak of exactly the sets held (another device's set, a write sent again that got its
+  first answer), is followed by the read, as before (`coversLift()`). Removing a set, and every other edit, still is.
 - **The app does not answer its own echo.** The live event `training` carries the write's key (`by`); the
   page that sent it has its answer. Another device, another tab and the lock screen read the workout as before.
 - **Finishing reads the workout once** (`close()`): what is dropped, when it ended and the answer come from
