@@ -20,6 +20,8 @@ User-visible changes. Newest first.
   while the rest timer ran (LP-401).
 - A training plan with one exercise says "1 exercise" in the list of plans and in a programme. It said
   "1 exercises" (LP-404).
+- With the same exercise twice in one workout, the sets of the first block keep their PR marks when the
+  second block gets a heavier set (LP-405).
 
 ## 2026-12-13: Home opens and refreshes with less waiting
 

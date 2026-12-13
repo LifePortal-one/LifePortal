@@ -666,8 +666,10 @@ Pure functions in `libs/shared/domain/src/lib/training.ts`; `ProgressService` on
 Nothing is stored, so correcting or deleting a set moves every figure at once.
 
 - **Done order.** An exercise's sets are ordered by session `day`, then session `startedAt`, then
-  set `order`: not by `loggedAt`, because a set added to an old workout later still happened
-  then. Only sets whose workout exercise's snapshot has the exercise's current measure count.
+  `loggedAt`. The workout comes first because a set added to an old workout later still happened
+  then. Inside one workout it is the time, not the set's `order`, which is its place in its own
+  block only: the same exercise may be in a workout twice (LP-405). Sets with the same time go by
+  their block's `order`, then their own. Only sets whose workout exercise's snapshot has the exercise's current measure count.
 - **Effective load** (`effectiveLoadGrams`): weight × reps → the weight; bodyweight reps → body
   weight + added load − assistance, floored at 0; assisted → body weight − assistance, floored at 0; none for timed or
   distance work. Body weight is the weigh-in **on or before** the session's day

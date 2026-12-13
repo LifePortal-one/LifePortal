@@ -48,7 +48,7 @@ const NEEDS_BODY_WEIGHT = new Set<Measure>(['bodyweight_reps', 'assisted_reps'])
 /** One exercise's sets in the order they were done, ready for the pure progress functions. */
 export interface ExerciseProgress {
   measure: Measure;
-  /** In done order: session day, session start, set order. */
+  /** In done order: session day, session start, the time the set was logged. */
   sets: ProgressSet[];
   byId: Map<string, ProgressSet>;
   rows: Map<string, SetRow>;
@@ -79,7 +79,7 @@ const SET_FIELDS =
 
 /** A lift's whole history as it is stored, for `assemble()`. */
 interface Gathered {
-  workoutExercises: Pick<ExerciseRow, '_id' | 'machineId' | 'snapshot'>[];
+  workoutExercises: Pick<ExerciseRow, '_id' | 'order' | 'machineId' | 'snapshot'>[];
   rows: SetRow[];
   sessions: Pick<SessionRow, '_id' | 'day' | 'startedAt' | 'status' | 'imported' | 'pauses'>[];
   weighIns: BodyWeight[];
@@ -189,7 +189,7 @@ export class ProgressService {
     const [workoutExercises, rows] = await Promise.all([
       this.workoutExercises
         .find({ userId, exerciseId: { $in: exerciseIds } })
-        .select('_id snapshot.measure machineId')
+        .select('_id order snapshot.measure machineId')
         .batchSize(READ_BATCH)
         .lean<ExerciseRow[]>(),
       this.sets.find({ userId, exerciseId: { $in: exerciseIds } }).select(SET_FIELDS).batchSize(READ_BATCH).lean<SetRow[]>(),
@@ -317,6 +317,7 @@ function assemble(wanted: { exerciseId: string; measure: Measure }[], { workoutE
   const result = new Map<string, ExerciseProgress>();
   const machines = new Set(workoutExercises.filter((row) => row.machineId).map((row) => String(row._id)));
   const measureOf = new Map(workoutExercises.map((row) => [String(row._id), row.snapshot?.measure as Measure]));
+  const blockOrder = new Map(workoutExercises.map((row) => [String(row._id), row.order]));
   const sessions = new Map(
     sessionRows.map((row): [string, ProgressSession] => [
       String(row._id),
@@ -336,8 +337,11 @@ function assemble(wanted: { exerciseId: string; measure: Measure }[], { workoutE
         a.session.day.localeCompare(b.session.day) ||
         a.session.startedAt.getTime() - b.session.startedAt.getTime() ||
         a.row.sessionId.localeCompare(b.row.sessionId) ||
-        a.row.order - b.row.order ||
-        a.row.loggedAt.getTime() - b.row.loggedAt.getTime(),
+        // LP-405: a set's `order` is its place in its own block, and a workout may hold the same
+        // exercise in two blocks, so the time says which was done first; places only settle a tie.
+        a.row.loggedAt.getTime() - b.row.loggedAt.getTime() ||
+        (blockOrder.get(a.row.workoutExerciseId) ?? 0) - (blockOrder.get(b.row.workoutExerciseId) ?? 0) ||
+        a.row.order - b.row.order,
     );
     const sets = mine.map(({ row, session }): ProgressSet => ({
       id: String(row._id),

@@ -309,6 +309,37 @@ describe('ProgressService: records and history', () => {
     expect(history.nextCursor).toBeUndefined();
   });
 
+  it('keeps the marks of the first block when the same exercise’s second block beats them (LP-405)', async () => {
+    const f = fixture();
+    await workout(f, 0, [{ reps: 5, weightGrams: 50_000 }]);
+    const { session, exercise: first } = await startWithBench(f, T0 + DAY);
+    const second = await f.service.addExercise(ME, session.id, { requestId: randomUUID(), exerciseId: f.bench });
+    const log = (block: string, weightGrams: number, minute: number) =>
+      f.service.addSet(ME, session.id, block, { requestId: randomUUID(), reps: 5, weightGrams }, T0 + DAY + minute * 60_000);
+    const sets = [await log(first.id, 55_000, 1), await log(first.id, 60_000, 2), await log(first.id, 65_000, 3)];
+    const last = await log(second.id, 70_000, 4);
+    for (const { set } of [...sets, last]) expect(last.lift.sets[set.id].records).toContain('heaviest');
+    const detail = await f.service.detail(ME, session.id);
+    expect(detail.exercises.flatMap((row) => row.sets.map((set) => set.records.includes('heaviest')))).toEqual([true, true, true, true]);
+    // Back in the first block, a set lighter than the second block's is no record.
+    const back = await log(first.id, 68_000, 5);
+    expect(back.records).not.toContain('heaviest');
+  });
+
+  it('counts sets with the same time block by block, each in its own order (LP-405)', async () => {
+    const f = fixture();
+    await workout(f, 0, [{ reps: 5, weightGrams: 50_000 }]);
+    const { session, exercise: first } = await startWithBench(f, T0 + DAY);
+    const second = await f.service.addExercise(ME, session.id, { requestId: randomUUID(), exerciseId: f.bench });
+    const log = (block: string, weightGrams: number) =>
+      f.service.addSet(ME, session.id, block, { requestId: randomUUID(), reps: 5, weightGrams }, T0 + DAY + 60_000);
+    // The second block is saved first, so the order of the rows alone would not do.
+    const heaviest = await log(second.id, 70_000);
+    const a = await log(first.id, 55_000);
+    const b = await log(first.id, 60_000);
+    for (const { set } of [heaviest, a, b]) expect(b.lift.sets[set.id].records).toContain('heaviest');
+  });
+
   it('moves the record back when the record set is deleted or lowered', async () => {
     const f = fixture();
     await workout(f, 0, [{ reps: 5, weightGrams: 100_000 }]);
