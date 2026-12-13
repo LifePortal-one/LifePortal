@@ -25,6 +25,7 @@ User-visible changes. Newest first.
 - A workout's summary names each lift once, with its best record of each kind. Sets that climbed in weight
   used to list every step on the way ("12 personal records" for two lifts). A shared workout counts them
   the same way (LP-406).
+- A shared workout with one set says "1 set" on its card in a feed or on a portal. It said "1 sets" (LP-407).
 
 ## 2026-12-13: Home opens and refreshes with less waiting
 

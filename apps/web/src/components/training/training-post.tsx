@@ -151,7 +151,7 @@ function CompactAttachment({ training }: { training: TrainingAttachment }) {
             <Clock className="h-3.5 w-3.5" aria-hidden /> {formatDuration(workout.durationSeconds)}
           </span>
           <span>
-            {workout.exercises.length} exercise{workout.exercises.length === 1 ? '' : 's'} · {sets} sets
+            {workout.exercises.length} exercise{workout.exercises.length === 1 ? '' : 's'} · {setCountText(sets)}
           </span>
           {!!workout.records?.length && (
             <span className="flex items-center gap-1 font-semibold text-warning">

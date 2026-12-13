@@ -87,6 +87,13 @@ describe('the feed summary', () => {
     expect(screen.getByText('1 record')).toBeTruthy();
     expect(screen.queryByText(/100 kg/)).toBeNull();
   });
+
+  it('says "1 set" for a workout with one set (LP-407)', () => {
+    const one = workout();
+    one.workout!.exercises[0].setTypes = ['working'];
+    render(<TrainingAttachmentView training={one} compact />);
+    expect(screen.getByText('1 exercise · 1 set')).toBeTruthy();
+  });
 });
 
 describe('CopyTrainingSheet (spec 036)', () => {
