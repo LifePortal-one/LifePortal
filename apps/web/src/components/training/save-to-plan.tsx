@@ -6,9 +6,9 @@ import { mutate } from '../../lib/mutate';
 import { PLAN_LIMITS, type PlanDayUpdatePreview, type PlanDayUpdateResult, type PlanList } from '@life-portal/shared-types';
 import { api, ApiError, NetworkError } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
-import { PLANS_KEY, planKey } from '../../lib/training';
+import { PLANS_KEY, planKey, planUpdateKey } from '../../lib/training';
 import { Field, Input, Modal, Select } from '../ui';
-import { DayLines, planUpdateKey, readDismissed, writeDismissed } from './plan-day-update';
+import { DayLines, readDismissed, writeDismissed } from './plan-day-update';
 
 const NEW_PLAN = '';
 

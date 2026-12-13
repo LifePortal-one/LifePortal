@@ -30,7 +30,18 @@ const PARTS = new Set([
   '/training/profile',
   '/training/sessions/current',
   '/dashboard',
+  '/training/plans',
+  '/training/plans/suggested',
+  '/training/summary',
+  '/training/level',
+  '/training/exercises/offline',
 ]);
+
+/**
+ * Not in the frame unless it was asked for with them (the server's `ASKED_FOR`). LP-403: whoever
+ * wants one of these gathers with the others, as the Training tab's reads do.
+ */
+const NAMED_ONLY = new Set(['/dashboard', '/training/plans', '/training/plans/suggested', '/training/summary', '/training/level', '/training/exercises/offline']);
 
 /** An answer older than this no longer serves a part nobody took yet. */
 const GOOD_FOR_MS = 10_000;
@@ -43,6 +54,8 @@ interface Frame {
   today: string;
   startedAt: number;
   taken: Set<string>;
+  /** The parts of `NAMED_ONLY` it was asked for with. */
+  named: Set<string>;
   answer: Promise<ShellAnswer['parts']>;
 }
 interface Waiting {
@@ -68,7 +81,7 @@ function partOf(path: string, today: string): string | undefined {
 
 let listening = false;
 /** Writes the app makes by itself while opening; no part says anything about them. */
-const CHANGES_NO_PART = /^\/(badges\/check|posts\/views|auth\/arrival)(\?|$)/;
+export const CHANGES_NO_PART = /^\/(badges\/check|posts\/views|auth\/arrival)(\?|$)/;
 
 /** Asks for the frame, or for the parts of it named in `only`. */
 function ask(today: string, only?: string[]): Frame {
@@ -78,7 +91,8 @@ function ask(today: string, only?: string[]): Frame {
       if (!CHANGES_NO_PART.test(path)) forgetShell();
     });
   listening = true;
-  const parts = only ? `&parts=${encodeURIComponent(only.join(','))}` : opensOnHome() ? `&with=${encodeURIComponent('/dashboard')}` : '';
+  const more = !only && opensOnHome() ? ['/dashboard'] : [];
+  const parts = only ? `&parts=${encodeURIComponent(only.join(','))}` : more.length ? `&with=${encodeURIComponent(more.join(','))}` : '';
   const shell = api.get<ShellAnswer>(`/shell?today=${today}${parts}`);
   const answer = shell.then((found) => found?.parts ?? {});
   if (!only)
@@ -91,7 +105,7 @@ function ask(today: string, only?: string[]): Frame {
     if (error instanceof ApiError && error.status === 404) unknownHere = true;
     forgetShell();
   });
-  const asked: Frame = { today, startedAt: Date.now(), taken: new Set(), answer };
+  const asked: Frame = { today, startedAt: Date.now(), taken: new Set(), named: new Set(only ?? more), answer };
   // Only a whole answer may serve what is read next.
   if (!only) frame = asked;
   return asked;
@@ -116,7 +130,8 @@ export function readShell(path: string): Promise<unknown> | undefined {
     opening = false;
     ask(today);
   }
-  if (frame && frame.today === today && !frame.taken.has(part) && Date.now() - frame.startedAt < GOOD_FOR_MS) return take(frame, part, path);
+  const inFrame = frame && frame.today === today && !frame.taken.has(part) && (!NAMED_ONLY.has(part) || frame.named.has(part));
+  if (frame && inFrame && Date.now() - frame.startedAt < GOOD_FOR_MS) return take(frame, part, path);
   return new Promise((resolve, reject) => {
     if (!waiting.length) setTimeout(send, GATHER_MS);
     waiting.push({ path, part, resolve, reject });

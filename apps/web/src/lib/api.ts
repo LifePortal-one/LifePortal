@@ -376,6 +376,18 @@ export function onSuccessfulWrite(listener: WriteListener): () => void {
   return () => writeListeners.delete(listener);
 }
 
+/**
+ * LP-403: the keys of writes this page sent. The live connection says which write changed the
+ * workout (`by`); one sent from here is already on screen and needs no read.
+ */
+const sentKeys = new Set<string>();
+const KEYS_KEPT = 500;
+function noteSent(key: string) {
+  sentKeys.add(key);
+  if (sentKeys.size > KEYS_KEPT) sentKeys.delete(sentKeys.values().next().value as string);
+}
+export const sentFromHere = (key: string | undefined): boolean => key !== undefined && sentKeys.has(key);
+
 interface RequestOptions {
   method?: 'GET' | 'POST' | 'PATCH' | 'PUT' | 'DELETE';
   body?: unknown;
@@ -408,6 +420,8 @@ export async function request<T>(path: string, options: RequestOptions = {}): Pr
     if (access) headers['Authorization'] = `Bearer ${access}`;
   }
 
+  const key = options.headers?.['Idempotency-Key'];
+  if (key) noteSent(key);
   const limit = timeLimit(answerWithin(method, path, options.headers));
   try {
     return await answerTo<T>(path, options, headers, limit);

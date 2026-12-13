@@ -12,6 +12,7 @@ import type {
   ProgressRange,
   RecordKind,
   SetType,
+  WorkoutLift,
 } from '@life-portal/shared-types';
 import {
   bestOneRepMax,
@@ -75,6 +76,14 @@ const READ_BATCH = 1000;
 /** What progress reads of a set: its values and what `toSet` returns, not its bookkeeping. */
 const SET_FIELDS =
   'sessionId workoutExerciseId exerciseId order type reps weightGrams assistGrams durationSeconds distanceMeters rpe restSeconds loggedAt version';
+
+/** A lift's whole history as it is stored, for `assemble()`. */
+interface Gathered {
+  workoutExercises: Pick<ExerciseRow, '_id' | 'machineId' | 'snapshot'>[];
+  rows: SetRow[];
+  sessions: Pick<SessionRow, '_id' | 'day' | 'startedAt' | 'status' | 'imported' | 'pauses'>[];
+  weighIns: BodyWeight[];
+}
 
 /** `ExerciseProgress` as `load()` hands it out: shared with the rest of the request, so read-only. */
 export interface SharedProgress {
@@ -152,7 +161,30 @@ export class ProgressService {
     userId: string,
     wanted: { exerciseId: string; measure: Measure }[],
   ): Promise<Map<string, ExerciseProgress>> {
-    const result = new Map<string, ExerciseProgress>();
+    return assemble(wanted, await this.gather(userId, wanted));
+  }
+
+  /**
+   * LP-403: one lift's history just before a set of it is saved, with the workout the set goes into.
+   * What a new set is checked against is in it, and `after()` says what the set changed without
+   * reading any of it again. Never shared: a write must see the rows as they are.
+   */
+  async beforeSet(userId: string, lift: { exerciseId: string; measure: Measure }, sessionId: string) {
+    const found = await this.gather(userId, [lift], sessionId);
+    return {
+      session: found.sessions.find((row) => String(row._id) === sessionId),
+      sets: found.rows as readonly SetRow[],
+      after: (row: SetRow): WorkoutLift => liftOf(lift, assemble([lift], { ...found, rows: [...found.rows, row] }), sessionId),
+    };
+  }
+
+  /** A lift as it now stands in one workout: what an answered set changed for the sets around it. */
+  async liftIn(userId: string, lift: { exerciseId: string; measure: Measure }, sessionId: string): Promise<WorkoutLift> {
+    return liftOf(lift, await this.load(userId, [lift]), sessionId);
+  }
+
+  /** The rows `wanted` is worked out from; `sessionId` is read too, even when nothing of it is in them. */
+  private async gather(userId: string, wanted: { exerciseId: string; measure: Measure }[], sessionId?: string): Promise<Gathered> {
     const exerciseIds = [...new Set(wanted.map((item) => item.exerciseId))];
     const [workoutExercises, rows] = await Promise.all([
       this.workoutExercises
@@ -162,85 +194,20 @@ export class ProgressService {
         .lean<ExerciseRow[]>(),
       this.sets.find({ userId, exerciseId: { $in: exerciseIds } }).select(SET_FIELDS).batchSize(READ_BATCH).lean<SetRow[]>(),
     ]);
-    const machines = new Set(workoutExercises.filter((row) => row.machineId).map((row) => String(row._id)));
-    const measureOf = new Map(workoutExercises.map((row) => [String(row._id), row.snapshot?.measure as Measure]));
-    const sessionIds = [...new Set(rows.map((row) => row.sessionId))];
-    const sessionRows = sessionIds.length
+    const sessionIds = [...new Set([...rows.map((row) => row.sessionId), ...(sessionId ? [sessionId] : [])])];
+    const sessions = sessionIds.length
       ? await this.sessions
           .find({ userId, _id: { $in: sessionIds } })
-          .select('day startedAt status imported.source')
+          .select(`day startedAt status imported.source${sessionId ? ' pauses' : ''}`)
           .batchSize(READ_BATCH)
           .lean<SessionRow[]>()
       : [];
-    const sessions = new Map(
-      sessionRows.map((row): [string, ProgressSession] => [
-        String(row._id),
-        { day: row.day, startedAt: row.startedAt, counts: row.status === 'finished' && !row.imported },
-      ]),
-    );
-    const latestDay = sessionRows.reduce((max, row) => (row.day > max ? row.day : max), '');
+    const latestDay = sessions.reduce((max, row) => (row.day > max ? row.day : max), '');
     const weighIns: BodyWeight[] =
       latestDay && wanted.some((item) => NEEDS_BODY_WEIGHT.has(item.measure))
         ? await this.nutrition.weighInsUpTo(userId, latestDay)
         : [];
-
-    for (const { exerciseId, measure } of wanted) {
-      // Each set paired with its session; a set whose session is gone is not progress.
-      const mine = rows.flatMap((row) => {
-        const session = sessions.get(row.sessionId);
-        return row.exerciseId === exerciseId && measureOf.get(row.workoutExerciseId) === measure && session
-          ? [{ row, session }]
-          : [];
-      });
-      mine.sort(
-        (a, b) =>
-          a.session.day.localeCompare(b.session.day) ||
-          a.session.startedAt.getTime() - b.session.startedAt.getTime() ||
-          a.row.sessionId.localeCompare(b.row.sessionId) ||
-          a.row.order - b.row.order ||
-          a.row.loggedAt.getTime() - b.row.loggedAt.getTime(),
-      );
-      const sets = mine.map(({ row, session }): ProgressSet => ({
-        id: String(row._id),
-        sessionId: row.sessionId,
-        day: session.day,
-        type: row.type as SetType,
-        reps: row.reps,
-        weightGrams: row.weightGrams,
-        assistGrams: row.assistGrams,
-        durationSeconds: row.durationSeconds,
-        distanceMeters: row.distanceMeters,
-        body: NEEDS_BODY_WEIGHT.has(measure) ? bodyWeightOn(weighIns, session.day) : undefined,
-      }));
-      result.set(`${exerciseId}:${measure}`, {
-        measure,
-        sets,
-        byId: new Map(sets.map((set) => [set.id, set])),
-        rows: new Map(mine.map(({ row }) => [String(row._id), row])),
-        sessions,
-        machines,
-        marks: personalRecords(measure, sets).marks,
-        otherMeasureSets: rows.filter(
-          (row) =>
-            row.exerciseId === exerciseId &&
-            sessions.has(row.sessionId) &&
-            measureOf.get(row.workoutExerciseId) !== undefined &&
-            measureOf.get(row.workoutExerciseId) !== measure,
-        ).length,
-      });
-    }
-    return result;
-  }
-
-  /** The record kinds one set holds and its effective load, for a set create or update response. */
-  async figuresForSet(
-    userId: string,
-    exerciseId: string,
-    measure: Measure,
-    setId: string,
-  ): Promise<{ records: RecordKind[]; effectiveLoad?: SetLoad }> {
-    const progress = (await this.load(userId, [{ exerciseId, measure }])).get(`${exerciseId}:${measure}`);
-    return { records: [...(progress?.marks.get(setId) ?? [])], ...ProgressService.loadField(progress, setId) };
+    return { workoutExercises, rows, sessions, weighIns };
   }
 
   /**
@@ -343,6 +310,80 @@ export class ProgressService {
       ...(own?.otherMeasureSets ? { earlierMeasureSets: own.otherMeasureSets } : {}),
     };
   }
+}
+
+/** Every lift of `wanted` from its stored rows: in done order, with body weight and record marks. */
+function assemble(wanted: { exerciseId: string; measure: Measure }[], { workoutExercises, rows, sessions: sessionRows, weighIns }: Gathered): Map<string, ExerciseProgress> {
+  const result = new Map<string, ExerciseProgress>();
+  const machines = new Set(workoutExercises.filter((row) => row.machineId).map((row) => String(row._id)));
+  const measureOf = new Map(workoutExercises.map((row) => [String(row._id), row.snapshot?.measure as Measure]));
+  const sessions = new Map(
+    sessionRows.map((row): [string, ProgressSession] => [
+      String(row._id),
+      { day: row.day, startedAt: row.startedAt, counts: row.status === 'finished' && !row.imported },
+    ]),
+  );
+  for (const { exerciseId, measure } of wanted) {
+    // Each set paired with its session; a set whose session is gone is not progress.
+    const mine = rows.flatMap((row) => {
+      const session = sessions.get(row.sessionId);
+      return row.exerciseId === exerciseId && measureOf.get(row.workoutExerciseId) === measure && session
+        ? [{ row, session }]
+        : [];
+    });
+    mine.sort(
+      (a, b) =>
+        a.session.day.localeCompare(b.session.day) ||
+        a.session.startedAt.getTime() - b.session.startedAt.getTime() ||
+        a.row.sessionId.localeCompare(b.row.sessionId) ||
+        a.row.order - b.row.order ||
+        a.row.loggedAt.getTime() - b.row.loggedAt.getTime(),
+    );
+    const sets = mine.map(({ row, session }): ProgressSet => ({
+      id: String(row._id),
+      sessionId: row.sessionId,
+      day: session.day,
+      type: row.type as SetType,
+      reps: row.reps,
+      weightGrams: row.weightGrams,
+      assistGrams: row.assistGrams,
+      durationSeconds: row.durationSeconds,
+      distanceMeters: row.distanceMeters,
+      body: NEEDS_BODY_WEIGHT.has(measure) ? bodyWeightOn(weighIns, session.day) : undefined,
+    }));
+    result.set(`${exerciseId}:${measure}`, {
+      measure,
+      sets,
+      byId: new Map(sets.map((set) => [set.id, set])),
+      rows: new Map(mine.map(({ row }) => [String(row._id), row])),
+      sessions,
+      machines,
+      marks: personalRecords(measure, sets).marks,
+      otherMeasureSets: rows.filter(
+        (row) =>
+          row.exerciseId === exerciseId &&
+          sessions.has(row.sessionId) &&
+          measureOf.get(row.workoutExerciseId) !== undefined &&
+          measureOf.get(row.workoutExerciseId) !== measure,
+      ).length,
+    });
+  }
+  return result;
+}
+
+/** The marks, loads and best estimate of a lift's sets in one workout, as the workout itself says them. */
+function liftOf(lift: { exerciseId: string; measure: Measure }, progress: ReadonlyMap<string, SharedProgress>, sessionId: string): WorkoutLift {
+  const own = progress.get(`${lift.exerciseId}:${lift.measure}`);
+  const oneRepMax = ProgressService.sessionOneRepMax(own, sessionId);
+  return {
+    ...lift,
+    ...(oneRepMax ? { oneRepMax } : {}),
+    sets: Object.fromEntries(
+      (own?.sets ?? [])
+        .filter((set) => set.sessionId === sessionId)
+        .map((set) => [set.id, { records: [...(own?.marks.get(set.id) ?? [])], ...ProgressService.loadField(own, set.id) }]),
+    ),
+  };
 }
 
 function listItem(exercise: ExerciseListItem): ExerciseListItem {

@@ -29,6 +29,8 @@ import { todayLocal } from './local-day';
  */
 
 export const CURRENT_KEY = '/training/sessions/current';
+export const recapKey = (sessionId: string) => `/training/sessions/${sessionId}/recap`;
+export const planUpdateKey = (sessionId: string) => `/training/sessions/${sessionId}/plan-update`;
 export const sessionKey = (id: string) => `/training/sessions/${id}`;
 
 /** Refetches every training query: after a write, the session and history both move. */

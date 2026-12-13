@@ -95,6 +95,10 @@ just read. `at` is the server's clock before it read anything; the live connecti
 (see [live](live.md)). `integration/home-reads.integration.ts` compares both parts with their routes and
 limits what the frame may cost.
 
+**The Training tab's figures are parts too, only when named (LP-403):** `/training/plans`,
+`/training/plans/suggested`, `/training/summary`, `/training/level` and `/training/exercises/offline`. The
+web never looks for these in the opening frame (`NAMED_ONLY`); those wanted at the same moment go in one request.
+
 On the web `lib/shell-read.ts` sits under `getWithOfflineCopy()`: whoever reads one of those paths
 gets the part, so no component knows about it. It asks for everything when the app opens. When two
 or more are wanted at the same moment later (a pull, coming back, a reconnect), one

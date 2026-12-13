@@ -3,7 +3,7 @@
  * they said before: last time's sets per exercise, records, the weight's note, the recap.
  */
 import { randomUUID } from 'node:crypto';
-import type { ExerciseListItem, SessionDetail, TrainingSummary, WorkoutRecap, WorkoutSet } from '@life-portal/shared-types';
+import type { ExerciseListItem, FinishedWorkout, PlanDayUpdatePreview, SavedSet, SessionDetail, TrainingSummary, WorkoutRecap } from '@life-portal/shared-types';
 import { startApi, type Account, type TestApi } from './harness';
 
 let api: TestApi;
@@ -24,7 +24,7 @@ const start = async (who: Account, minutes: number, extra: object = {}) =>
 const add = async (who: Account, session: string, exerciseId: string) =>
   (await api.call<{ id: string }>(who, 'POST', `/training/sessions/${session}/exercises`, { requestId: randomUUID(), exerciseId })).body.id;
 const log = async (who: Account, session: string, exercise: string, kilos: number, minutes: number) => {
-  const answer = await api.call<{ set: WorkoutSet; records: string[] }>(who, 'POST', `/training/sessions/${session}/exercises/${exercise}/sets`, {
+  const answer = await api.call<SavedSet>(who, 'POST', `/training/sessions/${session}/exercises/${exercise}/sets`, {
     requestId: randomUUID(),
     reps: 5,
     weightGrams: kilos * 1000,
@@ -34,7 +34,7 @@ const log = async (who: Account, session: string, exercise: string, kilos: numbe
   return answer.body;
 };
 const finish = async (who: Account, session: string, minutes: number) =>
-  (await api.call<SessionDetail>(who, 'POST', `/training/sessions/${session}/finish`, { endedAt: ago(minutes) })).body;
+  (await api.call<FinishedWorkout>(who, 'POST', `/training/sessions/${session}/finish`, { endedAt: ago(minutes) })).body;
 
 /** `count` exercises done in two earlier workouts, then an open workout with a set of each. */
 async function history(name: string, count: number) {
@@ -80,7 +80,9 @@ describe('a workout costs the same with two exercises as with nine', () => {
     // Seven more exercises; one command of slack for work the server finishes behind an answer.
     for (const key of Object.keys(few) as (keyof typeof few)[]) expect(`${key} ${many[key].length <= few[key].length + 1}`).toBe(`${key} true`);
     expect(many.current.length).toBeLessThanOrEqual(11);
-    expect(many.set.length).toBeLessThanOrEqual(10);
+    // LP-403: the exercise, the lift's history (3) and the set itself.
+    expect(many.set.length).toBeLessThanOrEqual(5);
+    expect(many.finish.length).toBeLessThanOrEqual(14);
     expect(many.recap.length).toBeLessThanOrEqual(12);
   });
 
@@ -130,13 +132,80 @@ describe('what a workout says', () => {
 
     const finished = await finish(who, open, 0);
     expect(finished).toMatchObject({ status: 'finished' });
-    expect(finished).toEqual({ ...(await api.call<SessionDetail>(who, 'GET', `/training/sessions/${open}`)).body });
     expect((await api.call(who, 'POST', '/training/live-workout/key', { sessionId: open })).status).toBe(404);
     const recap = (await api.call<WorkoutRecap>(who, 'GET', `/training/sessions/${open}/recap`)).body;
+    // LP-403: the finish says what the three routes say.
+    expect(finished).toEqual({
+      ...(await api.call<SessionDetail>(who, 'GET', `/training/sessions/${open}`)).body,
+      recap,
+      planUpdate: (await api.call<PlanDayUpdatePreview>(who, 'GET', `/training/sessions/${open}/plan-update`)).body,
+    });
     expect(recap.totals.sets).toBe(3);
     expect(new Set(recap.records.map((record) => record.exerciseId)).size).toBe(3);
     const summary = (await api.call<TrainingSummary>(who, 'GET', `/training/summary?today=${today}`)).body;
     expect(summary.latestRecord).toBeDefined();
+  });
+
+  it('LP-403: a saved set says everything the open workout says about its lift', async () => {
+    const { who, exercises, open, rows } = await history('setter', 2);
+    const bodyweight = (await api.call<ExerciseListItem[]>(who, 'GET', '/training/exercises?limit=100')).body.find((each) => each.measure === 'bodyweight_reps')!;
+    expect((await api.call(who, 'PUT', '/nutrition/weigh-ins', { day: ago(7 * DAY).slice(0, 10), weightGrams: 80_000 })).status).toBe(200);
+    // The same lift twice in one workout, and one that needs the body weight.
+    rows.push(await add(who, open, exercises[0].id), await add(who, open, bodyweight.id));
+    const check = async (saved: SavedSet) => {
+      const current = (await api.call<SessionDetail>(who, 'GET', '/training/sessions/current')).body;
+      const same = current.exercises.filter((exercise) => exercise.exerciseId === saved.lift.exerciseId);
+      expect(Object.keys(saved.lift.sets).sort()).toEqual(same.flatMap((exercise) => exercise.sets.map((set) => set.id)).sort());
+      for (const exercise of same) {
+        expect(exercise.oneRepMax).toEqual(saved.lift.oneRepMax);
+        for (const set of exercise.sets) {
+          const { records, ...load } = saved.lift.sets[set.id];
+          expect([set.records, set.effectiveLoad]).toEqual([records, load.effectiveLoad]);
+        }
+      }
+      expect(same.flatMap((exercise) => exercise.sets).find((set) => set.id === saved.set.id)).toEqual(saved.set);
+      return saved;
+    };
+    await check(await log(who, open, rows[0], 80, 15));
+    const heavier = await check(await log(who, open, rows[2], 90, 12));
+    expect(heavier.records.length).toBeGreaterThan(0);
+    const lowered = await api.call<SavedSet>(who, 'PATCH', `/training/sets/${heavier.set.id}`, { weightGrams: 20_000, baseVersion: 0 });
+    expect((await check(lowered.body)).records).not.toEqual(heavier.records);
+    const pullUp = await api.call<SavedSet>(who, 'POST', `/training/sessions/${open}/exercises/${rows[3]}/sets`, { requestId: randomUUID(), reps: 8 });
+    expect(pullUp.status).toBe(201);
+    expect((await check(pullUp.body)).set.effectiveLoad?.grams).toBe(80_000);
+
+    // Sent twice: one set. Somebody's id: refused, and nothing is saved.
+    const again = { requestId: randomUUID(), reps: 3, weightGrams: 50_000 };
+    const path = `/training/sessions/${open}/exercises/${rows[1]}/sets`;
+    const [one, two] = [await api.call<SavedSet>(who, 'POST', path, again), await api.call<SavedSet>(who, 'POST', path, again)];
+    expect(two.body).toEqual(one.body);
+    expect(one.body.set.order).toBe(1);
+    const taken = await api.call<{ code: string }>(who, 'POST', path, { ...again, requestId: randomUUID(), id: one.body.set.id });
+    expect([taken.status, taken.body.code]).toEqual([409, 'ID_TAKEN']);
+    expect((await api.call<SessionDetail>(who, 'GET', '/training/sessions/current')).body.exercises[1].sets).toHaveLength(2);
+  });
+
+  it('LP-403: a finished plan workout brings its recap and what it would change in the plan', async () => {
+    const who = await api.account('planner');
+    const plan = (
+      await api.call<{ id: string; workouts: { id: string }[] }>(who, 'POST', '/training/plans', {
+        requestId: randomUUID(),
+        name: 'Plan',
+        workouts: [{ name: 'A', exercises: catalogue.slice(0, 2).map((exercise) => ({ exerciseId: exercise.id, targets: [{ type: 'working', reps: 5 }] })) }],
+      })
+    ).body;
+    const session = await start(who, 30, { planId: plan.id, planWorkoutId: plan.workouts[0].id });
+    await log(who, session.id, session.exercises[0].id, 60, 20);
+    await log(who, session.id, await add(who, session.id, catalogue[3].id), 40, 10);
+    const finished = await finish(who, session.id, 0);
+    // The planned exercise nobody did is gone from the workout, not from the plan.
+    expect(finished.exercises.map((exercise) => exercise.exerciseId)).toEqual([catalogue[0].id, catalogue[3].id]);
+    expect(finished.planUpdate?.changes.map((change) => change.kind).sort()).toEqual(['added']);
+    const get = async (path: string) => (await api.call<object>(who, 'GET', `/training/sessions/${session.id}${path}`)).body;
+    expect(finished).toEqual({ ...(await get('')), recap: await get('/recap'), planUpdate: await get('/plan-update') });
+    // Finished again (a retry, another device): the same answer.
+    expect(await finish(who, session.id, 0)).toEqual(finished);
   });
 
   it('answers a change of notes or day with what changed, and a stale one with the whole workout', async () => {

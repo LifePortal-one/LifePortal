@@ -41,6 +41,7 @@ import {
   formatDuration,
   formatRecordValue,
   formatWeight,
+  recapKey,
   useTrainingProfile,
 } from '../../lib/training';
 import {
@@ -60,9 +61,6 @@ import { ShareTrainingLink } from './share-training';
 import { RankEmblem } from './rank-emblem';
 import { haptic } from '../../lib/haptics';
 import { PhotoViewer } from '../photo-viewer';
-
-export const recapKey = (sessionId: string) =>
-  `/training/sessions/${sessionId}/recap`;
 
 /** How long after finishing a confirmed achievement may still animate in. */
 const CELEBRATE_WITHIN_MS = 8000;

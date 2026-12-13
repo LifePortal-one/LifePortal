@@ -327,6 +327,25 @@ export interface WorkoutSet extends SetValues {
   effectiveLoad?: { grams: number; bodyWeightDay: string };
 }
 
+/**
+ * LP-403: one lift in one workout as a saved set left it: the records and loads of every set of it
+ * there, and their best estimate. With it the app need not read the workout again after a set.
+ */
+export interface WorkoutLift {
+  exerciseId: string;
+  measure: Measure;
+  oneRepMax?: OneRepMaxEstimate;
+  /** By set id. */
+  sets: Record<string, Pick<WorkoutSet, 'effectiveLoad'> & { records: RecordKind[] }>;
+}
+
+/** What logging or correcting a set answers. */
+export interface SavedSet {
+  set: WorkoutSet;
+  records: RecordKind[];
+  lift: WorkoutLift;
+}
+
 export interface SessionExercise {
   id: string;
   sessionId: string;
@@ -382,6 +401,15 @@ export interface WorkoutPhoto {
   photoUrl?: string;
   width: number;
   height: number;
+}
+
+/**
+ * LP-403: what finishing a workout answers: the workout, and what the app asks about it next, worked
+ * out from the same rows. A part that could not be made is missing, and its own route says why.
+ */
+export interface FinishedWorkout extends SessionDetail {
+  recap?: WorkoutRecap;
+  planUpdate?: PlanDayUpdatePreview;
 }
 
 export interface SessionDetail {

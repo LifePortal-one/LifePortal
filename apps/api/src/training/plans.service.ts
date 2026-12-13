@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { perRequest } from '../common/request-memo';
+import { alreadyAsked, perRequest } from '../common/request-memo';
 import { isValidObjectId, Types, type Model, type QueryFilter } from 'mongoose';
 import {
   PLAN_LIMITS,
@@ -17,6 +17,7 @@ import { addDays, lastDoneOption, planProgress, recentPlanIds, slotOptions, vali
 import plansFile from './catalogue/plans.json';
 import type { PlansFile } from './plan.seeder';
 import { Exercise, TrainingPlan, WorkoutExercise, WorkoutSession, WorkoutSet } from './training.schemas';
+import { visiblePlansKey } from './workout-rows';
 
 export type PlanRow = TrainingPlan & { _id: unknown; createdAt?: Date; updatedAt?: Date };
 type ExerciseRow = Pick<Exercise, 'name' | 'measure' | 'equipmentType' | 'archived'> & { _id: unknown };
@@ -94,11 +95,12 @@ export class PlansService {
       .find({ userId, $or: [{ 'plan.planId': of }, { 'plan.planId': { $exists: false }, 'planUpdate.planId': of }], ...day })
       .select(fields)
       .lean<Row[]>();
-    return rows.flatMap((row) => {
-      const ref = row.plan ?? row.planUpdate;
-      if (!ref) return [];
-      return [{ planId: ref.planId, planWorkoutId: ref.planWorkoutId, day: row.day, startedAt: row.startedAt ? new Date(row.startedAt).getTime() : 0 }];
-    });
+    return refsOf(rows);
+  }
+
+  /** Every workout that counts for a plan, once per GET request (LP-403): the list and the suggestions both ask. */
+  private allRefs(userId: string): Promise<PlanSessionRef[]> {
+    return perRequest(`plan-workouts:${userId}`, () => this.sessionRefs(userId, {}));
   }
 
   private async withProgress(userId: string, rows: PlanRow[], read?: PlanSessionRef[]): Promise<PlanListItem[]> {
@@ -122,16 +124,21 @@ export class PlansService {
   }
 
   /** Up to three plans the caller used in the 28 days up to `today`, most recent first. */
-  async suggested(userId: string, today: string): Promise<PlanListItem[]> {
+  suggested(userId: string, today: string): Promise<PlanListItem[]> {
+    return perRequest(`plans-suggested:${userId}:${today}`, () => this.readSuggested(userId, today));
+  }
+
+  private async readSuggested(userId: string, today: string): Promise<PlanListItem[]> {
     // LP-375: every workout started from a plan, once: the recent ones say which plans, and all of
     // them which day of the plan comes next.
-    const every = await this.sessionRefs(userId, {});
+    const every = await this.allRefs(userId);
     const since = addDays(today, -27);
     const sessions = every.filter((each) => each.day >= since);
     // Plans deleted or archived since drop out; look at a few more so three can still show.
     const ids = recentPlanIds(sessions, today, 28, 10).filter(isValidObjectId);
     if (!ids.length) return [];
-    const rows = await this.plans.find(this.visible(userId, { _id: { $in: ids }, archived: false })).lean<PlanRow[]>();
+    const listed = alreadyAsked<PlanRow[]>(visiblePlansKey(userId));
+    const rows = await (listed ?? this.plans.find(this.visible(userId, { _id: { $in: ids }, archived: false })).lean<PlanRow[]>());
     const byId = new Map(rows.map((row) => [String(row._id), row]));
     const ordered = ids.flatMap((id) => byId.get(id) ?? []).slice(0, 3);
     return this.withProgress(userId, ordered, every);
@@ -142,7 +149,7 @@ export class PlansService {
    * among `suggested()`, or undefined when none was used in the last 28 days.
    */
   async nextUp(userId: string, today: string): Promise<NextPlanWorkout | undefined> {
-    const [plan] = await perRequest(`plans-suggested:${userId}:${today}`, () => this.suggested(userId, today));
+    const [plan] = await this.suggested(userId, today);
     if (!plan?.nextWorkout) return undefined;
     return { planId: plan.id, planName: plan.name, planWorkoutId: plan.nextWorkout.id, workoutName: plan.nextWorkout.name };
   }
@@ -153,14 +160,17 @@ export class PlansService {
   }
 
   async list(userId: string): Promise<PlanList> {
-    const rows = await this.plans.find(this.visible(userId, { archived: false })).lean<PlanRow[]>();
+    const [rows, refs] = await Promise.all([
+      perRequest(visiblePlansKey(userId), async () => this.plans.find(this.visible(userId, { archived: false })).lean<PlanRow[]>()),
+      this.allRefs(userId),
+    ]);
     const shared = rows
       .filter((row) => !row.userId)
       .sort((a, b) => (SEED_ORDER.get(a.seedKey ?? '') ?? 999) - (SEED_ORDER.get(b.seedKey ?? '') ?? 999));
     const own = rows
       .filter((row) => row.userId)
       .sort((a, b) => stamp(b) - stamp(a));
-    const [sharedItems, ownItems] = await Promise.all([this.withProgress(userId, shared), this.withProgress(userId, own)]);
+    const [sharedItems, ownItems] = await Promise.all([this.withProgress(userId, shared, refs), this.withProgress(userId, own, refs)]);
     return { shared: sharedItems, own: ownItems };
   }
 
@@ -527,13 +537,22 @@ export class PlansService {
   /** The raw plan, shared or the caller's own (archived ones too), or 404. */
   async readable(userId: string, id: string): Promise<PlanRow> {
     if (!isValidObjectId(id)) throw new NotFoundException(`Plan ${id} not found`);
-    const row = await this.plans.findOne(this.visible(userId, { _id: id })).lean<PlanRow>();
+    const row = await perRequest(`plan:${userId}:${id}`, async () => this.plans.findOne(this.visible(userId, { _id: id })).lean<PlanRow>());
     if (!row) throw new NotFoundException(`Plan ${id} not found`);
     return row;
   }
 }
 
 const newId = () => new Types.ObjectId().toHexString();
+
+type SessionRef = { planId: string; planWorkoutId: string };
+function refsOf(rows: { plan?: SessionRef; planUpdate?: SessionRef; day: string; startedAt?: Date }[]): PlanSessionRef[] {
+  return rows.flatMap((row) => {
+    const ref = row.plan ?? row.planUpdate;
+    if (!ref) return [];
+    return [{ planId: ref.planId, planWorkoutId: ref.planWorkoutId, day: row.day, startedAt: row.startedAt ? new Date(row.startedAt).getTime() : 0 }];
+  });
+}
 
 const sharedBy = (value: { label: string; postId?: string; authorId?: string }) => ({
   label: value.label,

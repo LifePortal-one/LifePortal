@@ -8,11 +8,15 @@ const revalidateTraining = jest.fn().mockResolvedValue(undefined);
 jest.mock('./training', () => ({
   CURRENT_KEY: '/training/sessions/current',
   sessionKey: (id: string) => `/training/sessions/${id}`,
+  recapKey: (id: string) => `/training/sessions/${id}/recap`,
+  planUpdateKey: (id: string) => `/training/sessions/${id}/plan-update`,
   revalidateTraining: () => revalidateTraining(),
 }));
 
 import { REFETCH_AFTER_MS } from './refetch-soon';
-import { afterTrainingWrite } from './training-after-write';
+import { request, tokens } from './api';
+import { readGiven } from './given-answers';
+import { afterTrainingWrite, workoutChangedElsewhere } from './training-after-write';
 
 const CURRENT = '/training/sessions/current';
 const open = (): SessionDetail =>
@@ -84,7 +88,68 @@ it('closes a finished workout and reads only the figures it moved', async () => 
   expect(held[CURRENT]).toBeNull();
   expect(held['/training/sessions/s1']).toEqual(done);
   jest.advanceTimersByTime(REFETCH_AFTER_MS);
-  expect(reads).toEqual([[CURRENT, '/training/sessions', '/training/summary?today=2026-12-12', '/training/level?today=2026-12-12', '/training/plans', '/dashboard']]);
+  expect(reads).toEqual([['/training/sessions', '/training/summary?today=2026-12-12', '/training/level?today=2026-12-12', '/training/plans', '/dashboard']]);
+});
+
+it('LP-403: a set that says what it did to its lift is on screen whole, and reads nothing', async () => {
+  const two = open();
+  const set = (id: string, weightGrams: number, records: string[]) => ({ id, workoutExerciseId: 'e1', exerciseId: 'x1', order: 0, type: 'working', reps: 5, weightGrams, loggedAt: '2026-12-12T10:01:00.000Z', records });
+  two.exercises[0] = { ...two.exercises[0], oneRepMax: { grams: 70_000 } as never, sets: [set('a', 60_000, ['heaviest'])] as never };
+  // The same lift again later in the workout, and another one: only the first two are told.
+  two.exercises.push({ ...two.exercises[0], id: 'e2', order: 1, sets: [set('b', 50_000, [])] as never }, { ...two.exercises[0], id: 'e3', exerciseId: 'x2', order: 2, sets: [set('c', 10_000, ['heaviest'])] as never });
+  held = { [CURRENT]: two };
+  await afterTrainingWrite(add('d'), {
+    set: set('d', 65_000, ['heaviest']),
+    records: ['heaviest'],
+    lift: { exerciseId: 'x1', measure: 'weight_reps', oneRepMax: { grams: 75_000 }, sets: { a: { records: [] }, b: { records: ['most_reps'] }, d: { records: ['heaviest'] } } },
+  });
+  const now = held[CURRENT] as SessionDetail;
+  expect(now.exercises.map((exercise) => exercise.sets.map((each) => [each.id, each.records]))).toEqual([[['a', []], ['d', ['heaviest']]], [['b', ['most_reps']]], [['c', ['heaviest']]]]);
+  expect(now.exercises.map((exercise) => (exercise.oneRepMax as unknown as { grams: number }).grams)).toEqual([75_000, 75_000, 70_000]);
+  jest.advanceTimersByTime(REFETCH_AFTER_MS);
+  expect(reads).toEqual([]);
+});
+
+it('LP-403: reads the workout after an answer that does not speak of exactly the sets here', async () => {
+  const saved = (id: string, sets: string[]) => ({ set: { id, records: [] }, records: [], lift: { exerciseId: 'x1', measure: 'weight_reps', sets: Object.fromEntries(sets.map((each) => [each, { records: [] }])) } });
+  // The first set: known whole. Then one another device logged, then a first answer sent again.
+  for (const [id, sets, asks] of [['a', ['a'], 0], ['b', ['a', 'b', 'theirs'], 1], ['c', ['c'], 2]] as const) {
+    await afterTrainingWrite(add(id), saved(id, [...sets]));
+    jest.advanceTimersByTime(REFETCH_AFTER_MS);
+    expect(reads).toHaveLength(asks);
+  }
+});
+
+it('LP-403: hands the recap and the plan update that came with a finish to who asks, once, and not past a change', async () => {
+  global.fetch = jest.fn(async () => ({ ok: true, status: 204, json: async () => undefined })) as unknown as typeof fetch;
+  const done = { ...open(), status: 'finished' } as SessionDetail;
+  const finish = () => afterTrainingWrite({ op: 'session.finish', sessionId: 's1', endedAt: '2026-12-12T11:00:00.000Z' }, { ...done, recap: { totals: { sets: 1 } }, planUpdate: { changes: [] } });
+  await finish();
+  expect(held['/training/sessions/s1']).toEqual(done);
+  // Clearing the rest alarm and asking for badges change neither.
+  await request('/training/sessions/s1/rest-alarm', { method: 'PUT', body: {}, anonymous: true });
+  await request('/badges/check', { method: 'POST', body: {}, anonymous: true });
+  await expect(readGiven('/training/sessions/s1/recap')).resolves.toEqual({ totals: { sets: 1 } });
+  expect(readGiven('/training/sessions/s1/recap')).toBeUndefined();
+  await request('/training/sets/a', { method: 'PATCH', body: {}, anonymous: true });
+  expect(readGiven('/training/sessions/s1/plan-update')).toBeUndefined();
+  await finish();
+  jest.advanceTimersByTime(60_000);
+  expect(readGiven('/training/sessions/s1/recap')).toBeUndefined();
+});
+
+it('LP-403: reads the workout for another device’s change, not for this page’s own', async () => {
+  tokens.clear();
+  global.fetch = jest.fn(async () => ({ ok: true, status: 204, json: async () => undefined })) as unknown as typeof fetch;
+  await request('/training/sessions/s1/exercises/e1/sets', { method: 'POST', body: {}, anonymous: true, headers: { 'Idempotency-Key': 'mine' } });
+  workoutChangedElsewhere('mine');
+  jest.advanceTimersByTime(REFETCH_AFTER_MS);
+  expect(reads).toEqual([]);
+  for (const by of ['theirs', undefined]) {
+    workoutChangedElsewhere(by);
+    jest.advanceTimersByTime(REFETCH_AFTER_MS);
+  }
+  expect(reads).toEqual([[CURRENT], [CURRENT]]);
 });
 
 it('never closes another workout that is open', async () => {
