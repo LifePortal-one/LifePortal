@@ -88,3 +88,17 @@ test('History shows a run another app saved to Apple Health, apart from ours (LP
   await expect(page.getByText('5.2 km').first()).toBeVisible();
   await snap(page, '04-history-other-apps');
 });
+
+test('a workout started on the screen is at its top at once, and counts in the week (LP-400)', async ({ page }) => {
+  const ana = await account('Ana');
+  await signIn(page, ana);
+  await page.goto('/training');
+  const hero = page.getByText('A fresh week. Time to get moving.');
+  await expect(hero).toBeVisible();
+  await page.getByRole('button', { name: 'Start empty' }).click();
+  await expect(page.getByRole('button', { name: 'Start empty' })).toBeHidden();
+  await expect(hero).toBeHidden({ timeout: 1_000 });
+  // The hero on the other tabs counts it too, without a reload.
+  await page.getByRole('tab', { name: 'Plans' }).click();
+  await expect(page.getByText('Workout in progress. Keep going.')).toBeVisible();
+});

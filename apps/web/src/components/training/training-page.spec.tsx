@@ -10,6 +10,8 @@ import TrainingPage from '../../app/training/page';
  */
 let current: { status: 'open' | 'finished' } | null = null;
 let history: { id: string }[] = [];
+/** The summary the server last sent: it learns of a workout started here a moment later. */
+let summaryKnows = true;
 jest.mock('../../lib/training-offline', () => ({
   useCurrentSession: (enabled = true) => ({ data: enabled ? current : undefined }),
   useHistoryPage: () => ({
@@ -37,7 +39,7 @@ jest.mock('../../lib/api', () => ({ api: { put: jest.fn() } }));
 jest.mock('../../lib/hooks', () => ({
   revalidate: jest.fn(),
   useApi: (key: string | null) =>
-    key?.startsWith('/training/summary') && current?.status === 'open' ? { data: { openSessionId: 'w0' } } : {},
+    key?.startsWith('/training/summary') && summaryKnows && current?.status === 'open' ? { data: { openSessionId: 'w0' } } : {},
 }));
 jest.mock('../app-shell', () => ({
   AppShell: ({ children }: { children: React.ReactNode }) => <>{children}</>,
@@ -58,6 +60,7 @@ jest.mock('./exercise-library', () => ({ ExerciseLibrary: () => <p>Exercise libr
 beforeEach(() => {
   current = null;
   history = [];
+  summaryKnows = true;
 });
 
 const TABS = ['Workout', 'Plans', 'History', 'Exercises'] as const;
@@ -104,6 +107,14 @@ it('puts the gear on the hero, and in the tab strip only where the hero is hidde
   expect(screen.getAllByRole('button', { name: 'Training settings' })).toHaveLength(1);
   fireEvent.click(screen.getByRole('tab', { name: /Plans/ }));
   expect(within(screen.getByTestId('hero')).getByRole('button', { name: 'Training settings' })).toBeTruthy();
+  expect(screen.getAllByRole('button', { name: 'Training settings' })).toHaveLength(1);
+});
+
+it('hides the hero as soon as a workout is open here, before the summary knows of it (LP-400)', () => {
+  summaryKnows = false;
+  current = { status: 'open' };
+  render(<TrainingPage />);
+  expect(screen.queryByTestId('hero')).toBeNull();
   expect(screen.getAllByRole('button', { name: 'Training settings' })).toHaveLength(1);
 });
 

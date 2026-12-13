@@ -7,6 +7,8 @@ User-visible changes. Newest first.
 - A workout just started with nothing in it says "No exercises yet" in the bar under the header. It
   said "Ready to finish" (LP-398).
 - The bell counts a badge as soon as you earn it, not minutes later (LP-399).
+- Starting a workout puts it at the top of Training at once. "A fresh week, 0 workouts" stayed above
+  it until the app was reloaded (LP-400).
 
 ## 2026-12-13: Home opens and refreshes with less waiting
 

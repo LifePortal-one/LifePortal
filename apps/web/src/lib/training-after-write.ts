@@ -51,6 +51,8 @@ export async function afterTrainingWrite(meta: TrainingWriteMeta, result: unknow
       if (!isDetail(result)) return void (await revalidateTraining());
       await put(sessionKey(id), () => result);
       if (result.status === 'open') await put(CURRENT_KEY, () => result);
+      // The week counts an open workout, on the hero as on Home's card (LP-400).
+      refetchSoon('summary', (key) => key.startsWith('/training/summary'));
       return dashboardMoved();
     case 'session.finish':
     case 'session.remove':

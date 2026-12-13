@@ -63,13 +63,13 @@ it('puts each set on screen at once and reads the open workout once, after the l
   expect(reads).toEqual([[CURRENT]]);
 });
 
-it('keeps the answer to a start and reads no training screen again', async () => {
+it('keeps the answer to a start and reads only the week it counts in (LP-400)', async () => {
   held = { [CURRENT]: null };
   await afterTrainingWrite({ op: 'start', sessionId: 's1', day: '2026-12-12', startedAt: '2026-12-12T10:00:00.000Z', rows: [] }, open());
   expect(held[CURRENT]).toEqual(open());
   expect(held['/training/sessions/s1']).toEqual(open());
   jest.advanceTimersByTime(REFETCH_AFTER_MS);
-  expect(reads).toEqual([['/dashboard']]);
+  expect(reads).toEqual([['/training/summary?today=2026-12-12', '/dashboard']]);
   expect(revalidateTraining).not.toHaveBeenCalled();
 });
 

@@ -82,9 +82,10 @@ function Training() {
   }, [setTab]);
   const [settings, setSettings] = useState(false);
   const today = useWorkoutDay()();
-  // The same summary the hero reads. On the Workout tab an open workout's header replaces the hero.
+  // The same summary the hero reads. On the Workout tab an open workout's header replaces the hero,
+  // at once when one starts here: the summary is read again only a moment later (LP-400).
   const summary = useApi<TrainingSummary>(`/training/summary?today=${today}`);
-  const heroHidden = tab === 'workout' && !!summary.data?.openSessionId;
+  const heroHidden = tab === 'workout' && (openSession?.status === 'open' || !!summary.data?.openSessionId);
   // Spec 025: the pinned workout bar hides while the workout itself is on screen, and its tap
   // brings this page back to the Workout tab.
   useEffect(() => {

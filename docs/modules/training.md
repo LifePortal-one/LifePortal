@@ -621,7 +621,8 @@ issue on #25.
   workouts drop out in memory, so "never imported" (LP-291) is decided from the same rows.
 - **The web puts a write's answer on screen** (`lib/training-after-write.ts`) and the device's copy,
   which ends "Syncing"; 1.5 s after the last write it reads the open workout once, for what only the
-  server works out. Finishing also reads the summary, level, History and plans. A new kind of write
+  server works out. Starting also reads the summary, whose week counts an open workout (LP-400);
+  finishing reads the summary, level, History and plans. A new kind of write
   needs its case there, or it reads every training screen again.
 - **No ten-second poll.** Every workout write publishes the live event `training`
   (`WorkoutChanged`), and the app reads the open workout then; once a minute only while the live
@@ -1024,7 +1025,8 @@ plan's workout header matches its card. The colours are `--train-<hue>` (text, t
 three theme blocks of `global.css` for 4.5:1 contrast) and `--train-<hue>-solid` (fills that carry
 white text in both themes). Class strings must stay literal, because Tailwind only generates
 classes it finds as text. The page opens with `training-hero.tsx`, this week from
-`GET /training/summary` (hidden on the Workout tab while a workout is open, whose own gradient
+`GET /training/summary` (hidden on the Workout tab while a workout is open, by this device's copy or
+the summary's, whichever says so first; the workout's own gradient
 header shows time, sets and a progress bar of planned sets logged over planned, skipped exercises
 left out). History is grouped by Monday-start week with totals summed from the loaded sessions.
 
