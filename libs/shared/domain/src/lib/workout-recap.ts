@@ -1,14 +1,17 @@
-import type {
-  ExerciseRankView,
-  RecapLevel,
-  RecapRankUp,
-  RecapRecord,
-  SessionDetail,
-  SessionExercise,
-  TrainingLevel,
-  WorkoutRecap,
-  WorkoutSet,
-  WorkoutTotals,
+import {
+  RECORD_KINDS,
+  type ExerciseRankView,
+  type RecapLevel,
+  type RecapRankUp,
+  type RecapRecord,
+  type RecordEntry,
+  type RecordKind,
+  type SessionDetail,
+  type SessionExercise,
+  type TrainingLevel,
+  type WorkoutRecap,
+  type WorkoutSet,
+  type WorkoutTotals,
 } from '@life-portal/shared-types';
 import { recordEntryFor, type BodyWeight } from './training';
 
@@ -70,30 +73,36 @@ function bodyOf(exercise: Pick<SessionExercise, 'snapshot'>, set: WorkoutSet): B
   return { day: load.bodyWeightDay, weightGrams };
 }
 
+/** Whether `a` stands over `b`, two records of one kind on one exercise: a tie in reps goes to the heavier load. */
+function standsOver(a: RecordEntry, b: RecordEntry): boolean {
+  if (a.value !== b.value) return a.kind === 'fastest_pace' ? a.value < b.value : a.value > b.value;
+  return (a.loadGrams ?? 0) > (b.loadGrams ?? 0);
+}
+
 /**
- * The records this workout's sets set, from the marks the server put on them when they were
- * done. A first workout has none: there was nothing earlier to beat.
+ * The records that stand at the end of this workout: for each exercise, the best of each kind among
+ * the marks the server put on its sets when they were done. Sets that climb (55, 60, 65 kg) each
+ * keep their own mark, but here they are one record, the last and heaviest (LP-406). The same
+ * exercise twice in the workout is one exercise. A first workout has none: there was nothing
+ * earlier to beat.
  */
 export function recapRecords(session: Pick<SessionDetail, 'id' | 'day'> & { exercises: readonly SessionExercise[] }): RecapRecord[] {
-  return session.exercises.flatMap((exercise) =>
-    exercise.sets.flatMap((set) =>
-      (set.records ?? []).map((kind) => {
-        const entry = recordEntryFor(kind, exercise.snapshot.measure, {
-          ...set,
-          sessionId: session.id,
-          day: session.day,
-          body: bodyOf(exercise, set),
-        });
-        return {
-          exerciseId: exercise.exerciseId,
-          name: exercise.snapshot.name,
-          measure: exercise.snapshot.measure,
-          kind,
-          setId: set.id,
-          ...(entry ? { entry } : {}),
-        };
-      }),
-    ),
+  const standing = new Map<string, Map<RecordKind, RecapRecord>>();
+  for (const exercise of session.exercises) {
+    const { name, measure } = exercise.snapshot;
+    for (const set of exercise.sets) {
+      for (const kind of set.records ?? []) {
+        const entry = recordEntryFor(kind, measure, { ...set, sessionId: session.id, day: session.day, body: bodyOf(exercise, set) });
+        const kinds = standing.get(exercise.exerciseId) ?? new Map<RecordKind, RecapRecord>();
+        standing.set(exercise.exerciseId, kinds);
+        const held = kinds.get(kind);
+        if (held?.entry && !(entry && standsOver(entry, held.entry))) continue;
+        kinds.set(kind, { exerciseId: exercise.exerciseId, name, measure, kind, setId: set.id, ...(entry ? { entry } : {}) });
+      }
+    }
+  }
+  return [...standing.values()].flatMap((kinds) =>
+    [...kinds.values()].sort((a, b) => RECORD_KINDS.indexOf(a.kind) - RECORD_KINDS.indexOf(b.kind)),
   );
 }
 

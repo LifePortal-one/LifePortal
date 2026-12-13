@@ -567,7 +567,11 @@ finishes at once.
 - **Totals:** duration; exercises with a set; sets; working sets; reps over working sets; volume
   (load × reps over working sets, with bodyweight sets only when body weight is known, and no
   volume for timed or distance work); working sets per primary muscle.
-- **Records:** the marks the server puts on this workout's sets (see Progress and records).
+- **Records** (`recapRecords`): the marks the server puts on this workout's sets (see Progress and
+  records), cut to the ones that stand at its end: per exercise, the best of each kind (for most reps,
+  a tie goes to the heavier load). Four climbing sets keep four marks on the sets but are one
+  "heaviest" here (LP-406). The sheet shows one line per exercise and counts the records it lists. A
+  shared workout's records (`showRecords`) are this same list.
 - **Strength rank-ups** (`trainingRanks` only): for each exercise, `exerciseRank` without and with
   this workout's sets.
   - Counted: sessions finished by then, on or before its day, excluding later ones that day.

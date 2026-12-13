@@ -89,6 +89,36 @@ describe('recapRecords (#25)', () => {
     expect(records[0].entry?.value).toBe(80_000);
   });
 
+  it('keeps only the best of each kind when the sets climb, one exercise at a time (LP-406)', () => {
+    const climb = (id: string, name: string, weights: number[]) =>
+      exercise(id, name, 'weight_reps', weights.map((weightGrams) => set(`${id}${weightGrams}`, { reps: 5, weightGrams, records: ['heaviest', 'best_1rm'] })));
+    const records = recapRecords({
+      ...session,
+      // The bench comes back after the row: still one lift.
+      exercises: [climb('bench', 'Bench Press', [55_000, 60_000]), climb('row', 'Row', [52_000, 54_000]), climb('bench', 'Bench Press', [65_000, 68_000])],
+    });
+    expect(records.map((record) => [record.name, record.kind, record.setId])).toEqual([
+      ['Bench Press', 'heaviest', 'bench68000'],
+      ['Bench Press', 'best_1rm', 'bench68000'],
+      ['Row', 'heaviest', 'row54000'],
+      ['Row', 'best_1rm', 'row54000'],
+    ]);
+    expect(records[0].entry?.value).toBe(68_000);
+  });
+
+  it('keeps the most reps, the heavier load on a tie, and the fastest pace', () => {
+    const reps = exercise('bench', 'Bench Press', 'weight_reps', [
+      set('a', { reps: 10, weightGrams: 60_000, records: ['most_reps'] }),
+      set('b', { reps: 10, weightGrams: 70_000, records: ['most_reps'] }),
+      set('c', { reps: 6, weightGrams: 90_000, records: ['most_reps'] }),
+    ]);
+    const run = exercise('run', 'Run', 'distance_duration', [
+      set('r1', { distanceMeters: 1000, durationSeconds: 300, records: ['fastest_pace'] }),
+      set('r2', { distanceMeters: 1000, durationSeconds: 280, records: ['fastest_pace'] }),
+    ]);
+    expect(recapRecords({ ...session, exercises: [reps, run] }).map((record) => record.setId)).toEqual(['b', 'r2']);
+  });
+
   it('has none for a workout without marks', () => {
     expect(recapRecords({ ...session, exercises: [pullUps, plank] })).toEqual([]);
   });

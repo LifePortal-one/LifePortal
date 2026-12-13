@@ -25,6 +25,7 @@ import {
   Weight,
 } from 'lucide-react';
 import type {
+  RecapRecord,
   SessionDetail,
   WorkoutRecap,
   WorkoutTotals,
@@ -652,18 +653,18 @@ function Achievements({
                 : `${recap.records.length} personal records`}
             </p>
             <ul className="mt-0.5 space-y-0.5 text-sm">
-              {recap.records.map((record) => (
-                <li
-                  key={`${record.setId}:${record.kind}`}
-                  className="flex flex-wrap gap-x-1"
-                >
-                  <span className="font-medium">{record.name}</span>
-                  <span className="text-ink-faint">
-                    · {RECORD_LABELS[record.kind]}
-                    {record.entry
-                      ? ` ${formatRecordValue(record.entry, unit)}`
-                      : ''}
-                  </span>
+              {recordsByLift(recap.records).map((lift) => (
+                <li key={lift[0].exerciseId} className="flex flex-wrap gap-x-1">
+                  <span className="font-medium">{lift[0].name} ·</span>
+                  {lift.map((record, index) => (
+                    <span key={record.kind} className="text-ink-faint">
+                      {RECORD_LABELS[record.kind]}
+                      {record.entry
+                        ? ` ${formatRecordValue(record.entry, unit)}`
+                        : ''}
+                      {index < lift.length - 1 && ' ·'}
+                    </span>
+                  ))}
                 </li>
               ))}
             </ul>
@@ -679,6 +680,17 @@ function Achievements({
       )}
     </div>
   );
+}
+
+/** The recap's records, one group per exercise, in the recap's own order. */
+function recordsByLift(records: readonly RecapRecord[]): RecapRecord[][] {
+  const lifts = new Map<string, RecapRecord[]>();
+  for (const record of records) {
+    const lift = lifts.get(record.exerciseId);
+    if (lift) lift.push(record);
+    else lifts.set(record.exerciseId, [record]);
+  }
+  return [...lifts.values()];
 }
 
 function Highlight({

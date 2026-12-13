@@ -964,7 +964,7 @@ export interface WorkoutTotals {
   setsByMuscle: { muscle: Muscle; sets: number }[];
 }
 
-/** A record a set of this workout set (the marks on its sets). */
+/** A record that stands at the end of this workout: the best of its kind on that exercise, and the set that holds it. */
 export interface RecapRecord {
   exerciseId: string;
   name: string;

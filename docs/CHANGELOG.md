@@ -22,6 +22,9 @@ User-visible changes. Newest first.
   "1 exercises" (LP-404).
 - With the same exercise twice in one workout, the sets of the first block keep their PR marks when the
   second block gets a heavier set (LP-405).
+- A workout's summary names each lift once, with its best record of each kind. Sets that climbed in weight
+  used to list every step on the way ("12 personal records" for two lifts). A shared workout counts them
+  the same way (LP-406).
 
 ## 2026-12-13: Home opens and refreshes with less waiting
 

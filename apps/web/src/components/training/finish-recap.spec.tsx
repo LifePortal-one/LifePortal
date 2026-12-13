@@ -157,4 +157,17 @@ describe('the recap (#25)', () => {
     expect(screen.getByText(/Worked out again now/)).toBeTruthy();
     expect(screen.getByText('Personal record')).toBeTruthy();
   });
+
+  it('names each lift once, with its records on one line (LP-406)', () => {
+    const record = (exerciseId: string, name: string, kind: 'heaviest' | 'best_1rm', value: number) =>
+      ({ exerciseId, name, measure: 'weight_reps' as const, kind, setId: 'set1', entry: { kind, value, setId: 'set1', sessionId: 's1', day: '2026-11-15' } });
+    responses['/training/sessions/s1/recap'] = recap({
+      achievements: true,
+      records: [record('bench', 'Bench Press', 'heaviest', 68_000), record('bench', 'Bench Press', 'best_1rm', 79_330), record('row', 'Row', 'heaviest', 54_000)],
+    });
+    render(<WorkoutRecapView session={finished} onClose={jest.fn()} />);
+    expect(screen.getByText('3 personal records')).toBeTruthy();
+    const lines = screen.getAllByRole('listitem').map((item) => item.textContent);
+    expect(lines.filter((line) => line?.includes('Heaviest'))).toEqual(['Bench Press ·Heaviest 68 kg ·Best est. 1RM 79.33 kg', 'Row ·Heaviest 54 kg']);
+  });
 });
