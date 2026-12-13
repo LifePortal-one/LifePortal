@@ -4,12 +4,17 @@ import { account, type Account, call, expect, signIn, snap, test, today } from '
 
 /** LP-364: what is on screen is fresh, and what is not on screen asks for nothing. */
 
-/** The API reads the page sent since the last call to `take()`, without their query. */
+/**
+ * The API reads the page sent since the last call to `take()`, without their query; the parts a
+ * `GET /shell` names (LP-403: Home's cards go with whatever else is wanted then) count as reads too.
+ */
 function reads(page: Page) {
   let paths: string[] = [];
   page.on('request', (request) => {
     const url = new URL(request.url());
-    if (request.method() === 'GET' && url.pathname.startsWith('/api/')) paths.push(url.pathname.slice(4));
+    if (request.method() !== 'GET' || !url.pathname.startsWith('/api/')) return;
+    paths.push(url.pathname.slice(4));
+    for (const named of ['parts', 'with']) paths.push(...(url.searchParams.get(named)?.split(',').map((part) => part.split('?')[0]) ?? []));
   });
   return { take: () => paths.splice(0), clear: () => void (paths = []) };
 }
@@ -327,6 +332,8 @@ test('LP-396: the sync pill stays on one line and clear of the title, beside a b
   await page.goto(`/posts/${mine.id}`);
   const like = page.locator('button[aria-pressed]').filter({ hasText: /^\s*Like/, visible: true }).first();
   await expect(like).toBeVisible();
+  // Its counts are read: without them the button waits, and offline it would wait for ever.
+  await expect(like).toBeEnabled();
   await page.route(/\/api\//, (route) => route.abort());
   await page.context().setOffline(true);
   await like.click();
