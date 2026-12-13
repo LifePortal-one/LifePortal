@@ -80,17 +80,19 @@ export function sessionFocus(
 
 /**
  * The two lines of the bar under the header. With nothing left to do a workout is ready to finish,
- * but one without any exercise has only just begun (LP-398).
+ * but one without any exercise has only just begun (LP-398). The detail is one cut-off line beside
+ * the rest countdown, so what matters comes first and a long plan name is what gives way (LP-401).
  */
 export function workoutBarLines(
   session: Pick<SessionDetail, 'isStale' | 'plan'> & { exercises: readonly unknown[] },
   currentName: string | undefined,
 ): { title: string; detail: string } {
-  const name = session.plan?.workoutName ?? 'Workout in progress';
+  const planned = session.plan?.workoutName;
+  const name = planned ?? 'Workout in progress';
   if (!session.exercises.length) return { title: session.isStale ? 'Unfinished workout' : name, detail: 'No exercises yet' };
   return {
     title: session.isStale ? 'Unfinished workout' : (currentName ?? 'Ready to finish'),
-    detail: currentName ? name : `${name} · every exercise done`,
+    detail: currentName ? name : planned ? `Every exercise done · ${planned}` : 'Every exercise done',
   };
 }
 

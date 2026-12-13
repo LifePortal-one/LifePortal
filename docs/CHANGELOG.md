@@ -9,6 +9,8 @@ User-visible changes. Newest first.
 - The bell counts a badge as soon as you earn it, not minutes later (LP-399).
 - Starting a workout puts it at the top of Training at once. "A fresh week, 0 workouts" stayed above
   it until the app was reloaded (LP-400).
+- With every set logged, the workout bar's second line says "Every exercise done". It was cut off
+  while the rest timer ran (LP-401).
 
 ## 2026-12-13: Home opens and refreshes with less waiting
 

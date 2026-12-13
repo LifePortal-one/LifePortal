@@ -81,6 +81,7 @@ describe('workoutBarLines', () => {
   it('names the current exercise, and is ready to finish once every one is done', () => {
     const exercises = [exercise('press', 3, 3)];
     expect(workoutBarLines({ isStale: false, exercises, plan }, 'Bench press')).toEqual({ title: 'Bench press', detail: 'Push' });
-    expect(workoutBarLines({ isStale: false, exercises }, undefined)).toEqual({ title: 'Ready to finish', detail: 'Workout in progress · every exercise done' });
+    expect(workoutBarLines({ isStale: false, exercises }, undefined)).toEqual({ title: 'Ready to finish', detail: 'Every exercise done' });
+    expect(workoutBarLines({ isStale: false, exercises, plan }, undefined)).toEqual({ title: 'Ready to finish', detail: 'Every exercise done · Push' });
   });
 });

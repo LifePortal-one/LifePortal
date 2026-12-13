@@ -102,3 +102,21 @@ test('a workout started on the screen is at its top at once, and counts in the w
   await page.getByRole('tab', { name: 'Plans' }).click();
   await expect(page.getByText('Workout in progress. Keep going.')).toBeVisible();
 });
+
+test('with every set logged, the workout bar says so in full beside the rest countdown (LP-401)', async ({ page }) => {
+  const ana = await account('Ana');
+  const exercise = await call<{ id: string }>(ana, 'POST', '/training/exercises', { name: 'E2E press', primaryMuscles: ['chest'], equipmentType: 'barbell', measure: 'weight_reps' });
+  const session = await call<{ id: string }>(ana, 'POST', '/training/sessions', { requestId: randomUUID(), day: today() });
+  const added = await call<{ id: string }>(ana, 'POST', `/training/sessions/${session.id}/exercises`, { requestId: randomUUID(), exerciseId: exercise.id });
+  await call(ana, 'POST', `/training/sessions/${session.id}/exercises/${added.id}/sets`, { requestId: randomUUID(), reps: 5, weightGrams: 60_000 });
+  await signIn(page, ana);
+  await page.goto('/');
+  const bar = page.getByRole('button', { name: /^Workout in progress, / });
+  await expect(bar.getByText('Ready to finish')).toBeVisible();
+  // The rest is running: elapsed time and countdown, two clocks.
+  await expect(bar.getByText(/^\s*\d+:\d\d$/)).toHaveCount(2);
+  const line = bar.getByText('Every exercise done', { exact: true });
+  await expect(line).toBeVisible();
+  expect(await line.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await snap(page, '04-workout-bar-done');
+});
