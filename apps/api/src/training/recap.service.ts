@@ -1,8 +1,10 @@
 import { Injectable } from '@nestjs/common';
-import type { WorkoutRecap } from '@life-portal/shared-types';
+import type { FinishedWorkout, WorkoutRecap } from '@life-portal/shared-types';
 import { workoutRecap, type RankBeforeAfter } from '@life-portal/shared-domain';
 import { AccessService } from '../access/access.module';
+import { readingOnce } from '../common/request-memo';
 import { TrainingLevelService } from './level.service';
+import { PlanDayUpdateService } from './plan-day-update.service';
 import { TrainingRankService } from './rank.service';
 import { SessionsService } from './sessions.service';
 
@@ -19,7 +21,27 @@ export class TrainingRecapService {
     private readonly levels: TrainingLevelService,
     private readonly ranks: TrainingRankService,
     private readonly access: AccessService,
+    private readonly planUpdates: PlanDayUpdateService,
   ) {}
+
+  /**
+   * LP-403: finishes a workout and answers with what the app shows next, the recap and what the
+   * workout would change in its plan, read once for all three. Nothing after the save may make it
+   * fail: a part that does is left out, and the app asks that part's own route.
+   */
+  async finish(userId: string, id: string, at: 'now' | 'lastSet' | undefined, nowMs: number, endedAt?: string): Promise<FinishedWorkout> {
+    const closed = await this.sessions.close(userId, id, at, nowMs, endedAt);
+    return readingOnce(async () => {
+      // First, so that the exercises it needs are read together with the workout's own.
+      await this.planUpdates.prefetch(userId, closed.session, closed.rows.exercises.map((row) => row.exerciseId)).catch(() => undefined);
+      const detail = await this.sessions.closed(userId, closed, nowMs);
+      const [recap, planUpdate] = await Promise.all([
+        this.recap(userId, id).catch(() => undefined),
+        this.planUpdates.preview(userId, id).catch(() => undefined),
+      ]);
+      return { ...detail, ...(recap ? { recap } : {}), ...(planUpdate ? { planUpdate } : {}) };
+    });
+  }
 
   async recap(userId: string, id: string): Promise<WorkoutRecap> {
     const { detail: session, progress } = await this.sessions.forRecap(userId, id);

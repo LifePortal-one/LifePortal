@@ -10,11 +10,9 @@ import { api, ApiError, NetworkError } from '../../lib/api';
 import { outbox } from '../../lib/offline/runtime';
 import { trainingWrites, usePlanUpdateItem } from '../../lib/training-offline';
 import { useApi } from '../../lib/hooks';
-import { PLANS_KEY, planKey, useWeightUnit } from '../../lib/training';
+import { PLANS_KEY, planKey, planUpdateKey, useWeightUnit } from '../../lib/training';
 import { Modal } from '../ui';
 import { summariseTargets } from './plans';
-
-export const planUpdateKey = (sessionId: string) => `/training/sessions/${sessionId}/plan-update`;
 
 const DISMISSED = 'lp.planUpdate.dismissed';
 

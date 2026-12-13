@@ -8,6 +8,7 @@ import { keptSeen, seenReadKey } from './seen-reads';
 import { nativePlatform } from '../native';
 import { setFromDevice } from './device-copies';
 import { readEngagement } from '../engagement';
+import { readGiven } from '../given-answers';
 import { readShell } from '../shell-read';
 
 /**
@@ -122,7 +123,7 @@ export async function getWithOfflineCopy<T>(path: string): Promise<T> {
   const filtered = offlineReadKey(path) || seen ? undefined : filteredRead(path);
   const key = offlineReadKey(path) ?? seen ?? filtered?.key;
   try {
-    const data = (await (readShell(path) ?? readEngagement(path) ?? api.get<T>(NUTRITION_DAY.test(path) ? `${path}&library=0` : path))) as T;
+    const data = (await (readGiven(path) ?? readShell(path) ?? readEngagement(path) ?? api.get<T>(NUTRITION_DAY.test(path) ? `${path}&library=0` : path))) as T;
     setFromDevice(path, undefined);
     if (seen && !offlineReadKey(path)) {
       void waitForOfflineCache()

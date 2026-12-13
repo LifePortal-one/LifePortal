@@ -3,6 +3,7 @@
  * own route answers, for a person and for a page they manage, and a part must be missing whenever
  * that route refuses: the merged read can never say more than its parts.
  */
+import { randomUUID } from 'node:crypto';
 import type { ShellAnswer } from '@life-portal/shared-types';
 import { startApi, type Account, type TestApi } from './harness';
 
@@ -67,6 +68,32 @@ it('is exactly its routes, as a person, as a page, and with features off', async
   const asPage = (await api.call<ShellAnswer>(ana, 'GET', `/shell?today=${TODAY}`, undefined, { 'x-lp-act-as': pageId })).body.parts;
   for (const personal of ['/nutrition/profile', '/training/profile', '/training/sessions/current', '/ai/plan']) expect(asPage).not.toHaveProperty([personal]);
   expect((asPage['/auth/me'] as { id: string }).id).toBe(ana.id);
+});
+
+it('LP-403: the Training tab’s parts are exactly their routes, and share what they read', async () => {
+  const parts = ['/training/plans', '/training/plans/suggested', '/training/summary', '/training/level', '/training/exercises/offline'];
+  const plans = (await api.call<{ shared: { id: string }[] }>(ana, 'GET', '/training/plans')).body.shared;
+  const plan = (await api.call<{ workouts: { id: string }[] }>(ana, 'GET', `/training/plans/${plans[0].id}`)).body;
+  expect((await api.call(ana, 'POST', '/training/sessions', { requestId: randomUUID(), day: TODAY, planId: plans[0].id, planWorkoutId: plan.workouts[0].id })).status).toBeLessThan(300);
+  for (const who of [ana, plain]) {
+    const own: Record<string, unknown> = {};
+    const separate = await api.counted(async () => {
+      for (const part of parts) {
+        const answer = await api.call(who, 'GET', `${part}?today=${TODAY}`);
+        if (answer.status === 200) own[part] = answer.body;
+        else expect(answer.status).toBe(403);
+      }
+    });
+    const together = await api.counted(() => api.call<ShellAnswer>(who, 'GET', `/shell?today=${TODAY}&parts=${encodeURIComponent(parts.join(','))}`));
+    expect(together.result.body.parts).toEqual(own);
+    expect(together.commands.length).toBeLessThan(separate.commands.length);
+  }
+  expect((await api.call<ShellAnswer>(ana, 'GET', `/shell?today=${TODAY}&parts=${encodeURIComponent(parts.join(','))}`)).body.parts['/training/plans/suggested']).toHaveLength(1);
+  // Never in the frame by themselves, and never a page's.
+  const frame = (await api.call<ShellAnswer>(ana, 'GET', `/shell?today=${TODAY}`)).body.parts;
+  for (const part of parts) expect(frame).not.toHaveProperty([part]);
+  const asPage = await api.call<ShellAnswer>(ana, 'GET', `/shell?today=${TODAY}&parts=${encodeURIComponent(parts.join(','))}`, undefined, { 'x-lp-act-as': pageId });
+  expect(asPage.body.parts).toEqual({});
 });
 
 it('is refused without a session, and to somebody who does not manage the page', async () => {

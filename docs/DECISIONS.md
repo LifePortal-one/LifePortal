@@ -4937,3 +4937,21 @@ Opening Home still cost 97 to 119 database reads and a pull 72. Now 42 to 64, an
   pages switched off.
 - **Not done:** joining the badge check and For You to the same request. For You is the slowest part and would
   hold back the top of Home.
+
+## 2026-12-13: A set and a finish answer with all they changed (LP-403)
+
+Logging one set cost 22 database operations: 11 to save it and 10 to read the whole workout again for
+records the server had just worked out. Now 8. Finishing went from 59 to 34.
+
+- **The answer carries more instead of the app asking again.** Records are still computed only by the server
+  (spec 028): the app copies them from the answer. They are worked out from the history read just before the
+  save plus the new set, so two sets of one lift saved in the same instant from two devices may each miss the
+  other in that answer. What is stored is right, and the other device's live event brings the read that shows it.
+- **The database's unique indexes say whether a set is new**, not two reads before each save. The two reads
+  answered "yes" every time but on a retry, and only the index was ever safe against two at once.
+- **The history of a lift is not kept in memory between sets.** It would save three more operations and add a
+  copy that every edit, import and deletion must remember to drop.
+- **The key of a write travels in the live event** so the page that made it can ignore it. It is a random id
+  that says nothing, and it goes only to the person's own apps.
+- **The idempotency record stays** (two operations on every set): it is what keeps a set from being saved twice
+  on a bad connection.

@@ -108,6 +108,7 @@ export class FakeModel {
   constructor(private readonly unique: string[][] = []) {}
 
   private violates(doc: Doc, ignore?: Doc) {
+    if (this.docs.some((other) => other !== ignore && same(other._id, doc._id))) return true;
     return this.unique.some((keys) => {
       const partial = keys[keys.length - 1]?.startsWith('?') ? keys[keys.length - 1].slice(1) : undefined;
       const fields = partial ? keys.slice(0, -1) : keys;
@@ -198,6 +199,13 @@ export class FakeModel {
     const rows = this.docs.filter((row) => matches(row, filter));
     for (const row of rows) this.apply(row, update);
     return { matchedCount: rows.length };
+  }
+
+  /** As asked with `returnDocument: 'after'`: the changed row, or null when none matches. */
+  findOneAndUpdate(filter: Filter, update: Record<string, Record<string, unknown>>, _options?: unknown) {
+    const doc = this.docs.find((row) => matches(row, filter));
+    if (doc) this.apply(doc, update);
+    return new FakeQuery<Doc | null>(() => (doc ? [doc] : []), true);
   }
 
   findById(id: unknown) { return this.findOne({ _id: id }); }

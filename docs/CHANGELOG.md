@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-13: Workouts save and finish with less waiting
+
+- Logging a set is one save, and nothing is loaded again after it: records and estimates come with the
+  answer. The server does about a third of the work it did (LP-403).
+- Finishing a workout brings the recap and the plan changes with it, so they are there without loading
+  (LP-403).
+
 ## 2026-12-13: The workout bar and the bell, small corrections
 
 - A workout just started with nothing in it says "No exercises yet" in the bar under the header. It

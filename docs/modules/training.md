@@ -511,12 +511,12 @@ All under `/api/training`. Full contract: `specs/020-training-logging/contracts/
 | `GET` | `/sessions?cursor=` | 20 a page, newest day first. |
 | `GET`/`PATCH`/`DELETE` | `/sessions/:id` | Detail includes each exercise's `previous` sets and `loadNote` (how its weight is meant, "per dumbbell"; derived, never in `snapshot`). PATCH answers only `{id, version?, day, notes?}` (LP-374); a 409 `STALE_EDIT` still carries the whole workout. Delete removes its exercises and sets. |
 | `POST` | `/sessions/:id/pause`, `/resume` `{at?}` | Answers `{id, version?, status, pauses}`, not the workout (LP-374). |
-| `POST` | `/sessions/:id/finish` `{at?: now\|lastSet, endedAt?}` | 409 `EMPTY_SESSION` when it has no sets. `endedAt` (spec 028) is clamped to ≥ the start and the last set, ≤ now. |
+| `POST` | `/sessions/:id/finish` `{at?: now\|lastSet, endedAt?}` | 409 `EMPTY_SESSION` when it has no sets. `endedAt` (spec 028) is clamped to ≥ the start and the last set, ≤ now. Answers `FinishedWorkout`: the workout, with `recap` and `planUpdate` as their own routes say them (LP-403); one that could not be made is left out. |
 | `POST` | `/sessions/:id/exercises` `{requestId, exerciseId, id?}` | Builds the snapshot. No `machineId` since #14. `id`: spec 028 client id. |
 | `POST` | `/sessions/:id/exercises/order` `{ids}` | The complete id array. |
 | `PATCH`/`DELETE` | `/sessions/:id/exercises/:weId` | `{notes?, restSeconds?, superset?}` (`null` clears the rest or superset; spec 025); delete removes its sets. |
-| `POST` | `/sessions/:id/exercises/:weId/sets` | Optional `id` and `loggedAt` (spec 028; clamped between the workout's start and now). Validated against the snapshot's measure. Returns `{set, records}`; bodyweight and assisted sets carry `effectiveLoad` when a weigh-in exists. |
-| `PATCH`/`DELETE` | `/sets/:setId` | `null` clears an optional field. PATCH returns `{set, records}`. |
+| `POST` | `/sessions/:id/exercises/:weId/sets` | Optional `id` and `loggedAt` (spec 028; clamped between the workout's start and now). Validated against the snapshot's measure. Returns `SavedSet` `{set, records, lift}`; bodyweight and assisted sets carry `effectiveLoad` when a weigh-in exists. `lift` (LP-403): the records and loads of every set of that exercise in this workout, and their best estimate. |
+| `PATCH`/`DELETE` | `/sets/:setId` | `null` clears an optional field. PATCH returns `{set, records, lift}`, as above. |
 | `GET` | `/plans` | `{shared, own}`; shared in seed-file order, archived left out (spec 023). |
 | `GET` | `/plans/suggested` | `?today=YYYY-MM-DD` (400 otherwise): up to 3 `PlanListItem`s used in the 28 days to `today`, most recent first. Declared before `/plans/:id`. |
 | `GET` | `/plans/:id` | Workouts with each exercise's name, measure and targets. Archived shared plans still readable. |
@@ -622,12 +622,42 @@ issue on #25.
   workouts drop out in memory, so "never imported" (LP-291) is decided from the same rows.
 - **The web puts a write's answer on screen** (`lib/training-after-write.ts`) and the device's copy,
   which ends "Syncing"; 1.5 s after the last write it reads the open workout once, for what only the
-  server works out. Starting also reads the summary, whose week counts an open workout (LP-400);
+  server works out (not after a set or a finish, see below). Starting also reads the summary, whose week counts an open workout (LP-400);
   finishing reads the summary, level, History and plans. A new kind of write
   needs its case there, or it reads every training screen again.
 - **No ten-second poll.** Every workout write publishes the live event `training`
   (`WorkoutChanged`), and the app reads the open workout then; once a minute only while the live
   connection is down.
+
+### A set, and a finish, say all they changed (LP-403)
+
+- **Saving a set reads the lift's history once, before the save** (`ProgressService.beforeSet()`): its
+  workouts' rows, its sets and those workouts. That says which records the new set holds (`after()`
+  works them out with the set added, in memory), the set's number and the workout it goes into. Whether
+  the id is free or the set was already saved is not asked: the unique indexes refuse the insert, and
+  then the saved one is answered, or 409 `ID_TAKEN`.
+- **The answer carries `lift`**, because a new set can take a record from an earlier one. The app puts it
+  on every set of that exercise (`withLift()`) and reads nothing. An answer without it (an older server)
+  is followed by the read, as before. Removing a set, and every other edit, still is.
+- **The app does not answer its own echo.** The live event `training` carries the write's key (`by`); the
+  page that sent it has its answer. Another device, another tab and the lock screen read the workout as before.
+- **Finishing reads the workout once** (`close()`): what is dropped, when it ended and the answer come from
+  the same rows. The recap and the plan's changes are built beside the answer inside `readingOnce()`
+  (`TrainingRecapService.finish()`) from the same workout, history and exercises. Nothing after the
+  save can make a finish fail. The web hands them to the recap and the plan card when they ask
+  (`lib/given-answers.ts`): once, within 30 seconds, and not after another write.
+- **The Training tab's figures are parts of `GET /shell`** (plans, suggestions, summary, level, the offline
+  exercises), so what is wanted together is one request that reads the plans and their workouts once.
+- `workout-rows.ts` holds what several readers of one workout share within a request. These rows are
+  shared: never change one. In a write nothing is shared, so a write always sees what it wrote.
+
+| | Database operations before | After |
+|---|---|---|
+| Log a set | 22 | 8 |
+| Log three sets | 46 | 24 |
+| Finish, with the sheet before and the screens after | 59 | 34 |
+| Start from a plan | 35 | 25 |
+| Open Training from Home | 27 | 21 |
 
 ### Progress and records (US3)
 

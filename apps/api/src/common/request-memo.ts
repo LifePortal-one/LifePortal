@@ -57,6 +57,12 @@ export function readingOnce<T>(body: () => T): T {
   return store.run({ reads: true, startedAt: Date.now(), sharedForMs: 5 * 60_000, kept: new Map() }, body);
 }
 
+/** The answer this request already has, or is waiting for, under `key`; undefined when nobody asked. */
+export function alreadyAsked<T>(key: string): Promise<T> | undefined {
+  const memo = store.getStore();
+  return memo?.reads && stillShared(memo) ? (memo.kept.get(key) as Promise<T> | undefined) : undefined;
+}
+
 /** Puts an answer read in bulk where `perRequest()` will look for it, unless it is there already. */
 export function keepForRequest<T>(key: string, value: T): void {
   const memo = store.getStore();

@@ -24,6 +24,7 @@ import {
 import { MongooseModule } from '@nestjs/mongoose';
 import type { Response } from 'express';
 import { tap } from 'rxjs';
+import { IDEMPOTENCY_HEADER } from '../idempotency/idempotency.interceptor';
 import { LiveHub } from '../live/live';
 import { PROGRESS_RANGES, type ProgressRange, type SetInput, type SetPatch } from '@life-portal/shared-types';
 import { RequireModule } from '../access/access.module';
@@ -110,9 +111,12 @@ export class WorkoutChanged implements NestInterceptor {
   constructor(@Optional() private readonly live?: LiveHub) {}
 
   intercept(context: ExecutionContext, next: CallHandler) {
-    const request = context.switchToHttp().getRequest<{ method: string; path: string; user?: { userId: string } }>();
+    const request = context.switchToHttp().getRequest<{ method: string; path: string; headers: Record<string, string | string[] | undefined>; user?: { userId: string } }>();
     if (request.method === 'GET' || !/\/training\/(sessions|sets)(\/|$)/.test(request.path) || request.path.endsWith('/rest-alarm')) return next.handle();
-    return next.handle().pipe(tap({ complete: () => request.user && this.live?.publish([request.user.userId], { type: 'training' }) }));
+    // LP-403: the write's own key, so the device that made it knows this is what it already shows.
+    const by = request.headers[IDEMPOTENCY_HEADER];
+    const event = { type: 'training' as const, ...(typeof by === 'string' ? { by } : {}) };
+    return next.handle().pipe(tap({ complete: () => request.user && this.live?.publish([request.user.userId], event) }));
   }
 }
 
@@ -377,7 +381,7 @@ export class TrainingController {
     @Param('id') id: string,
     @Body() dto: FinishSessionDto,
   ) {
-    const finished = await this.sessions.finish(userId, id, dto.at, Date.now(), dto.endedAt);
+    const finished = await this.recaps.finish(userId, id, dto.at, Date.now(), dto.endedAt);
     this.alarms.clear(userId);
     return finished;
   }

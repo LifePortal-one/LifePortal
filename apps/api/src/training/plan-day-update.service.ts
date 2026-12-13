@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { isValidObjectId, type Model } from 'mongoose';
+import type { Model } from 'mongoose';
 import type {
   Measure,
   PlanDayUpdateInput,
@@ -19,6 +19,7 @@ import {
 } from '@life-portal/shared-domain';
 import { PlansService, toExerciseInput, toTarget, type PlanRow } from './plans.service';
 import { Exercise, WorkoutExercise, WorkoutSession, WorkoutSet } from './training.schemas';
+import { visibleExercises, workoutRow, workoutRows } from './workout-rows';
 
 type SessionRow = WorkoutSession & { _id: unknown; updatedAt?: Date };
 type ExerciseRow = WorkoutExercise & { _id: unknown };
@@ -51,6 +52,12 @@ export class PlanDayUpdateService {
     @InjectModel(Exercise.name) private readonly catalogue: Model<Exercise>,
     private readonly plans: PlansService,
   ) {}
+
+  /** LP-403: the plan and every exercise `preview()` and the workout need, in two questions, inside one shared read. */
+  async prefetch(userId: string, session: SessionRow, exerciseIds: string[]): Promise<void> {
+    const plan = session.plan && !session.planUpdate ? await this.plans.readable(userId, session.plan.planId).catch(() => undefined) : undefined;
+    await visibleExercises(this.catalogue, userId, [...exerciseIds, ...(plan ? exercisesIn(plan) : [])]);
+  }
 
   async preview(userId: string, sessionId: string): Promise<PlanDayUpdatePreview> {
     return (await this.prepare(userId, sessionId)).preview;
@@ -158,10 +165,7 @@ export class PlanDayUpdateService {
 
   /** The workout's exercises in order, each with its logged sets as a plan reads them. */
   private async done(userId: string, sessionId: string): Promise<{ rows: ExerciseRow[]; exercises: PlanUpdateSessionExercise[] }> {
-    const [rows, sets] = await Promise.all([
-      this.exercises.find({ userId, sessionId }).sort({ order: 1 }).lean<ExerciseRow[]>(),
-      this.sets.find({ userId, sessionId }).sort({ order: 1, loggedAt: 1 }).lean<SetRow[]>(),
-    ]);
+    const { exercises: rows, sets } = await workoutRows(this.exercises, this.sets, userId, sessionId);
     const setsBy = new Map<string, SetRow[]>();
     for (const set of sets) setsBy.set(set.workoutExerciseId, [...(setsBy.get(set.workoutExerciseId) ?? []), set]);
     const exercises = rows.map((row) => ({
@@ -212,8 +216,7 @@ export class PlanDayUpdateService {
   }
 
   private async prepare(userId: string, sessionId: string): Promise<Prepared> {
-    if (!isValidObjectId(sessionId)) throw new NotFoundException(`Workout ${sessionId} not found`);
-    const session = await this.sessions.findOne({ _id: sessionId, userId }).lean<SessionRow>();
+    const session = await workoutRow(this.sessions, userId, sessionId);
     if (!session) throw new NotFoundException(`Workout ${sessionId} not found`);
     const empty = { changes: [], before: [], after: [] };
     if (!session.plan) return this.prepareAdHoc(userId, session);
@@ -250,11 +253,7 @@ export class PlanDayUpdateService {
     const { rows, exercises: done } = await this.done(userId, sessionId);
 
     // Every exercise of the plan, not only this day's: the whole plan is validated below.
-    const ids = [...new Set(plan.workouts.flatMap((workout) => workout.exercises.map((exercise) => exercise.exerciseId)))].filter(isValidObjectId);
-    const found = await this.catalogue
-      .find({ _id: { $in: ids }, $or: [{ userId: { $exists: false } }, { userId }] })
-      .select('name measure')
-      .lean<{ _id: unknown; name: string; measure: string }[]>();
+    const found = await visibleExercises(this.catalogue, userId, exercisesIn(plan));
     const catalogue = new Map(found.map((row) => [String(row._id), { name: row.name, measure: row.measure as Measure }]));
 
     const diff = planDayUpdate({
@@ -305,3 +304,5 @@ export class PlanDayUpdateService {
 function resultOf(update: NonNullable<WorkoutSession['planUpdate']>): PlanDayUpdateResult {
   return { planId: update.planId, planWorkoutId: update.planWorkoutId, copied: update.copied };
 }
+
+const exercisesIn = (plan: PlanRow) => plan.workouts.flatMap((workout) => workout.exercises.map((exercise) => exercise.exerciseId));

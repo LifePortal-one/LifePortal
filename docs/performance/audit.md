@@ -1673,9 +1673,21 @@ the first column is the same code as "After" above, on it:
 About 13 of the 64 are read once after each restart of the server, and 9 are the badge check, once a day.
 The frame, the cards and the open workout are one request; For You is the other.
 
-**Not reached (before LP-397):** opening Home, finishing a workout, logging a set and the bell. Opening still reads the whole
+**Not reached (before LP-397 and LP-403):** opening Home, finishing a workout, logging a set and the bell. Opening still reads the whole
 frame (about 42), For You (30), the cards (15), the open workout (11) and the badges (10). Finishing is 13
 requests, some of them for the screen before and after it.
+
+**Workouts again (LP-403, 2026-12-13).** Same scripts, the test data of LP-397, the same code before and after:
+
+| | Before LP-403 | After |
+|---|---|---|
+| Log a set | 22 in 3 requests | **8 in 2** |
+| Log three sets | 46 in 7 | **24 in 6** |
+| Finish a workout, with what follows | 59 in 11 | **34 in 5** |
+| Start a workout from a plan | 35 in 5 | **25 in 4** |
+| Open Training from Home | 27 in 5 | **21 in 2** |
+
+The aims of 20 and 50 in the table above are met.
 
 This measurement found one more waste: when the live connection opened, the app asked for the whole frame
 again to get three counters. `GET /shell?parts=` now reads only the parts named (LP-380).

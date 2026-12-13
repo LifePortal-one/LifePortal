@@ -1,15 +1,20 @@
-import type { SessionDetail, WorkoutSet } from '@life-portal/shared-types';
+import type { FinishedWorkout, SavedSet, SessionDetail, WorkoutLift } from '@life-portal/shared-types';
+import { sentFromHere } from './api';
+import { giveAnswer } from './given-answers';
 import { mutate } from './mutate';
 import { overlaySession, type TrainingWriteMeta } from './offline/training-overlay';
 import { keepAnswer } from './offline/reads';
 import { refetchSoon } from './refetch-soon';
-import { CURRENT_KEY, revalidateTraining, sessionKey } from './training';
+import { CURRENT_KEY, planUpdateKey, recapKey, revalidateTraining, sessionKey } from './training';
 
 /**
  * What the screens hold once the server has a workout write (LP-374). The write is put into the
  * copy they read, the way it was already drawn over it, with the server's own row where it sent
  * one; then the open workout is read once, 1.5 s after the last write, for what only the server
  * works out (records, estimates). Before, every set read every training screen again: 14 requests.
+ *
+ * LP-403: a set's own answer says those figures too, for every set of its lift in the workout, so
+ * logging or correcting one reads nothing; and a finish brings its recap and its plan's changes.
  */
 
 /** Screens whose figures move when a workout ends, goes, or a finished one is corrected. */
@@ -21,15 +26,34 @@ const isDetail = (value: unknown): value is SessionDetail =>
 /** One workout with an acknowledged write in it, and the set as the server saved it. Pure. */
 export function withAnswer(session: SessionDetail, meta: TrainingWriteMeta, result: unknown): SessionDetail | null {
   const next = overlaySession(session, [meta]);
-  const saved = meta.op === 'set.add' || meta.op === 'set.patch' ? (result as { set?: WorkoutSet } | undefined)?.set : undefined;
+  const { set: saved, lift } = savedSet(meta, result) ?? {};
   if (!next || !saved?.id) return next;
   return {
     ...next,
-    exercises: next.exercises.map((exercise) =>
-      exercise.sets.some((set) => set.id === saved.id)
+    exercises: next.exercises.map((exercise) => {
+      const withSet = exercise.sets.some((set) => set.id === saved.id)
         ? { ...exercise, sets: exercise.sets.map((set) => (set.id === saved.id ? { ...saved, order: set.order } : set)) }
-        : exercise,
-    ),
+        : exercise;
+      return lift ? withLift(withSet, lift) : withSet;
+    }),
+  };
+}
+
+const savedSet = (meta: TrainingWriteMeta, result: unknown): Partial<SavedSet> | undefined =>
+  meta.op === 'set.add' || meta.op === 'set.patch' ? ((result as Partial<SavedSet> | undefined) ?? undefined) : undefined;
+
+/** An exercise with the figures of its lift: a new set can take a record from one before it. */
+function withLift(exercise: SessionDetail['exercises'][number], lift: WorkoutLift): SessionDetail['exercises'][number] {
+  if (exercise.exerciseId !== lift.exerciseId || exercise.snapshot.measure !== lift.measure) return exercise;
+  const { oneRepMax: _old, ...rest } = exercise;
+  return {
+    ...rest,
+    ...(lift.oneRepMax ? { oneRepMax: lift.oneRepMax } : {}),
+    sets: exercise.sets.map((set) => {
+      const { effectiveLoad: _load, ...plain } = set;
+      // A set not on the server yet (more were logged meanwhile) keeps what it has.
+      return set.id in lift.sets ? { ...plain, ...lift.sets[set.id] } : set;
+    }),
   };
 }
 
@@ -56,9 +80,15 @@ export async function afterTrainingWrite(meta: TrainingWriteMeta, result: unknow
       return dashboardMoved();
     case 'session.finish':
     case 'session.remove':
-      if (meta.op === 'session.finish' && isDetail(result)) await put(sessionKey(id), () => result);
+      if (meta.op === 'session.finish' && isDetail(result)) {
+        const { recap, planUpdate, ...finished } = result as FinishedWorkout;
+        giveAnswer(recapKey(id), recap);
+        giveAnswer(planUpdateKey(id), planUpdate);
+        await put(sessionKey(id), () => finished);
+      }
       await put(CURRENT_KEY, (held) => (held?.id === id ? null : held));
-      refetchSoon('current', (key) => key === CURRENT_KEY);
+      // Finished here and there: nothing is open, and the answer said so.
+      if (!(meta.op === 'session.finish' && isDetail(result) && result.status === 'finished')) refetchSoon('current', (key) => key === CURRENT_KEY);
       refetchSoon('moved', (key) => MOVED.test(key));
       return dashboardMoved();
     case 'plan-update':
@@ -70,8 +100,11 @@ export async function afterTrainingWrite(meta: TrainingWriteMeta, result: unknow
       const change = (held: Held) => (held?.id === id ? withAnswer(held, meta, result) : held);
       const current = await put(CURRENT_KEY, change);
       await put(sessionKey(id), change);
+      if (current?.id === id) {
+        if (!savedSet(meta, result)?.lift) refetchSoon('current', (key) => key === CURRENT_KEY);
+        return;
+      }
       refetchSoon('current', (key) => key === CURRENT_KEY);
-      if (current?.id === id) return;
       // A finished workout corrected: its own page and every figure that counts it.
       refetchSoon(`session:${id}`, (key) => key.startsWith(sessionKey(id)));
       refetchSoon('moved', (key) => MOVED.test(key));
@@ -83,5 +116,10 @@ export async function afterTrainingWrite(meta: TrainingWriteMeta, result: unknow
 /** Home's card: read again when Home is opened, or soon when it is the screen in front. */
 const dashboardMoved = () => refetchSoon('dashboard', (key) => key === '/dashboard');
 
-/** Another device, or the phone's lock screen, changed the workout (live event `training`). */
-export const workoutChangedElsewhere = () => refetchSoon('current', (key) => key === CURRENT_KEY);
+/**
+ * Another device, or the phone's lock screen, changed the workout (live event `training`). LP-403:
+ * not when `by` names a write of this page, which `afterTrainingWrite` has answered for.
+ */
+export function workoutChangedElsewhere(by?: string): void {
+  if (!sentFromHere(by)) refetchSoon('current', (key) => key === CURRENT_KEY);
+}

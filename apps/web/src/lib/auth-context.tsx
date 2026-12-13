@@ -5,6 +5,7 @@ import { forgetHeldTrybeVid, trybeSignupFields } from './trybe';
 import { mutate } from './mutate';
 import { openShellAgain, readShell } from './shell-read';
 import { forgetFreshness } from './fresh-for';
+import { forgetGiven } from './given-answers';
 
 import { useRouter } from 'next/navigation';
 import {
@@ -165,6 +166,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       rememberUser(session.user);
       openShellAgain();
       forgetFreshness();
+      forgetGiven();
       // Every read is emptied and its "just asked" mark dropped (LP-243): SWR keeps that mark per
       // address for two seconds, and only a revalidating clear removes it, so a sign-in within two
       // seconds of the last account's reads fetched nothing and the shell waited forever. The
@@ -226,6 +228,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     forgetShownChats();
     openShellAgain();
     forgetFreshness();
+    forgetGiven();
     forgetPresence();
     if (user) forgetHealthHere(user.id);
     setOfflineSession(false);

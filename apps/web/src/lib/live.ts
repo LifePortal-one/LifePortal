@@ -18,16 +18,16 @@ import { shellReadAt } from './shell-read';
 export type LiveEvent =
   | { type: 'chat'; conversationId: string }
   | { type: 'activity'; kind?: 'friend' | 'post' | 'other' }
-  /** This person's workout changed, perhaps on another of their devices (LP-374). */
-  | { type: 'training' }
+  /** This person's workout changed, perhaps on another of their devices (LP-374); `by`: the write's key (LP-403). */
+  | { type: 'training'; by?: string }
   /** What the coach is doing in your answer now (LP-380). */
   | { type: 'coachStep'; steps: string[] }
   /** Someone you chat with came online or went away (both of you show it). */
   | { type: 'presence'; userId: string; online: boolean }
   /** The other member is typing in this conversation. */
   | { type: 'typing'; conversationId: string; userId?: string }
-  /** (Re)connected: whatever happened while it was down, screens read again once. */
-  | { type: 'resync' };
+  /** (Re)connected: whatever happened while it was down, screens read again once. `returned`: the app was out of sight. */
+  | { type: 'resync'; returned?: boolean };
 
 type Status = 'off' | 'connecting' | 'live';
 
@@ -68,6 +68,8 @@ export async function missedSomething(first: boolean, changedAt: unknown): Promi
 
 /** No connection has been ready yet for this account: everything on screen was read just now. */
 let first = true;
+/** Closed by us because the app went out of sight, not dropped. */
+let closedHere = false;
 
 async function open() {
   if (socket || !account || document.visibilityState !== 'visible' || typeof WebSocket === 'undefined') return;
@@ -100,16 +102,18 @@ async function open() {
       // Anything that happened while it was down: screens read again once.
       const opened = first;
       first = false;
+      const returned = closedHere;
+      closedHere = false;
       void missedSomething(opened, event.changedAt).then((missed) => {
-        if (missed) for (const listener of listeners) listener({ type: 'resync' });
+        if (missed) for (const listener of listeners) listener({ type: 'resync', ...(returned ? { returned } : {}) });
       });
       return;
     }
-    const data = event as { type?: string; kind?: string; conversationId?: string; userId?: string; online?: boolean; steps?: unknown };
+    const data = event as { type?: string; kind?: string; by?: unknown; conversationId?: string; userId?: string; online?: boolean; steps?: unknown };
     let out: LiveEvent | undefined;
     if (data.type === 'chat' && typeof data.conversationId === 'string') out = { type: 'chat', conversationId: data.conversationId };
     else if (data.type === 'activity') out = { type: 'activity', ...(data.kind === 'friend' || data.kind === 'post' || data.kind === 'other' ? { kind: data.kind } : {}) };
-    else if (data.type === 'training') out = { type: 'training' };
+    else if (data.type === 'training') out = { type: 'training', ...(typeof data.by === 'string' ? { by: data.by } : {}) };
     else if (data.type === 'coachStep' && Array.isArray(data.steps)) out = { type: 'coachStep', steps: data.steps.filter((step) => typeof step === 'string') };
     else if (data.type === 'presence' && typeof data.userId === 'string') out = { type: 'presence', userId: data.userId, online: data.online === true };
     else if (data.type === 'typing' && typeof data.conversationId === 'string') out = { type: 'typing', conversationId: data.conversationId };
@@ -129,6 +133,7 @@ function schedule() {
 }
 
 function close() {
+  closedHere = true;
   window.clearTimeout(retryTimer);
   const ws = socket;
   socket = null;
@@ -152,6 +157,7 @@ export function sendLive(message: { type: 'typing'; conversationId: string }): v
 export function startLive(userId: string): () => void {
   account = userId;
   first = true;
+  closedHere = false;
   retry = 0;
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('online', onVisibility);

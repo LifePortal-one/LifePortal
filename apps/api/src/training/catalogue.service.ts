@@ -18,8 +18,11 @@ import {
 import { normaliseSearch, rankLoadNote } from '@life-portal/shared-domain';
 import { MediaService } from '../media/media.service';
 import { Exercise, TrainingPlan, WorkoutExercise, WorkoutSet } from './training.schemas';
+import { alreadyAsked } from '../common/request-memo';
+import { visibleExercises, visiblePlansKey } from './workout-rows';
 
 export type ExerciseRow = Exercise & { _id: unknown };
+type PlanExercises = { workouts?: { exercises?: { exerciseId: string }[] }[] };
 
 export interface CatalogueQuery {
   q?: string;
@@ -165,23 +168,25 @@ export class CatalogueService {
     const [recent, planIds] = await Promise.all([
       this.recentIds(userId, nowMs),
       this.plans
-        ? this.plans
-            .find({ archived: false, $or: [{ userId: { $exists: false } }, { userId }] })
-            .select('workouts.exercises.exerciseId')
-            .lean<{ workouts?: { exercises?: { exerciseId: string }[] }[] }[]>()
-            .then((plans) =>
+        ? (
+            alreadyAsked<PlanExercises[]>(visiblePlansKey(userId)) ??
+            this.plans
+              .find({ archived: false, $or: [{ userId: { $exists: false } }, { userId }] })
+              .select('workouts.exercises.exerciseId')
+              .lean<PlanExercises[]>()
+          ).then((plans) =>
               plans.flatMap((plan) => (plan.workouts ?? []).flatMap((day) => (day.exercises ?? []).map((item) => String(item.exerciseId)))),
             )
         : Promise.resolve([] as string[]),
     ]);
     const ids = [...new Set([...recent, ...planIds])].filter((id) => isValidObjectId(id));
     const fields = 'name searchName primaryMuscles equipmentType measure userId seedKey';
-    const [ownRows, usedRows] = await Promise.all([
-      this.exercises.find({ userId, archived: false }).select(fields).lean<ExerciseRow[]>(),
-      this.exercises.find(this.visible(userId, { archived: false, _id: { $in: ids } })).select(fields).lean<ExerciseRow[]>(),
-    ]);
-    const byId = new Map([...ownRows, ...usedRows].map((row) => [String(row._id), row]));
-    const rows = [...byId.values()]
+    // All of their own, and the shared ones in use, in one question (LP-403).
+    const found = await this.exercises
+      .find({ archived: false, $or: [{ userId }, { userId: { $exists: false }, _id: { $in: ids } }] })
+      .select(fields)
+      .lean<ExerciseRow[]>();
+    const rows = found
       .sort((a, b) => Number(recent.has(String(b._id))) - Number(recent.has(String(a._id))) || a.name.localeCompare(b.name))
       .slice(0, OFFLINE_CAP);
     return rows.map((row) => ({
@@ -223,15 +228,16 @@ export class CatalogueService {
 
   /** LP-374: how each exercise's weight is meant ("per dumbbell"), by id; only those that say. */
   async loadNotes(userId: string, ids: readonly string[]): Promise<Map<string, string>> {
-    const rows = await this.rankable(userId, [...new Set(ids)]);
-    return new Map(rows.flatMap((row) => Object.values(this.loadNote(row)).map((note) => [String(row._id), note] as const)));
+    return this.notesOf(await this.publishable(userId, ids));
+  }
+
+  notesOf(rows: Iterable<ExerciseRow>): Map<string, string> {
+    return new Map([...rows].flatMap((row) => Object.values(this.loadNote(row)).map((note) => [String(row._id), note] as const)));
   }
 
   /** Spec 036: the caller-visible rows among `ids`, whole, archived ones included, for a publication. */
   async publishable(userId: string, ids: readonly string[]): Promise<ExerciseRow[]> {
-    const valid = [...new Set(ids)].filter((id) => isValidObjectId(id));
-    if (!valid.length) return [];
-    return this.exercises.find(this.visible(userId, { _id: { $in: valid } })).lean<ExerciseRow[]>();
+    return visibleExercises(this.exercises, userId, ids);
   }
 
   /** The caller-visible rows among `ids`, archived ones included: what a rank needs of each. */

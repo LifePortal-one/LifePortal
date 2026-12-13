@@ -165,7 +165,10 @@ function Portal({ children }: { children: ReactNode }) {
   useEffect(() => (userId ? startLive(userId) : undefined), [userId]);
   useLiveEvents((event) => {
     if (event.type === 'chat' || event.type === 'resync') void revalidateLive('/messages');
-    if (event.type === 'training') workoutChangedElsewhere();
+    if (event.type === 'training') workoutChangedElsewhere(event.by);
+    // LP-403: it dropped while the app was in front, so a set from another device may have been missed
+    // (coming back to the app reads the workout by itself).
+    if (event.type === 'resync' && !event.returned) workoutChangedElsewhere();
     if (event.type === 'activity' || event.type === 'resync') {
       // LP-376: only what it can have changed; without a `kind` (after a break, an older server), all.
       const kind = event.type === 'activity' ? event.kind : undefined;

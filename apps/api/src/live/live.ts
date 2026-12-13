@@ -27,8 +27,11 @@ export type LiveEvent =
   | { type: 'chat'; conversationId: string }
   /** `kind`: what else it can change (LP-376): friend requests, a post's counts, or only the bell. */
   | { type: 'activity'; kind?: 'friend' | 'post' | 'other' }
-  /** The person's own workout changed, perhaps on another of their devices (LP-374). */
-  | { type: 'training' }
+  /**
+   * The person's own workout changed, perhaps on another of their devices (LP-374). `by` is the key
+   * the device gave the write (`Idempotency-Key`): the one that made it need not read it (LP-403).
+   */
+  | { type: 'training'; by?: string }
   /** What the coach is doing in this person's answer now (LP-380): labels, never content. */
   | { type: 'coachStep'; steps: string[] }
   /** Someone you chat with came online or went away (only between people who both show it). */

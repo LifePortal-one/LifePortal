@@ -88,6 +88,16 @@ it('LP-397: opens on Home with its cards, elsewhere and as a page without them',
   await fresh();
 });
 
+it('LP-403: gathers what the Training tab wants instead of looking for it in the frame', async () => {
+  await shell.readShell('/auth/me');
+  asked.length = 0;
+  answers['/shell'].body = { today: day(), parts: { '/training/summary': { streak: 1 }, '/training/plans': { own: [] } } };
+  const reads = [shell.readShell(`/training/summary?today=${day()}`), shell.readShell('/training/plans'), shell.readShell(`/training/level?today=${day()}`)];
+  // A level that is switched off is no part: its own route says why.
+  await expect(Promise.all(reads)).resolves.toEqual([{ streak: 1 }, { own: [] }, { own: `/training/level?today=${day()}` }]);
+  expect(asked).toEqual([`/shell?today=${day()}&parts=${encodeURIComponent('/training/summary,/training/plans,/training/level')}`, `/training/level?today=${day()}`]);
+});
+
 it('works against an API that does not know the address yet, and passes on an ended session', async () => {
   answers['/shell'] = { status: 404, body: { message: 'Cannot GET /shell' } };
   await expect(shell.readShell('/portal')).resolves.toEqual({ own: '/portal' });

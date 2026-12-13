@@ -22,11 +22,15 @@ import { PostsModule } from '../posts/posts.module';
 import { SocialModule, SocialService } from '../social/social.module';
 import { ThemesModule, ThemesService } from '../themes/themes.module';
 import { TrainingModule } from '../training/training.module';
+import { CatalogueService } from '../training/catalogue.service';
+import { TrainingLevelService } from '../training/level.service';
+import { PlansService } from '../training/plans.service';
 import { TrainingProfileService } from '../training/profile.service';
 import { SessionsService } from '../training/sessions.service';
+import { TrainingSummaryService } from '../training/summary.service';
 
 /** Parts that are only read when they are named: not every screen the app opens on shows them. */
-const ASKED_FOR = new Set(['/dashboard']);
+const ASKED_FOR = new Set(['/dashboard', '/training/plans', '/training/plans/suggested', '/training/summary', '/training/level', '/training/exercises/offline']);
 
 /**
  * LP-377: the frame of the app in one answer. Opening the app asked for about ten small things
@@ -55,6 +59,10 @@ export class ShellService {
     private readonly training: TrainingProfileService,
     private readonly workouts: SessionsService,
     private readonly dashboard: DashboardService,
+    private readonly plans: PlansService,
+    private readonly summaries: TrainingSummaryService,
+    private readonly levels: TrainingLevelService,
+    private readonly exercises: CatalogueService,
   ) {}
 
   /**
@@ -97,6 +105,13 @@ export class ShellService {
       '/training/sessions/current': () =>
         !asPage && can('training') && Promise.resolve(cards).catch(() => undefined).then(() => this.workouts.current(userId)),
       '/dashboard': () => cards ?? false,
+      // LP-403: what the Training tab shows besides the open workout, read again together when a
+      // workout ends. The plans first: the suggestions, the summary and the offline list use them.
+      '/training/plans': () => !asPage && can('training') && this.plans.list(userId),
+      '/training/plans/suggested': () => !asPage && can('training') && this.plans.suggested(userId, today),
+      '/training/summary': () => !asPage && can('training') && this.summaries.summary(userId, today),
+      '/training/level': () => !asPage && can('training') && this.levels.level(userId, today),
+      '/training/exercises/offline': () => !asPage && can('training') && this.exercises.offlineList(userId),
     };
     const answered = await Promise.all(
       Object.entries(parts).map(async ([path, part]) => {
