@@ -78,6 +78,22 @@ export function sessionFocus(
   };
 }
 
+/**
+ * The two lines of the bar under the header. With nothing left to do a workout is ready to finish,
+ * but one without any exercise has only just begun (LP-398).
+ */
+export function workoutBarLines(
+  session: Pick<SessionDetail, 'isStale' | 'plan'> & { exercises: readonly unknown[] },
+  currentName: string | undefined,
+): { title: string; detail: string } {
+  const name = session.plan?.workoutName ?? 'Workout in progress';
+  if (!session.exercises.length) return { title: session.isStale ? 'Unfinished workout' : name, detail: 'No exercises yet' };
+  return {
+    title: session.isStale ? 'Unfinished workout' : (currentName ?? 'Ready to finish'),
+    detail: currentName ? name : `${name} · every exercise done`,
+  };
+}
+
 // ------------------------------------------------------------------ the current rest
 
 interface RestState {

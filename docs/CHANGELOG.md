@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-13: The workout bar, a small correction
+
+- A workout just started with nothing in it says "No exercises yet" in the bar under the header. It
+  said "Ready to finish" (LP-398).
+
 ## 2026-12-13: Home opens and refreshes with less waiting
 
 - Home asks the server for everything at the top in one go, and the server does about half the work for it,

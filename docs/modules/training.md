@@ -353,7 +353,8 @@ queued in the outbox, and the prompt stays available from History.
 
 **The workout bar.** `components/training/workout-bar.tsx`, inside the app header (so
 `--header-offset` counts it and the rest timer still sticks under it), on every page while a
-session is open: current exercise, time, rest countdown. It reads `sessions/current` (revalidated
+session is open: current exercise, time, rest countdown. A workout without any exercise says "No
+exercises yet", and "Ready to finish" only once every exercise in it is done (LP-398). It reads `sessions/current` (revalidated
 on focus) and hides while the Training page's Workout tab shows (`setWorkoutOnScreen`); tapping
 it opens `/training`, or switches the tab there (`OPEN_WORKOUT_EVENT`).
 

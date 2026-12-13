@@ -17,6 +17,7 @@ import {
   setGoal,
   useRestControls,
   useWorkoutOnScreen,
+  workoutBarLines,
 } from '../../lib/training-workout';
 import { useDraftsVersion } from '../../lib/training-drafts';
 import { trainingWrites } from '../../lib/training-offline';
@@ -210,6 +211,7 @@ function Bar({ session }: { session: SessionDetail }) {
   const resting = left !== undefined && left > 0;
   // Paused time does not count; the clock stands still while paused.
   const elapsed = workoutElapsedSeconds(session, now);
+  const lines = workoutBarLines(session, focus.current?.snapshot.name);
 
   const openWorkout = () => {
     if (pathname === '/training') window.dispatchEvent(new Event(OPEN_WORKOUT_EVENT));
@@ -230,12 +232,10 @@ function Bar({ session }: { session: SessionDetail }) {
         </span>
         <span className="min-w-0 flex-1">
           <span className="block line-clamp-2 break-words text-sm font-semibold leading-tight">
-            {session.isStale ? 'Unfinished workout' : (focus.current?.snapshot.name ?? 'Ready to finish')}
+            {lines.title}
           </span>
           <span className="block truncate text-[11px] text-white/80">
-            {[session.plan?.workoutName ?? 'Workout in progress', focus.current ? '' : 'every exercise done']
-              .filter(Boolean)
-              .join(' · ')}
+            {lines.detail}
           </span>
         </span>
         <span className="flex shrink-0 flex-col items-end tabular-nums">

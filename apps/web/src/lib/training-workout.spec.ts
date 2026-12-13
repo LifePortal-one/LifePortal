@@ -1,6 +1,6 @@
 import type { SessionDetail, SessionExercise, WorkoutSet } from '@life-portal/shared-types';
 import { forgetDraftsInMemory, saveDraft } from './training-drafts';
-import { sessionFocus, setGoal } from './training-workout';
+import { sessionFocus, setGoal, workoutBarLines } from './training-workout';
 
 /** Issue #32: an exercise that starts with last time's sets is done after that many, not the plan's. */
 const sets = (n: number) => Array.from({ length: n }, (_, i) => ({ id: `s${i}`, type: 'working', reps: 8 }) as WorkoutSet);
@@ -65,5 +65,22 @@ describe('rows added or removed in this workout', () => {
     expect(setGoal(exercise('press', 0, 3))).toBe(2);
     expect(setGoal(exercise('rdl', 0, 3))).toBe(3);
     expect(sessionFocus(session(2), [], 90).doneIds.has('press')).toBe(true);
+  });
+});
+
+/** LP-398: a workout with nothing in it is not finished. */
+describe('workoutBarLines', () => {
+  const plan = { planId: 'p', workoutId: 'w', planName: 'Split', workoutName: 'Push' } as unknown as SessionDetail['plan'];
+
+  it('says a workout without exercises has none yet', () => {
+    expect(workoutBarLines({ isStale: false, exercises: [] }, undefined)).toEqual({ title: 'Workout in progress', detail: 'No exercises yet' });
+    expect(workoutBarLines({ isStale: false, exercises: [], plan }, undefined)).toEqual({ title: 'Push', detail: 'No exercises yet' });
+    expect(workoutBarLines({ isStale: true, exercises: [] }, undefined)).toEqual({ title: 'Unfinished workout', detail: 'No exercises yet' });
+  });
+
+  it('names the current exercise, and is ready to finish once every one is done', () => {
+    const exercises = [exercise('press', 3, 3)];
+    expect(workoutBarLines({ isStale: false, exercises, plan }, 'Bench press')).toEqual({ title: 'Bench press', detail: 'Push' });
+    expect(workoutBarLines({ isStale: false, exercises }, undefined)).toEqual({ title: 'Ready to finish', detail: 'Workout in progress · every exercise done' });
   });
 });
