@@ -43,6 +43,8 @@ const AUTH_WITHIN_MS = 5_000;
 const PING_EVERY_MS = 30_000;
 const RECHECK_EVERY_MS = 5 * 60_000;
 const SOCKETS_PER_ACCOUNT = 10;
+/** Accounts whose last change is remembered; past it, all are forgotten (and everyone reads once more). */
+const CHANGES_KEPT = 20_000;
 
 interface Live {
   userId: string;
@@ -164,7 +166,29 @@ export class LiveHub implements OnModuleDestroy {
    * awaited by the change that caused it, and never throws.
    */
   publish(accountIds: readonly string[], event: LiveEvent): void {
+    if (event.type !== 'typing' && event.type !== 'coachStep') this.note(accountIds);
     void this.deliver(accountIds, event).catch((error) => this.logger.warn(`Live event not sent: ${error instanceof Error ? error.message : 'unknown'}`));
+  }
+
+  /**
+   * LP-397: when something last changed for an account, connected or not, so that an app whose
+   * connection opens just after it read everything can tell that nothing happened in between and
+   * not read it all again. From before this process, nobody knows: then it is the start.
+   */
+  changedAt(userId: string): number {
+    return this.changed.get(userId) ?? this.knownSince;
+  }
+  private knownSince = Date.now();
+  private readonly changed = new Map<string, number>();
+
+  /** Notes a change for accounts that are not told of it because they are not connected. */
+  note(accountIds: readonly string[]) {
+    const now = Date.now();
+    if (this.changed.size > CHANGES_KEPT) {
+      this.changed.clear();
+      this.knownSince = now;
+    }
+    for (const id of accountIds) if (typeof id === 'string' && id) this.changed.set(id, now);
   }
 
   private async deliver(accountIds: readonly string[], event: LiveEvent) {
@@ -246,7 +270,7 @@ export class LiveGateway implements OnGatewayConnection {
         if (!this.hub.add(socket, who)) return socket.close(4008, 'too many');
         proven = true;
         account = who.userId;
-        socket.send(JSON.stringify({ type: 'ready' }));
+        socket.send(JSON.stringify({ type: 'ready', changedAt: this.hub.changedAt(who.userId) }));
       });
     });
     socket.on('close', () => clearTimeout(timer));

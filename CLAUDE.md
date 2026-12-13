@@ -128,6 +128,10 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
 - **Removing an index takes two changes** (LP-379): out of the schema, and its name into
   `DROPPED_INDEXES` (`apps/api/src/app/schema-sync.ts`), or production keeps it. Never declare one
   that is only the beginning of another; a test refuses it.
+- **Write `users` and `food_posts` through their Mongoose models** (LP-397). What an account may use and
+  the posts For You ranks are kept in memory for a moment and dropped by the schemas' own hooks after
+  every write; a raw `collection('users')` write must call `keptAccounts.forget()` or a suspension waits
+  15 seconds. Rows from `perRequest()` (connections, conversations, profiles) are shared: never change one.
 - **Config lives in a `@Global()` `ConfigModule`.** A provider declared in `AppModule` is not
   visible to modules `AppModule` imports, so declaring `CONFIG` there broke DI at boot.
 - **Zoom is locked off, and form controls are 16px on coarse pointers.** `maximumScale`/

@@ -12,6 +12,7 @@ import {
   type TrainingPublication,
 } from '@life-portal/shared-types';
 import { baseSchemaOptions } from '../common/mongoose';
+import { watchPosts } from './kept-pool';
 export interface AttachedMedia {
   id: string;
   kind: MediaKind;
@@ -85,6 +86,7 @@ export class FoodPostRecord {
   updatedAt!: Date;
 }
 export const FoodPostSchema = SchemaFactory.createForClass(FoodPostRecord);
+watchPosts(FoodPostSchema);
 FoodPostSchema.index({ userId: 1, requestId: 1 }, { unique: true });
 FoodPostSchema.index({ userId: 1, createdAt: -1, _id: -1 });
 FoodPostSchema.index({ repostOf: 1, createdAt: -1 }, { sparse: true });

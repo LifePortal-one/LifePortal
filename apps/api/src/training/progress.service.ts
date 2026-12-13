@@ -119,10 +119,33 @@ export class ProgressService {
   ): Promise<ReadonlyMap<string, SharedProgress>> {
     if (!wanted.length) return new Map();
     // LP-325: the portal's records, level and ranks ask for the same lifts; one read per GET request.
-    const key = wanted.map((item) => `${item.exerciseId}/${item.measure}`).sort().join(',');
+    const lifts = wanted.map((item) => `${item.exerciseId}:${item.measure}`);
+    const key = [...lifts].sort().join(',');
+    // LP-397: and some of the lifts a wider read of this request already has are taken from it: the
+    // open workout's, after Home's card read every lift of the last two weeks.
+    const before = await this.readBefore(userId, lifts);
+    if (before) return before;
     // LP-372: shared, not copied (the copy was a quarter of the API's CPU): the type is read-only,
     // so a caller that tried to change it would not compile.
-    return perRequest(`progress:${userId}:${key}`, () => this.read(userId, wanted));
+    const found = perRequest(`progress:${userId}:${key}`, () => this.read(userId, wanted));
+    const reads = await this.readsHere(userId);
+    const read = { lifts: new Set(lifts), found };
+    reads.push(read);
+    // A failed read is not kept: the next caller tries again.
+    found.catch(() => reads.splice(reads.indexOf(read), 1));
+    return found;
+  }
+
+  /** These lifts (`<exerciseId>:<measure>`) from one read this GET request already made, if one has them all. */
+  async readBefore(userId: string, lifts: string[]): Promise<ReadonlyMap<string, SharedProgress> | undefined> {
+    const covering = (await this.readsHere(userId)).find((read) => lifts.every((lift) => read.lifts.has(lift)));
+    if (!covering) return undefined;
+    const found = await covering.found;
+    return new Map(lifts.flatMap((lift) => (found.has(lift) ? [[lift, found.get(lift)!] as const] : [])));
+  }
+
+  private readsHere(userId: string) {
+    return perRequest(`progress-reads:${userId}`, async () => [] as { lifts: Set<string>; found: Promise<ReadonlyMap<string, SharedProgress>> }[]);
   }
 
   private async read(

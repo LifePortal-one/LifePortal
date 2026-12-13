@@ -25,7 +25,7 @@ it('asks once when the app opens, and hands each part to whoever reads its path'
   const rest = [shell.readShell('/portal'), shell.readShell('/messages/unread'), shell.readShell(`/ai/plan?today=${day()}`)];
   await expect(me).resolves.toEqual({ id: 'u1' });
   await expect(Promise.all(rest)).resolves.toEqual([{ cohort: 'public' }, { count: 2 }, { tier: 'free' }]);
-  expect(asked).toEqual([`/shell?today=${day()}`]);
+  expect(asked).toEqual([`/shell?today=${day()}&with=%2Fdashboard`]);
 });
 
 it('asks the own route for a missing part, and for one read a second time', async () => {
@@ -54,7 +54,30 @@ it('hands out nothing from before a change, or of another account', async () => 
   shell.openShellAgain();
   asked.length = 0;
   await expect(shell.readShell('/portal')).resolves.toEqual({ cohort: 'public' });
-  expect(asked).toEqual([`/shell?today=${day()}`]);
+  expect(asked).toEqual([`/shell?today=${day()}&with=%2Fdashboard`]);
+});
+
+it('LP-397: opens on Home with its cards, elsewhere and as a page without them', async () => {
+  answers['/shell'] = { status: 200, body: { today: day(), at: 5000, parts: { '/auth/me': { id: 'u1' }, '/dashboard': { widgets: [] }, '/training/sessions/current': null } } };
+  await shell.readShell('/auth/me');
+  await expect(shell.readShell('/dashboard')).resolves.toEqual({ widgets: [] });
+  // No open workout is an answer, not a missing part.
+  await expect(shell.readShell('/training/sessions/current')).resolves.toBeNull();
+  expect(asked).toEqual([`/shell?today=${day()}&with=%2Fdashboard`]);
+  await expect(shell.shellReadAt()).resolves.toBe(5000);
+
+  const fresh = async () => {
+    jest.resetModules();
+    asked.length = 0;
+    shell = await import('./shell-read');
+    await shell.readShell('/auth/me');
+    expect(asked).toEqual([`/shell?today=${day()}`]);
+  };
+  window.history.pushState({}, '', '/nutrition');
+  await fresh();
+  window.history.pushState({}, '', '/');
+  window.localStorage.setItem('lp.acting.v1', 'p1');
+  await fresh();
 });
 
 it('works against an API that does not know the address yet, and passes on an ended session', async () => {
@@ -67,5 +90,5 @@ it('works against an API that does not know the address yet, and passes on an en
   answers['/shell'] = { status: 401, body: {} };
   asked.length = 0;
   await expect(shell.readShell('/portal')).rejects.toMatchObject({ status: 401 });
-  expect(asked).toEqual([`/shell?today=${day()}`]);
+  expect(asked).toEqual([`/shell?today=${day()}&with=%2Fdashboard`]);
 });

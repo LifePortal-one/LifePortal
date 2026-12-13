@@ -14,7 +14,20 @@ function fixture(options: { ranking?: boolean } = {}) {
   const likes = new FakeModel();
   const comments = new FakeModel();
   // Who engaged is counted in the database: `integration/feed-reads.integration.ts`.
-  Object.assign(likes, { aggregate: async () => [] });
+  // The viewer's own likes, comments and reposts are one read over the three collections.
+  Object.assign(likes, {
+    aggregate: async (stages: Record<string, never>[]) => {
+      if (stages.some((stage) => stage['$group'])) return [];
+      const read = async (model: FakeModel, part: Record<string, never>[]) => {
+        const { kind, postId } = part.find((stage) => stage['$project'])!['$project'] as { kind: { $literal: string }; postId: string };
+        const rows = await model.find(part[0]['$match']).lean();
+        return (rows as unknown as Record<string, unknown>[]).map((row) => ({ kind: kind.$literal, postId: row[postId.slice(1)], at: row['createdAt'] }));
+      };
+      const unions = stages.flatMap((stage) => (stage['$unionWith'] ? [stage['$unionWith'] as { coll: string; pipeline: Record<string, never>[] }] : []));
+      const parts = [read(likes, stages), ...unions.map((union) => read(union.coll === 'food_posts' ? posts : comments, union.pipeline))];
+      return (await Promise.all(parts)).flat();
+    },
+  });
   Object.assign(comments, { collection: { name: 'post_comments' } });
   Object.assign(posts, { collection: { name: 'food_posts' } });
   const sessions = new FakeModel();
@@ -25,6 +38,7 @@ function fixture(options: { ranking?: boolean } = {}) {
   const feed = {
     forYou: jest.fn(async () => ({ posts: [], plain: true })),
     forYouGate: jest.fn(async () => undefined),
+    reportedAmong: jest.fn(async () => new Set<string>()),
     forYouFilter: jest.fn(async () => ({ graphHidden: hidden, notInterested, excluded: [ME, ...hidden] })),
     // The real query also excludes authors with $nin; the eligibility check below covers that here.
     forYouQuery: () => ({ audience: 'public', deleted: { $ne: true }, repostOf: { $exists: false } }),

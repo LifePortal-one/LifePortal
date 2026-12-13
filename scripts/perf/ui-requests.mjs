@@ -10,7 +10,8 @@
  *   LP_WEB=http://localhost:4241 LP_CREDS=tmp/perf-audit/creds.json \
  *     node scripts/perf/ui-requests.mjs --out tmp/perf-audit/measured/ui.json [--idle 60]
  *
- * Steps: cold start on Home, pull-to-refresh on Home, then Home left alone for --idle seconds
+ * Steps: the day's first start on Home, the app opened again, pull-to-refresh on Home, then Home
+ * left alone for --idle seconds
  * (what polling costs). Add steps to STEPS for other screens. Local only.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -88,6 +89,7 @@ async function pull() {
 
 const STEPS = [
   ['cold-home', async () => { await page.goto(`${WEB}/`, { waitUntil: 'load' }); await quiet(2500); }],
+  ['reopen-home', async () => { await page.goto(`${WEB}/`, { waitUntil: 'load' }); await quiet(2500); }],
   ['refresh-home', async () => { await pull(); await quiet(2500); }],
   [`idle-home-${IDLE}s`, async () => { await page.waitForTimeout(IDLE * 1000); }],
 ];

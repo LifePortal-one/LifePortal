@@ -989,8 +989,16 @@ export class SessionsService {
         ]);
     // Only a set can hold a mark or an estimate, so the history of a lift with none here is not read.
     const done = new Set(sets.map((set) => set.workoutExerciseId));
+    // LP-397: "last time" comes from the lifts' history when Home's card has read it in this request.
+    const history = withPrevious
+      ? await this.progress.readBefore(userId, exercises.map((exercise) => `${exercise.exerciseId}:${exercise.snapshot.measure}`))
+      : undefined;
     const [previous, loadNotes, progress] = await Promise.all([
-      withPrevious ? this.previousSets(userId, id, session.startedAt, exercises) : new Map<string, SessionExercise['previous']>(),
+      !withPrevious
+        ? new Map<string, SessionExercise['previous']>()
+        : history
+          ? this.previousFrom(userId, id, session.startedAt, exercises, history)
+          : this.previousSets(userId, id, session.startedAt, exercises),
       withPrevious && exercises.length ? this.catalogue.loadNotes(userId, exercises.map((exercise) => exercise.exerciseId)) : new Map<string, string>(),
       this.progress.load(
         userId,
@@ -1038,6 +1046,39 @@ export class SessionsService {
       }),
     };
     return { detail, progress };
+  }
+
+  /**
+   * `previousSets()` from the lifts' history, already read. A lift also logged under another
+   * measure is asked for on its own: the history holds only the sets of one measure.
+   */
+  private async previousFrom(
+    userId: string,
+    sessionId: string,
+    before: Date,
+    exercises: ExerciseRow[],
+    progress: ReadonlyMap<string, SharedProgress>,
+  ): Promise<Map<string, SessionExercise['previous']>> {
+    const result = new Map<string, SessionExercise['previous']>();
+    const apart: ExerciseRow[] = [];
+    for (const exercise of exercises) {
+      if (result.has(exercise.exerciseId)) continue;
+      const own = progress.get(`${exercise.exerciseId}:${exercise.snapshot.measure}`);
+      if (!own || own.otherMeasureSets) {
+        apart.push(exercise);
+        continue;
+      }
+      const rows = [...own.rows.values()];
+      const last = rows.reduce<Readonly<SetRow> | undefined>(
+        (newest, row) => (row.sessionId !== sessionId && row.loggedAt < before && (!newest || row.loggedAt > newest.loggedAt) ? row : newest),
+        undefined,
+      );
+      const day = last && own.sessions.get(last.sessionId)?.day;
+      if (!last || day === undefined) continue;
+      result.set(exercise.exerciseId, { sessionId: last.sessionId, day, sets: rows.filter((row) => row.sessionId === last.sessionId).map(toSet) });
+    }
+    if (apart.length) for (const [id, found] of await this.previousSets(userId, sessionId, before, apart)) result.set(id, found);
+    return result;
   }
 
   /**

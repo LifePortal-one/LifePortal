@@ -87,9 +87,17 @@ left out. As a page, the person's own parts are the person's and Food, Training 
 absent. `integration/shell.integration.ts` compares every part with its route: a part added here
 needs the same checks as its route.
 
+**Home's cards and the open workout are parts too (LP-397).** `/training/sessions/current` is in every
+frame (`null` when no workout is open). `/dashboard` is only read when it is named: the app opens with
+`&with=/dashboard` when it opens on Home, and a pull names it among its `parts`. The cards are read first
+and the workout after them, so "last time" and the records come from the lifts' history the Training card has
+just read. `at` is the server's clock before it read anything; the live connection compares with it
+(see [live](live.md)). `integration/home-reads.integration.ts` compares both parts with their routes and
+limits what the frame may cost.
+
 On the web `lib/shell-read.ts` sits under `getWithOfflineCopy()`: whoever reads one of those paths
 gets the part, so no component knows about it. It asks for everything when the app opens. When two
-or more are wanted at the same moment later (the live connection opening, a pull, coming back), one
+or more are wanted at the same moment later (a pull, coming back, a reconnect), one
 request names them: `&parts=/messages/unread,/social/requests/count` reads only those (LP-380; the
 whole frame is three times the work of its counters). Each part is handed out once, and a write
 throws away those not handed out yet. An API without the route (404) is asked route by route.

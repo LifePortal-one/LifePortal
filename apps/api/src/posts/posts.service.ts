@@ -428,7 +428,7 @@ export class PostsService {
     }
   }
   /** The viewer's own reports among these posts, read once for a page (`readable()`). */
-  private async reportedAmong(viewerId: string, postIds: string[]): Promise<Set<string>> {
+  async reportedAmong(viewerId: string, postIds: string[]): Promise<Set<string>> {
     if (!postIds.length) return new Set();
     const rows = await this.reports.find({ userId: viewerId, postId: { $in: postIds } }).select('postId').lean();
     return new Set(rows.map((row) => row.postId));
@@ -905,6 +905,8 @@ export class PostsService {
     userId: string,
     rows: PostRow[],
     filter?: Awaited<ReturnType<PostsService['forYouFilter']>>,
+    /** LP-397: the viewer's reports among these rows, when the caller has just read them. */
+    reports?: Set<string>,
   ): Promise<PostRow[]> {
     const { excluded, notInterested } = filter ?? (await this.forYouFilter(userId));
     const out = new Set(excluded);
@@ -919,14 +921,10 @@ export class PostsService {
     );
     if (!candidates.length) return [];
     const authorIds = [...new Set(candidates.map((row) => row.userId))];
-    const [discoverable, reported] = await Promise.all([
+    const [discoverable, reportedIds] = await Promise.all([
       this.social.discoverableIds(authorIds),
-      this.reports
-        .find({ userId, postId: { $in: candidates.map((row) => String(row._id)) } })
-        .select('postId')
-        .lean(),
+      reports ?? this.reportedAmong(userId, candidates.map((row) => String(row._id))),
     ]);
-    const reportedIds = new Set(reported.map((row) => row.postId));
     // One read for every author's features (spec 041): with a hundred pages in the pool, asking
     // author by author made opening For You slow. Blocks and mutes are already in `excluded`,
     // and every card still passes the full `readable()` check when it is served.
@@ -1049,41 +1047,9 @@ export class PostsService {
     this.id(id);
     await this.posts.deleteOne({ userId, requestId: repostRequest(id) });
   }
-  /** LP-156: `repostState` for a page of posts at once (two queries, whatever the page size). */
-  async repostStates(userId: string, ids: string[]): Promise<Map<string, { repostCount: number; reposted: boolean }>> {
-    const [counts, mine] = await Promise.all([
-      this.posts.aggregate<{ _id: string; n: number }>([{ $match: { repostOf: { $in: ids } } }, { $group: { _id: '$repostOf', n: { $sum: 1 } } }]),
-      this.posts.find({ userId, requestId: { $in: ids.map(repostRequest) } }).select('requestId').lean(),
-    ]);
-    const count = new Map(counts.map((row) => [row._id, row.n]));
-    const reposted = new Set(mine.map((row) => row.requestId));
-    return new Map(ids.map((id) => [id, { repostCount: count.get(id) ?? 0, reposted: reposted.has(repostRequest(id)) }]));
-  }
-  async repostState(userId: string, id: string) {
-    const [repostCount, reposted] = await Promise.all([
-      this.posts.countDocuments({ repostOf: id }),
-      this.posts.exists({ userId, requestId: repostRequest(id) }),
-    ]);
-    return { repostCount, reposted: !!reposted };
-  }
-  /** Others' reposts of these posts, newest first, for their author's Activity. */
-  async repostRows(
-    postIds: string[],
-    ownerId: string,
-    since: Date,
-    before: Date | undefined,
-    limit: number,
-  ) {
-    return this.posts
-      .find({
-        repostOf: { $in: postIds },
-        userId: { $ne: ownerId },
-        createdAt: { $gte: since, ...(before ? { $lt: before } : {}) },
-      })
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .select('userId repostOf createdAt')
-      .lean();
+  /** The reposts of these posts, for a count or a list that reads other collections with them (LP-397). */
+  repostsOf(ids: readonly string[]): { coll: string; match: Record<string, unknown> } {
+    return { coll: this.posts.collection.name, match: { repostOf: { $in: ids } } };
   }
   async updateAudience(
     userId: string,

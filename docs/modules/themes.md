@@ -53,7 +53,7 @@ v0.
 
 | Route | Who | What |
 | --- | --- | --- |
-| `GET /themes/active` | any signed-in account | `{ id, version, light, dark }`, every role present, `no-store` |
+| `GET /themes/active` | any signed-in account | `{ id, version, light, dark }`, every role present, `no-store`. Kept in the server's memory for a minute, dropped when a theme is saved or activated (LP-397) |
 | `GET /themes` | developer | `{ activeId, themes }`, v0 first |
 | `POST /themes` | developer | `{ name, from? }`: a copy of `from` (a theme id, `v0` or `preset:<id>`; default v0). At most 50 |
 | `PATCH /themes/:id` | developer | `{ name?, light?, dark?, baseVersion }`. Sent roles replace stored ones |

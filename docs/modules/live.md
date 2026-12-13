@@ -12,7 +12,7 @@ Only "this changed", never content:
 | `{type: 'chat', conversationId}` | the other member, and the sender's other devices | a message sent, a message unsent, a chat read by the other member (only when something of theirs was unread) |
 | `{type: 'activity', kind?}` | the recipient | every `notify()` except a message's (LP-376; a message has its `chat` event), whether or not a push is sent. `kind` is `friend`, `post` or `other`: the app reads the bell again, and friend requests or the posts on screen only when it says so; without it, all of them |
 | `{type: 'training'}` | the person's own open apps | their workout changed: any write under `/training/sessions` or `/training/sets`, the lock screen's included (LP-374) |
-| `{type: 'ready'}` | the socket itself | after it proved itself |
+| `{type: 'ready', changedAt}` | the socket itself | after it proved itself. `changedAt` is when this account last had an event (typing and the coach's steps apart), or when the server started if it had none since (LP-397) |
 
 The app then reads through the normal routes (`sync`, the inbox, the bell), so every access rule
 still applies and nothing private is on the socket. A page's events reach its managers.
@@ -48,6 +48,11 @@ still applies and nothing private is on the socket. A page's events reach its ma
   (a signed-out one is closed with 4001).
 - The app connects while visible and signed in, closes when hidden (push covers that), reconnects
   after 1, 2, 4 … 30 s, and on reconnecting asks every screen to read again once (`resync`).
+- **Not when the app has just opened and nothing happened since** (LP-397, `missedSomething()`): the first
+  connection compares `ready.changedAt` with the `at` of the frame the app opened with (`GET /shell`).
+  The hub notes every event's time per account, connected or not (`LiveHub.note()`), in memory only, so
+  an event that is not published because nobody is connected must be noted too (presence does). Any
+  doubt reads again: a reconnect, acting as a page, an older server, a server started since.
 
 ## What it replaced
 

@@ -1661,7 +1661,19 @@ still need production.
 | Cash flow | 35 | 10 | |
 | Debts | 50 | 12 | |
 
-**Not reached:** opening Home, finishing a workout, logging a set and the bell. Opening still reads the whole
+**Home again (LP-397, 2026-12-13).** The owner asked for 70 or fewer on Home. The test data was made anew, so
+the first column is the same code as "After" above, on it:
+
+| Home | Before LP-397 | After | With every money, work and plans card on |
+|---|---|---|---|
+| First opening of the day, server just restarted | 119 in 7 requests | **64 in 3** | 81 |
+| Opening again | 97 in 6 | **42 in 2** | 59 |
+| Pull to refresh | 72 in 4 | **36 in 2** | 53 |
+
+About 13 of the 64 are read once after each restart of the server, and 9 are the badge check, once a day.
+The frame, the cards and the open workout are one request; For You is the other.
+
+**Not reached (before LP-397):** opening Home, finishing a workout, logging a set and the bell. Opening still reads the whole
 frame (about 42), For You (30), the cards (15), the open workout (11) and the badges (10). Finishing is 13
 requests, some of them for the screen before and after it.
 

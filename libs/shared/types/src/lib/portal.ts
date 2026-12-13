@@ -190,5 +190,7 @@ export const FEATURES: { id: FeatureId; name: string }[] = [
 export interface ShellAnswer {
   /** The day the parts that depend on one were read for. */
   today: string;
+  /** LP-397: the server's clock (ms) before it read anything, to compare with `ready.changedAt` of the live connection. */
+  at?: number;
   parts: Record<string, unknown>;
 }

@@ -88,6 +88,9 @@ const V0: Theme = {
 
 type Row = ThemeRow & { _id: unknown };
 
+/** How long the active theme is kept in memory. */
+const ACTIVE_FOR_MS = 60_000;
+
 @Injectable()
 export class ThemesService {
   constructor(
@@ -131,6 +134,20 @@ export class ThemesService {
    * so the app always has a look.
    */
   async active(): Promise<ActiveTheme> {
+    // LP-397: the same for everyone and asked by every start and pull, so it is kept for a minute
+    // and dropped as soon as a theme is changed or activated here.
+    if (!this.keptActive || Date.now() - this.keptActive.at > ACTIVE_FOR_MS) {
+      const kept = { at: Date.now(), theme: this.readActive() };
+      this.keptActive = kept;
+      kept.theme.catch(() => {
+        if (this.keptActive === kept) this.keptActive = undefined;
+      });
+    }
+    return this.keptActive.theme;
+  }
+  private keptActive?: { at: number; theme: Promise<ActiveTheme> };
+
+  private async readActive(): Promise<ActiveTheme> {
     const id = await this.activeId();
     const theme = await this.find(id).catch(() => V0);
     return { id: theme.id, version: theme.version, light: theme.light, dark: theme.dark };
@@ -200,6 +217,7 @@ export class ThemesService {
         message: 'This theme was changed somewhere else. Reload it before saving.',
         current: await this.find(id),
       });
+    this.keptActive = undefined;
     return this.toTheme(row);
   }
 
@@ -226,6 +244,7 @@ export class ThemesService {
         problems,
       });
     await this.settings.findOneAndUpdate({ key: 'active' }, { $set: { themeId: theme.id } }, { upsert: true });
+    this.keptActive = undefined;
     return this.list(userId);
   }
 }

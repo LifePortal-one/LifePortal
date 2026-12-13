@@ -4912,3 +4912,28 @@ code ran, and that the same few answers were read again and again.
   account, so it is made once per process; who is asking is passed to a tool when it runs and is never
   kept in it. A tool whose fields or description depended on the person would break that, so don't
   write one (`mcp-protocol.ts`).
+
+## 2026-12-13: Home asks for what it shares once, and accounts are kept for 15 seconds (LP-397)
+
+Opening Home still cost 97 to 119 database reads and a pull 72. Now 42 to 64, and 36.
+
+- **What decides an account's access is kept in memory for 15 seconds** (`access/kept-accounts.ts`). This
+  changes LP-372's choice to read that row on every request: For You alone read it for every author. The rule
+  that a change counts **at once** stays, and no longer depends on remembering to say so: the `users` schema
+  drops the account after every write made through it (`common/watch-writes.ts`), whoever writes, and a read that
+  was under way meanwhile is not kept. **What this costs:** a change made straight in the database, or by the
+  old process during the seconds of a deploy, can wait up to 15 seconds. We run one instance; whoever adds a
+  second must decide this again, with `live-sessions.ts`.
+- **For You ranks from posts kept for everyone**, until any post is written or 30 seconds. They only say what
+  to rank: a post is read again, with every check, when it is shown, so a kept row cannot show a post that was
+  deleted, hidden, held or made private.
+- **Cards and the open workout are in the frame's answer**, not in requests of their own. Shared reads can only
+  be shared inside one request, and eight of theirs were the frame's. Screens other than Home do not ask for
+  the cards.
+- **The app does not read its counters twice when it opens.** The live connection says when something last
+  happened to the account; only if that is after the frame was read does the app read again.
+- **The tests keep nothing in memory** (`KEEP_IN_MEMORY`), because they change rows behind Mongoose's back;
+  `integration/home-reads.integration.ts` turns it on and checks suspensions, switches, blocks, deletions and
+  pages switched off.
+- **Not done:** joining the badge check and For You to the same request. For You is the slowest part and would
+  hold back the top of Home.

@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-13: Home opens and refreshes with less waiting
+
+- Home asks the server for everything at the top in one go, and the server does about half the work for it,
+  when opening and when pulled (LP-397).
+- Activity shows replies to your comments also when you have no posts of your own. They were missing
+  (LP-397).
+
 ## 2026-12-13: Portals, small corrections
 
 - A portal opened without an account shows the same food day as for everyone else. Between midnight

@@ -133,7 +133,7 @@ export class PortalService {
       };
     }
     // Owned, idempotent field migration; no history or nutrition facts are rewritten.
-    await this.nutrition.ensurePrivateSharing(userId);
+    await this.nutrition.ensurePrivateSharing();
     const [settings, identity] = await Promise.all([
       this.settings.get(userId),
       this.access.forUser(userId),

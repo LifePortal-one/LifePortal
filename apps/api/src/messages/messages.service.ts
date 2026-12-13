@@ -701,9 +701,12 @@ export class MessagesService implements OnModuleInit {
         this.deliveredChecked.set(userId, now.getTime());
         if (this.deliveredChecked.size > 5000) this.deliveredChecked.clear();
       }
-      const rows = await this.conversations.find({ memberIds: userId, ...(conversationId ? { _id: conversationId } : {}) }).limit(500).lean();
-      const counts = await this.newFor(userId, rows, (member) => member?.deliveredAt);
-      const fresh = rows.filter((row) => counts.has(String(row._id)));
+      const rows = conversationId ? await this.conversations.find({ memberIds: userId, _id: conversationId }).limit(500).lean() : await this.ofMember(userId);
+      const newest = await this.newestFor(userId, rows, !conversationId);
+      const fresh = rows.filter((row) => {
+        const at = newest.get(String(row._id))?.any;
+        return !!at && at > (this.member(row, userId)?.deliveredAt ?? new Date(0));
+      });
       if (!fresh.length) return;
       await this.conversations.updateMany({ _id: { $in: fresh.map((row) => row._id) }, 'members.userId': userId }, { $set: { 'members.$.deliveredAt': now } });
       for (const row of fresh) {
@@ -799,7 +802,7 @@ export class MessagesService implements OnModuleInit {
   /** The people this account has a conversation with (two-member conversations). */
   private async partners(userId: string): Promise<string[]> {
     // Direct chats only: a group (spec 057) does not make its members see each other online.
-    const rows = await this.conversations.find({ memberIds: userId, kind: 'direct' }).select('memberIds').limit(500).lean<{ memberIds: string[] }[]>();
+    const rows = (await this.ofMember(userId)).filter((row) => row.kind === 'direct');
     return [...new Set(rows.flatMap((row) => row.memberIds).filter((id) => id !== userId))];
   }
 
@@ -834,7 +837,10 @@ export class MessagesService implements OnModuleInit {
     const live = this.live;
     if (!live) return;
     if (!force && !(await this.social.showingOnline([userId])).has(userId)) return;
-    const listening = (await this.partners(userId)).filter((id) => live.isOnline(id));
+    const partners = await this.partners(userId);
+    // LP-397: one whose app is opening right now is not connected yet, and reads again if this is newer.
+    live.note(partners);
+    const listening = partners.filter((id) => live.isOnline(id));
     const visible = await this.social.showingOnline(listening);
     const to = listening.filter((id) => visible.has(id));
     if (to.length) live.publish(to, { type: 'presence', userId, online });
@@ -1064,23 +1070,26 @@ export class MessagesService implements OnModuleInit {
   }
 
   /**
+   * The messages of a conversation after `at`. An id carries its time, so the index starts there
+   * instead of at the conversation's first message; a minute's margin covers clocks that disagree.
+   */
+  private after(row: ConversationRow, at?: Date): Record<string, unknown> {
+    return {
+      conversationId: String(row._id),
+      ...(at ? { _id: { $gt: Types.ObjectId.createFromTime(Math.floor(at.getTime() / 1000) - 60) }, createdAt: { $gt: at } } : {}),
+    };
+  }
+
+  /**
    * How many messages from others are newer than each conversation's own `since`, in one query
-   * however many conversations there are (LP-376); those with none are left out. An id carries its
-   * time, so the index starts there instead of at the conversation's first message; a minute's
-   * margin covers clocks that disagree.
+   * however many conversations there are (LP-376); those with none are left out.
    */
   private async newFor(userId: string, rows: ConversationRow[], since: (member?: ConversationMember) => Date | undefined, extra: Record<string, unknown> = {}): Promise<Map<string, number>> {
     if (!rows.length) return new Map();
     const counts = await this.messages.aggregate<{ _id: string; n: number }>([
       {
         $match: {
-          $or: rows.map((row) => {
-            const at = since(this.member(row, userId));
-            return {
-              conversationId: String(row._id),
-              ...(at ? { _id: { $gt: Types.ObjectId.createFromTime(Math.floor(at.getTime() / 1000) - 60) }, createdAt: { $gt: at } } : {}),
-            };
-          }),
+          $or: rows.map((row) => this.after(row, since(this.member(row, userId)))),
           senderId: { $ne: userId },
           ...extra,
         },
@@ -1090,6 +1099,34 @@ export class MessagesService implements OnModuleInit {
     return new Map(counts.map((row) => [row._id, row.n]));
   }
 
+  /** LP-397: the person's conversations, read once per GET request: the unread count, presence and "delivered" each asked. Shared, so never changed. */
+  private ofMember(userId: string): Promise<ConversationRow[]> {
+    return perRequest(`conversations:${userId}`, async () => this.conversations.find({ memberIds: userId }).limit(500).lean());
+  }
+
+  /**
+   * LP-397: when others last wrote in each conversation, looking only past what this person has
+   * already read and received: `any` message, and the newest one `kept` (not unsent). Both "is
+   * anything unread" and "is anything not delivered yet" are answered by it, in one query.
+   */
+  private newestFor(userId: string, rows: ConversationRow[], shared: boolean): Promise<Map<string, { any: Date; kept?: Date }>> {
+    const read = async () => {
+      if (!rows.length) return new Map<string, { any: Date; kept?: Date }>();
+      const found = await this.messages.aggregate<{ _id: string; any: Date; kept?: Date | null }>([
+        { $match: { $or: rows.map((row) => this.after(row, this.earlier(this.member(row, userId)))), senderId: { $ne: userId } } },
+        { $group: { _id: '$conversationId', any: { $max: '$createdAt' }, kept: { $max: { $cond: [{ $eq: [{ $type: '$unsentAt' }, 'missing'] }, '$createdAt', null] } } } },
+      ]);
+      return new Map(found.map((row) => [row._id, { any: row.any, ...(row.kept ? { kept: row.kept } : {}) }]));
+    };
+    return shared ? perRequest(`newest-messages:${userId}`, read) : read();
+  }
+
+  /** The earlier of what a member has read and what has reached them; nothing when either never happened. */
+  private earlier(member?: ConversationMember): Date | undefined {
+    if (!member?.lastReadAt || !member.deliveredAt) return undefined;
+    return member.lastReadAt < member.deliveredAt ? member.lastReadAt : member.deliveredAt;
+  }
+
   private unread(userId: string, rows: ConversationRow[]): Promise<Map<string, number>> {
     return this.newFor(userId, rows, (member) => member?.lastReadAt, { unsentAt: { $exists: false } });
   }
@@ -1097,7 +1134,7 @@ export class MessagesService implements OnModuleInit {
   /** Newest conversations first, derived from their latest messages (research R3). */
   async inbox(userId: string): Promise<InboxEntry[]> {
     void this.markDelivered(userId);
-    const rows = await this.conversations.find({ memberIds: userId }).limit(500).lean();
+    const rows = await this.ofMember(userId);
     if (!rows.length) return [];
     const ids = rows.map((r) => String(r._id));
     const lasts = await this.messages.aggregate<{ _id: string; last: MessageRow }>([
@@ -1165,8 +1202,12 @@ export class MessagesService implements OnModuleInit {
   private countUnread(userId: string): Promise<number> {
     // LP-377: the frame's answer needs it for Messages and for the app icon.
     return perRequest(`unread:${userId}`, async () => {
-      const rows = await this.conversations.find({ memberIds: userId }).limit(500).lean();
-      return (await this.unread(userId, rows)).size;
+      const rows = await this.ofMember(userId);
+      const newest = await this.newestFor(userId, rows, true);
+      return rows.filter((row) => {
+        const at = newest.get(String(row._id))?.kept;
+        return !!at && at > (this.member(row, userId)?.lastReadAt ?? new Date(0));
+      }).length;
     });
   }
 }

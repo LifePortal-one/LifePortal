@@ -1,4 +1,4 @@
-import { perRequestCopy } from '../common/request-memo';
+import { perRequest, perRequestCopy } from '../common/request-memo';
 import {
   Body,
   CallHandler,
@@ -222,9 +222,9 @@ export class SocialService implements OnModuleInit {
       url: (event) => `/people/${event.actorId}`,
     });
     this.notifications.registerActivitySource({
-      rows: async (userId, since, before, limit) => {
+      rows: async (userId, since, before, limit, named = true) => {
         const events = await this.graph.activity(userId, since, before, limit);
-        const names = await this.displayNames(events.map((e) => e.otherId));
+        const names = named ? await this.displayNames(events.map((e) => e.otherId)) : new Map<string, string>();
         return events.map((e) => ({
           type: e.kind === 'incoming' ? ('friendRequest' as const) : ('friendAccepted' as const),
           actorId: e.otherId,
@@ -236,6 +236,26 @@ export class SocialService implements OnModuleInit {
       },
     });
   }
+  /**
+   * LP-397: the public facts of these members' profiles, each read once per GET request: For You
+   * asked who can be found, then who wrote each post; the frame whose request it is. Members
+   * without a profile are left out. Shared, so never changed.
+   */
+  private async cards(userIds: string[]): Promise<SocialProfile[]> {
+    const kept = await perRequest('profile-cards', async () => new Map<string, Promise<SocialProfile | undefined>>());
+    const ids = [...new Set(userIds)];
+    const missing = ids.filter((id) => !kept.has(id));
+    if (missing.length) {
+      const read = this.profiles
+        .find({ userId: { $in: missing } })
+        .select('userId displayName username avatarKey kind official aiManaged verified discoverable')
+        .lean()
+        .then((rows) => new Map(rows.map((row) => [row.userId, row as unknown as SocialProfile])));
+      for (const id of missing) kept.set(id, read.then((rows) => rows.get(id)));
+      read.catch(() => missing.forEach((id) => kept.delete(id)));
+    }
+    return (await Promise.all(ids.map((id) => kept.get(id)))).filter((row) => row !== undefined);
+  }
   /** Public identity for several members at once (Messages). Missing members are left out. */
   async authors(
     userIds: string[],
@@ -243,10 +263,7 @@ export class SocialService implements OnModuleInit {
     Map<string, { userId: string; displayName: string; username: string; avatarUrl?: string }>
   > {
     if (!userIds.length) return new Map();
-    const rows = await this.profiles
-      .find({ userId: { $in: [...new Set(userIds)] } })
-      .select('userId displayName username avatarKey kind official aiManaged verified')
-      .lean();
+    const rows = await this.cards(userIds);
     return new Map(
       await Promise.all(
         rows.map(async (row) => [row.userId, await this.identity(row)] as const),
@@ -400,11 +417,7 @@ export class SocialService implements OnModuleInit {
   /** Display names for Activity and notification text. */
   async displayNames(userIds: string[]): Promise<Map<string, string>> {
     if (!userIds.length) return new Map();
-    const rows = await this.profiles
-      .find({ userId: { $in: [...new Set(userIds)] } })
-      .select('userId displayName')
-      .lean();
-    return new Map(rows.map((row) => [row.userId, row.displayName]));
+    return new Map((await this.cards(userIds)).map((row) => [row.userId, row.displayName]));
   }
   private async enabled(userId: string) {
     try {
@@ -449,11 +462,7 @@ export class SocialService implements OnModuleInit {
   /** Which of these people opted in to being found by strangers (search and For You). */
   async discoverableIds(userIds: string[]): Promise<Set<string>> {
     if (!userIds.length) return new Set();
-    const rows = await this.profiles
-      .find({ userId: { $in: userIds }, discoverable: true })
-      .select('userId')
-      .lean();
-    return new Set(rows.map((row) => row.userId));
+    return new Set((await this.cards(userIds)).filter((row) => row.discoverable === true).map((row) => row.userId));
   }
   async postAuthor(userId: string) {
     const profile = await this.profiles.findOne({ userId }).lean();
@@ -820,11 +829,11 @@ export class SocialService implements OnModuleInit {
   }
   /** The badge on friend requests: how many of the first twenty can be shown (LP-376: no cards built). */
   async requestCount(userId: string): Promise<{ count: number; more: boolean }> {
-    const rows = await this.graph.list(userId, 'incoming', 0);
+    const rows = await this.graph.incoming(userId);
     if (!rows.length) return { count: 0, more: false };
     const ids = rows.slice(0, 20).map((row) => (row.lowId === userId ? row.highId : row.lowId));
     const [profiles, access] = await Promise.all([
-      this.profiles.find({ userId: { $in: [...ids, userId] } }).select('userId kind').lean(),
+      this.cards([...ids, userId]),
       this.access.forUsers(ids),
     ]);
     // Spec 040: a page has no friends or requests.

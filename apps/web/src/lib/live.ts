@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { currentAccess, externalApiUrl } from './api';
+import { actingPageId } from './identity';
+import { shellReadAt } from './shell-read';
 
 /**
  * Live updates: one websocket per open app to the API (`/api/live`, `apps/api/src/live/live.ts`).
@@ -52,6 +54,21 @@ export function reconnectDelay(attempt: number, random = Math.random()): number 
   return Math.round(Math.min(30_000, 1000 * 2 ** attempt) * (0.75 + random * 0.5));
 }
 
+/**
+ * LP-397: whether screens must read again now that the connection is up. Not when the app has just
+ * opened and the server says nothing happened to this account since it read the app's frame: that
+ * second read of every counter came a moment after the first. Any doubt (a reconnect, a page, an
+ * older server, a server started since) means yes.
+ */
+export async function missedSomething(first: boolean, changedAt: unknown): Promise<boolean> {
+  if (!first || typeof changedAt !== 'number' || actingPageId()) return true;
+  const readAt = await shellReadAt();
+  return readAt === undefined || changedAt >= readAt;
+}
+
+/** No connection has been ready yet for this account: everything on screen was read just now. */
+let first = true;
+
 async function open() {
   if (socket || !account || document.visibilityState !== 'visible' || typeof WebSocket === 'undefined') return;
   setStatus('connecting');
@@ -71,7 +88,7 @@ async function open() {
   socket = ws;
   ws.onopen = () => ws.send(JSON.stringify({ type: 'auth', token }));
   ws.onmessage = (message) => {
-    let event: { type?: string; conversationId?: string };
+    let event: { type?: string; conversationId?: string; changedAt?: unknown };
     try {
       event = JSON.parse(String(message.data)) as typeof event;
     } catch {
@@ -81,7 +98,11 @@ async function open() {
       retry = 0;
       setStatus('live');
       // Anything that happened while it was down: screens read again once.
-      for (const listener of listeners) listener({ type: 'resync' });
+      const opened = first;
+      first = false;
+      void missedSomething(opened, event.changedAt).then((missed) => {
+        if (missed) for (const listener of listeners) listener({ type: 'resync' });
+      });
       return;
     }
     const data = event as { type?: string; kind?: string; conversationId?: string; userId?: string; online?: boolean; steps?: unknown };
@@ -130,6 +151,7 @@ export function sendLive(message: { type: 'typing'; conversationId: string }): v
 /** Mounted once by the shell for the signed-in account; ends on sign-out. */
 export function startLive(userId: string): () => void {
   account = userId;
+  first = true;
   retry = 0;
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('online', onVisibility);

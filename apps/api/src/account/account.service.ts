@@ -11,6 +11,7 @@ import { RATE_RULES } from '../auth/security/rate-limit-rules';
 import { SecurityService, type RequestContext } from '../auth/security/security.service';
 import { StorageService } from '../storage/storage.module';
 import { liveSessions } from '../auth/live-sessions';
+import { keptAccounts } from '../access/kept-accounts';
 import { ACCOUNT_PLAN, FILE_COLLECTIONS } from './account-plan';
 import { revokeAppleIdentity } from '../auth/apple/apple-auth.service';
 
@@ -319,6 +320,7 @@ export class AccountService {
 
     // 5. The account.
     await this.store.deleteMany('users', { _id: new Types.ObjectId(userId) });
+    keptAccounts.forget(userId);
   }
 
   /** A password when the account has one; otherwise the email address typed out. */

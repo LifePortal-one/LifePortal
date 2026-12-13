@@ -7,8 +7,7 @@ import {
 
 function fixture() {
   const likes = {
-    countDocuments: jest.fn(async () => 1),
-    exists: jest.fn(async () => ({})),
+    aggregate: jest.fn(async () => [{ of: 'likes', postId: 'post', n: 1, mine: true }]),
     updateOne: jest.fn(async (..._args: unknown[]) => ({ upsertedCount: 0 })),
     updateMany: jest.fn(async () => ({ modifiedCount: 0 })),
     deleteOne: jest.fn(),
@@ -30,6 +29,7 @@ function fixture() {
   chain.sort.mockReturnValue(chain);
   chain.limit.mockReturnValue(chain);
   const comments = {
+    collection: { name: 'post_comments' },
     countDocuments: jest.fn(async () => 1),
     updateOne: jest.fn(async (..._args: unknown[]) => ({ matchedCount: 1 })),
     updateMany: jest.fn(async () => ({ modifiedCount: 0 })),
@@ -39,7 +39,7 @@ function fixture() {
   };
   const posts = {
     assertReadable: jest.fn(async () => ({ id: 'post', ownerId: 'owner', title: 'Lunch' })),
-    repostState: jest.fn(async () => ({ reposted: false, repostCount: 0 })),
+    repostsOf: jest.fn(() => ({ coll: 'food_posts', match: {} })),
   };
   const social = {
     own: jest.fn(),
@@ -93,7 +93,7 @@ it('checks current post access before every engagement read or write', async () 
   await expect(
     f.service.add('reader', 'post', 'Hello', 'request'),
   ).rejects.toThrow(NotFoundException);
-  expect(f.likes.countDocuments).not.toHaveBeenCalled();
+  expect(f.likes.aggregate).not.toHaveBeenCalled();
   expect(f.likes.updateOne).not.toHaveBeenCalled();
   expect(f.comments.updateOne).not.toHaveBeenCalled();
 });

@@ -7,7 +7,9 @@ import { ForPages } from '../auth/acting';
 import { AuthModule } from '../auth/auth.module';
 import { AuthService } from '../auth/auth.service';
 import { CurrentUser } from '../auth/current-user.decorator';
-import { Today } from '../common/today';
+import { resolveToday, Today } from '../common/today';
+import { DashboardModule } from '../dashboard/dashboard.module';
+import { DashboardService } from '../dashboard/dashboard.service';
 import { MessagesModule } from '../messages/messages.module';
 import { MessagesService } from '../messages/messages.service';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -21,6 +23,10 @@ import { SocialModule, SocialService } from '../social/social.module';
 import { ThemesModule, ThemesService } from '../themes/themes.module';
 import { TrainingModule } from '../training/training.module';
 import { TrainingProfileService } from '../training/profile.service';
+import { SessionsService } from '../training/sessions.service';
+
+/** Parts that are only read when they are named: not every screen the app opens on shows them. */
+const ASKED_FOR = new Set(['/dashboard']);
 
 /**
  * LP-377: the frame of the app in one answer. Opening the app asked for about ten small things
@@ -47,19 +53,30 @@ export class ShellService {
     private readonly ai: AiCoreService,
     private readonly nutrition: NutritionService,
     private readonly training: TrainingProfileService,
+    private readonly workouts: SessionsService,
+    private readonly dashboard: DashboardService,
   ) {}
 
   /**
    * `userId` is who is using the app (a page, when acting as one); `actorId` is the person. `only`
-   * names the parts wanted, by path; without it, all of them. A name that is no part is ignored.
+   * names the parts wanted, by path; without it, all of them but Home's cards, which only Home
+   * needs: `more` adds those. A name that is no part is ignored.
    */
-  async read(userId: string, actorId: string, today: string, only?: Set<string>): Promise<ShellAnswer> {
+  async read(userId: string, actorId: string, today: string, only?: Set<string>, more?: Set<string>): Promise<ShellAnswer> {
+    const at = Date.now();
+    const wanted = (path: string) => (only ? only.has(path) : !ASKED_FOR.has(path) || !!more?.has(path));
     const asPage = userId !== actorId;
     const [{ access }, person] = await Promise.all([
       this.access.forUser(userId),
       asPage ? this.access.forUser(actorId) : undefined,
     ]);
     const can = (feature: FeatureId) => access[feature];
+    // LP-397: Home's cards and the open workout are read here too, so what they share with the
+    // frame and with each other is read once. The cards first: they read the history of every lift
+    // done lately, which is the open workout's "last time" and records.
+    // They are for the server's own day, as their route's are: Home asks for it without a day.
+    const cards = !asPage && wanted('/dashboard') ? this.dashboard.build(userId, resolveToday()) : undefined;
+    cards?.catch(() => undefined);
     const parts: Record<string, () => Promise<unknown> | false> = {
       // The person's own, whoever they act as.
       '/auth/me': () => this.auth.findById(actorId),
@@ -77,10 +94,13 @@ export class ShellService {
       '/ai/plan': () => !asPage && this.ai.plan(userId, today),
       '/nutrition/profile': () => !asPage && can('nutrition') && this.nutrition.profileAndTargets(userId, today),
       '/training/profile': () => !asPage && can('training') && this.training.get(userId),
+      '/training/sessions/current': () =>
+        !asPage && can('training') && Promise.resolve(cards).catch(() => undefined).then(() => this.workouts.current(userId)),
+      '/dashboard': () => cards ?? false,
     };
     const answered = await Promise.all(
       Object.entries(parts).map(async ([path, part]) => {
-        if (only && !only.has(path)) return [];
+        if (!wanted(path)) return [];
         try {
           const read = part();
           return read ? [[path, await read] as const] : [];
@@ -89,7 +109,7 @@ export class ShellService {
         }
       }),
     );
-    return { today, parts: Object.fromEntries(answered.flat()) };
+    return { today, at, parts: Object.fromEntries(answered.flat()) };
   }
 }
 
@@ -105,14 +125,15 @@ export class ShellController {
     @CurrentUser('actorId') actorId: string | undefined,
     @Today() today: string,
     @Query('parts') parts?: string | string[],
+    @Query('with') more?: string | string[],
   ) {
-    const only = parts ? new Set(String(parts).split(',')) : undefined;
-    return this.shell.read(userId, actorId ?? userId, today, only);
+    const named = (value?: string | string[]) => (value ? new Set(String(value).split(',')) : undefined);
+    return this.shell.read(userId, actorId ?? userId, today, named(parts), named(more));
   }
 }
 
 @Module({
-  imports: [AuthModule, PortalModule, ThemesModule, NotificationsModule, SocialModule, MessagesModule, PostsModule, AiCoreModule, NutritionModule, TrainingModule],
+  imports: [AuthModule, PortalModule, ThemesModule, NotificationsModule, SocialModule, MessagesModule, PostsModule, AiCoreModule, NutritionModule, TrainingModule, DashboardModule],
   controllers: [ShellController],
   providers: [ShellService],
 })

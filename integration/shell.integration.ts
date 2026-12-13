@@ -36,6 +36,7 @@ const PARTS = [
   '/ai/plan',
   '/nutrition/profile',
   '/training/profile',
+  '/training/sessions/current',
 ];
 
 const routeAnswers = async (who: Account, headers?: Record<string, string>) => {
@@ -43,6 +44,8 @@ const routeAnswers = async (who: Account, headers?: Record<string, string>) => {
   for (const part of PARTS) {
     const own = await api.call(who, 'GET', `${part}${part.includes('?') ? '&' : '?'}today=${TODAY}`, undefined, headers);
     if (own.status === 200) answers[part] = own.body;
+    // No open workout: an empty answer, which is `null` as a part.
+    else if (own.status === 204) answers[part] = null;
     else expect(own.status).toBe(403);
   }
   return answers;
@@ -62,7 +65,7 @@ it('is exactly its routes, as a person, as a page, and with features off', async
   }
   // As a page, what is only a person's is not there.
   const asPage = (await api.call<ShellAnswer>(ana, 'GET', `/shell?today=${TODAY}`, undefined, { 'x-lp-act-as': pageId })).body.parts;
-  for (const personal of ['/nutrition/profile', '/training/profile', '/ai/plan']) expect(asPage).not.toHaveProperty([personal]);
+  for (const personal of ['/nutrition/profile', '/training/profile', '/training/sessions/current', '/ai/plan']) expect(asPage).not.toHaveProperty([personal]);
   expect((asPage['/auth/me'] as { id: string }).id).toBe(ana.id);
 });
 

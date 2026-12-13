@@ -1,3 +1,4 @@
+import { watchAccounts } from '../../access/kept-accounts';
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { FeatureAccess } from '@life-portal/shared-types';
 import { HydratedDocument } from 'mongoose';
@@ -199,6 +200,8 @@ export class User {
 
 export type UserDocument = HydratedDocument<User>;
 export const UserSchema = SchemaFactory.createForClass(User);
+// LP-397: what an account may use is kept for a few seconds; any write here drops it at once.
+watchAccounts(UserSchema);
 UserSchema.index({ managers: 1 }, { sparse: true });
 UserSchema.index({ createdBy: 1 }, { sparse: true });
 // LP-373: the pages, a few rows among all accounts (suggested pages, on every Home).

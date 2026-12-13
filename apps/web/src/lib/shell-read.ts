@@ -1,5 +1,6 @@
 import type { ShellAnswer } from '@life-portal/shared-types';
 import { api, ApiError, onSuccessfulWrite } from './api';
+import { actingPageId } from './identity';
 import { todayLocal } from './local-day';
 
 /**
@@ -7,11 +8,11 @@ import { todayLocal } from './local-day';
  * the counters) come in one answer, `GET /shell`, instead of one request each. Each part is what
  * its own route answers, so whoever asks for that path gets the part and nothing else changes.
  *
- * The whole answer is asked for when the app opens. Afterwards, when several of these are wanted at
- * the same moment (a pull, the live connection opening, coming back to the app), one request names
- * just those parts (LP-380): the whole frame is three times the work of its counters. A part is
- * handed out once: asking for it again means
- * somebody wants it fresh. A part that is missing is asked of its own route, which says why.
+ * The whole answer is asked for when the app opens, with Home's cards when it opens on Home
+ * (LP-397). Afterwards, when several of these are wanted at the same moment (a pull, a reconnect,
+ * coming back to the app), one request names just those parts (LP-380): the whole frame is three
+ * times the work of its counters. A part is handed out once: asking for it again means somebody
+ * wants it fresh. A part that is missing is asked of its own route, which says why.
  */
 const PARTS = new Set([
   '/auth/me',
@@ -27,6 +28,8 @@ const PARTS = new Set([
   '/ai/plan',
   '/nutrition/profile',
   '/training/profile',
+  '/training/sessions/current',
+  '/dashboard',
 ]);
 
 /** An answer older than this no longer serves a part nobody took yet. */
@@ -75,8 +78,14 @@ function ask(today: string, only?: string[]): Frame {
       if (!CHANGES_NO_PART.test(path)) forgetShell();
     });
   listening = true;
-  const parts = only ? `&parts=${encodeURIComponent(only.join(','))}` : '';
-  const answer = api.get<ShellAnswer>(`/shell?today=${today}${parts}`).then((shell) => shell?.parts ?? {});
+  const parts = only ? `&parts=${encodeURIComponent(only.join(','))}` : opensOnHome() ? `&with=${encodeURIComponent('/dashboard')}` : '';
+  const shell = api.get<ShellAnswer>(`/shell?today=${today}${parts}`);
+  const answer = shell.then((found) => found?.parts ?? {});
+  if (!only)
+    openedAt = shell.then(
+      (found) => found?.at,
+      () => undefined,
+    );
   // Whoever waits for a part hears of a failure; with nobody waiting it must not be an unhandled one.
   answer.catch((error: unknown) => {
     if (error instanceof ApiError && error.status === 404) unknownHere = true;
@@ -87,6 +96,15 @@ function ask(today: string, only?: string[]): Frame {
   if (!only) frame = asked;
   return asked;
 }
+
+const opensOnHome = () => window.location.pathname === '/' && !actingPageId();
+
+/**
+ * LP-397: the server's clock when it read the frame the app opened with; undefined when that failed
+ * or an older server did not say. What the live connection says happened before then is in it.
+ */
+let openedAt: Promise<number | undefined> = Promise.resolve(undefined);
+export const shellReadAt = () => openedAt;
 
 /** Answers one of the frame's reads; undefined for any other path. */
 export function readShell(path: string): Promise<unknown> | undefined {
@@ -134,5 +152,6 @@ export function forgetShell() {
 /** Another account signed in: its frame is asked for as one again. */
 export function openShellAgain() {
   forgetShell();
+  openedAt = Promise.resolve(undefined);
   opening = true;
 }

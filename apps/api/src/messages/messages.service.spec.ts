@@ -249,14 +249,27 @@ describe('reading', () => {
 
   it('counts unread as the other member’s live messages since you last read', async () => {
     const f = fixture();
-    f.conversation.members[1] = { userId: 'ben', lastReadAt: new Date('2026-11-03T10:00:00Z') };
+    f.conversation.members[1] = { userId: 'ben', lastReadAt: new Date('2026-11-03T10:00:00Z'), deliveredAt: new Date('2026-11-03T10:30:00Z') };
     await f.service.unreadCount('ben');
     const pipelines = (f.messages.aggregate as jest.Mock).mock.calls.map(([pipeline]) => pipeline[0].$match);
     expect(pipelines).toContainEqual({
       $or: [{ conversationId: CONV, _id: { $gt: expect.anything() }, createdAt: { $gt: new Date('2026-11-03T10:00:00Z') } }],
       senderId: { $ne: 'ben' },
-      unsentAt: { $exists: false },
     });
+  });
+
+  it('LP-397: "unread" and "not delivered yet" come from the same rows, an unsent message counting only as the second', async () => {
+    const f = fixture();
+    const read = new Date('2026-11-03T10:00:00Z');
+    f.conversation.members[1] = { userId: 'ben', lastReadAt: read, deliveredAt: read };
+    const newest = (row: Record<string, unknown>) => (f.messages.aggregate as jest.Mock).mockResolvedValue([{ _id: CONV, ...row }]);
+    newest({ any: new Date('2026-11-03T10:05:00Z'), kept: new Date('2026-11-03T10:05:00Z') });
+    expect(await f.service.unreadCount('ben')).toBe(1);
+    newest({ any: new Date('2026-11-03T10:05:00Z'), kept: null });
+    expect(await f.service.unreadCount('ben')).toBe(0);
+    // Read before it was: the rows reach further back for what is not delivered, and it stays read.
+    newest({ any: new Date('2026-11-03T09:59:00Z'), kept: new Date('2026-11-03T09:59:00Z') });
+    expect(await f.service.unreadCount('ben')).toBe(0);
   });
 });
 

@@ -123,7 +123,11 @@ feed above, unchanged. With it, `ForYouService` (`apps/api/src/posts/for-you.ser
 - **First page (no cursor)** builds a session. The pool is the newest 400 rows matching the plain
   feed's query, filtered by `PostsService.forYouEligible()` (discoverable author, not excluded or
   hidden, not Not-interested, not reported by the viewer, `readableAuthor()` once per author), first
-  300 kept. **Eligibility is decided before scoring and again for every page.**
+  300 kept. **Eligibility is decided before scoring and again for every page.** The posts to rank are the
+  same for everyone, so they are read once for all viewers and kept in memory until any post is written,
+  30 seconds at most (`kept-pool.ts`, LP-397). It holds 600 (and 200 of people's last week), so a viewer's own,
+  blocked and hidden authors can be left out of it and 400 remain; a viewer who leaves out more gets their
+  own read. Every post shown is read again and checked when it is served, so a kept row never shows anything.
 - **Signals**: only the viewer's own likes, comments (not deleted) and reposts since
   `signalSince(now, resetAt)` (90 days, or a later "Reset recommendations" from #10), at most 500
   of each, joined to the target post's author and `postTopics()`. Interactions with deleted posts
@@ -160,7 +164,9 @@ feed above, unchanged. With it, `ForYouService` (`apps/api/src/posts/for-you.ser
   *Back to the top*.
 - **Budget (Atlas M0)**: a session row is ≈ 300 × (24-byte id + short codes) ≈ 15 KB, one per viewer
   for 30 minutes: 1,000 concurrent viewers ≈ 15 MB. A first page reads ≤ 400 posts, ≤ 1,500 own
-  interaction rows and the pool's like/comment/repost rows; later pages read ≤ 20 posts each.
+  interaction rows and the pool's like/comment/repost rows; later pages read ≤ 20 posts each. The viewer's
+  likes, comments and reposts are one query, the counts on the cards another, and the session is saved once,
+  after the page is made, with how far it got (LP-397): 11 queries, 15 right after a start.
   New indexes: `post_likes (userId, createdAt)` and `post_comments (userId, createdAt)`.
 
 ### For You interests and reset (#10, task D)

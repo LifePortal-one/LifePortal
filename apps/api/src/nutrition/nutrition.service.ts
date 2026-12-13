@@ -404,7 +404,7 @@ export class NutritionService {
     id: string,
     dto: UpdateFoodDto,
   ): Promise<FoodDto> {
-    await this.ensurePrivateSharing(userId);
+    await this.ensurePrivateSharing();
     const existing = await this.findFood(userId, id);
     const servingSize = dto.servingSize ?? existing.servingSize;
     const entryMode = (dto.entryMode ?? existing.entryMode) as
@@ -629,18 +629,17 @@ export class NutritionService {
     } as never) as unknown as Promise<Food & { _id: unknown; image?: Food['image']; toJSON(): unknown }>;
   }
 
-  /** Explicit one-time private baseline, with a per-row marker safe across concurrent requests. */
-  async ensurePrivateSharing(userId: string): Promise<void> {
-    // LP-325: once both have run for an account it is done for good (new rows are created at
-    // version 1), so this process does not ask again on every read.
-    if (this.privateBaselineDone.has(userId)) return;
-    await this.foods.updateMany(
-      { userId, privacyVersion: { $ne: 1 } },
-      { $set: { visibility: 'private', privacyVersion: 1 } },
-    );
-    await this.profiles.updateMany(
-      { userId, privacyVersion: { $ne: 1 } },
-      {
+  /**
+   * Explicit one-time private baseline, with a per-row marker safe across concurrent requests.
+   * LP-397: for every account at once, the first time anybody needs it after a start (new rows are
+   * created at version 1, so it is done for good), where each person's first screen after a start
+   * ran it for them, twice.
+   */
+  async ensurePrivateSharing(): Promise<void> {
+    const old = { userId: { $exists: true }, privacyVersion: { $ne: 1 } };
+    const asked = (this.privateBaseline ??= Promise.all([
+      this.foods.updateMany(old, { $set: { visibility: 'private', privacyVersion: 1 } }),
+      this.profiles.updateMany(old, {
         $set: {
           defaultFoodVisibility: 'private',
           shareMeals: false,
@@ -649,12 +648,16 @@ export class NutritionService {
           shareTargets: false,
           privacyVersion: 1,
         },
-      },
-    );
-    if (this.privateBaselineDone.size >= 50_000) this.privateBaselineDone.clear();
-    this.privateBaselineDone.add(userId);
+      }),
+    ]));
+    try {
+      await asked;
+    } catch (error) {
+      if (this.privateBaseline === asked) this.privateBaseline = undefined;
+      throw error;
+    }
   }
-  private readonly privateBaselineDone = new Set<string>();
+  private privateBaseline?: Promise<unknown>;
 
   // ---------------------------------------------------------------- public foods (sharing)
 
@@ -793,7 +796,7 @@ export class NutritionService {
   async profile(userId: string): Promise<NutritionProfileDto> {
     // LP-325: a screen's widgets each asked for it; one read per GET request, a copy each.
     const found = await perRequest(`nutrition-profile:${userId}`, async () => {
-      await this.ensurePrivateSharing(userId);
+      await this.ensurePrivateSharing();
       // LP-372: a plain read; only an account without a profile costs a write.
       const row =
         (await this.profiles.findOne({ userId })) ??

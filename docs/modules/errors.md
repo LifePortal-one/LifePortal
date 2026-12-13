@@ -78,6 +78,16 @@ PATCH, DELETE) shares nothing, so it always sees its own changes; a failed read 
 wraps the access check, the food profile, targets, weigh-ins, one day's meals, followed meal plans,
 the Health connection's day, the training profile, the training streak and lift progress: the
 widgets and cards of one screen each asked for these again (`GET /social/me` 92 queries → 50 on
-the store demo data). The food privacy baseline (`ensurePrivateSharing`) runs once per account
-per server process, since rows are created already at version 1.
+the store demo data). The food privacy baseline (`ensurePrivateSharing`) runs once for all accounts
+per server process (LP-397), since rows are created already at version 1.
+
+**One read on Home (LP-397).** A person's connections (`SocialGraphService.mine()`), their conversations,
+the newest message in each, and the public facts of the profiles on screen are each read once per GET, and
+every function that asked its own question picks from those rows. The rows are shared: never change them.
+
+**Kept between requests.** `common/keep-in-memory.ts` says whether a process may keep things for a moment;
+it is off in tests (`KEEP_IN_MEMORY=true` turns it on), which change rows straight in the database. What is
+kept: what decides an account's access (15 s, `access/kept-accounts.ts`) and the posts For You ranks (30 s,
+`posts/kept-pool.ts`). Both are dropped by the schema's own hooks after **every** write made through Mongoose
+(`common/watch-writes.ts`). A write straight to the `users` collection must call `keptAccounts.forget()`.
 

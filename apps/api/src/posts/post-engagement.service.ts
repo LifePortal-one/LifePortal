@@ -5,7 +5,7 @@ import {
   OnModuleInit,
 } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { Model, isValidObjectId } from 'mongoose';
+import { Model, type PipelineStage, isValidObjectId } from 'mongoose';
 import {
   COMMENTS_MORE,
   COMMENTS_PAGE_MAX,
@@ -89,6 +89,15 @@ PostCommentLikeSchema.index({ userId: 1 });
 const LIKE_WINDOW_MS = 15 * 60_000;
 const COMMENT_WINDOW_MS = 2 * 60_000;
 
+/** One thing somebody did that Activity shows, as `activity()` reads it. */
+interface Happened {
+  kind: 'postLike' | 'postComment' | 'commentReply' | 'postRepost' | 'commentLike';
+  userId: string;
+  postId: string;
+  commentId?: string;
+  createdAt: Date;
+}
+
 @Injectable()
 export class PostEngagementService implements OnModuleInit {
   constructor(
@@ -122,7 +131,7 @@ export class PostEngagementService implements OnModuleInit {
     // Grouped per comment: a burst of likes on one comment is one notification.
     this.notifications.register({ type: 'commentLike', windowMs: LIKE_WINDOW_MS, ...common, collapseKey: (event: { targetId: string; commentId?: string }) => event.commentId ?? event.targetId });
     this.notifications.registerActivitySource({
-      rows: (userId, since, before, limit) => this.activity(userId, since, before, limit),
+      rows: (userId, since, before, limit, named) => this.activity(userId, since, before, limit, named),
     });
   }
   /** Likes, live comments and reposts by others on the owner's posts. Blocks are filtered by the caller. */
@@ -131,81 +140,60 @@ export class PostEngagementService implements OnModuleInit {
     since: Date,
     before: Date | undefined,
     limit: number,
+    named = true,
   ): Promise<ActivityRow[]> {
-    const titles = await this.posts.ownTitles(userId);
-    const commentLikes = await this.commentLikeRows(userId, since, before, limit);
-    if (!titles.size) return commentLikes;
-    const filter = {
-      postId: { $in: [...titles.keys()] },
-      userId: { $ne: userId },
-      createdAt: { $gte: since, ...(before ? { $lt: before } : {}) },
-    };
-    const [likes, comments, reposts] = await Promise.all([
-      this.likes.find(filter).sort({ createdAt: -1 }).limit(limit).lean(),
-      this.comments
-        .find({ ...filter, deleted: false })
-        .sort({ createdAt: -1 })
-        .limit(limit)
-        .lean(),
-      this.posts.repostRows([...titles.keys()], userId, since, before, limit),
+    // LP-397: their posts and comments, then everything others did to them in one read (it was
+    // seven, and two more for the names). Each kind keeps its own limit, newest first.
+    const [titles, own] = await Promise.all([
+      this.posts.ownTitles(userId),
+      this.comments.find({ userId, deleted: false }).sort({ _id: -1 }).limit(1000).select('_id postId').lean(),
     ]);
-    const replies = await this.comments
-      .find({ parentUserId: userId, userId: { $ne: userId }, deleted: false, createdAt: filter.createdAt })
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .lean();
-    const names = await this.social.displayNames([
-      ...likes.map((row) => row.userId),
-      ...comments.map((row) => row.userId),
-      ...replies.map((row) => row.userId),
-      ...reposts.map((row) => row.userId),
-    ]);
-    const row = (
-      type: 'postLike' | 'postComment' | 'postRepost' | 'commentReply',
-      r: { postId: string; userId: string; createdAt: Date; _id?: unknown },
-    ): ActivityRow => ({
-      type,
-      actorId: r.userId,
-      actorName: names.get(r.userId) ?? 'Former member',
-      targetId: r.postId,
-      url: type === 'postComment' || type === 'commentReply' ? `/posts/${r.postId}?comment=${String(r._id)}` : `/posts/${r.postId}`,
-      postTitle: titles.get(r.postId),
-      createdAt: r.createdAt,
-    });
-    return [
-      ...commentLikes,
-      ...likes.map((r) => row('postLike', r)),
-      ...comments.map((r) => row('postComment', r)),
-      // A reply under my own post is already there as a comment; these are replies elsewhere.
-      ...replies.filter((r) => !titles.has(r.postId)).map((r) => row('commentReply', r)),
-      ...reposts.map((r) =>
-        row('postRepost', { postId: r.repostOf!, userId: r.userId, createdAt: r.createdAt }),
-      ),
-    ];
-  }
-  /**
-   * Likes by others on the person's own recent comments, one Activity item per comment. The row's
-   * target is the comment, so likes group per comment; it carries no post title (the post may be
-   * someone else's).
-   */
-  private async commentLikeRows(userId: string, since: Date, before: Date | undefined, limit: number): Promise<ActivityRow[]> {
-    const own = await this.comments.find({ userId, deleted: false }).sort({ _id: -1 }).limit(1000).select('_id postId').lean();
-    if (!own.length) return [];
     const postOf = new Map(own.map((row) => [String(row._id), row.postId]));
-    const rows = await this.commentLikes
-      .find({ commentId: { $in: [...postOf.keys()] }, userId: { $ne: userId }, createdAt: { $gte: since, ...(before ? { $lt: before } : {}) } })
-      .sort({ createdAt: -1 })
-      .limit(limit)
-      .lean();
-    const names = await this.social.displayNames(rows.map((row) => row.userId));
-    return rows.map((row) => ({
-      type: 'commentLike' as const,
-      actorId: row.userId,
-      actorName: names.get(row.userId) ?? 'Former member',
-      targetId: row.commentId,
-      url: `/posts/${postOf.get(row.commentId) ?? row.postId}?comment=${row.commentId}`,
-      createdAt: row.createdAt,
-    }));
+    const mine = [...titles.keys()];
+    const when = { $gte: since, ...(before ? { $lt: before } : {}) };
+    const others = { userId: { $ne: userId }, createdAt: when };
+    const part = (kind: Happened['kind'], match: Record<string, unknown>, fields: Record<string, unknown>): PipelineStage.FacetPipelineStage[] => [
+      { $match: match },
+      { $sort: { createdAt: -1 } },
+      { $limit: limit },
+      { $project: { _id: 0, kind: { $literal: kind }, userId: 1, createdAt: 1, ...fields } },
+    ];
+    const reposts = this.posts.repostsOf(mine);
+    const rows = await this.likes.aggregate<Happened>([
+      ...part('postLike', { postId: { $in: mine }, ...others }, { postId: 1 }),
+      {
+        $unionWith: {
+          coll: this.comments.collection.name,
+          pipeline: part('postComment', { postId: { $in: mine }, deleted: false, ...others }, { postId: 1, commentId: { $toString: '$_id' } }),
+        },
+      },
+      {
+        $unionWith: {
+          coll: this.comments.collection.name,
+          pipeline: part('commentReply', { parentUserId: userId, deleted: false, ...others }, { postId: 1, commentId: { $toString: '$_id' } }),
+        },
+      },
+      { $unionWith: { coll: reposts.coll, pipeline: part('postRepost', { ...reposts.match, ...others }, { postId: '$repostOf' }) } },
+      {
+        $unionWith: {
+          coll: this.commentLikes.collection.name,
+          pipeline: part('commentLike', { commentId: { $in: [...postOf.keys()] }, ...others }, { postId: 1, commentId: 1 }),
+        },
+      },
+    ]);
+    const names = named && rows.length ? await this.social.displayNames(rows.map((row) => row.userId)) : new Map<string, string>();
+    return rows.flatMap((row): ActivityRow[] => {
+      // A reply under my own post is already there as a comment; these are replies elsewhere.
+      if (row.kind === 'commentReply' && titles.has(row.postId)) return [];
+      const common = { type: row.kind, actorId: row.userId, actorName: names.get(row.userId) ?? 'Former member', createdAt: row.createdAt };
+      // Likes group per comment, so that row's target is the comment; it carries no post title (the
+      // post may be someone else's).
+      if (row.kind === 'commentLike')
+        return [{ ...common, targetId: row.commentId!, url: `/posts/${postOf.get(row.commentId!) ?? row.postId}?comment=${row.commentId}` }];
+      return [
+        { ...common, targetId: row.postId, url: row.commentId ? `/posts/${row.postId}?comment=${row.commentId}` : `/posts/${row.postId}`, postTitle: titles.get(row.postId) },
+      ];
+    });
   }
 
   /** Tells the post's owner. Not awaited by callers, and never throws. */
@@ -227,21 +215,12 @@ export class PostEngagementService implements OnModuleInit {
       ...(post.title ? { postTitle: post.title } : {}),
     });
   }
-  private async counts(
-    userId: string,
-    postId: string,
-  ): Promise<PostEngagement> {
-    const [likeCount, commentCount, liked, reposts] = await Promise.all([
-      this.likes.countDocuments({ postId }),
-      this.comments.countDocuments({ postId, deleted: false }),
-      this.likes.exists({ postId, userId }),
-      this.posts.repostState(userId, postId),
-    ]);
-    return { likeCount, commentCount, liked: !!liked, ...reposts };
+  private async counts(userId: string, postId: string): Promise<PostEngagement> {
+    return (await this.countsOf(userId, [postId])).get(postId)!;
   }
   /**
    * LP-156: every card on a feed page asked for its own counts (about 20 queries each, a dozen at
-   * once at app start). The page now carries them, counted together in five queries. Only for posts
+   * once at app start). The page now carries them, counted together in one query (LP-397). Only for posts
    * the page already let this viewer read.
    */
   async attach(userId: string, page: PostPage): Promise<PostPage> {
@@ -252,25 +231,34 @@ export class PostEngagementService implements OnModuleInit {
   }
   private async countsOf(userId: string, ids: string[]): Promise<Map<string, PostEngagement>> {
     if (!ids.length) return new Map();
-    const [likes, comments, mine, reposts] = await Promise.all([
-      this.likes.aggregate<{ _id: string; n: number }>([{ $match: { postId: { $in: ids } } }, { $group: { _id: '$postId', n: { $sum: 1 } } }]),
-      this.comments.aggregate<{ _id: string; n: number }>([{ $match: { postId: { $in: ids }, deleted: false } }, { $group: { _id: '$postId', n: { $sum: 1 } } }]),
-      this.likes.find({ postId: { $in: ids }, userId }).select('postId').lean(),
-      this.posts.repostStates(userId, ids),
+    type Count = { of: 'likes' | 'comments' | 'reposts'; postId: string; n: number; mine: boolean };
+    const count = (of: Count['of'], match: Record<string, unknown>, post: string): PipelineStage.FacetPipelineStage[] => [
+      { $match: match },
+      { $group: { _id: post, n: { $sum: 1 }, mine: { $max: { $eq: ['$userId', userId] } } } },
+      { $project: { _id: 0, of: { $literal: of }, postId: '$_id', n: 1, mine: 1 } },
+    ];
+    const reposts = this.posts.repostsOf(ids);
+    const rows = await this.likes.aggregate<Count>([
+      ...count('likes', { postId: { $in: ids } }, '$postId'),
+      { $unionWith: { coll: this.comments.collection.name, pipeline: count('comments', { postId: { $in: ids }, deleted: false }, '$postId') } },
+      { $unionWith: { coll: reposts.coll, pipeline: count('reposts', reposts.match, '$repostOf') } },
     ]);
-    const likeCount = new Map(likes.map((row) => [row._id, row.n]));
-    const commentCount = new Map(comments.map((row) => [row._id, row.n]));
-    const liked = new Set(mine.map((row) => row.postId));
+    const found = new Map(rows.map((row) => [`${row.of}:${row.postId}`, row]));
     return new Map(
-      ids.map((id) => [
-        id,
-        {
-          likeCount: likeCount.get(id) ?? 0,
-          commentCount: commentCount.get(id) ?? 0,
-          liked: liked.has(id),
-          ...(reposts.get(id) ?? { repostCount: 0, reposted: false }),
-        },
-      ]),
+      ids.map((id) => {
+        const likes = found.get(`likes:${id}`);
+        const reposted = found.get(`reposts:${id}`);
+        return [
+          id,
+          {
+            likeCount: likes?.n ?? 0,
+            commentCount: found.get(`comments:${id}`)?.n ?? 0,
+            liked: !!likes?.mine,
+            repostCount: reposted?.n ?? 0,
+            reposted: !!reposted?.mine,
+          },
+        ];
+      }),
     );
   }
   /**

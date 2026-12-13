@@ -17,6 +17,7 @@ import {
   transitionAllowed,
 } from '@life-portal/shared-domain';
 import { baseSchemaOptions } from '../common/mongoose';
+import { perRequest } from '../common/request-memo';
 @Schema({ ...baseSchemaOptions, collection: 'social_connections' })
 class SocialConnection {
   @Prop({ required: true, unique: true }) pair!: string;
@@ -36,6 +37,8 @@ class SocialConnection {
   updatedAt!: Date;
 }
 const ConnectionSchema = SchemaFactory.createForClass(SocialConnection);
+/** The other person of a row that is `userId`'s. */
+const otherIn = (userId: string) => (row: { lowId: string; highId: string }) => (row.lowId === userId ? row.highId : row.lowId);
 @Injectable()
 export class SocialGraphService {
   constructor(
@@ -45,45 +48,41 @@ export class SocialGraphService {
   async between(a: string, b: string) {
     return this.connections.findOne({ pair: connectionPair(a, b) }).lean();
   }
+  /**
+   * LP-397: every connection of a person, read once per GET request. Opening Home asked for them
+   * five times, each with its own filter (requests, friends, blocks, the bell); the functions
+   * below now pick from these rows. They are a person's friends, requests and blocks: small rows,
+   * and few. Shared, so never changed.
+   */
+  private mine(userId: string) {
+    return perRequest(`connections:${userId}`, async () =>
+      this.connections.find({ $or: [{ lowId: userId }, { highId: userId }] }).batchSize(1000).lean(),
+    );
+  }
   /** LP-373: `between()` for many people at once, by the other person's id, in one read. */
   async betweenMany(userId: string, otherIds: string[]) {
-    const ids = [...new Set(otherIds)].filter((id) => id && id !== userId);
-    if (!ids.length) return new Map<string, NonNullable<Awaited<ReturnType<SocialGraphService['between']>>>>();
-    const rows = await this.connections.find({ pair: { $in: ids.map((id) => connectionPair(userId, id)) } }).lean();
-    return new Map(rows.map((row) => [row.lowId === userId ? row.highId : row.lowId, row]));
+    const ids = new Set(otherIds.filter((id) => id && id !== userId));
+    if (!ids.size) return new Map<string, NonNullable<Awaited<ReturnType<SocialGraphService['between']>>>>();
+    const other = otherIn(userId);
+    return new Map((await this.mine(userId)).filter((row) => ids.has(other(row))).map((row) => [other(row), row]));
   }
   async blockedUserIds(userId: string): Promise<string[]> {
-    const rows = await this.connections
-      .find({
-        $or: [{ lowId: userId }, { highId: userId }],
-        'blockedBy.0': { $exists: true },
-      })
-      .select('lowId highId')
-      .lean();
-    return rows.map((row) => (row.lowId === userId ? row.highId : row.lowId));
+    return (await this.mine(userId)).filter((row) => row.blockedBy?.length).map(otherIn(userId));
   }
   /**
    * Authors a viewer never sees in For You: anyone blocked in either direction, and anyone the
    * viewer muted.
    */
   async hiddenAuthorIds(userId: string): Promise<string[]> {
-    const rows = await this.connections
-      .find({
-        $and: [
-          { $or: [{ lowId: userId }, { highId: userId }] },
-          { $or: [{ 'blockedBy.0': { $exists: true } }, { mutedBy: userId }] },
-        ],
-      })
-      .select('lowId highId')
-      .lean();
-    return rows.map((row) => (row.lowId === userId ? row.highId : row.lowId));
+    return (await this.mine(userId)).filter((row) => row.blockedBy?.length || row.mutedBy?.includes(userId)).map(otherIn(userId));
   }
   async isBlocked(a: string, b: string) {
     return !!(await this.between(a, b))?.blockedBy.length;
   }
   async wallAuthorIds(userId: string): Promise<string[]> {
-    const rows = await this.connections.find({ $or: [{ lowId: userId }, { highId: userId }], state: 'accepted', 'blockedBy.0': { $exists: false }, mutedBy: { $ne: userId } }).select('lowId highId').lean();
-    return rows.map((row) => row.lowId === userId ? row.highId : row.lowId);
+    return (await this.mine(userId))
+      .filter((row) => row.state === 'accepted' && !row.blockedBy?.length && !row.mutedBy?.includes(userId))
+      .map(otherIn(userId));
   }
   /**
    * Connection events addressed to `userId` for Activity: incoming pending requests (by
@@ -91,24 +90,17 @@ export class SocialGraphService {
    * never appear.
    */
   async activity(userId: string, since: Date, before: Date | undefined, limit: number) {
-    const range = (field: string) => ({
-      [field]: { $gte: since, ...(before ? { $lt: before } : {}) },
-    });
-    const mine = { $or: [{ lowId: userId }, { highId: userId }], 'blockedBy.0': { $exists: false } };
-    const [incoming, accepted] = await Promise.all([
-      this.connections
-        .find({ ...mine, state: 'pending', requestedBy: { $ne: userId }, ...range('updatedAt') })
-        .sort({ updatedAt: -1 })
-        .limit(limit)
-        .lean(),
-      this.connections
-        .find({ ...mine, state: 'accepted', requestedBy: userId, ...range('acceptedAt') })
-        .sort({ acceptedAt: -1 })
-        .limit(limit)
-        .lean(),
-    ]);
-    const other = (row: { lowId: string; highId: string }) =>
-      row.lowId === userId ? row.highId : row.lowId;
+    const within = (at?: Date) => !!at && at >= since && (!before || at < before);
+    const open = (await this.mine(userId)).filter((row) => !row.blockedBy?.length);
+    const incoming = open
+      .filter((row) => row.state === 'pending' && row.requestedBy !== userId && within(row.updatedAt))
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime())
+      .slice(0, limit);
+    const accepted = open
+      .filter((row) => row.state === 'accepted' && row.requestedBy === userId && within(row.acceptedAt))
+      .sort((a, b) => b.acceptedAt!.getTime() - a.acceptedAt!.getTime())
+      .slice(0, limit);
+    const other = otherIn(userId);
     return [
       ...incoming.map((row) => ({
         kind: 'incoming' as const,
@@ -139,11 +131,14 @@ export class SocialGraphService {
   }
   /** Accepted, unblocked friendships: the count on your own profile. */
   async friendCount(userId: string): Promise<number> {
-    return this.connections.countDocuments({
-      $or: [{ lowId: userId }, { highId: userId }],
-      state: 'accepted',
-      'blockedBy.0': { $exists: false },
-    });
+    return (await this.mine(userId)).filter((row) => row.state === 'accepted' && !row.blockedBy?.length).length;
+  }
+  /** The newest 21 incoming requests, as `list()` answers them, from the rows already read. */
+  async incoming(userId: string) {
+    return (await this.mine(userId))
+      .filter((row) => row.state === 'pending' && row.requestedBy !== userId && !row.blockedBy?.length)
+      .sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime() || String(a._id).localeCompare(String(b._id)))
+      .slice(0, 21);
   }
   async list(userId: string, kind: ConnectionList, skip: number) {
     const filter: Record<string, unknown> =

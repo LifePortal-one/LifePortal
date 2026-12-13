@@ -612,6 +612,10 @@ issue on #25.
   order: a retry first, then an open workout, a taken id, the plan.
 - **Progress is loaded only for exercises with a set in the workout shown**: only a set can hold a
   mark. The recap and its ranks use the progress the workout itself was read with.
+- **A read that already has the lifts answers for fewer** (LP-397): when Home's Training card has read the
+  history of the last two weeks' lifts in the same request, the open workout's records and "last time" come
+  from it (`ProgressService.readBefore()`, `previousFrom()`), as the portal's frame does. Elsewhere the open
+  workout still asks for last time's sets alone, so logging a set does not read every lift's history.
 - **`summary()` is one read for both readers** (`figures()`, once per GET): for a portal the imported
   workouts drop out in memory, so "never imported" (LP-291) is decided from the same rows.
 - **The web puts a write's answer on screen** (`lib/training-after-write.ts`) and the device's copy,

@@ -3,7 +3,7 @@ import { BadRequestException, Inject, Injectable, Optional } from '@nestjs/commo
 import { SocialService } from '../social/social.module';
 import { InjectModel } from '@nestjs/mongoose';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
-import { Model, Types } from 'mongoose';
+import { Model, type PipelineStage, Types } from 'mongoose';
 import type { FeedPreferences, FoodPost, ForYouReason, PostPage } from '@life-portal/shared-types';
 import {
   FOR_YOU_CONFIG,
@@ -22,6 +22,7 @@ import {
 } from '@life-portal/shared-domain';
 import { AccessService } from '../access/access.module';
 import { PostCommentRecord, PostLikeRecord } from './post-engagement.service';
+import { KeptPool } from './kept-pool';
 import { PostsService } from './posts.service';
 import { FeedPreferencesRecord, FoodPostRecord, ForYouSessionRecord } from './posts.schemas';
 import type { ForYouDto } from './posts.dto';
@@ -40,8 +41,19 @@ const PEOPLE_SCAN = 100;
 const RANKING_FIELDS =
   'userId audience deleted heldAt repostOf createdAt caption publication.kind publication.items.amount publication.items.unit '
   + ['energyKcal', 'proteinMg', 'carbMg', 'fatMg', 'sugarMg', 'fibreMg'].map((fact) => `publication.items.${fact}Per100`).join(' ');
+/**
+ * How many more the pool kept for everyone has, for the authors one viewer leaves out of it. Past
+ * it that viewer's own rows are read.
+ */
+const POOL_MARGIN = 200;
+const PEOPLE_MARGIN = 100;
 /** At most this many of each kind of the viewer's own interactions are read. */
 const SIGNAL_LIMIT = 500;
+
+/** A post For You can rank, with its topics worked out once. */
+type PoolRow = PostRow & { topicIds: string[] };
+
+const withTopics = (row: PostRow): PoolRow => ({ ...row, topicIds: postTopics({ caption: row.caption, publication: row.publication }).map((topic) => topic.id) });
 
 /** From #10: chosen interests as post topics, and the "Reset recommendations" time. */
 export interface ForYouPreferences {
@@ -80,12 +92,18 @@ export class ForYouService {
     await this.feed.forYouGate(userId);
     if (!query.cursor) {
       const { session, ...known } = await this.build(userId, now);
-      return this.serve(userId, session, 0, known);
+      const { page, served } = await this.serve(userId, session, 0, known);
+      // LP-397: saved once, with how far the first page got, where it was saved and then changed.
+      await this.save({ ...session, served });
+      return page;
     }
     const cursor = this.decode(query.cursor);
     const session = await this.sessions.findOne({ userId, seed: cursor.seed }).lean();
     if (!session || session.expiresAt.getTime() <= now.getTime()) return { posts: [], expired: true };
-    return this.serve(userId, session, cursor.offset);
+    const { page, served } = await this.serve(userId, session, cursor.offset);
+    // Remember how far they got, for the next refresh.
+    await this.sessions.updateOne({ userId, seed: session.seed }, { $max: { served } });
+    return page;
   }
 
   /** Chosen interests (#10) as post topics, and the reset time, for ranking. */
@@ -143,39 +161,19 @@ export class ForYouService {
     // Spec 041: pages publish on a schedule and would push people's posts out of the newest
     // rows, so people's recent posts are read on their own and always belong to the pool.
     const pageIds = new Set(pages);
-    const [rows, peopleRows] = await Promise.all([
-      this.posts
-        .find(this.feed.forYouQuery(filter.excluded))
-        .sort({ createdAt: -1, _id: -1 })
-        .limit(POOL_SCAN)
-        .batchSize(POOL_SCAN)
-        .select(RANKING_FIELDS)
-        .lean<PostRow[]>(),
-      pageIds.size
-        ? this.posts
-            .find({
-              ...this.feed.forYouQuery([...filter.excluded, ...pageIds]),
-              createdAt: { $gte: new Date(now.getTime() - FOR_YOU_CONFIG.peopleFirstHours * 60 * 60 * 1000) },
-            })
-            .sort({ createdAt: -1, _id: -1 })
-            .limit(PEOPLE_SCAN)
-            .batchSize(PEOPLE_SCAN)
-            .select(RANKING_FIELDS)
-            .lean<PostRow[]>()
-        : ([] as PostRow[]),
-    ]);
-    const known = new Set(peopleRows.map((row) => String(row._id)));
-    const merged = [...peopleRows, ...rows.filter((row) => !known.has(String(row._id)))];
-    const pool = (await this.feed.forYouEligible(userId, merged, filter)).slice(0, FOR_YOU_CONFIG.sessionSize);
+    const merged = await this.pool(filter.excluded, pageIds, now);
+    const reported = await this.feed.reportedAmong(userId, merged.map((row) => String(row._id)));
+    const eligible = new Set((await this.feed.forYouEligible(userId, merged, filter, reported)).map((row) => String(row._id)));
+    const pool = merged.filter((row) => eligible.has(String(row._id))).slice(0, FOR_YOU_CONFIG.sessionSize);
     const [interactions, engaged] = await Promise.all([
-      this.interactions(userId, signalSince(now.toISOString(), preferences.resetAt)),
+      this.interactions(userId, signalSince(now.toISOString(), preferences.resetAt), merged),
       this.engagedMembers(pool, userId, filter.graphHidden),
     ]);
     const candidates: RankCandidate[] = pool.map((row) => ({
       id: String(row._id),
       authorId: row.userId,
       createdAt: row.createdAt.toISOString(),
-      topicIds: postTopics({ caption: row.caption, publication: row.publication }).map((topic) => topic.id),
+      topicIds: row.topicIds,
       engagedMembers: engaged.get(String(row._id)) ?? 0,
       fromPerson: !pageIds.has(row.userId),
     }));
@@ -204,9 +202,16 @@ export class ForYouService {
       seen,
       expiresAt: new Date(now.getTime() + FOR_YOU_SESSION_MS),
     };
-    // One row per viewer: a new first page replaces the last session, in one step. Deleting and
-    // then inserting let two first pages at once (the feed and a pull to refresh) both insert, and
-    // the second hit the unique index: a 500 seen in production.
+    return { session, filter, interests: preferences.interests, reported };
+  }
+
+  /**
+   * One row per viewer: a new first page replaces the last session, in one step. Deleting and then
+   * inserting let two first pages at once (the feed and a pull to refresh) both insert, and the
+   * second hit the unique index: a 500 seen in production.
+   */
+  private async save(session: { userId: string; seed: string; entries: RankedEntry[]; served: number; [field: string]: unknown }): Promise<void> {
+    const { userId } = session;
     try {
       await this.sessions.replaceOne({ userId }, session, { upsert: true });
     } catch (error) {
@@ -214,48 +219,79 @@ export class ForYouService {
       if ((error as { code?: number }).code !== 11000) throw error;
       await this.sessions.replaceOne({ userId }, session);
     }
-    return { session, filter, interests: preferences.interests };
+  }
+
+  private readonly kept = new KeptPool<{ rows: PoolRow[]; people: PoolRow[] }>();
+
+  /**
+   * The posts one viewer's session is ranked from, newest first, without the authors in
+   * `excluded`: people's from the last week first, then the newest of everybody's. Taken from the
+   * pool kept for everyone (`kept-pool.ts`), which has a margin for what a viewer leaves out; one
+   * who leaves out more than that gets their own read, so the answer is always the same.
+   */
+  private async pool(excluded: string[], pageIds: ReadonlySet<string>, now: Date): Promise<PoolRow[]> {
+    const shared = await this.kept.get(() => this.readPool([], pageIds, now, POOL_SCAN + POOL_MARGIN, PEOPLE_SCAN + PEOPLE_MARGIN));
+    const out = new Set(excluded);
+    const rows = shared.rows.filter((row) => !out.has(row.userId));
+    const people = shared.people.filter((row) => !out.has(row.userId));
+    const enough =
+      (rows.length >= POOL_SCAN || shared.rows.length < POOL_SCAN + POOL_MARGIN) &&
+      (people.length >= PEOPLE_SCAN || shared.people.length < PEOPLE_SCAN + PEOPLE_MARGIN);
+    const own = enough ? { rows: rows.slice(0, POOL_SCAN), people: people.slice(0, PEOPLE_SCAN) } : await this.readPool(excluded, pageIds, now, POOL_SCAN, PEOPLE_SCAN);
+    const known = new Set(own.people.map((row) => String(row._id)));
+    return [...own.people, ...own.rows.filter((row) => !known.has(String(row._id)))];
+  }
+
+  private async readPool(excluded: string[], pageIds: ReadonlySet<string>, now: Date, limit: number, peopleLimit: number) {
+    const newest = (query: Record<string, unknown>, count: number) =>
+      this.posts.find(query).sort({ createdAt: -1, _id: -1 }).limit(count).batchSize(count).select(RANKING_FIELDS).lean<PostRow[]>();
+    const [rows, people] = await Promise.all([
+      newest(this.feed.forYouQuery(excluded), limit),
+      pageIds.size
+        ? newest(
+            {
+              ...this.feed.forYouQuery([...excluded, ...pageIds]),
+              createdAt: { $gte: new Date(now.getTime() - FOR_YOU_CONFIG.peopleFirstHours * 60 * 60 * 1000) },
+            },
+            peopleLimit,
+          )
+        : ([] as PostRow[]),
+    ]);
+    return { rows: rows.map(withTopics), people: people.map(withTopics) };
   }
 
   /**
    * The viewer's own likes, comments and reposts since `since`, each with the post's author and
    * topics. Interactions with posts now deleted are dropped. Never imports, food logs or health.
+   * `known`: posts already read for ranking, so only the others are looked up (LP-397).
    */
-  async interactions(userId: string, since: string): Promise<ViewerInteraction[]> {
+  async interactions(userId: string, since: string, known: readonly PoolRow[] = []): Promise<ViewerInteraction[]> {
     const after = { $gte: new Date(since) };
-    const [likes, comments, reposts] = await Promise.all([
-      this.likes.find({ userId, createdAt: after }).sort({ createdAt: -1 }).limit(SIGNAL_LIMIT).select('postId createdAt').lean(),
-      this.comments
-        .find({ userId, deleted: { $ne: true }, createdAt: after })
-        .sort({ createdAt: -1 })
-        .limit(SIGNAL_LIMIT)
-        .select('postId createdAt')
-        .lean(),
-      this.posts
-        .find({ userId, repostOf: { $exists: true }, deleted: { $ne: true }, createdAt: after })
-        .sort({ createdAt: -1 })
-        .limit(SIGNAL_LIMIT)
-        .select('repostOf createdAt')
-        .lean(),
-    ]);
-    const raw = [
-      ...likes.map((row) => ({ postId: row.postId, at: (row as { createdAt: Date }).createdAt, kind: 'like' as const })),
-      ...comments.map((row) => ({ postId: row.postId, at: (row as { createdAt: Date }).createdAt, kind: 'comment' as const })),
-      ...reposts.map((row) => ({ postId: row.repostOf as string, at: row.createdAt, kind: 'repost' as const })),
+    const part = (kind: ViewerInteraction['kind'], match: Record<string, unknown>, postId: string): PipelineStage.FacetPipelineStage[] => [
+      { $match: match },
+      { $sort: { createdAt: -1 } },
+      { $limit: SIGNAL_LIMIT },
+      { $project: { _id: 0, kind: { $literal: kind }, postId, at: '$createdAt' } },
     ];
-    const ids = [...new Set(raw.map((item) => item.postId))].filter((id) => Types.ObjectId.isValid(id));
+    const raw = await this.likes.aggregate<{ postId: string; at: Date; kind: ViewerInteraction['kind'] }>([
+      ...part('like', { userId, createdAt: after }, '$postId'),
+      { $unionWith: { coll: this.comments.collection.name, pipeline: part('comment', { userId, deleted: { $ne: true }, createdAt: after }, '$postId') } },
+      {
+        $unionWith: {
+          coll: this.posts.collection.name,
+          pipeline: part('repost', { userId, repostOf: { $exists: true }, deleted: { $ne: true }, createdAt: after }, '$repostOf'),
+        },
+      },
+    ]);
+    const byId = new Map(known.map((row) => [String(row._id), { authorId: row.userId, topicIds: row.topicIds }]));
+    const ids = [...new Set(raw.map((item) => item.postId))].filter((id) => !byId.has(id) && Types.ObjectId.isValid(id));
     const targets: PostRow[] = ids.length
       ? await this.posts
           .find({ _id: { $in: ids }, deleted: { $ne: true }, ...ORIGINAL })
-          .select('userId caption publication')
-          .lean()
+          .select(RANKING_FIELDS)
+          .lean<PostRow[]>()
       : [];
-    const byId = new Map(
-      targets.map((row) => [
-        String(row._id),
-        { authorId: row.userId, topicIds: postTopics({ caption: row.caption, publication: row.publication }).map((t) => t.id) },
-      ]),
-    );
+    for (const row of targets) byId.set(String(row._id), { authorId: row.userId, topicIds: withTopics(row).topicIds });
     return raw.flatMap((item) => {
       const target = byId.get(item.postId);
       return target ? [{ postId: item.postId, kind: item.kind, at: item.at.toISOString(), ...target }] : [];
@@ -309,8 +345,8 @@ export class ForYouService {
     session: { seed: string; entries: RankedEntry[] },
     offset: number,
     /** LP-373: what building the session just read, so a first page does not read it again. */
-    known?: { filter: Awaited<ReturnType<PostsService['forYouFilter']>>; interests: string[] },
-  ): Promise<PostPage> {
+    known?: { filter: Awaited<ReturnType<PostsService['forYouFilter']>>; interests: string[]; reported: Set<string> },
+  ): Promise<{ page: PostPage; served: number }> {
     const pageSize = FOR_YOU_CONFIG.pageSize;
     const posts: FoodPost[] = [];
     const [filter, interests] = known
@@ -324,7 +360,7 @@ export class ForYouService {
       const rows: PostRow[] = await this.posts
         .find({ _id: { $in: chunk.map((entry) => entry.postId) }, deleted: { $ne: true }, ...ORIGINAL })
         .lean();
-      const eligible = await this.feed.forYouEligible(userId, rows, filter);
+      const eligible = await this.feed.forYouEligible(userId, rows, filter, known?.reported);
       // LP-156: built together, then taken in the ranked order. `forYouEligible` just left out the
       // viewer's reports: no second query per card.
       const cards = await this.feed.forYouCards(userId, eligible, authorFacts);
@@ -336,11 +372,9 @@ export class ForYouService {
         if (posts.length === pageSize) break;
       }
     }
-    // Remember how far they got, for the next refresh.
-    await this.sessions.updateOne({ userId, seed: session.seed }, { $max: { served: index } });
     return {
-      posts,
-      ...(index < session.entries.length ? { nextCursor: this.encode({ seed: session.seed, offset: index }) } : {}),
+      page: { posts, ...(index < session.entries.length ? { nextCursor: this.encode({ seed: session.seed, offset: index }) } : {}) },
+      served: index,
     };
   }
 

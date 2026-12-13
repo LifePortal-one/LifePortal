@@ -45,7 +45,10 @@ random `jti`, so no two refresh tokens are alike.
 token on data routes. It also checks that the token's session is still live. A live answer is
 kept in memory for 30 seconds (`auth/live-sessions.ts`, LP-372) and forgotten by everything that ends
 a session, so a screen's requests ask the database once. **Code that ends a session must call
-`liveSessions.forget(userId)` after its write.** That makes logout, "sign out everywhere" and a password change take effect
+`liveSessions.forget(userId)` after its write.** What the account may use (its group, switches, a suspension,
+a page switched off) is kept for 15 seconds the same way (`access/kept-accounts.ts`, LP-397), and dropped by
+any write to `users` made through Mongoose; code that writes that collection directly must call
+`keptAccounts.forget(userId)`. That makes logout, "sign out everywhere" and a password change take effect
 immediately, not when the 15-minute access token runs out. A token without `sid` predates
 sessions and is refused.
 

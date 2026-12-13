@@ -83,18 +83,19 @@ describe('copyOf', () => {
 });
 
 describe('the private-sharing baseline', () => {
-  it('runs once per account in a process, not on every read', async () => {
+  it('runs once for everyone in a process, however many ask at once (LP-397)', async () => {
     const foods = { updateMany: jest.fn().mockResolvedValue({}) };
     const profiles = { updateMany: jest.fn().mockResolvedValue({}) };
     const service = new NutritionService(
       {} as never, {} as never, foods as never, {} as never, {} as never, profiles as never,
       {} as never, {} as never, {} as never, {} as never, {} as never,
     );
-    await service.ensurePrivateSharing('u1');
-    await service.ensurePrivateSharing('u1');
-    await service.ensurePrivateSharing('u2');
-    expect(foods.updateMany).toHaveBeenCalledTimes(2);
-    expect(profiles.updateMany).toHaveBeenCalledTimes(2);
+    await Promise.all([service.ensurePrivateSharing(), service.ensurePrivateSharing()]);
+    await service.ensurePrivateSharing();
+    expect(foods.updateMany).toHaveBeenCalledTimes(1);
+    expect(profiles.updateMany).toHaveBeenCalledTimes(1);
+    // Every account's rows, and never the shared catalogue's, which belong to nobody.
+    expect(foods.updateMany.mock.calls[0][0]).toEqual({ userId: { $exists: true }, privacyVersion: { $ne: 1 } });
   });
 
   it('tries again when it failed', async () => {
@@ -104,8 +105,8 @@ describe('the private-sharing baseline', () => {
       {} as never, {} as never, foods as never, {} as never, {} as never, profiles as never,
       {} as never, {} as never, {} as never, {} as never, {} as never,
     );
-    await expect(service.ensurePrivateSharing('u1')).rejects.toThrow('down');
-    await service.ensurePrivateSharing('u1');
+    await expect(service.ensurePrivateSharing()).rejects.toThrow('down');
+    await service.ensurePrivateSharing();
     expect(foods.updateMany).toHaveBeenCalledTimes(2);
   });
 });

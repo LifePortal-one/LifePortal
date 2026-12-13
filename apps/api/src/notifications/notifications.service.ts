@@ -74,7 +74,8 @@ export interface NotificationTypeDef {
 
 /** Supplies Activity rows from data its module owns. Rows by blocked users are filtered here. */
 export interface ActivitySource {
-  rows(userId: string, since: Date, before: Date | undefined, limit: number): Promise<ActivityRow[]>;
+  /** `named` false (the bell's number, LP-397): nobody sees the names, so they are not read. */
+  rows(userId: string, since: Date, before: Date | undefined, limit: number, named?: boolean): Promise<ActivityRow[]>;
 }
 
 /** An unread count that is not Activity, e.g. unread messages, added to the icon badge. */
@@ -544,10 +545,10 @@ export class NotificationsService {
    * Rows from every source, without the member's own actions or anyone blocked. A type that is
    * about the member's own doing (`selfAllowed`, e.g. a badge) is the exception.
    */
-  private async rows(userId: string, since: Date, before: Date | undefined, limit: number) {
+  private async rows(userId: string, since: Date, before: Date | undefined, limit: number, named = true) {
     const [blocked, ...batches] = await Promise.all([
       this.graph.blockedUserIds(userId),
-      ...this.activitySources.map((source) => source.rows(userId, since, before, limit)),
+      ...this.activitySources.map((source) => source.rows(userId, since, before, limit, named)),
     ]);
     const hidden = new Set(blocked);
     return {
@@ -586,7 +587,7 @@ export class NotificationsService {
     const seenAt = prefs?.activitySeenAt;
     const floor = this.floor();
     const since = seenAt && seenAt > floor ? seenAt : floor;
-    const { rows } = await this.rows(userId, since, undefined, 100);
+    const { rows } = await this.rows(userId, since, undefined, 100, false);
     return groupActivity(rows, seenAt).filter((item) => item.unseen).length;
   }
 

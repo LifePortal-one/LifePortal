@@ -141,8 +141,9 @@ header (back, the person, mute) is the only header.
 
 ## Limits and open questions
 
-- Unread and "new since delivered" are one query for all of a person's conversations
-  (`newFor()`, LP-376), shown as at most 99. The inbox asks only about chats whose last message is
+- The number of unread chats and "new since delivered" are one query for all of a person's conversations
+  (`newestFor()`, LP-397: when others last wrote in each, and last wrote something not unsent). The inbox
+  counts each chat's messages (`newFor()`, LP-376), shown as at most 99. The inbox asks only about chats whose last message is
   newer than what was read. A read
   model at Tier 1 replaces it, which needs a constitution amendment.
 - "Seen" can't be turned off yet.

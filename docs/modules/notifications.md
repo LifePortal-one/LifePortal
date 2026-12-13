@@ -111,7 +111,7 @@ Only `push-sender.ts` imports it.
 | `DELETE /devices/:id` | Owner only, otherwise 404 |
 | `POST /devices/unregister` | `{endpoint}`, used at sign-out. No feature check |
 | `GET /activity?before=` | 20 grouped items, newest first, from the last 30 days |
-| `GET /activity/unseen` | `{count, badge}`: `count` is the bell's number, unseen Activity only; `badge` is the app icon's, which adds unread messages (badge sources). Messages has its own number on its tab (owner, 2026-12-04: a message counted on the bell led to an Activity with nothing new). This route always counts now; a push reuses the Activity part for up to a minute, and `notify()` forgets it for whoever it tells (LP-376). While open, the app adds the bell's number and the unread one itself |
+| `GET /activity/unseen` | `{count, badge}`: `count` is the bell's number, unseen Activity only; `badge` is the app icon's, which adds unread messages (badge sources). Messages has its own number on its tab (owner, 2026-12-04: a message counted on the bell led to an Activity with nothing new). This route always counts now; a push reuses the Activity part for up to a minute, and `notify()` forgets it for whoever it tells (LP-376). What people did to your posts and comments is one query over likes, comments, replies, reposts and comment likes, and the count reads no names (LP-397). While open, the app adds the bell's number and the unread one itself |
 | `POST /activity/seen` | Sets `activitySeenAt`; answers the same `{count, badge}` |
 
 ## Sending: `NotificationsService.notify(event)`

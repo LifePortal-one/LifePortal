@@ -1,4 +1,5 @@
 import { forgetAccess, perRequestAlways, keepForRequest } from '../common/request-memo';
+import { keptAccounts, type AccountRow } from './kept-accounts';
 import {
   BadRequestException,
   Body,
@@ -128,7 +129,7 @@ export class AccessService {
   /**
    * LP-372: the groups' switches, one small row per group, kept for a minute and read again as
    * soon as one is saved here. What belongs to one account (its group, its own switches, a
-   * suspension) is still read on every request.
+   * suspension) is in `kept-accounts.ts`.
    */
   private async policyMap(): Promise<Map<string, Partial<FeatureAccess> | undefined>> {
     if (this.keptPolicies && Date.now() - this.keptPolicies.at < POLICIES_FOR_MS) return this.keptPolicies.rows;
@@ -148,10 +149,7 @@ export class AccessService {
   }
 
   private async readAccess(userId: string) {
-    const [user, policies] = await Promise.all([
-      this.users.findById(userId).select('cohort featureOverrides suspendedAt disabledAt kind').lean(),
-      this.policyMap(),
-    ]);
+    const [user, policies] = await Promise.all([this.accounts([userId]).then((rows) => rows.get(userId)), this.policyMap()]);
     if (!user) throw new UnauthorizedException('Account not found.');
     const cohort: UserCohort | 'developer' =
       userId === this.config.developerUserId
@@ -189,16 +187,30 @@ export class AccessService {
     for (const [id, found] of await this.readMany(userIds)) keepForRequest(`access:${id}`, found);
   }
 
+  /** LP-397: the accounts' own rows, from memory when they were read a moment ago and have not changed. */
+  private async accounts(ids: string[]): Promise<Map<string, AccountRow>> {
+    const found = new Map(ids.flatMap((id) => [[id, keptAccounts.get(id)] as const]).filter((pair): pair is [string, AccountRow] => !!pair[1]));
+    const missing = ids.filter((id) => !found.has(id));
+    if (!missing.length) return found;
+    const asked = keptAccounts.generation();
+    const fields = 'cohort featureOverrides suspendedAt disabledAt kind';
+    const rows = missing.length === 1 ? [await this.users.findById(missing[0]).select(fields).lean()] : await this.users.find({ _id: { $in: missing } }).select(fields).lean();
+    for (const [at, row] of rows.entries()) {
+      if (!row) continue;
+      const id = missing.length === 1 ? missing[at] : String(row._id);
+      const account = row as unknown as AccountRow;
+      found.set(id, account);
+      keptAccounts.keep(id, account, asked);
+    }
+    return found;
+  }
+
   private async readMany(userIds: string[]) {
     const ids = [...new Set(userIds)].filter((id) => isValidObjectId(id));
     if (!ids.length) return new Map();
-    const [users, policyOf] = await Promise.all([
-      this.users.find({ _id: { $in: ids } }).select('cohort featureOverrides suspendedAt disabledAt kind').lean(),
-      this.policyMap(),
-    ]);
+    const [users, policyOf] = await Promise.all([this.accounts(ids), this.policyMap()]);
     const out = new Map<string, { cohort: UserCohort | 'developer'; access: FeatureAccess; page?: true }>();
-    for (const user of users) {
-      const id = String(user._id);
+    for (const [id, user] of users) {
       const cohort: UserCohort | 'developer' = id === this.config.developerUserId ? 'developer' : (user.cohort ?? 'internal');
       const likeDeveloper = cohort === 'developer' || cohort === 'team';
       const policy = policyOf.get(likeDeveloper ? 'internal' : cohort);

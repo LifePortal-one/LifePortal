@@ -49,6 +49,8 @@ export default defineConfig({
         TRUST_PROXY_HOPS: '1',
         DISABLE_SCHEDULES: 'true',
         NODE_NO_WARNINGS: '1',
+        // The tests change accounts straight in the database (apps/api/src/common/keep-in-memory.ts).
+        KEEP_IN_MEMORY: 'false',
         MAIL_PROVIDER: 'dev',
         WEB_BASE_URL: 'http://localhost:4200',
       },
