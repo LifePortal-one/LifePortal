@@ -95,7 +95,7 @@ import {
   useRefusedFood,
   useUpdatedAfterSync,
 } from '../../lib/nutrition-offline';
-import { mealsNotKept, unsavedCount } from '../../lib/offline/nutrition-overlay';
+import { mealsNotKept, unsavedCount, weekDayNotKept } from '../../lib/offline/nutrition-overlay';
 import { useAction, useApi } from '../../lib/hooks';
 import { mealContextNow } from '../../lib/local-day';
 import { ShareItemSheet } from '../../components/share-item';
@@ -379,7 +379,8 @@ function Nutrition() {
                 </div>
 
                 <div className="space-y-5">
-                  <WeekBalancePanel week={data.week} />
+                  {/* LP-439: no sums for a week whose meals are not on this device. */}
+                  {!data.week.days.some(weekDayNotKept) && <WeekBalancePanel week={data.week} />}
                   <CheatSection overview={data} today={today} />
                   <RepeatPanel overview={data} day={day} />
                 </div>

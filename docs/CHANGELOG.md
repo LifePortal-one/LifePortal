@@ -5,7 +5,7 @@ User-visible changes. Newest first.
 ## 2026-12-14: A waiting meal photo names its meal and day
 
 - A meal photo waiting to be checked on Food says "Lunch · 14 Dec 2026", as the rest of the app does, not
-  "lunch · 2026-12-14" (LP-436).
+  "lunch · 2026-12-14" (LP-436). Its buttons go under it on a phone, so the line is never cut off.
 
 ## 2026-12-14: The API has its own address
 
@@ -25,6 +25,7 @@ User-visible changes. Newest first.
   You can still log on it (LP-433).
 - Logging on such a day no longer shows "Your day after this" as if the day had been empty: it says what the
   food adds, and that the day's total shows when there is a connection (LP-435).
+- The week strip above such a day now shows that day's own week with the day selected, not this week (LP-439).
 
 ## 2026-12-14: Food logs with less waiting, and a photographed plate only once
 

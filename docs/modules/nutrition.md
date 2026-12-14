@@ -640,6 +640,8 @@ that may have meals (logged by the latest copy's week, or outside that week and 
 `notKept` on the device (LP-433): the page says its meals are not on this device, with no rings and no
 "Nothing yet", and food can still be logged on it. The log sheet then says what the food adds and that the
 day's total is not known here, instead of rings that count only the new food (LP-435).
+Its week strip is the week of that day: the latest copy's when the day is in it, otherwise a bare week whose
+days up to the copy are marked `notKept` too, so they show no bar and the week's sums are left out (LP-439).
 
 **Foods logged together (LP-426, LP-427).** A photographed plate and "Repeat" are one outbox write,
 `nutrition.entry.batch` (`foodWrites.logFoods()`), so they show at once, work offline and are retried by

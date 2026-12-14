@@ -172,7 +172,7 @@ export async function getWithOfflineCopy<T>(path: string): Promise<T> {
           ? await cache?.getEntry<NutritionDay>(`nutrition:day:${named.value.latest}`).catch(() => undefined)
           : (named as { value: NutritionDay; savedAt: number } | undefined);
       if (latest) {
-        kept = emptyDayFrom(latest.value, day[2]) as Awaited<T>;
+        kept = emptyDayFrom(latest.value, day[2], day[1]) as Awaited<T>;
         savedAt = latest.savedAt;
       }
     }

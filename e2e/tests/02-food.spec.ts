@@ -409,6 +409,11 @@ test('LP-433: without a connection, a logged day not opened before is not said t
   await expect(note).toBeVisible();
   await expect(lunch.getByText('Not on this device')).toBeVisible();
   await expect(page.getByText('Nothing yet').filter({ visible: true })).toHaveCount(0);
+  // LP-439: the strip is that day's week, with the day selected and none of it said to be empty.
+  const strip = page.getByRole('group', { name: 'That week' });
+  await expect(strip.getByRole('button', { pressed: true })).toHaveAccessibleName(new RegExp(` ${Number(daysAgo(8).slice(8))}, .*, not on this device$`));
+  await expect(strip.getByRole('button', { name: /nothing logged/ })).toHaveCount(0);
+  await expect(page.getByText(/of 7 days logged/).filter({ visible: true })).toHaveCount(0);
   await snap(page, '02-food-day-not-kept');
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '02-food-day-not-kept-dark');
@@ -421,6 +426,7 @@ test('LP-433: without a connection, a logged day not opened before is not said t
   await page.context().setOffline(false);
   await expect(lunch.getByText('E2E rice').first()).toBeVisible({ timeout: 40_000 });
   await expect(note).toHaveCount(0);
+  await expect(strip.getByRole('button', { pressed: true })).toHaveAccessibleName(/, 650 kcal$/);
 });
 
 test('LP-435: without a connection, the log sheet gives no total for a day that is not on the device', async ({ page }) => {

@@ -16,6 +16,7 @@ import {
 import type { MealSlot, SlotTotals, WeekBalance } from '@life-portal/shared-types';
 import { addDays, formatDay, mgToG, relativeDays, weekdayOf } from '@life-portal/shared-domain';
 import { MACRO_TEXT } from '../lib/macro-colors';
+import { weekDayNotKept } from '../lib/offline/nutrition-overlay';
 import { GROUP_STYLES, type GroupStyle } from '../lib/training-colors';
 
 /**
@@ -62,7 +63,8 @@ const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
  *
  * A day's bar is what was eaten against the daily target (full at the target); without a target,
  * a logged day is a dot. The week is the one of the day shown (`overview.week`, LP-428), so going
- * back past a Monday shows the week before, and "Today" brings this week back.
+ * back past a Monday shows the week before, and "Today" brings this week back. A day whose meals are
+ * not on this device has no bar at all, and says so (LP-439).
  */
 export function FoodHero({
   day,
@@ -126,6 +128,7 @@ export function FoodHero({
           {week.days.map((item) => {
             const selected = item.day === day;
             const future = item.day > today;
+            const notKept = weekDayNotKept(item);
             const fill = dayTarget ? Math.min(1, item.eatenKcal / dayTarget) : item.logged ? 1 : 0;
             return (
               <button
@@ -133,7 +136,7 @@ export function FoodHero({
                 type="button"
                 disabled={future}
                 aria-pressed={selected}
-                aria-label={`${WEEKDAYS[weekdayOf(item.day)]} ${Number(item.day.slice(8, 10))}, ${formatDay(item.day)}${item.logged ? `, ${item.eatenKcal.toLocaleString()} kcal` : waiting ? '' : ', nothing logged'}`}
+                aria-label={`${WEEKDAYS[weekdayOf(item.day)]} ${Number(item.day.slice(8, 10))}, ${formatDay(item.day)}${notKept ? ', not on this device' : item.logged ? `, ${item.eatenKcal.toLocaleString()} kcal` : waiting ? '' : ', nothing logged'}`}
                 onClick={() => onChange(item.day)}
                 className={clsx(
                   'flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 transition-colors disabled:opacity-40',
@@ -145,7 +148,7 @@ export function FoodHero({
                 </span>
                 {/* LP-207: a space between, so the button's visible text reads "M 30" and starts its spoken name. */}{' '}
                 <span className="text-sm font-bold tabular-nums leading-tight">{Number(item.day.slice(8, 10))}</span>
-                <span className={clsx('mt-0.5 h-1 w-full overflow-hidden rounded-full', selected ? 'bg-slate-900/15' : 'bg-white/25')} aria-hidden>
+                <span className={clsx('mt-0.5 h-1 w-full overflow-hidden rounded-full', selected ? 'bg-slate-900/15' : 'bg-white/25', notKept && 'invisible')} aria-hidden>
                   <span
                     className={clsx('block h-full rounded-full', selected ? 'bg-train-legs-solid' : 'bg-white')}
                     style={{ width: `${Math.round(fill * 100)}%` }}
