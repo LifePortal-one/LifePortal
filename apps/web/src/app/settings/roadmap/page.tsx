@@ -137,10 +137,13 @@ function RoadmapView() {
 function Section({ icon: Icon, title, hint, children }: { icon: LucideIcon; title: string; hint: string; children: React.ReactNode }) {
   return (
     <section>
-      <header className="mb-2.5 flex items-center gap-2 px-1">
-        <Icon className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden />
-        <h2 className="text-base font-bold">{title}</h2>
-        <span className="truncate text-xs text-ink-faint">{hint}</span>
+      <header className="mb-2.5 flex items-start gap-2 px-1">
+        <Icon className="mt-1 h-4 w-4 shrink-0 text-ink-muted" aria-hidden />
+        {/* LP-448: a note too long to sit beside the title goes under it, in full. */}
+        <div className="flex flex-1 flex-wrap items-baseline gap-x-2">
+          <h2 className="text-base font-bold">{title}</h2>
+          <span className="text-xs text-ink-faint">{hint}</span>
+        </div>
       </header>
       {children}
     </section>
