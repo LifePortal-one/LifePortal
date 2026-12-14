@@ -320,6 +320,12 @@ test('LP-436: a meal photo waiting to be checked names its meal and day as the a
   await expect(card.getByText('Your photo is read')).toBeVisible({ timeout: 40_000 });
   await expect(named).toBeVisible();
   await snap(page, '08-waiting-photo');
+  // In full on a small phone too, beside the two buttons.
+  await page.setViewportSize({ width: 360, height: 780 });
+  expect(await named.evaluate((line) => line.scrollWidth <= line.clientWidth && line.clientHeight < 20)).toBe(true);
+  await expect(card.getByRole('button', { name: 'Check' })).toBeInViewport({ ratio: 1 });
+  await expect(card.getByRole('button', { name: 'Discard' })).toBeInViewport({ ratio: 1 });
+  await snap(page, '08-waiting-photo-360');
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '08-waiting-photo-dark');
 });
