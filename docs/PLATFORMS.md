@@ -4,10 +4,12 @@ Every outside service the app depends on: what it is, why we have it, what it co
 its settings live. Keep it current: **adding or dropping a service means editing this file in the
 same change** (and, if it receives personal data, the privacy policy too).
 
-**All accounts are under the owner's personal Gmail for now.** The address itself is not written
-here, on purpose: this file is in the repository. Move them to an address on the domain (for
-example `accounts@lifeportal.one`) before anyone else needs access, or when a company takes over.
-No secret, key or password belongs in this file.
+**The accounts are moving from the owner's personal Gmail to `infra@lifeportal.one`** (LP-50).
+Render, Cloudflare and MongoDB Atlas (organization owner) are there since 2026-12-14; the Google Cloud
+project also has an owner on the domain. Vercel is still on the Gmail until Vercel's check of the new
+account clears. For any other service, this file records no move: take it to be on the Gmail. That
+address is not written here, on purpose: this file is in the repository. Move the rest before anyone
+else needs access, or when a company takes over. No secret, key or password belongs in this file.
 
 Last reviewed: 2026-11-22.
 
@@ -82,6 +84,8 @@ Last reviewed: 2026-11-22.
 
 ## If the owner's Gmail is lost
 
-Every service above would be locked with it. Until the accounts move to a domain address: keep
+Every service still on it would be locked with it: Vercel, and so the domain and its DNS, and the
+others not moved yet (see the top). `infra@lifeportal.one` depends on that DNS too, so losing Vercel
+can cut off mail to it. Until those accounts move to a domain address: keep
 two-step sign-in on that Gmail, keep its recovery codes somewhere safe, and add a second owner or
 recovery contact wherever a service offers one (Vercel, Render, Atlas, Cloudflare and GitHub do).

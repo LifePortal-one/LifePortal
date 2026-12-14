@@ -43,10 +43,6 @@ account. What a stranger meets now is the next concern: with no
 friends and For You still off, their Home feed is empty. Pages (the app's own, with content)
 and switching For You on are what fix that.
 
-**Still open from opening up:** the free hosting
-plans (the server sleeps; Vercel Hobby is not for commercial use) need replacing before the app
-is promoted.
-
 **2026-11-23: pages, assistants and plans.** Pages went into use (the owner runs them, several
 with AI); assistants can now do everything a page can (spec 041); and plans became the centre of
 Food: meal plans of days and of rules, followed several at a time, with their rules as targets
@@ -316,12 +312,12 @@ indicators, stories (the inbox's friend row is ready for rings).
 
 ## Architecture by tier
 
-### Tier 0: now, under ~1k users, about $0/month
+### Tier 0: now, under ~1k users, about $40–70/month
 
 Provider-by-provider costs, free tiers and the one-cloud-vs-mix question: `docs/hosting-cost-comparison.md`.
 
-Vercel Hobby, Render free, Atlas M0. Add Cloudflare R2's free tier (10 GB, free downloads) for
-photos. A soft-launch step costs about $40–70/month: Render Starter, Atlas Flex, Vercel Pro (taken 2026-12-14, LP-50).
+Vercel Pro, Render Starter, Atlas Flex (the soft-launch step, taken 2026-12-14, LP-50), and
+Cloudflare R2's free tier (10 GB, free downloads) for photos. Before that: free plans, about $0.
 
 ### Tier 1: 10k–100k active users, about $400–1,500/month before AI
 
