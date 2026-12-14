@@ -10,7 +10,7 @@ async function withMoney(days = 3): Promise<Account> {
   const me = await account('Cash');
   await call(me, 'PUT', '/cashflow/balance', { amountCents: 1_200_000, currency: 'GEL', asOf: daysAgo(days) });
   await call(me, 'POST', '/cashflow/incomes', { label: 'Salary', amountCents: 300_000, currency: 'GEL', recurrence: { cadence: 'monthly', dayOfMonth: 25, startDate: daysAgo(3) } });
-  await call(me, 'POST', '/cashflow/expenses', { label: 'Groceries', amountCents: 15_000, currency: 'GEL', kind: 'recurring', recurrence: { cadence: 'weekly', startDate: daysAgo(3) }, settlement: 'manual' });
+  await call(me, 'POST', '/cashflow/expenses', { label: 'Groceries', amountCents: 15_000, currency: 'GEL', kind: 'recurring', recurrence: { cadence: 'weekly', startDate: daysAgo(3) }, settlement: 'auto' });
   await call(me, 'POST', '/spending/payments', { amountCents: 2_500, currency: 'GEL', merchant: 'Corner shop', day: today() });
   return me;
 }
@@ -63,5 +63,22 @@ test('LP-421: "today" on the cash flow chart is clear of the axis figures, soon 
       }
     }
     await page.close();
+  }
+});
+
+test('LP-423: "est" on a payment says in plain words how the app placed it', async ({ page }) => {
+  const me = await withMoney();
+  // More than is left of the weekly allowance, so a part of it fits nowhere.
+  await call(me, 'POST', '/spending/payments', { amountCents: 20_000, currency: 'GEL', merchant: 'Big market', day: today() });
+  await signIn(page, me);
+  await page.goto('/cashflow');
+  await page.getByRole('button', { name: /^Big market/ }).filter({ visible: true }).first().click();
+  const explanation = page.getByRole('dialog', { name: 'How this was worked out' });
+  for (const [line, text] of [['Groceries', 'put this amount here'], ['Extra', 'none had room for this amount']] as const) {
+    await page.getByRole('dialog').locator('li', { hasText: line }).locator('.estimate-mark').tap();
+    await expect(explanation).toContainText(text);
+    await snap(page, `28-payment-est-${line.toLowerCase()}`);
+    await explanation.getByRole('button', { name: 'Close' }).tap();
+    await expect(explanation).toHaveCount(0);
   }
 });

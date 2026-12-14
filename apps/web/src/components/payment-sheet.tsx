@@ -485,7 +485,13 @@ function Decomposition({
                 <span className="truncate">{allocation.label}</span>
                 {allocation.projected && (
                   <span className="shrink-0">
-                    <EstimateMark basis="Proposed by the waterfall, not confirmed by you. It is recomputed every time this page loads." />
+                    <EstimateMark
+                      basis={
+                        allocation.target === 'extra'
+                          ? 'The app went through your allowances in order, and none had room for this amount. You have not confirmed it, so it can change.'
+                          : 'The app went through your allowances in order and put this amount here. You have not confirmed it, so it can change.'
+                      }
+                    />
                   </span>
                 )}
               </p>
