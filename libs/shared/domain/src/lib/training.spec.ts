@@ -358,6 +358,27 @@ describe('personalRecords', () => {
     expect(best.find((r) => r.kind === 'best_1rm')).toMatchObject({ value: 107_667, setId: sets[1].id });
   });
 
+  it('finds the same reps records in a long history as comparing each set with every one before it (LP-441)', () => {
+    let seed = 7;
+    const next = (below: number) => (seed = (seed * 48_271) % 2_147_483_647) % below;
+    const sets = Array.from({ length: 600 }, (_, index) =>
+      s(String(1 + Math.floor(index / 12)), {
+        ...(next(10) ? { reps: 1 + next(15) } : {}),
+        ...(next(12) ? { weightGrams: 40_000 + next(12) * 2_500 } : {}),
+        ...(next(9) ? {} : { type: 'warmup' as const }),
+      }),
+    );
+    const expected = sets.filter((set, index) => {
+      if (set.type === 'warmup' || set.weightGrams === undefined || !set.reps) return false;
+      const before = sets.slice(0, index).filter((other) => other.type !== 'warmup');
+      const rivals = before.filter((other) => other.weightGrams !== undefined && other.weightGrams >= set.weightGrams!);
+      return before.some((other) => other.sessionId !== set.sessionId) && rivals.length > 0 && rivals.every((other) => (other.reps ?? 0) < set.reps!);
+    });
+    const { marks } = personalRecords('weight_reps', sets);
+    expect(expected.length).toBeGreaterThan(3);
+    expect(sets.filter((set) => marks.get(set.id)?.includes('most_reps')).map((set) => set.id)).toEqual(expected.map((set) => set.id));
+  });
+
   it('counts reps only against sets at the same load or heavier', () => {
     const sets = [
       s('1', { reps: 12, weightGrams: 60_000 }),

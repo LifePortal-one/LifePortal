@@ -587,11 +587,13 @@ export function personalRecords(
   const kinds = recordKindsFor(measure);
   const marks = new Map<string, RecordKind[]>();
   const best = new Map<RecordKind, { set: ProgressSet; candidate: Candidate }>();
-  const earlier: { set: ProgressSet; load?: number }[] = [];
+  // LP-441: the most reps done so far at each load. A long history repeats a few dozen loads, so a
+  // set is checked against those, not against every set before it.
+  const repsAt = new Map<number, number>();
   const sessionsSeen = new Set<string>();
   for (const set of sets) {
     if (set.type === 'warmup') continue;
-    const hasEarlierSession = [...sessionsSeen].some((id) => id !== set.sessionId);
+    const hasEarlierSession = sessionsSeen.size > (sessionsSeen.has(set.sessionId) ? 1 : 0);
     const won: RecordKind[] = [];
     const load = effectiveLoadGrams(measure, set, set.body)?.grams;
     for (const kind of kinds) {
@@ -600,9 +602,9 @@ export function personalRecords(
       if (kind === 'most_reps' && measure === 'weight_reps') {
         // Reps at this load or heavier. Without a load, no reps record.
         if (load === undefined) continue;
-        const rivals = earlier.filter((item) => item.load !== undefined && item.load >= load);
-        const top = Math.max(0, ...rivals.map((item) => item.set.reps ?? 0));
-        if (hasEarlierSession && rivals.length > 0 && (set.reps ?? 0) > top) won.push(kind);
+        let top = -1;
+        for (const [grams, reps] of repsAt) if (grams >= load && reps > top) top = reps;
+        if (hasEarlierSession && top >= 0 && (set.reps ?? 0) > top) won.push(kind);
       } else {
         const current = best.get(kind);
         if (hasEarlierSession && current && beats(mine, current.candidate)) won.push(kind);
@@ -611,7 +613,7 @@ export function personalRecords(
       if (!current || beats(mine, current.candidate)) best.set(kind, { set, candidate: mine });
     }
     if (won.length) marks.set(set.id, won);
-    earlier.push({ set, load });
+    if (load !== undefined) repsAt.set(load, Math.max(repsAt.get(load) ?? 0, set.reps ?? 0));
     sessionsSeen.add(set.sessionId);
   }
   return {
@@ -717,7 +719,10 @@ export interface TrainingStreak {
 export function trainingStreak(workoutDays: readonly string[], today: string): TrainingStreak {
   const days = new Set(workoutDays.filter((day) => day <= today));
   const weeks = new Map<string, number>();
-  for (const day of days) weeks.set(mondayOf(day), (weeks.get(mondayOf(day)) ?? 0) + 1);
+  for (const day of days) {
+    const monday = mondayOf(day);
+    weeks.set(monday, (weeks.get(monday) ?? 0) + 1);
+  }
   let week = mondayOf(today);
   if (!weeks.has(week)) week = addDays(week, -7);
   const streak: TrainingStreak = { weeks: 0, days: 0 };

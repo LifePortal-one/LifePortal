@@ -2105,11 +2105,13 @@ export class NutritionService {
   async portalFood(userId: string, today: string, sharedProfile?: NutritionProfileDto): Promise<PortalFood | undefined> {
     const profile = sharedProfile ?? (await this.profile(userId));
     if (!profile.shareMeals && !profile.shareTargets) return undefined;
-    const summary = await this.summary(userId, today);
+    // LP-441: the last seven days hold today's meals too, so what needs today takes them from here.
+    const week = profile.shareMeals ? this.readEntries(userId, { from: addDays(today, -6), to: today }) : undefined;
+    if (week) void perRequest(`meals:${userId}:${today}`, async () => (await week).filter((entry) => entry.day === today)).catch(() => undefined);
+    const [summary, entries] = await Promise.all([this.summary(userId, today), week ?? []]);
     const out: PortalFood = {};
     if (profile.shareMeals) {
       out.today = { eatenKcal: summary.eatenKcal, proteinG: summary.proteinEatenG, carbG: summary.carbEatenG, fatG: summary.fatEatenG };
-      const entries = await this.listEntries(userId, { from: addDays(today, -6), to: today });
       const byDay = new Map<string, number>();
       for (const entry of entries) byDay.set(entry.day, (byDay.get(entry.day) ?? 0) + entry.totals.energyKcal);
       out.week = portalFoodWeek(today, byDay);

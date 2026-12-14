@@ -660,19 +660,17 @@ export class SocialService implements OnModuleInit {
       throw new NotFoundException('Profile not found.');
     const viewer = await this.access.forUser(viewerId);
     const friends = self ? preview !== 'stranger' : row?.state === 'accepted';
+    // LP-441: the person and what their portal shows are read at the same time.
+    const [person, wallpaper, friendCount, widgets] = await Promise.all([
+      this.person(profile, self ? 'self' : relationshipFor(row, viewerId, targetId), row?.mutedBy.includes(viewerId)),
+      this.wallpaperOf(profile),
+      self ? this.graph.friendCount(viewerId) : 0,
+      withWidgets ? this.shared.forViewer(targetId, viewer.access, friends, today) : [],
+    ]);
     return {
-      ...(await this.person(
-        profile,
-        self ? 'self' : relationshipFor(row, viewerId, targetId),
-        row?.mutedBy.includes(viewerId),
-      )),
-      ...(await this.wallpaperOf(profile).then((wallpaper) => (wallpaper ? { wallpaper } : {}))),
-      ...(self
-        ? {
-            discoverable: profile.discoverable,
-            friendCount: await this.graph.friendCount(viewerId),
-          }
-        : {}),
+      ...person,
+      ...(wallpaper ? { wallpaper } : {}),
+      ...(self ? { discoverable: profile.discoverable, friendCount } : {}),
       // Spec 040: a page shows how many follow it, and whether you do.
       ...(profile.kind === 'page' && this.follows
         ? {
@@ -685,14 +683,7 @@ export class SocialService implements OnModuleInit {
       ...(profile.kind !== 'page' && !self && this.follows && (await this.profiles.exists({ userId: viewerId, kind: 'page' }))
         ? { following: await this.follows.isFollowing(viewerId, targetId) }
         : {}),
-      widgets: withWidgets
-        ? await this.shared.forViewer(
-            targetId,
-            viewer.access,
-            friends,
-            today,
-          )
-        : [],
+      widgets,
     };
   }
   async foodDiary(

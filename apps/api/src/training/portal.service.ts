@@ -1,16 +1,17 @@
+import { perRequest } from '../common/request-memo';
 import { pausesOf } from './sessions.service';
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import type { PortalTraining } from '@life-portal/shared-types';
-import { RECORD_LABELS, addDays, formatRecordValue, portalTrainingWeek, sessionDurationSeconds, type TrainingStreak } from '@life-portal/shared-domain';
+import { RECORD_LABELS, formatRecordValue, portalTrainingWeek, sessionDurationSeconds, type TrainingStreak } from '@life-portal/shared-domain';
 import { CatalogueService } from './catalogue.service';
 import { TrainingLevelService } from './level.service';
 import { TrainingProfileService } from './profile.service';
 import { TrainingRankService } from './rank.service';
 import { TrainingSummaryService } from './summary.service';
 import { SessionsService } from './sessions.service';
-import { WorkoutExercise, WorkoutSession , NOT_IMPORTED } from './training.schemas';
+import { NOT_IMPORTED, WorkoutSession } from './training.schemas';
 
 const RECORD_DAYS = 60;
 const RECENT_WORKOUTS = 20;
@@ -24,7 +25,6 @@ const RECENT_WORKOUTS = 20;
 export class TrainingPortalService {
   constructor(
     @InjectModel(WorkoutSession.name) private readonly sessions: Model<WorkoutSession>,
-    @InjectModel(WorkoutExercise.name) private readonly workoutExercises: Model<WorkoutExercise>,
     private readonly profiles: TrainingProfileService,
     private readonly summary: TrainingSummaryService,
     private readonly levels: TrainingLevelService,
@@ -73,71 +73,98 @@ export class TrainingPortalService {
     return { weeks, days };
   }
 
+  /**
+   * LP-441: what the parts below and Home's card on the portal are worked out from, read once and
+   * together. The card and the parts each wait for it, so neither reads a smaller piece first.
+   */
+  prepare(userId: string, today: string): Promise<{ workouts: boolean; records: boolean }> {
+    return perRequest(`training-portal:${userId}:${today}`, async () => {
+      const shares = await this.shares(userId);
+      if (shares.workouts || shares.records)
+        await this.summary.readTogether(userId, today, {
+          recordDays: shares.records ? RECORD_DAYS : 0,
+          newest: shares.workouts ? (await this.finishedHere(userId, today)).slice(0, RECENT_WORKOUTS) : [],
+        });
+      return shares;
+    });
+  }
+
+  /** The workouts of the last two years finished here, none imported, newest first. */
+  private async finishedHere(userId: string, today: string) {
+    return (await this.summary.workouts(userId, today)).filter((row) => row.status === 'finished' && !row.imported);
+  }
+
   async portal(userId: string, today: string): Promise<PortalTraining | undefined> {
     const profile = await this.profiles.read(userId);
     if (!profile.shareWorkouts && !profile.shareRecords && !profile.shareLevel && !profile.shareRanks) return undefined;
-    const out: PortalTraining = { weightUnit: profile.weightUnit };
-    if (profile.shareWorkouts) {
-      const rows = (await this.summary.workouts(userId, today)).filter((row) => row.status === 'finished' && row.day <= today && !row.imported);
-      const timed = rows.map((row) => ({
+    await this.prepare(userId, today);
+    const [workouts, records, level, ranks] = await Promise.all([
+      profile.shareWorkouts ? this.workoutsPart(userId, today, profile.shareRecords) : undefined,
+      profile.shareRecords ? this.recordsPart(userId, today, profile.weightUnit) : undefined,
+      profile.shareLevel ? this.levels.level(userId, today).catch(() => undefined) : undefined,
+      profile.shareRanks ? this.ranksPart(userId, today) : undefined,
+    ]);
+    return {
+      weightUnit: profile.weightUnit,
+      ...(workouts ? { workouts } : {}),
+      ...(records ? { records } : {}),
+      ...(level ? { level: { level: level.level, xpIntoLevel: level.xpIntoLevel, xpForLevel: level.xpForLevel } } : {}),
+      ...(ranks ? { ranks } : {}),
+    };
+  }
+
+  private async workoutsPart(userId: string, today: string, withRecords: boolean): Promise<PortalTraining['workouts']> {
+    const here = await this.finishedHere(userId, today);
+    const timed = here
+      .filter((row) => row.day <= today)
+      .map((row) => ({
         day: row.day,
         name: row.plan?.workoutName ?? 'Workout',
         durationSeconds: sessionDurationSeconds({ startedAt: row.startedAt.toISOString(), endedAt: row.endedAt?.toISOString(), pauses: pausesOf(row) }),
       }));
-      const [week, history, streak] = await Promise.all([
-        this.summary.summary(userId, today, { withoutImports: true }),
-        this.history.recentOwn(userId, RECENT_WORKOUTS),
-        this.streak(userId, today),
-      ]);
-      out.workouts = {
-        thisWeek: week.workoutsThisWeek,
-        minutesThisWeek: Math.round(week.secondsThisWeek / 60),
-        streakWeeks: streak.weeks,
-        streakDays: streak.days,
-        days: portalTrainingWeek(today, timed),
-        // As History lists them: finished only, no ids (nothing on a portal opens a workout yet),
-        // and never the workout's photo (LP-116): that is the person's own, shared only by posting.
-        // Never a workout imported from another app either (LP-307, spec 060 FR-007).
-        recent: history
-          .map(({ id: _id, startedAt: _start, endedAt: _end, photo: _photo, importedFrom: _from, ...row }) => row),
-        summary: {
-          workoutsThisWeek: week.workoutsThisWeek,
-          secondsThisWeek: week.secondsThisWeek,
-          weightUnit: week.weightUnit,
-          ...(week.daysSinceLast !== undefined ? { daysSinceLast: week.daysSinceLast } : {}),
-          ...(profile.shareRecords && week.latestRecord && !week.latestRecord.bodyWeightDay ? { latestRecord: week.latestRecord } : {}),
-        },
-      };
-    }
-    if (profile.shareRecords) {
-      const since = addDays(today, -(RECORD_DAYS - 1));
-      // Never a record set in a workout imported from another app (LP-311, spec 060 FR-007).
-      const recent = (await this.summary.workouts(userId, today)).filter((row) => row.day >= since && row.day <= today && !row.imported);
-      const exercises = recent.length
-        ? await this.workoutExercises.find({ userId, sessionId: { $in: recent.map((row) => String(row._id)) } }).select('exerciseId snapshot').lean()
-        : [];
-      const records = await this.summary.recentRecords(userId, exercises as never, since, today, new Set(recent.map((row) => String(row._id))));
-      const seen = new Set<string>();
-      out.records = records
-        // Never a record that rests on a weigh-in: that would show body weight.
-        .filter((record) => !record.bodyWeightDay)
-        .filter((record) => (seen.has(record.setId) ? false : !!seen.add(record.setId)))
-        .slice(0, 5)
-        .map((record) => ({ exerciseName: record.exerciseName, label: RECORD_LABELS[record.kind], value: formatRecordValue(record, profile.weightUnit), day: record.day }));
-    }
-    if (profile.shareLevel) {
-      const level = await this.levels.level(userId, today).catch(() => undefined);
-      if (level) out.level = { level: level.level, xpIntoLevel: level.xpIntoLevel, xpForLevel: level.xpForLevel };
-    }
-    if (profile.shareRanks) {
-      const badges = await this.ranks.badges(userId, today).catch(() => []);
-      if (badges.length) {
-        const names = new Map((await this.catalogue.publishable(userId, badges.map((badge) => badge.exerciseId))).map((row) => [String(row._id), row.name]));
-        out.ranks = badges
-          .map((badge) => ({ exerciseName: names.get(badge.exerciseId) ?? 'Exercise', tier: badge.tier, division: badge.division, current: badge.status === 'ranked' }))
-          .slice(0, 12);
-      }
-    }
-    return out;
+    const [week, history, streak] = await Promise.all([
+      this.summary.summary(userId, today, { withoutImports: true }),
+      this.history.recentOwn(userId, RECENT_WORKOUTS, here),
+      this.streak(userId, today),
+    ]);
+    return {
+      thisWeek: week.workoutsThisWeek,
+      minutesThisWeek: Math.round(week.secondsThisWeek / 60),
+      streakWeeks: streak.weeks,
+      streakDays: streak.days,
+      days: portalTrainingWeek(today, timed),
+      // As History lists them: finished only, no ids (nothing on a portal opens a workout yet),
+      // and never the workout's photo (LP-116): that is the person's own, shared only by posting.
+      // Never a workout imported from another app either (LP-307, spec 060 FR-007).
+      recent: history
+        .map(({ id: _id, startedAt: _start, endedAt: _end, photo: _photo, importedFrom: _from, ...row }) => row),
+      summary: {
+        workoutsThisWeek: week.workoutsThisWeek,
+        secondsThisWeek: week.secondsThisWeek,
+        weightUnit: week.weightUnit,
+        ...(week.daysSinceLast !== undefined ? { daysSinceLast: week.daysSinceLast } : {}),
+        ...(withRecords && week.latestRecord && !week.latestRecord.bodyWeightDay ? { latestRecord: week.latestRecord } : {}),
+      },
+    };
+  }
+
+  private async recordsPart(userId: string, today: string, weightUnit: PortalTraining['weightUnit']): Promise<PortalTraining['records']> {
+    const records = await this.summary.portalRecords(userId, today, RECORD_DAYS);
+    const seen = new Set<string>();
+    return records
+      // Never a record that rests on a weigh-in: that would show body weight.
+      .filter((record) => !record.bodyWeightDay)
+      .filter((record) => (seen.has(record.setId) ? false : !!seen.add(record.setId)))
+      .slice(0, 5)
+      .map((record) => ({ exerciseName: record.exerciseName, label: RECORD_LABELS[record.kind], value: formatRecordValue(record, weightUnit), day: record.day }));
+  }
+
+  private async ranksPart(userId: string, today: string): Promise<PortalTraining['ranks']> {
+    const badges = await this.ranks.badges(userId, today).catch(() => []);
+    if (!badges.length) return undefined;
+    const names = new Map((await this.catalogue.publishable(userId, badges.map((badge) => badge.exerciseId))).map((row) => [String(row._id), row.name]));
+    return badges
+      .map((badge) => ({ exerciseName: names.get(badge.exerciseId) ?? 'Exercise', tier: badge.tier, division: badge.division, current: badge.status === 'ranked' }))
+      .slice(0, 12);
   }
 }

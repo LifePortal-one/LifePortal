@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-14: Health in the background again, and a quicker portal
+
+- Weigh-ins from Apple Health and Health Connect arrive in the background again on phones connected before the
+  server moved. Opening the app once is enough, and it also brings what was missed (LP-440).
+- Your portal opens faster, most of all with years of workouts (LP-441).
+- Website pages are made in the US as well as in Europe, whichever is nearer (LP-441).
+
 ## 2026-12-14: Food moves to the new day by itself
 
 - Food left open overnight stayed on the day before, and breakfast was saved there. It now moves to the new

@@ -1,4 +1,5 @@
-import { copyOf, perRequest } from '../common/request-memo';
+import { copyOf, keepForRequest, perRequest } from '../common/request-memo';
+import { createHash } from 'node:crypto';
 import { Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
@@ -18,11 +19,12 @@ import { ExternalWorkoutRow } from './external-workouts';
 import { PlansService } from './plans.service';
 import { TrainingProfileService } from './profile.service';
 import { ProgressService } from './progress.service';
+import { keptRecords, recordsAsOf } from './kept-records';
+import { workoutOutlines, workoutsByIdKey, type WorkoutOutline } from './workout-rows';
 import { NOT_IMPORTED, WorkoutExercise, WorkoutSession, WorkoutSet } from './training.schemas';
 
 type SessionRow = WorkoutSession & { _id: unknown };
-type ExerciseRow = WorkoutExercise & { _id: unknown };
-type SetRow = WorkoutSet & { _id: unknown };
+type ExerciseRow = WorkoutOutline['exercises'][number];
 
 /**
  * The Home card's figures (spec 020 US4, research R11): workouts and time this week, then the
@@ -71,13 +73,59 @@ export class TrainingSummaryService {
    */
   workouts(userId: string, today: string): Promise<SessionRow[]> {
     const since = addDays(today, -STREAK_DAYS);
-    return perRequest(`training-workouts:${userId}:${today}`, async () =>
-      this.sessions
+    return perRequest(`training-workouts:${userId}:${today}`, async () => {
+      await recordsAsOf();
+      const rows = await this.sessions
         .find({ userId, day: { $gte: since } })
         .sort({ day: -1, startedAt: -1 })
-        .select('day status startedAt endedAt imported pauses plan.workoutName')
-        .lean<SessionRow[]>(),
-    );
+        .select('day status startedAt endedAt imported pauses plan.planName plan.workoutName')
+        .batchSize(1000)
+        .lean<SessionRow[]>();
+      // LP-441: an exercise's history needs each of its workouts' day and start, which are these.
+      keepForRequest(workoutsByIdKey(userId), new Map(rows.map((row) => [String(row._id), row])));
+      return rows;
+    });
+  }
+
+  /**
+   * LP-441: a portal's Training parts and its Home card look at different days of the same
+   * workouts. This reads the widest of each once, so that every part after it finds its own in it:
+   * the outlines of the last `recordDays` days and of `newest`, and the records of those days
+   * (the history of every exercise done in them, unless they are kept). Only within a GET request;
+   * anywhere else each part reads its own.
+   */
+  async readTogether(userId: string, today: string, { recordDays, newest }: { recordDays: number; newest: readonly SessionRow[] }): Promise<void> {
+    const rows = await this.workouts(userId, today);
+    const since = addDays(today, -(Math.max(recordDays, RECENT_RECORD_DAYS) - 1));
+    const recent = rows.filter((row) => row.day >= since);
+    await workoutOutlines(this.workoutExercises, this.sets, userId, [...new Set([...recent, ...newest, ...rows.slice(0, 1)].map((row) => String(row._id)))]);
+    if (recordDays) await this.portalRecords(userId, today, recordDays);
+  }
+
+  /** The records of a portal: set in the last `days` days, never in a workout imported from another app (LP-311). */
+  async portalRecords(userId: string, today: string, days: number) {
+    const since = addDays(today, -(days - 1));
+    const rows = (await this.workouts(userId, today)).filter((row) => row.day >= since && row.day <= today && !row.imported);
+    return this.recordsIn(userId, rows, rows, since, today);
+  }
+
+  /**
+   * LP-441: `recentRecords()` of the exercises done in `rows` (newest first), set in the workouts
+   * `only`, kept until training is written (`kept-records.ts`). What each workout holds now is part
+   * of what it is kept under, so a set this process did not see written still counts.
+   */
+  private async recordsIn(userId: string, rows: readonly SessionRow[], only: readonly SessionRow[] | undefined, since: string, today: string, read?: ReadonlyMap<string, WorkoutOutline>) {
+    if (!rows.length) return [];
+    const outlines = read ?? (await workoutOutlines(this.workoutExercises, this.sets, userId, rows.map((row) => String(row._id))));
+    const within = only && new Set(only.map((row) => String(row._id)));
+    const holds = rows.map((row) => {
+      const id = String(row._id);
+      const own = outlines.get(id);
+      return [id, row.day, row.startedAt.getTime(), own?.setCount, own?.lastSetAt?.getTime(), own?.setsChangedAt?.getTime(), within?.has(id)];
+    });
+    const key = createHash('sha1').update(JSON.stringify([since, today, !!within, holds])).digest('base64');
+    const records = await keptRecords.get(userId, key, () => this.recentRecords(userId, inDoneOrder(rows, outlines), since, today, within), await recordsAsOf());
+    return records.map((record) => ({ ...record }));
   }
 
   /** LP-153: other apps' workouts of the last two years, once per GET request. */
@@ -97,32 +145,24 @@ export class TrainingSummaryService {
    */
   async summary(userId: string, today: string, options: { withoutImports?: boolean } = {}): Promise<TrainingSummary> {
     const read = await this.figures(userId, today);
-    const { since, open, profile, setRows, exerciseRows, nextPlanWorkout, others, streak } = read;
+    const { since, open, profile, outlines, nextPlanWorkout, others, streak } = read;
     // LP-374: both readers' figures come from the one read; for a portal the imported rows drop out.
     const counted = (row: SessionRow | null): row is SessionRow => !!row && !(options.withoutImports && row.imported);
     const recent = read.recent.filter(counted);
     const last = counted(read.last) ? read.last : read.lastOwn;
     const byId = new Map<string, SessionRow>();
     for (const row of [...recent, last, open]) if (row) byId.set(String(row._id), row);
-    const lastSetAt = new Map<string, number>();
-    for (const row of setRows) {
-      const at = row.loggedAt.getTime();
-      if (at > (lastSetAt.get(row.sessionId) ?? 0)) lastSetAt.set(row.sessionId, at);
-    }
-    const sessions = [...byId.entries()].map(([id, row]) => {
-      const lastAt = lastSetAt.get(id);
-      return {
-        id,
-        day: row.day,
-        status: row.status as 'open' | 'finished',
-        durationSeconds: sessionDurationSeconds({
-          startedAt: row.startedAt.toISOString(),
-          endedAt: row.endedAt?.toISOString(),
-          lastSetAt: lastAt === undefined ? undefined : new Date(lastAt).toISOString(),
-        }),
-      };
-    });
-    const records = await this.recentRecords(userId, exerciseRows, since, today, options.withoutImports ? new Set(recent.map((row) => String(row._id))) : undefined);
+    const sessions = [...byId.entries()].map(([id, row]) => ({
+      id,
+      day: row.day,
+      status: row.status as 'open' | 'finished',
+      durationSeconds: sessionDurationSeconds({
+        startedAt: row.startedAt.toISOString(),
+        endedAt: row.endedAt?.toISOString(),
+        lastSetAt: outlines.get(id)?.lastSetAt?.toISOString(),
+      }),
+    }));
+    const records = await this.recordsIn(userId, read.recent, options.withoutImports ? recent : undefined, since, today, outlines);
     const other = standaloneCount(others, recent);
     return {
       ...weekSummary({ sessions, records, today }),
@@ -163,18 +203,12 @@ export class TrainingSummaryService {
     // The last one done here, when the newest of all came from another app.
     const lastOwn = last?.imported ? await latest(NOT_IMPORTED, rows.filter((row) => !row.imported)) : null;
     const ids = [...new Set([...recent, last, lastOwn, open].flatMap((row) => (row ? [String(row._id)] : [])))];
-    const [setRows, exerciseRows, nextPlanWorkout] = await Promise.all([
-      ids.length ? this.sets.find({ userId, sessionId: { $in: ids } }).select('sessionId loggedAt').lean<SetRow[]>() : [],
-      recent.length
-        ? this.workoutExercises
-            .find({ userId, sessionId: { $in: recent.map((row) => String(row._id)) } })
-            .select('exerciseId sessionId snapshot')
-            .lean<ExerciseRow[]>()
-        : [],
+    const [outlines, nextPlanWorkout] = await Promise.all([
+      workoutOutlines(this.workoutExercises, this.sets, userId, ids),
       // With a workout open, Play resumes it, so the plan's next workout is not needed.
       open ? undefined : this.plans?.nextUp(userId, today),
     ]);
-    return { since, recent, last, lastOwn, open, profile, setRows, exerciseRows, nextPlanWorkout, others, streak };
+    return { since, recent, last, lastOwn, open, profile, outlines, nextPlanWorkout, others, streak };
   }
 
   /**
@@ -225,6 +259,10 @@ export class TrainingSummaryService {
       .flatMap((group) => group.entries);
   }
 }
+
+/** The last done come last, so an exercise renamed since is called what it was called last. */
+const inDoneOrder = (newestFirst: readonly SessionRow[], outlines: ReadonlyMap<string, WorkoutOutline>): ExerciseRow[] =>
+  [...newestFirst].reverse().flatMap((row) => outlines.get(String(row._id))?.exercises ?? []);
 
 /** LP-153: how many of other apps' workouts are not one of ours (merged ones count as ours). */
 function standaloneCount(others: { startedAt: Date; endedAt: Date }[], ours: SessionRow[]): number {

@@ -38,7 +38,7 @@ import { ProgressService, type SharedProgress } from './progress.service';
 import { toSet, type SetRow } from './set-row';
 import { assertBase, atVersion, BUMP, rowDeleted, staleEdit } from '../common/row-version';
 import { plannedRowId } from './planned-row-id';
-import { keepWorkout, workoutRow, workoutRows, type WorkoutRows } from './workout-rows';
+import { keepWorkout, workoutOutlines, workoutRow, workoutRows, type WorkoutRows } from './workout-rows';
 import { WorkoutExercise, WorkoutSession, WorkoutSet , NOT_IMPORTED } from './training.schemas';
 
 type SessionRow = WorkoutSession & { _id: unknown };
@@ -287,8 +287,12 @@ export class SessionsService {
     };
   }
 
-  /** The newest workouts finished here (none imported), as History lists them, for a portal (LP-375). */
-  async recentOwn(userId: string, limit: number): Promise<SessionListItem[]> {
+  /**
+   * The newest workouts finished here (none imported), as History lists them, for a portal (LP-375).
+   * `known`: the newest ones already read, taken when there are enough of them (LP-441).
+   */
+  async recentOwn(userId: string, limit: number, known: readonly SessionRow[] = []): Promise<SessionListItem[]> {
+    if (known.length >= limit) return this.listItems(userId, known.slice(0, limit));
     const rows = await this.sessions
       .find({ userId, status: 'finished', ...NOT_IMPORTED })
       .sort({ day: -1, startedAt: -1 })
@@ -301,23 +305,12 @@ export class SessionsService {
   private async listItems(userId: string, page: SessionRow[]): Promise<SessionListItem[]> {
     const ids = page.map((row) => String(row._id));
     if (!ids.length) return [];
-    const [exercises, sets] = await Promise.all([
-      this.exercises
-        .find({ userId, sessionId: { $in: ids } })
-        .sort({ order: 1 })
-        .select('sessionId snapshot.name')
-        .lean<ExerciseRow[]>(),
-      this.sets
-        .find({ userId, sessionId: { $in: ids } })
-        .select('sessionId loggedAt')
-        .lean<SetRow[]>(),
-    ]);
+    const outlines = await workoutOutlines(this.exercises, this.sets, userId, ids);
     const photos = await Promise.all(page.map((row) => this.photos?.signed(row, false)));
     return page.map((row, index) => {
       const photo = photos[index];
       const id = String(row._id);
-      const own = sets.filter((set) => set.sessionId === id);
-      const lastSetAt = latest(own.map((set) => set.loggedAt));
+      const own = outlines.get(id);
       return {
         id,
         day: row.day,
@@ -328,13 +321,11 @@ export class SessionsService {
         durationSeconds: sessionDurationSeconds({
           startedAt: row.startedAt.toISOString(),
           endedAt: row.endedAt?.toISOString(),
-          lastSetAt,
+          lastSetAt: own?.lastSetAt?.toISOString(),
           pauses: pausesOf(row),
         }),
-        exerciseNames: exercises
-          .filter((exercise) => exercise.sessionId === id)
-          .map((exercise) => exercise.snapshot.name),
-        setCount: own.length,
+        exerciseNames: (own?.exercises ?? []).map((exercise) => exercise.snapshot.name),
+        setCount: own?.setCount ?? 0,
         ...(row.plan ? { plan: { planName: row.plan.planName, workoutName: row.plan.workoutName } } : {}),
         ...(photo ? { photo } : {}),
       };

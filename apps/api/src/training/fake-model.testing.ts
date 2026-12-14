@@ -248,7 +248,8 @@ export class FakeModel {
           for (const [field, spec] of Object.entries(arg)) {
             if (field === '_id') continue;
             const [kind, of] = Object.entries(spec as Record<string, unknown>)[0];
-            out[field] = kind === '$first' ? members[0][String(of).slice(1)] : members.length;
+            const values = () => members.map((member) => member[String(of).slice(1)]);
+            out[field] = kind === '$first' ? values()[0] : kind === '$max' ? values().sort(compare).pop() : members.length;
           }
           return out as Doc;
         });

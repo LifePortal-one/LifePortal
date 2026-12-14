@@ -23,6 +23,9 @@ import { WorkoutExercise, WorkoutSession, WorkoutSet , NOT_IMPORTED } from './tr
 type SessionRow = Pick<WorkoutSession, 'day' | 'startedAt'> & { _id: unknown };
 type ExerciseRow = Pick<WorkoutExercise, 'machineId'> & { _id: unknown; snapshot?: { measure?: string } };
 
+/** LP-441: the driver's first answer is 101 rows; with this a long history is one round trip. */
+const READ_BATCH = 1000;
+
 /** The loaded sets that counted by the end of this workout, as the domain reads them. */
 function setsBy(own: SharedProgress, until: { day: string; startedAt: Date }, weighIns: Parameters<typeof bodyWeightOn>[0]): RankSet[] {
   return own.sets.flatMap((set): RankSet[] => {
@@ -89,8 +92,12 @@ export class TrainingRankService {
     const profile = await this.profiles.read(userId);
     if (!profile.rankStandards) return [];
     const [rows, workoutExercises] = await Promise.all([
-      this.sets.find({ userId }).lean<SetRow[]>(),
-      this.workoutExercises.find({ userId }).select('_id machineId snapshot.measure').lean<ExerciseRow[]>(),
+      this.sets
+        .find({ userId })
+        .select('sessionId workoutExerciseId exerciseId type reps weightGrams assistGrams')
+        .batchSize(READ_BATCH)
+        .lean<SetRow[]>(),
+      this.workoutExercises.find({ userId }).select('_id machineId snapshot.measure').batchSize(READ_BATCH).lean<ExerciseRow[]>(),
     ]);
     if (!rows.length) return [];
     // A private exercise never has a benchmark, so only shared catalogue rows can be ranked.
@@ -107,7 +114,11 @@ export class TrainingRankService {
     const byId = new Map(workoutExercises.map((row) => [String(row._id), row]));
     const weighIns = await this.nutrition.weighInsUpTo(userId, today);
     const setsOf = new Map<string, SetRow[]>();
-    for (const row of rows) setsOf.set(row.exerciseId, [...(setsOf.get(row.exerciseId) ?? []), row]);
+    for (const row of rows) {
+      const own = setsOf.get(row.exerciseId);
+      if (own) own.push(row);
+      else setsOf.set(row.exerciseId, [row]);
+    }
     return exercises.flatMap((exercise) => {
       const exerciseId = String(exercise._id);
       const measure = exercise.measure as Measure;

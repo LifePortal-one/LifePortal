@@ -339,7 +339,8 @@ export class StocksService {
 
     const [quoteRows, historyRows, fundamentalRows] = await Promise.all([
       this.quotes.find({ symbol: { $in: symbols } }),
-      this.history.find({ symbol: { $in: symbols } }),
+      // LP-441: a point a day for years: read plain, with only what is used of each.
+      this.history.find({ symbol: { $in: symbols } }).select('symbol points.date points.closeCents').lean(),
       this.fundamentals.find({ symbol: { $in: symbols } }),
     ]);
 

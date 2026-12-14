@@ -5004,3 +5004,21 @@ it was 92 ms per query, and a page makes dozens of queries.
   release is public yet, so nothing still needed the old address.
 - **No privacy text changed**: the policy already says data is stored in the EU and the US.
 
+## 2026-12-14: After the move: an address phones had kept, and records kept in memory (LP-440, LP-441)
+
+- **LP-50 said nothing still needed the old address. Something did.** A phone keeps the address it was given
+  for sending Health weigh-ins in the background, and the app gave it only once. The app now remembers which
+  address it gave and gives the new one, with a new key, at the next sync. Nothing can be sent to a phone that
+  never opens the app again; its weigh-ins come with the next opening.
+- **Website pages are made in Washington and in Frankfurt.** Washington is beside the API and near most readers
+  after the US launch; Frankfurt stays for readers in Europe. Vercel runs each request in one of them and
+  bills the time used, so two regions cost no more than one. The API and the database stay in one region:
+  a second copy of either would mean a second server and slow queries across the ocean.
+- **The recent records are kept in memory, the history is not.** LP-403 decided against keeping a lift's
+  history between sets, because every edit must remember to drop it. Two things differ here: only a small
+  finished answer is kept, and the schemas' own hooks drop it (LP-397), so no write has to remember. With
+  5,400 sets the portal's processor time went from 66 to 14 ms, and with 900 from 23 to 11; the answer is the
+  same byte for byte. Cost: a write straight to the database is not seen for a set older than the window, for
+  six hours at most. The same holds for the seconds in which two servers run during a deploy.
+- **An open workout costs Home two short reads more**, its own "last time", since the card no longer reads
+  every lift's history for it to borrow from.

@@ -1,4 +1,5 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
+import { keptRecords } from '../training/kept-records';
 import {
   ACTIVITY_LEVELS,
   FOOD_ENTRY_MODES,
@@ -297,6 +298,8 @@ export class WeighIn {
 }
 
 export const WeighInSchema = SchemaFactory.createForClass(WeighIn);
+// A lift with body weight in it is a record or not by the weigh-ins (LP-441).
+keptRecords.watch(WeighInSchema);
 // One weigh-in per day: stepping on the scale twice corrects the figure rather than stacking two
 // rows with the same day and an ambiguous winner, exactly as `cash_balances` does.
 WeighInSchema.index({ userId: 1, day: 1 }, { unique: true });

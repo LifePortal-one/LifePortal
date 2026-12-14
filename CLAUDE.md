@@ -132,6 +132,9 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   the posts For You ranks are kept in memory for a moment and dropped by the schemas' own hooks after
   every write; a raw `collection('users')` write must call `keptAccounts.forget()` or a suspension waits
   15 seconds. Rows from `perRequest()` (connections, conversations, profiles) are shared: never change one.
+- **Write workouts, their exercises and sets, and weigh-ins through their Mongoose models, with `userId` in
+  the filter** (LP-441). The records Home and a portal show are kept in memory for hours and dropped by those
+  schemas' hooks (`training/kept-records.ts`); a raw collection write must call `keptRecords.forget(userId)`.
 - **Config lives in a `@Global()` `ConfigModule`.** A provider declared in `AppModule` is not
   visible to modules `AppModule` imports, so declaring `CONFIG` there broke DI at boot.
 - **Zoom is locked off, and form controls are 16px on coarse pointers.** `maximumScale`/

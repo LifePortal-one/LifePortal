@@ -622,6 +622,16 @@ issue on #25.
   history of the last two weeks' lifts in the same request, the open workout's records and "last time" come
   from it (`ProgressService.readBefore()`, `previousFrom()`), as the portal's frame does. Elsewhere the open
   workout still asks for last time's sets alone, so logging a set does not read every lift's history.
+- **Recent records are kept in memory until training is written** (LP-441, `kept-records.ts`, `recordsIn()`).
+  A set is a record only against every set before it, so the figure on Home, on a portal and in the phone's
+  widgets read whole histories each time. Only the answer is kept (a few records per person, 1,000 people,
+  six hours), never the rows. Every write to a workout, its exercises, its sets or a weigh-in made through the
+  models drops that person's; what the recent workouts hold (number of sets, the last one, the last change)
+  is part of the key as well. Code that writes those collections directly must call `keptRecords.forget(userId)`,
+  as account deletion does. While they are kept, Home's card reads no history, so an open workout asks for
+  its own "last time".
+- **A workout's outline is read once per GET** (`workoutOutlines()`: its exercises' names, how many sets, when
+  the last was): the week, the records and the portal's list each used to read their own days' sets.
 - **`summary()` is one read for both readers** (`figures()`, once per GET): for a portal the imported
   workouts drop out in memory, so "never imported" (LP-291) is decided from the same rows.
 - **The web puts a write's answer on screen** (`lib/training-after-write.ts`) and the device's copy,
@@ -1271,7 +1281,8 @@ Sunday in minutes with the days still to come marked `upcoming` (LP-362), the tw
 with `shareRecords` and never one from a weigh-in), `shareRecords` (the five newest records of the last 60 days, newest first across every exercise: by day, then by when the set was logged; LP-326),
 `shareLevel` and `shareRanks` (each ranked lift's tier and division, current or past).
 `TrainingPortalService.portal()` builds it (`PortalTraining`); the streak is the
-summary's own (`ownStreak()`) and the week `portalTrainingWeek()`.
+summary's own (`ownStreak()`) and the week `portalTrainingWeek()`. `prepare()` reads what the parts share once
+(the workouts, their outlines, the records); the portal's Home card waits for it (LP-441).
 
 **The training streak (LP-273, owner 2026-12-08).** It stays alive while every Monday-to-Sunday
 week has at least one finished workout (rest days never break it, and a week with nothing yet

@@ -80,7 +80,7 @@ describe('a portal and Home', () => {
     expect(second.result.body).toEqual(first.result.body);
     Object.assign(costs, { first: count(first.commands), second: count(second.commands) });
     // Everything on and shared. Before LP-375: 49 for Home, and 65 to 89 for a visit, every visit.
-    expect(costs).toEqual({ own: atMost(25), stranger: atMost(15), home: atMost(36), widgets: atMost(21), first: atMost(14), second: atMost(8) });
+    expect(costs).toEqual({ own: atMost(19), stranger: atMost(13), home: atMost(33), widgets: atMost(18), first: atMost(10), second: atMost(6) });
   });
 
   it('never shows a visitor what has since been hidden', async () => {
