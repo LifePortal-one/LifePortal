@@ -19,7 +19,7 @@ export function WeekBalancePanel({ week }: { week: WeekBalanceData }) {
 
   return (
     <Panel
-      title="This week"
+      title={week.days.some((day) => day.isToday) ? 'This week' : 'That week'}
       description={`${formatDay(week.weekStart)} – ${formatDay(week.weekEnd)} · ${week.daysLogged} of 7 days logged`}
     >
       <div className="mb-4 grid grid-cols-3 gap-3 text-center">

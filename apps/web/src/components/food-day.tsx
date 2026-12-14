@@ -61,8 +61,8 @@ const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
  * below already say: an earlier version repeated their calories and protein here.
  *
  * A day's bar is what was eaten against the daily target (full at the target); without a target,
- * a logged day is a dot. The week is always the current one (`overview.week`), so on an older day
- * none of the seven is selected and "Today" brings it back.
+ * a logged day is a dot. The week is the one of the day shown (`overview.week`, LP-428), so going
+ * back past a Monday shows the week before, and "Today" brings this week back.
  */
 export function FoodHero({
   day,
@@ -119,7 +119,7 @@ export function FoodHero({
             <ChevronRight className="h-5 w-5" />
           </button>
         </div>
-        <div className="mt-3 grid grid-cols-7 gap-1.5" role="group" aria-label="This week">
+        <div className="mt-3 grid grid-cols-7 gap-1.5" role="group" aria-label={week.days.some((item) => item.isToday) ? 'This week' : 'That week'}>
           {week.days.map((item) => {
             const selected = item.day === day;
             const future = item.day > today;

@@ -410,7 +410,8 @@ export function weekEnd(day: string): string {
 }
 
 /**
- * This week's calorie balance, and the allowance banked for a cheat day.
+ * A week's calorie balance (this week's unless `of` names a day in another), and the allowance
+ * banked for a cheat day. LP-428: the Food day shows the week of the day it shows.
  *
  * Only days that were **actually logged** and are **before today** contribute to the bank.
  * Counting an unlogged day as a full deficit would hand out a fictional two-thousand-calorie
@@ -420,9 +421,10 @@ export function weekBalance(
   entries: MealEntry[],
   today: string,
   targetKcal?: number,
+  of: string = today,
 ): WeekBalance {
-  const start = weekStart(today);
-  const end = weekEnd(today);
+  const start = weekStart(of);
+  const end = weekEnd(of);
   const days: WeekDayBalance[] = [];
   let eatenKcal = 0;
   let daysLogged = 0;

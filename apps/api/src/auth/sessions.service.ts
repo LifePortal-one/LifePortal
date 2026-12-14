@@ -79,7 +79,7 @@ export class SessionsService {
         liveSessions.drop(input.userId, input.id);
         return null;
       }
-      // LP-383: a miss is either that use, or a simultaneous refresh with the same token that was
+      // LP-428: a miss is either that use, or a simultaneous refresh with the same token that was
       // reissued first. Only the row as it is now tells them apart; the second is an ordinary race.
       failure = refreshFailure(await readState(), input.presentedHash, now);
       if (failure.code === 'ANSWER_LOST') return 'REFRESH_SUPERSEDED';

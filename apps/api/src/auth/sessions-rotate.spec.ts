@@ -6,7 +6,7 @@ const SID = '6ad7abe3ddd445ee5d691801';
 const now = new Date('2026-12-12T12:00:00Z');
 const longAgo = new Date(now.getTime() - REFRESH_GRACE_MS - 60_000);
 
-describe('a lost answer whose reissue matched nothing (LP-383)', () => {
+describe('a lost answer whose reissue matched nothing (LP-428)', () => {
   /** The row changes between this refresh's read and its reissue, which then matches nothing. */
   function raced(change: Partial<SessionState>) {
     const row: SessionState = {
