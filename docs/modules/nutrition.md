@@ -609,6 +609,10 @@ here is stored or changes a figure.
   day's bar is what was eaten against the daily target (full at the target); without a target, a
   logged day is a full bar. It deliberately carries no calories or macros: a first version did,
   and it repeated the rings directly below (owner feedback).
+- **Changing the day keeps the page (LP-431).** Until the new day is read the strip already stands on
+  it (the week on screen when it holds that day, else bare dates), and the last day's rings and meals
+  stay in the layout but out of sight under a spinner, so the page keeps its height and place and never
+  shows one day's meals under another's date.
 - **A meal's colour and icon come from its slot** (`SLOT_STYLES`): breakfast, lunch, dinner,
   snacks, anything else. The hues are Training's `train-*` tokens, the theme-aware set. Each meal
   is a card with that colour on its left edge and icon; its header carries the kcal and

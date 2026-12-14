@@ -45,6 +45,7 @@ import {
   mgToG,
   relativeDays,
   brandKey,
+  weekBalance,
 } from '@life-portal/shared-domain';
 import { AppShell } from '../../components/app-shell';
 import { CheatQueue } from '../../components/cheat-queue';
@@ -186,7 +187,14 @@ function Nutrition() {
   // Spec 029: the day kept on this device, with meals still waiting to be sent applied.
   // Nothing here reads it again after a write: a food write puts its answer on screen and the day is
   // read once, soon after (LP-378), and any other write reads what it changed (`useAction`).
-  const { data, error, isLoading } = useNutritionDay(key);
+  const { data: loaded, error, isLoading } = useNutritionDay(key);
+  // LP-431: while another day is read, the last one holds the page's height and place, out of sight.
+  // Not SWR's `keepPreviousData`: that would hide the app's kept copy of the new day (LP-137).
+  const [held, setHeld] = useState<NutritionOverview>();
+  if (loaded && loaded !== held) setHeld(loaded);
+  // Only across a change of day: the same day gone (another account) is a first load again.
+  const data = loaded ?? (held && (held.day !== day || held.today !== today) ? held : undefined);
+  const waiting = !loaded;
 
   // The profile decides when a day starts, which decides which day this is. One correction.
   useEffect(() => {
@@ -194,7 +202,7 @@ function Nutrition() {
       setDayStartHour(data.profile.dayStartHour);
   }, [data, dayStartHour]);
 
-  if (isLoading || !today || !day) return <Spinner label="Adding up today…" />;
+  if ((isLoading && !data) || !today || !day) return <Spinner label="Adding up today…" />;
   if (error) return <ErrorNote message={(error as Error).message} />;
   if (!data) return null;
 
@@ -292,69 +300,81 @@ function Nutrition() {
             day={day}
             today={today}
             onChange={setDay}
-            week={data.week}
+            week={waiting ? weekWhileWaiting(data, today, day) : data.week}
+            waiting={waiting}
             onShare={
-              canPost && dayTotals.entryCount > 0
+              !waiting && canPost && dayTotals.entryCount > 0
                 ? () => setSharing({ kind: 'day', day })
                 : undefined
             }
           />
 
-          <FoodSyncNotes overview={data} />
-          <MacroTiles totals={dayTotals.totals} targets={targets} rules={planState.dayRules} />
-          <FollowingStrip plans={plans} entries={allEntries} day={day} />
-          {targets.available && (
-            <p className="text-xs text-ink-faint">
-              Goal: {GOAL_PLAN[profile.goal].label}
-            </p>
-          )}
-
-          {!targets.available && (
-            <MissingInputs targets={targets} onFix={() => setTab('you')} />
-          )}
-
-          <div className="grid gap-5 lg:grid-cols-3">
-            <div className="space-y-3 lg:col-span-2">
-              {dayTotals.slots.map((slot) => (
-                <SlotSection
-                  key={slot.slot}
-                  slot={slot}
-                  day={day}
-                  suggestions={data.suggestions.filter(
-                    (row) => row.slot === slot.slot,
-                  )}
-                  foods={data.foods}
-                  onAdd={() => setLogging({ slot: slot.slot })}
-                  onEdit={(entry) => setLogging({ slot: entry.slot, entry })}
-                  onShare={canPost ? setSharing : undefined}
-                  recipes={data.savedMeals}
-                  planned={
-                    plans.length
-                      ? {
-                          marks: planState.marks,
-                          lines: <PlannedLines items={planState.openAt(slot.slot)} slot={slot.slot} day={day} />,
-                          rules: <MealRules rules={planState.rulesAt(slot.slot)} totals={slot.totals} />,
-                          foodRules: eachFoodRules(plans),
-                          count: planState.openAt(slot.slot).length,
-                          kcal: planState.openAt(slot.slot).reduce((sum, item) => sum + item.line.totals.energyKcal, 0),
-                        }
-                      : undefined
-                  }
-                />
-              ))}
-              {!viewingToday && (
+          <div className="relative">
+            {waiting && (
+              <div role="status" className="absolute inset-0 z-10">
+                <div className="sticky top-[max(var(--header-offset),var(--top-chrome))]">
+                  <Spinner label={viewingToday ? 'Adding up today…' : 'Adding up the day…'} />
+                </div>
+              </div>
+            )}
+            <div className={clsx('space-y-4', waiting && 'invisible')}>
+              <FoodSyncNotes overview={data} />
+              <MacroTiles totals={dayTotals.totals} targets={targets} rules={planState.dayRules} />
+              <FollowingStrip plans={plans} entries={allEntries} day={day} />
+              {targets.available && (
                 <p className="text-xs text-ink-faint">
-                  You are looking at {formatDay(day)},{' '}
-                  {relativeDays(today, day)}. Anything logged here lands on that
-                  day.
+                  Goal: {GOAL_PLAN[profile.goal].label}
                 </p>
               )}
-            </div>
 
-            <div className="space-y-5">
-              <WeekBalancePanel week={data.week} />
-              <CheatSection overview={data} today={today} />
-              <RepeatPanel overview={data} day={day} />
+              {!targets.available && (
+                <MissingInputs targets={targets} onFix={() => setTab('you')} />
+              )}
+
+              <div className="grid gap-5 lg:grid-cols-3">
+                <div className="space-y-3 lg:col-span-2">
+                  {dayTotals.slots.map((slot) => (
+                    <SlotSection
+                      key={`${data.day}:${slot.slot}`}
+                      slot={slot}
+                      day={day}
+                      suggestions={data.suggestions.filter(
+                        (row) => row.slot === slot.slot,
+                      )}
+                      foods={data.foods}
+                      onAdd={() => setLogging({ slot: slot.slot })}
+                      onEdit={(entry) => setLogging({ slot: entry.slot, entry })}
+                      onShare={canPost ? setSharing : undefined}
+                      recipes={data.savedMeals}
+                      planned={
+                        plans.length
+                          ? {
+                              marks: planState.marks,
+                              lines: <PlannedLines items={planState.openAt(slot.slot)} slot={slot.slot} day={day} />,
+                              rules: <MealRules rules={planState.rulesAt(slot.slot)} totals={slot.totals} />,
+                              foodRules: eachFoodRules(plans),
+                              count: planState.openAt(slot.slot).length,
+                              kcal: planState.openAt(slot.slot).reduce((sum, item) => sum + item.line.totals.energyKcal, 0),
+                            }
+                          : undefined
+                      }
+                    />
+                  ))}
+                  {!viewingToday && (
+                    <p className="text-xs text-ink-faint">
+                      You are looking at {formatDay(day)},{' '}
+                      {relativeDays(today, day)}. Anything logged here lands on that
+                      day.
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-5">
+                  <WeekBalancePanel week={data.week} />
+                  <CheatSection overview={data} today={today} />
+                  <RepeatPanel overview={data} day={day} />
+                </div>
+              </div>
             </div>
           </div>
         </div>
@@ -413,6 +433,12 @@ function Nutrition() {
 }
 
 // ------------------------------------------------------------------ today
+
+/** LP-431: the strip before the day tapped is read: the week on screen when it has it, else the bare dates. */
+function weekWhileWaiting(held: NutritionOverview, today: string, day: string) {
+  const known = held.today === today && held.week.days.some((each) => each.day === day);
+  return known ? held.week : weekBalance([], today, undefined, day);
+}
 
 function MacroTiles({
   totals,

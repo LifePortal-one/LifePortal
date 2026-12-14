@@ -70,12 +70,15 @@ export function FoodHero({
   onChange,
   onShare,
   week,
+  waiting = false,
 }: {
   day: string;
   today: string;
   onChange: (day: string) => void;
   onShare?: () => void;
   week: WeekBalance;
+  /** LP-431: the day is still being read, so a day with nothing to show is not said to be empty. */
+  waiting?: boolean;
 }) {
   const dayTarget = week.targetKcal != null ? week.targetKcal / 7 : undefined;
   const round = 'flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/15 text-white transition-colors hover:bg-white/25 disabled:opacity-40';
@@ -130,7 +133,7 @@ export function FoodHero({
                 type="button"
                 disabled={future}
                 aria-pressed={selected}
-                aria-label={`${WEEKDAYS[weekdayOf(item.day)]} ${Number(item.day.slice(8, 10))}, ${formatDay(item.day)}${item.logged ? `, ${item.eatenKcal.toLocaleString()} kcal` : ', nothing logged'}`}
+                aria-label={`${WEEKDAYS[weekdayOf(item.day)]} ${Number(item.day.slice(8, 10))}, ${formatDay(item.day)}${item.logged ? `, ${item.eatenKcal.toLocaleString()} kcal` : waiting ? '' : ', nothing logged'}`}
                 onClick={() => onChange(item.day)}
                 className={clsx(
                   'flex flex-col items-center gap-0.5 rounded-xl px-1 py-1.5 transition-colors disabled:opacity-40',
