@@ -393,6 +393,36 @@ test('LP-431: another day keeps the strip and the place on the page while it is 
   await snap(page, '02-food-day-waited');
 });
 
+test('LP-433: without a connection, a logged day not opened before is not said to be empty', async ({ page }) => {
+  const me = await account('Offline day');
+  const rice = await call<{ id: string }>(me, 'POST', '/nutrition/foods', food('E2E rice', 130, 3));
+  await call(me, 'POST', '/nutrition/entries', { day: daysAgo(8), slot: 'lunch', foodId: rice.id, amount: 500 });
+  await call(me, 'POST', '/nutrition/entries', { day: today(), slot: 'lunch', foodId: rice.id, amount: 100 });
+  await signIn(page, me);
+  await page.goto('/nutrition');
+  const lunch = page.locator('section', { has: page.getByRole('heading', { name: 'Lunch' }) }).last();
+  await expect(lunch.getByText('E2E rice').first()).toBeVisible();
+  await page.waitForTimeout(1500);
+  await page.context().setOffline(true);
+  for (let back = 1; back <= 8; back += 1) await page.getByRole('button', { name: 'Previous day' }).click();
+  const note = page.getByText('What you logged on this day is not on this device.');
+  await expect(note).toBeVisible();
+  await expect(lunch.getByText('Not on this device')).toBeVisible();
+  await expect(page.getByText('Nothing yet').filter({ visible: true })).toHaveCount(0);
+  await snap(page, '02-food-day-not-kept');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '02-food-day-not-kept-dark');
+  // A day that is on the device is as it was, and back online the other one is read.
+  await page.getByRole('button', { name: 'Today', exact: true }).filter({ visible: true }).last().click();
+  await expect(lunch.getByText('E2E rice').first()).toBeVisible();
+  await expect(note).toHaveCount(0);
+  for (let back = 1; back <= 8; back += 1) await page.getByRole('button', { name: 'Previous day' }).click();
+  await expect(note).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(lunch.getByText('E2E rice').first()).toBeVisible({ timeout: 40_000 });
+  await expect(note).toHaveCount(0);
+});
+
 test('LP-427: Repeat shows the meal at once, without a connection too, and saves it once', async ({ page }) => {
   const ana = await account('Ana');
   const food = await call<{ id: string }>(ana, 'POST', '/nutrition/foods', { name: 'E2E porridge', unit: 'g', servingSize: 100, entryMode: 'per_100', energyKcal: 137, proteinMg: 5000, carbMg: 20_000, fatMg: 2000 });

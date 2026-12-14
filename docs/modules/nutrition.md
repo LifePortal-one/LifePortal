@@ -635,7 +635,10 @@ removing a meal, logging a saved meal and weighing in into outbox writes (`nutri
 ids chosen on the device; `lib/offline/nutrition-overlay.ts` applies them to the kept Food day with
 `decorateEntry` and `dayTotals`, so the totals and the week move at once and match after sync. The
 device keeps the Food day for days within 14 days of today (and the latest copy, used for a day
-never opened, with nothing eaten), and `/nutrition/library` with at most 2,000 foods.
+never opened, with nothing eaten), and `/nutrition/library` with at most 2,000 foods. A day never opened
+that may have meals (logged by the latest copy's week, or outside that week and not after the copy) is marked
+`notKept` on the device (LP-433): the page says its meals are not on this device, with no rings and no
+"Nothing yet", and food can still be logged on it.
 
 **Foods logged together (LP-426, LP-427).** A photographed plate and "Repeat" are one outbox write,
 `nutrition.entry.batch` (`foodWrites.logFoods()`), so they show at once, work offline and are retried by

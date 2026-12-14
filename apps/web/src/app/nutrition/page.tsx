@@ -95,7 +95,7 @@ import {
   useRefusedFood,
   useUpdatedAfterSync,
 } from '../../lib/nutrition-offline';
-import { unsavedCount } from '../../lib/offline/nutrition-overlay';
+import { mealsNotKept, unsavedCount } from '../../lib/offline/nutrition-overlay';
 import { useAction, useApi } from '../../lib/hooks';
 import { mealContextNow } from '../../lib/local-day';
 import { ShareItemSheet } from '../../components/share-item';
@@ -222,6 +222,8 @@ function Nutrition() {
     { day: dayTotals.totals, slot: (slot) => dayTotals.slots.find((each) => each.slot === slot)?.totals ?? dayTotals.totals },
   );
   const viewingToday = day === today;
+  // LP-433: without a connection, a day this device does not have: its totals are not known.
+  const notKept = mealsNotKept(data);
 
   return (
     <>
@@ -319,7 +321,13 @@ function Nutrition() {
             )}
             <div className={clsx('space-y-4', waiting && 'invisible')}>
               <FoodSyncNotes overview={data} />
-              <MacroTiles totals={dayTotals.totals} targets={targets} rules={planState.dayRules} />
+              {notKept ? (
+                <p role="status" className="card p-3 text-sm text-ink-muted">
+                  What you logged on this day is not on this device. It shows when there is a connection. You can still log food here.
+                </p>
+              ) : (
+                <MacroTiles totals={dayTotals.totals} targets={targets} rules={planState.dayRules} />
+              )}
               <FollowingStrip plans={plans} entries={allEntries} day={day} />
               {targets.available && (
                 <p className="text-xs text-ink-faint">
@@ -338,6 +346,7 @@ function Nutrition() {
                       key={`${data.day}:${slot.slot}`}
                       slot={slot}
                       day={day}
+                      notKept={notKept}
                       suggestions={data.suggestions.filter(
                         (row) => row.slot === slot.slot,
                       )}
@@ -607,6 +616,7 @@ function MissingInputs({
 function SlotSection({
   slot,
   day,
+  notKept,
   suggestions,
   foods,
   onAdd,
@@ -617,6 +627,8 @@ function SlotSection({
 }: {
   slot: SlotTotals;
   day: string;
+  /** LP-433: the day's meals are not on this device, so an empty meal is not said to be empty. */
+  notKept: boolean;
   /** Already filtered to this slot and ranked by the API. */
   suggestions: MealSuggestion[];
   foods: FoodWithUsage[];
@@ -844,7 +856,7 @@ function SlotSection({
               {collapsed && !!planned?.count && <span className="text-[11px] font-medium text-ink-faint">· {planned.count} planned</span>}
             </span>
             {slot.entries.length === 0 ? (
-              <span className="block text-xs text-ink-faint">{planned?.count ? `Planned · ${planned.kcal.toLocaleString()} kcal` : 'Nothing yet'}</span>
+              <span className="block text-xs text-ink-faint">{planned?.count ? `Planned · ${planned.kcal.toLocaleString()} kcal` : notKept ? 'Not on this device' : 'Nothing yet'}</span>
             ) : (
               <>
                 <span className="block text-[13px] leading-snug text-ink-muted">

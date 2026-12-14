@@ -5,6 +5,7 @@ import {
   capFoods,
   createdEntryIds,
   emptyDayFrom,
+  mealsNotKept,
   overlayOverview,
   unsavedCount,
   type LocalEntry,
@@ -108,6 +109,28 @@ describe('Food day offline (spec 029)', () => {
     expect(next.day).toBe('2026-11-15');
     expect(next.dayTotals).toMatchObject({ day: '2026-11-15', entryCount: 0 });
     expect(next.weighIns).toBe(latest.weighIns);
+    expect(mealsNotKept(next)).toBe(false);
+  });
+
+  it('LP-433: says when the meals of a day never opened are not on this device', () => {
+    const latest = overview([saved('s1', 100)]);
+    // Logged, by the week of the latest copy; and a day before that week, which nothing here knows.
+    const logged = emptyDayFrom(latest, '2026-11-13');
+    expect(mealsNotKept(logged)).toBe(true);
+    expect(mealsNotKept(emptyDayFrom(latest, '2026-11-02'))).toBe(true);
+    // In that week with nothing logged: an empty day, also when made from a day that is not kept.
+    const week = { ...latest.week, days: [{ day: '2026-11-12', eatenKcal: 0, logged: false, isToday: false }, ...latest.week.days] };
+    expect(mealsNotKept(emptyDayFrom({ ...logged, week }, '2026-11-12'))).toBe(false);
+    expect(mealsNotKept(latest)).toBe(false);
+  });
+
+  it('LP-433: a meal logged on a day not kept adds to what the week knows of it', () => {
+    const logged = emptyDayFrom(overview(), '2026-11-13');
+    const after = overlayOverview(logged, [{ meta: { op: 'entry.add', entry: local('e1', 150, '2026-11-13') } }]);
+    expect(mealsNotKept(after)).toBe(true);
+    expect(after.week.days[0]).toMatchObject({ eatenKcal: 1090, logged: true });
+    // A meal waiting for another day does not make this one look unlogged.
+    expect(overlayOverview(logged, [add('e2', 150)]).week.days[0]).toMatchObject({ eatenKcal: 1000, logged: true });
   });
 
   it('keeps at most 2,000 foods on the device, most recently used first', () => {
