@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { CloudOff, Sparkles } from 'lucide-react';
 import type { MealGuess } from '@life-portal/shared-types';
+import { diaryPublicationLabel } from '@life-portal/shared-domain';
 import { useWaitingMealPhotos, type WaitingPhoto } from '../lib/meal-photo-queue';
 import { MealGuessReview } from './meal-guess-review';
 
@@ -32,7 +33,7 @@ export function WaitingMealPhotos() {
                 <CloudOff size={14} className="shrink-0 text-ink-muted" aria-hidden /> Waiting for a connection
               </p>
             )}
-            <p className="truncate text-xs text-ink-muted">{item.problem ?? `${item.slot} · ${item.day}`}</p>
+            <p className="truncate text-xs text-ink-muted">{item.problem ?? diaryPublicationLabel(item.day, item.slot)}</p>
           </div>
           {item.guess && (
             <button type="button" className="btn-primary shrink-0" onClick={() => setOpen({ item, guess: item.guess! })}>

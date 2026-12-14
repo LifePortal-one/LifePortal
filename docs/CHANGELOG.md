@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-14: A waiting meal photo names its meal and day
+
+- A meal photo waiting to be checked on Food says "Lunch · 14 Dec 2026", as the rest of the app does, not
+  "lunch · 2026-12-14" (LP-436).
+
 ## 2026-12-14: The API has its own address
 
 - The API answers at `api.lifeportal.one`. Assistants connected through MCP and the bank message Shortcuts

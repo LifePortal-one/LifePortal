@@ -287,3 +287,39 @@ test('LP-426: a plate whose answer is lost is logged once, whole, and shows at o
   await page.goto('/nutrition');
   await expect(page.getByText('444').filter({ visible: true }).first()).toBeVisible();
 });
+
+test('LP-436: a meal photo waiting to be checked names its meal and day as the app does', async ({ page }) => {
+  const ana = await account('Ana');
+  await cameraShowing(page, null);
+  let reachable = false;
+  await page.route('**/api/nutrition/meal-guess', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { enabled: true, model: 'claude-haiku-5-5', provider: 'anthropic', remainingToday: 30 } });
+    if (!reachable) return route.abort();
+    return route.fulfill({
+      json: {
+        model: 'claude-haiku-5-5',
+        basis: 'Estimated by AI from your photo.',
+        items: [{ name: 'Rice', searchTerm: 'rice', amount: 100, unit: 'g', confidence: 0.8, per100: { energyKcal: 130 }, match: { kind: 'estimate' } }],
+        unsureBelow: 0.5,
+      },
+    });
+  });
+  await signIn(page, ana);
+  await page.goto('/log');
+  await page.getByRole('button', { name: 'Take a photo of your meal' }).click();
+  const ask = page.getByRole('dialog', { name: 'Meal photo' });
+  await ask.getByRole('button', { name: 'Read it' }).click();
+  await ask.getByRole('button', { name: 'Read it when back online' }).click();
+  await expect(ask).toBeHidden(); // kept on the phone
+  const card = page.getByRole('region', { name: 'Meal photos to check' });
+  const named = card.getByText(/^(Breakfast|Lunch|Dinner|Snack|Meal) · \d{1,2} [A-Z][a-z]{2,3} \d{4}$/);
+  await page.goto('/nutrition');
+  await expect(named).toBeVisible();
+  reachable = true;
+  await page.reload();
+  await expect(card.getByText('Your photo is read')).toBeVisible({ timeout: 40_000 });
+  await expect(named).toBeVisible();
+  await snap(page, '08-waiting-photo');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '08-waiting-photo-dark');
+});
