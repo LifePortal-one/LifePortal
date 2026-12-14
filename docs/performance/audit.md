@@ -1689,6 +1689,20 @@ requests, some of them for the screen before and after it.
 
 The aims of 20 and 50 in the table above are met.
 
+**Food (LP-426 and LP-427, 2026-12-14).** The phone's requests and their database operations, 40 foods and about
+1,080 meals, the same steps before and after:
+
+| | Before | After |
+|---|---|---|
+| A photo of four foods | 59 in 16 requests | **15 in 3** |
+| Repeat an earlier meal | 31 in 7 | **14 in 3** (21 in 4 when the meal came from a photo) |
+| Log one food | 25 in 6 | **14 in 3**, and 2 for the brands when not read in five minutes |
+| Scan a new barcode, until its sheet is open | 25 | **7 in 3** |
+| Record what was scanned | 14 | **13 in 2** |
+| Log a recipe of five foods | 21 | **15 in 3** |
+
+The badge check, once a day, is left out of both. What remains is mostly the one read of the day after a save (9).
+
 This measurement found one more waste: when the live connection opened, the app asked for the whole frame
 again to get three counters. `GET /shell?parts=` now reads only the parts named (LP-380).
 
