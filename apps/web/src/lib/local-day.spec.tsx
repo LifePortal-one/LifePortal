@@ -1,5 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
-import { pastDayLabel, useToday } from './local-day';
+import { dayLabel, pastDayLabel, useToday } from './local-day';
 
 function Day({ startHour }: { startHour?: number }) {
   return <p data-testid="day">{String(useToday(startHour))}</p>;
@@ -32,4 +32,11 @@ it('LP-443: names the day of figures that are not today’s, and says nothing of
   expect(pastDayLabel('2026-12-14', '2026-12-14')).toBeUndefined();
   expect(pastDayLabel(undefined, '2026-12-14')).toBeUndefined();
   expect(pastDayLabel('2026-12-13', null)).toBeUndefined();
+});
+
+it('LP-447: names the day a meal goes on', () => {
+  expect(dayLabel('2026-12-14', '2026-12-14')).toBe('Today');
+  expect(dayLabel('2026-12-13', '2026-12-14')).toBe('Yesterday');
+  expect(dayLabel('2026-12-31', '2027-01-01')).toBe('Yesterday');
+  expect(dayLabel('2026-12-07', '2026-12-14')).toMatch(/^Mon,? 7 Dec$/);
 });

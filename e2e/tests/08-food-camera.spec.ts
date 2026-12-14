@@ -377,3 +377,43 @@ test('LP-445: the Food camera left open overnight saves breakfast on the new day
   await comeBackAt(`${next}T09:00:00`);
   await expect(sheet.getByText('Yesterday', { exact: true })).toBeVisible();
 });
+
+test('LP-447: a meal photo left unchecked overnight says it goes on yesterday', async ({ page }) => {
+  const me = await account('Night photo');
+  const evening = today();
+  const morning = new Date(Date.parse(evening) + 86_400_000).toISOString().slice(0, 10);
+  await cameraShowing(page, null);
+  await page.route('**/api/nutrition/meal-guess', (route) =>
+    route.fulfill({
+      json:
+        route.request().method() === 'GET'
+          ? { enabled: true, model: 'claude-haiku-5-5', provider: 'anthropic', remainingToday: 30 }
+          : {
+              model: 'claude-haiku-5-5',
+              basis: 'Estimated by AI from your photo.',
+              items: [{ name: 'Rice', searchTerm: 'rice', amount: 100, unit: 'g', confidence: 0.8, per100: { energyKcal: 130, proteinMg: 3000, carbMg: 28000, fatMg: 300 }, match: { kind: 'estimate' } }],
+              unsureBelow: 0.5,
+            },
+    }),
+  );
+  await page.clock.install({ time: new Date(`${evening}T22:00:00`) });
+  await signIn(page, me);
+  await page.goto('/log');
+  await page.getByRole('button', { name: 'Take a photo of your meal' }).click();
+  await page.getByRole('dialog', { name: 'Meal photo' }).getByRole('button', { name: 'Read it' }).click();
+  const review = page.getByRole('dialog', { name: 'Your meal, as the AI saw it' });
+  await expect(review.getByText('Rice', { exact: true })).toBeVisible();
+  // The same evening there is nothing to say.
+  await expect(review.getByText('Yesterday', { exact: true })).toHaveCount(0);
+  await page.clock.setSystemTime(new Date(`${morning}T09:00:00`));
+  await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
+  await expect(review.getByText('Yesterday', { exact: true })).toBeVisible();
+  await snap(page, '08-review-yesterday');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '08-review-yesterday-dark');
+  const saved = plateSaved(page);
+  await review.getByRole('button', { name: 'Log it' }).click();
+  await saved;
+  const entries = await call<{ day: string }[]>(me, 'GET', `/nutrition/entries?from=${evening}&to=${morning}`);
+  expect(entries.map((entry) => entry.day)).toEqual([evening]);
+});

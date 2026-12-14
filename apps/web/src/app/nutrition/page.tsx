@@ -275,7 +275,7 @@ function Nutrition() {
       </header>
 
       {/* LP-138: meal photos taken offline, read now and waiting to be checked. */}
-      <WaitingMealPhotos />
+      <WaitingMealPhotos today={today} />
 
       {canPost && recentEntry && (
         <div className="card mb-5 flex flex-wrap items-center gap-3 p-4">

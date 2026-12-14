@@ -405,6 +405,7 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
           onGuess={(guess) => setReview({ ...review, guess })}
           photoUrl={review.photoUrl}
           day={review.day}
+          today={today}
           slot={review.slot}
           onClose={() => {
             URL.revokeObjectURL(review.photoUrl);

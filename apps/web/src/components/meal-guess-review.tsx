@@ -10,6 +10,7 @@ import { MEAL_SLOTS } from '@life-portal/shared-types';
 import { amountToServings, mgToG, servingsToAmount } from '@life-portal/shared-domain';
 import { api } from '../lib/api';
 import { useAction } from '../lib/hooks';
+import { dayLabel } from '../lib/local-day';
 import { foodWrites, type FoodToLog } from '../lib/nutrition-offline';
 import { mealPhotoBase64 } from '../lib/media';
 import { FoodThumb } from './food-thumb';
@@ -44,6 +45,7 @@ export function MealGuessReview({
   onGuess,
   photoUrl,
   day,
+  today,
   slot: initialSlot,
   onClose,
   onLogged,
@@ -55,6 +57,8 @@ export function MealGuessReview({
   onGuess?: (guess: MealGuess) => void;
   photoUrl?: string;
   day: string;
+  /** LP-447: a photo left unchecked overnight is logged on its own day, so a day that is not today is named. */
+  today: string | null;
   slot: MealSlot;
   onClose: () => void;
   onLogged: (count: number) => void;
@@ -244,6 +248,7 @@ export function MealGuessReview({
             </option>
           ))}
         </Select>
+        {today && day !== today && <p className="shrink-0 text-sm font-medium text-warning">{dayLabel(day, today)}</p>}
         <p className="tabular shrink-0 text-sm font-semibold">≈ {total.toLocaleString()} kcal</p>
       </div>
     </Modal>

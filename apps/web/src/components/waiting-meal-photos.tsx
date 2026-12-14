@@ -11,7 +11,7 @@ import { MealGuessReview } from './meal-guess-review';
  * LP-138: meal photos taken offline, on Food: waiting for a connection, or read and ready to
  * check and log. Nothing is logged until the person does it in the review, as with any photo.
  */
-export function WaitingMealPhotos() {
+export function WaitingMealPhotos({ today }: { today: string }) {
   const { items, drop } = useWaitingMealPhotos();
   const [open, setOpen] = useState<{ item: WaitingPhoto; guess: MealGuess } | null>(null);
   if (!items.length) return null;
@@ -57,6 +57,7 @@ export function WaitingMealPhotos() {
           onGuess={(guess) => setOpen({ ...open, guess })}
           photoUrl={`data:image/jpeg;base64,${open.item.photo}`}
           day={open.item.day}
+          today={today}
           slot={open.item.slot}
           onClose={() => setOpen(null)}
           onLogged={() => {

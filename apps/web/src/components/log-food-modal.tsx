@@ -39,6 +39,7 @@ import { FoodCombobox } from './food-combobox';
 import { FoodForm } from './food-form';
 import { FoodThumb } from './food-thumb';
 import { useAction } from '../lib/hooks';
+import { dayLabel } from '../lib/local-day';
 import { MacroSplit } from './macro-split';
 import { MealImpact } from './meal-impact';
 import { FoodRuleNotes, eachFoodRules, useFollowedPlans } from './meal-plans';
@@ -587,11 +588,7 @@ function DayPicker({
 }) {
   const picker = useRef<HTMLInputElement>(null);
   const isToday = day === today;
-  const label = isToday
-    ? 'Today'
-    : day === addDays(today, -1)
-      ? 'Yesterday'
-      : shortDay(day);
+  const label = dayLabel(day, today);
   return (
     <div className="flex h-8 items-center rounded-full border border-border bg-surface text-xs">
       <button
@@ -652,15 +649,6 @@ function StepButton({
 }
 
 /** `Wed 5 Nov`, for a day that is neither today nor yesterday. */
-function shortDay(day: string) {
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    timeZone: 'UTC',
-  });
-}
-
 /** A food added in the sheet and waiting to be recorded. */
 interface Waiting {
   key: string;

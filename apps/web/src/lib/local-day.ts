@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import type { MealSlot } from '@life-portal/shared-types';
-import { localMealContext } from '@life-portal/shared-domain';
+import { addDays, localMealContext } from '@life-portal/shared-domain';
 
 /**
  * The browser clock, read in exactly one place.
@@ -53,4 +53,11 @@ export function useToday(dayStartHour = 4): string | null {
 export function pastDayLabel(day: string | undefined, today: string | null): string | undefined {
   if (!day || !today || day >= today) return undefined;
   return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+}
+
+/** The day a meal goes on, beside the meal: "Today", "Yesterday" or "Mon 8 Dec". */
+export function dayLabel(day: string, today: string): string {
+  if (day === today) return 'Today';
+  if (day === addDays(today, -1)) return 'Yesterday';
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 }

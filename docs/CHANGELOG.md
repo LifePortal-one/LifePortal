@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-14: A meal photo left overnight says its day
+
+- A meal photo checked the next morning is logged on the evening it was taken, and the dialog now says so:
+  "Yesterday" beside the meal (LP-447).
+
 ## 2026-12-14: The Food camera moves to the new day too
 
 - The Food camera left open overnight saved breakfast on the day before while saying "Today". It now saves
