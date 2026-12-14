@@ -80,6 +80,7 @@ import {
 } from '../../components/ui';
 import { api } from '../../lib/api';
 import { revalidate, useAction, useApi, useDefaultCurrency } from '../../lib/hooks';
+import { moneyAxisLabel, moneyAxisTicks } from '../../lib/money-axis';
 
 interface CashflowOverview {
   today: string;
@@ -554,6 +555,7 @@ function ChartPanel({
         planned: day.date >= today ? day.closingCents / 100 : null,
       }));
   }, [projection.days, today, months]);
+  const ticks = useMemo(() => moneyAxisTicks(points.map((point) => point.actual ?? point.planned ?? 0)), [points]);
   // The chart starts at the last balance update. Soon after one the "today" line is at the left edge,
   // where a label on its left would lie on the axis figures (LP-421).
   const todayNearAxis = points.findIndex((point) => point.date === today) < points.length * 0.15;
@@ -610,7 +612,10 @@ function ChartPanel({
                 <YAxis
                   tick={{ fill: 'rgb(var(--ink-faint))', fontSize: 11 }}
                   stroke="rgb(var(--border))"
-                  tickFormatter={(value: number) => `${Math.round(value / 1000)}k`}
+                  domain={[ticks[0], ticks[ticks.length - 1]]}
+                  ticks={ticks}
+                  interval={0}
+                  tickFormatter={moneyAxisLabel}
                   width={44}
                 />
                 {/* Zero line matters more than any gridline: crossing it is the failure case. */}

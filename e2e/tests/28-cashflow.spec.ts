@@ -82,3 +82,31 @@ test('LP-423: "est" on a payment says in plain words how the app placed it', asy
     await expect(explanation).toHaveCount(0);
   }
 });
+
+test('LP-434: the money axis has even, round figures that differ from one another', async ({ browser }) => {
+  const small = await account('Small cash');
+  await call(small, 'PUT', '/cashflow/balance', { amountCents: 180_000, currency: 'GEL', asOf: daysAgo(3) });
+  for (const [name, me] of [['small', small], ['large', await withMoney()]] as const) {
+    const page = await browser.newPage();
+    await signIn(page, me);
+    await page.goto('/cashflow');
+    const figures = page.locator('.recharts-yAxis-tick-labels text');
+    await figures.first().scrollIntoViewIfNeeded();
+    for (const horizon of ['1M', '3M', '1Y']) {
+      await page.getByRole('button', { name: horizon, exact: true }).click();
+      await page.waitForTimeout(300);
+      const amounts = (await figures.allTextContents()).map((text) => Number(text.replace('k', '')) * (text.endsWith('k') ? 1000 : 1));
+      expect(amounts.length, `${name}, ${horizon}`).toBeGreaterThan(2);
+      const step = amounts[1] - amounts[0];
+      expect(step, `${name}, ${horizon}`).toBeGreaterThan(0);
+      amounts.slice(1).forEach((amount, index) => expect(amount - amounts[index], `${name}, ${horizon}: ${amounts.join(', ')}`).toBe(step));
+    }
+    await page.getByRole('button', { name: '3M', exact: true }).click();
+    await page.waitForTimeout(300);
+    if (name === 'small') expect(await figures.allTextContents()).toEqual(['0', '500', '1k', '1.5k', '2k']);
+    await snap(page, `28-chart-axis-${name}`);
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await snap(page, `28-chart-axis-${name}-dark`);
+    await page.close();
+  }
+});

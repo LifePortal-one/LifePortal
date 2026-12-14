@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-14: Round figures beside the cash flow chart
+
+- The figures beside the cash flow chart go up in even, round steps (0, 500, 1k, 1.5k, 2k). For small
+  balances they used to repeat: 0k, 0k, 1k, 1k, 2k (LP-434).
+
 ## 2026-12-14: A past food day without a connection
 
 - Without a connection, a day you had not opened on this device said 0 kcal and "Nothing yet" even when you had
