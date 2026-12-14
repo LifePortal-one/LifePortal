@@ -761,6 +761,24 @@ export function targetWeightOutlook(weightGrams: number, targetWeightGrams: numb
   };
 }
 
+/** How the calorie target came about, in words a person reads under "est" (LP-424). */
+function energyExplanation(input: {
+  label: string;
+  factor: number;
+  maintenanceKcal: number;
+  floor: NutritionTargets['floorApplied'];
+}): string {
+  const kcal = (value: number) => `${value.toLocaleString('en-GB')} kcal`;
+  const { label, factor, maintenanceKcal, floor } = input;
+  const percent = Math.round(Math.abs(factor - 1) * 100);
+  const change =
+    percent === 0 ? '' : `${percent}% ${factor < 1 ? 'less' : 'more'} than `;
+  const uses = `${change}the ${kcal(maintenanceKcal)} your body is estimated to use in a day (maintenance)`;
+  return floor
+    ? `You chose “${label}”: ${uses}. That would be ${kcal(floor.requestedKcal)}, which is too low, so it was raised to ${kcal(floor.floorKcal)}.`
+    : `You chose “${label}”, so this is ${uses}.`;
+}
+
 export function nutritionTargets(input: TargetsInput): NutritionTargets {
   const { profile, weighIns, today } = input;
   const weighIn = currentWeighIn(weighIns, today);
@@ -970,9 +988,12 @@ export function nutritionTargets(input: TargetsInput): NutritionTargets {
           : 'sane';
   }
 
-  const energyBasis = `${plan.label}: maintenance ${tdeeValue.toLocaleString('en-GB')} kcal × ${plan.energyFactor}.${
-    floorApplied ? ' Raised to the floor — see the warning.' : ''
-  }`;
+  const energyBasis = energyExplanation({
+    label: plan.label,
+    factor: plan.energyFactor,
+    maintenanceKcal: tdeeValue,
+    floor: floorApplied,
+  });
 
   const targets: NutritionTargets = {
     available: true,

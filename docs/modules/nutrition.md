@@ -552,6 +552,8 @@ Calories are written with a thousands separator wherever people read them (`toLo
 `'en-GB'` in text the API builds), never as a bare number (LP-418).
 "est" (`EstimateMark`) opens its basis on a tap (LP-419). Inside a link or a button it is `still`;
 a `NutritionRing` is still unless given `explain`, as on the Food page.
+The calorie target's basis is a sentence (goal, percent less or more, maintenance, and the floor when it
+raised the target), never a formula (LP-424).
 The weight trend's weekly rate is measured, so it has an info button, never "est" (LP-422).
 Main calorie denominator is already adjusted. Macro targets remain the starting model's goals.
 

@@ -653,6 +653,23 @@ describe('nutritionTargets', () => {
     }
   });
 
+  it('explains the calorie target in words, not as a formula (LP-424)', () => {
+    const basis = (overrides: Parameters<typeof targetsFor>[0]) =>
+      (targetsFor(overrides).energyKcal as { basis: string }).basis;
+    // 1,780 × 1.55 = 2,759
+    expect(basis({ goal: 'maintain' })).toBe(
+      'You chose “No change”, so this is the 2,759 kcal your body is estimated to use in a day (maintenance).',
+    );
+    expect(basis({ goal: 'fat_loss' })).toBe(
+      'You chose “Fat loss, keeping muscle”, so this is 15% less than the 2,759 kcal your body is estimated to use in a day (maintenance).',
+    );
+    expect(basis({ goal: 'lean_gain' })).toContain('so this is 10% more than the 2,759 kcal');
+    // 1,780 × 1.2 = 2,136; 25% less is 1,602, under the basal rate of 1,780.
+    expect(basis({ goal: 'pure_weight_loss', activityLevel: 'sedentary' })).toBe(
+      'You chose “Pure weight loss”: 25% less than the 2,136 kcal your body is estimated to use in a day (maintenance). That would be 1,602 kcal, which is too low, so it was raised to 1,780 kcal.',
+    );
+  });
+
   it('uses body weight for protein when body fat is unknown', () => {
     const targets = targetsFor({ goal: 'fat_loss' });
     expect(targets.proteinG?.value).toBe(160); // 2.0 g/kg × 80 kg

@@ -23,6 +23,8 @@ User-visible changes. Newest first.
   ago (LP-421).
 - Your weight trend no longer marks its measured weekly rate "est". An info button explains it (LP-422).
 - "est" on a payment says in plain words how the app placed it (LP-423).
+- "est" on your calorie goal says in words how it was worked out: the goal you chose and what your body uses
+  in a day, not "maintenance 1,990 kcal × 1" (LP-424).
 
 ## 2026-12-13: Workouts save and finish with less waiting
 

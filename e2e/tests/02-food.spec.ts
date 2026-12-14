@@ -256,6 +256,8 @@ test('the Food card on Home keeps "est" with the calories figure, on phones of e
   const explanation = page.getByRole('dialog', { name: 'How this was worked out' });
   await page.locator('.macro-tile .estimate-mark').filter({ visible: true }).first().tap();
   await expect(explanation).toBeVisible();
+  // LP-424: in words, not as "maintenance 1,990 kcal × 1".
+  await expect(explanation).toContainText(/You chose “No change”, so this is the [\d,]+ kcal your body is estimated to use in a day/);
   await snap(page, '02-food-est-opened');
   await explanation.getByRole('button', { name: 'Close' }).tap();
   await expect(explanation).toHaveCount(0);
