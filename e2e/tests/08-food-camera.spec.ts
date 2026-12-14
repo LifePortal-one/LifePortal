@@ -113,9 +113,15 @@ test('an unknown barcode offers to add the food, with the code saved for next ti
   await page.goto('/log');
   const card = page.getByRole('dialog', { name: 'Barcode not found' });
   await expect(card).toBeVisible({ timeout: 20_000 });
+  // LP-452: the card comes up over the line under the frame, which would cut it in half.
+  const hint = page.getByText('Point at a barcode, or take a photo of your meal');
+  await expect(hint).toBeHidden();
   await snap(page, '08-not-found');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '08-not-found-dark');
   await card.getByRole('button', { name: 'Scan again' }).click();
   await expect(card).toBeHidden();
+  await expect(hint).toBeVisible();
 });
 
 /** LP-426: a plate shows as logged before the server has it, so reading the server waits for its answer. */

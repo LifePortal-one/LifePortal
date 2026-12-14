@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-14: No half-hidden line on the Food camera
+
+- "Point at a barcode, or take a photo of your meal" was cut in half by the "Not in the database yet" card. The
+  line now goes away while the card is up and comes back with Scan again (LP-452).
+
 ## 2026-12-14: Take the photo even when the barcode is not found
 
 - The Food camera's shutter kept still while "Not in the database yet" was showing, so a packet whose barcode

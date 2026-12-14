@@ -229,7 +229,8 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
 
   // LP-451: a barcode the database does not know leaves its card up, but the shutter still takes
   // the photo (the packet's own text is what the meal reader needs then); the photo replaces the card.
-  const shutterFree = !found || found.kind === 'missing' || found.kind === 'offline';
+  const notFound = found?.kind === 'missing' || found?.kind === 'offline';
+  const shutterFree = !found || notFound;
 
   async function takePhoto() {
     if (!shutterFree) return;
@@ -337,6 +338,8 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
         className={clsx(
           'pointer-events-none absolute inset-x-0 top-[calc(50%+min(39vw,12rem)/1.5+1rem)] px-8 text-center text-sm font-medium text-white/90 transition-opacity duration-200 [text-shadow:0_1px_3px_rgb(0_0_0/0.6)]',
           leaving && 'opacity-0',
+          // LP-452: the not-found card comes up over this line and would cut it in half.
+          notFound && 'invisible',
         )}
       >
         {found?.kind === 'looking'
@@ -354,7 +357,7 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
         </div>
       )}
 
-      {(found?.kind === 'missing' || found?.kind === 'offline') && (
+      {notFound && (
         <div className="absolute inset-x-3 bottom-40 rounded-3xl bg-surface p-4 text-ink shadow-2xl" role="dialog" aria-label="Barcode not found">
           <p className="font-semibold">{found.kind === 'offline' ? 'No connection' : found.unanswered ? 'Could not look it up' : 'Not in the database yet'}</p>
           <p className="mt-1 text-sm text-ink-muted">
