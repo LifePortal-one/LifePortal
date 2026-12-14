@@ -372,13 +372,13 @@ outside the tabs, like `/new`. It reads a band across the middle of the frame ev
 `public/zxing/`) for EAN-13/8 and UPC-A/E. A code is looked up in the day's cached foods
 (`barcode`, so the person's own food wins and works offline), then
 `POST /foods/scan` (world catalogue, then Open Food Facts), which also adds a hit to the person's
-foods and opens `LogFoodModal` with it chosen. The same code is ignored for 4 s
-after its sheet closes. Not found (Open Food Facts answers an unknown product with 404, read as
-"not found", never as an error; LP-229): **Add it** opens `FoodForm` with `initialBarcode`, saved on the
-new food; while that card is up the line under the frame is hidden, since the card covers it. A food logged through
-the card's Search closes the card too, so the "Logged …" line shows and scanning goes on; a cancelled sheet
-leaves it (LP-454). The shutter/library photo is for the AI meal guess (LP-37); until then it leads to
-search. Frames never leave the device.
+foods and opens `LogFoodModal` with it chosen. The same code is ignored for 4 s after its sheet closes, while
+reading goes on, so another packet is read at once (LP-454). Not found (Open Food Facts answers an unknown
+product with 404, read as "not found", never as an error; LP-229): **Add it** opens `FoodForm` with
+`initialBarcode`, saved on the new food; while that card is up the line under the frame is hidden, since the
+card covers it. A food logged through the card's Search closes the card too, so the "Logged …" line shows and
+scanning goes on; a cancelled sheet leaves it (LP-454). The shutter/library photo is for the AI meal guess
+(LP-37); until then it leads to search. Frames never leave the device.
 
 ## The meal guess (spec 052)
 

@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-14: The Food camera keeps reading after a food is logged
+
+- Holding the camera on the same packet for a moment after logging it stopped the reading for good: the next
+  packet was never read until the camera was opened again. It now reads the next one at once (LP-454).
+
 ## 2026-12-14: A portal's food week starts on Monday
 
 - The calorie bars under "This week" in Food on a portal run from Monday to Sunday, like Training's beside them.

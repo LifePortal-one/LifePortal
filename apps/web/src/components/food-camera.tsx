@@ -205,10 +205,9 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
         canvas.current ??= document.createElement('canvas');
         const frame = video.current ? frameFrom(video.current, canvas.current) : null;
         const code = frame ? await read(frame) : null;
-        if (code && !stopped) {
-          void onCode(code);
-          return;
-        }
+        // LP-454: reading goes on after a code. One that opens something covers the camera, which stops this
+        // loop; one ignored as just seen changes nothing, so nothing would start the loop again.
+        if (code && !stopped) void onCode(code);
       } catch {
         // A reader that cannot load leaves the shutter and search; nothing to tell here.
       }
