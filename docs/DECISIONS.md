@@ -4999,7 +4999,8 @@ it was 92 ms per query, and a page makes dozens of queries.
 
 - **Only one service runs the schedules** (`DISABLE_SCHEDULES=true` on the other). Two services on
   one database would send every reminder twice.
-- **The Frankfurt service stays** until the installed apps use `api.lifeportal.one`; until then
-  their requests are slow, not broken.
+- **The Frankfurt service was suspended the same day.** The apps get their screens from the
+  live-update bundle, which every Vercel deploy builds with `api.lifeportal.one`, and no store
+  release is public yet, so nothing still needed the old address.
 - **No privacy text changed**: the policy already says data is stored in the EU and the US.
 
