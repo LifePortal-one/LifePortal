@@ -45,3 +45,12 @@ export function useToday(dayStartHour = 4): string | null {
   }, [dayStartHour]);
   return today;
 }
+
+/**
+ * LP-443: the day of figures that may be a kept copy, short enough for Home's narrowest card
+ * ("12 Dec"), or nothing when they are today's (or their day, or today, is not known).
+ */
+export function pastDayLabel(day: string | undefined, today: string | null): string | undefined {
+  if (!day || !today || day >= today) return undefined;
+  return new Date(`${day}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+}

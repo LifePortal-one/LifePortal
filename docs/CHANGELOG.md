@@ -6,6 +6,8 @@ User-visible changes. Newest first.
 
 - Food left open overnight stayed on the day before, and breakfast was saved there. It now moves to the new
   day when you come back. A day you went to yourself stays (LP-442).
+- Without a connection, Home's Food card gives the date of its figures when they are from an earlier day, not
+  "Today" (LP-443).
 
 ## 2026-12-14: A waiting meal photo names its meal and day
 
