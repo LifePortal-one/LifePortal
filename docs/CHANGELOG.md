@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-14: A click on a chart's bar keeps its figure
+
+- On a computer, clicking a bar you were pointing at (a week of calories or health activity) hid its figure.
+  The figure now stays until the pointer leaves the chart (LP-453).
+
 ## 2026-12-14: No half-hidden line on the Food camera
 
 - "Point at a barcode, or take a photo of your meal" was cut in half by the "Not in the database yet" card. The
