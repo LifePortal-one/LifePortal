@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-14: Food moves to the new day by itself
+
+- Food left open overnight stayed on the day before, and breakfast was saved there. It now moves to the new
+  day when you come back. A day you went to yourself stays (LP-442).
+
 ## 2026-12-14: A waiting meal photo names its meal and day
 
 - A meal photo waiting to be checked on Food says "Lunch · 14 Dec 2026", as the rest of the app does, not

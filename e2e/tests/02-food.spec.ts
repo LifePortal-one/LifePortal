@@ -429,6 +429,51 @@ test('LP-433: without a connection, a logged day not opened before is not said t
   await expect(strip.getByRole('button', { pressed: true })).toHaveAccessibleName(/, 650 kcal$/);
 });
 
+test('LP-442: Food left open overnight moves to the new day, and breakfast is saved on it', async ({ page }) => {
+  const me = await account('Overnight');
+  const rice = await call<{ id: string }>(me, 'POST', '/nutrition/foods', food('E2E rice', 130, 3));
+  const evening = today();
+  const morning = new Date(Date.parse(evening) + 86_400_000).toISOString().slice(0, 10);
+  await call(me, 'POST', '/nutrition/entries', { day: evening, slot: 'lunch', foodId: rice.id, amount: 300 });
+  await page.clock.install({ time: new Date(`${evening}T22:00:00`) });
+  await signIn(page, me);
+  await page.goto('/nutrition');
+  const meal = (name: string) => page.locator('section', { has: page.getByRole('heading', { name }) }).last();
+  await expect(meal('Lunch').getByText('E2E rice').first()).toBeVisible();
+  const comeBackAt = async (time: string) => {
+    await page.clock.setSystemTime(new Date(time));
+    await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
+  };
+  await page.getByRole('button', { name: 'Previous day' }).click();
+  await expect(meal('Lunch').getByText('Nothing yet')).toBeVisible();
+  await page.getByRole('button', { name: 'Next day' }).click();
+  await expect(meal('Lunch').getByText('E2E rice').first()).toBeVisible();
+
+  await comeBackAt(`${morning}T09:00:00`);
+  await expect(meal('Lunch').getByText('Nothing yet')).toBeVisible();
+  await snap(page, '02-food-new-day');
+  await page.getByRole('button', { name: 'Log food' }).first().click();
+  const sheet = page.getByRole('dialog').first();
+  await sheet.getByRole('combobox', { name: 'Search foods' }).fill('E2E rice');
+  await sheet.getByRole('option', { name: /E2E rice/ }).first().click();
+  await sheet.getByRole('button', { name: 'Record meal' }).click();
+  await expect(sheet).toBeHidden();
+  await expect
+    .poll(async () => {
+      const day = await call<{ dayTotals: { slots: { slot: string; entries: unknown[] }[] } }>(me, 'GET', `/nutrition?today=${morning}&day=${morning}`);
+      return day.dayTotals.slots.filter((slot) => slot.entries.length).map((slot) => slot.slot);
+    })
+    .toEqual(['breakfast']);
+
+  // The evening before, gone back to, is kept the next morning.
+  await page.getByRole('button', { name: 'Previous day' }).click();
+  await expect(meal('Lunch').getByText('E2E rice').first()).toBeVisible();
+  const next = new Date(Date.parse(morning) + 86_400_000).toISOString().slice(0, 10);
+  await comeBackAt(`${next}T09:00:00`);
+  await page.waitForTimeout(1000);
+  await expect(meal('Lunch').getByText('E2E rice').first()).toBeVisible();
+});
+
 test('LP-435: without a connection, the log sheet gives no total for a day that is not on the device', async ({ page }) => {
   const me = await account('Offline log');
   const rice = await call<{ id: string }>(me, 'POST', '/nutrition/foods', food('E2E rice', 130, 3));

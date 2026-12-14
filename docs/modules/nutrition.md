@@ -168,7 +168,9 @@ there is no measured basal rate. `missingInputs[]` names what is absent so the U
 
 **Which day a meal belongs to.** `localDay(now, dayStartHour)` — a meal before `dayStartHour`
 (default 4) belongs to the day that is ending. Computed in the **browser** and sent explicitly;
-the server's day may not be the eater's. `defaultSlot(hour, minute)`: breakfast to 10:30, lunch to
+the server's day may not be the eater's. The Food page stays mounted, so it asks the clock again every
+minute and when the app comes back (`useToday`, LP-442): on today it moves to the new day, while a day the
+person went to, and a log sheet already open, stay. `defaultSlot(hour, minute)`: breakfast to 10:30, lunch to
 15:30, snack to 17:00, dinner to 21:30, snack after.
 
 **Cheat day.** `nextCheatDay(today, cheatDays)` finds the nearest configured weekday (`0` =

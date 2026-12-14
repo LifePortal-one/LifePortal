@@ -108,7 +108,10 @@ export function LogFoodModal({
   const [servingsText, setServingsText] = useState(
     entry ? String(entry.servings) : initialFood ? '1' : '',
   );
-  const [entryDay, setEntryDay] = useState(entry?.day ?? day);
+  // LP-442: the day can turn behind an open sheet. It stays on the day it was opened for, with what
+  // was typed, and its day button then says "Yesterday".
+  const [openedFor] = useState(day);
+  const [entryDay, setEntryDay] = useState(entry?.day ?? openedFor);
   // Foods already chosen in this sheet and waiting to be recorded with the rest: each keeps the
   // meal and amount it was added with. Recorded together by the one button at the end.
   const [basket, setBasket] = useState<Waiting[]>([]);
@@ -119,12 +122,12 @@ export function LogFoodModal({
     clearError();
     setSlot(entry?.slot ?? initialSlot);
     setFoodId(entry?.foodId ?? initialFood?.id);
-    setEntryDay(entry?.day ?? day);
+    setEntryDay(entry?.day ?? openedFor);
     setBasket([]);
     setAmountText(entry ? String(entry.amount) : initialFood ? String(initialFood.servingSize) : '');
     setServingsText(entry ? String(entry.servings) : initialFood ? '1' : '');
     // `initialFood` by id: the list re-creates the object on every read.
-  }, [open, entry, initialSlot, day, clearError, initialFood?.id]);
+  }, [open, entry, initialSlot, openedFor, clearError, initialFood?.id]);
 
   // A food just added from the world database (spec 050) is chosen before the list refetches.
   const [added, setAdded] = useState<FoodWithUsage | undefined>();

@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import type { MealSlot } from '@life-portal/shared-types';
 import { localMealContext } from '@life-portal/shared-domain';
 
@@ -18,4 +19,29 @@ export function mealContextNow(dayStartHour = 4): { day: string; slot: MealSlot 
 /** Today, as the eater's clock sees it. Sent as `?today=` so the API projects the right day. */
 export function todayLocal(dayStartHour = 4): string {
   return mealContextNow(dayStartHour).day;
+}
+
+/**
+ * Today for a screen that stays open (LP-442): looked at again every minute and when the app comes
+ * back, since a tab is never unmounted and a phone keeps the app overnight. `null` until mounted:
+ * the server's HTML cannot know the eater's day.
+ */
+export function useToday(dayStartHour = 4): string | null {
+  const [today, setToday] = useState<string | null>(null);
+  useEffect(() => {
+    const look = () => setToday(todayLocal(dayStartHour));
+    look();
+    // A phone stops timers in the background, so coming back is asked about by itself.
+    const timer = window.setInterval(look, 60_000);
+    document.addEventListener('visibilitychange', look);
+    window.addEventListener('focus', look);
+    window.addEventListener('pageshow', look);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', look);
+      window.removeEventListener('focus', look);
+      window.removeEventListener('pageshow', look);
+    };
+  }, [dayStartHour]);
+  return today;
 }

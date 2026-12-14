@@ -97,7 +97,7 @@ import {
 } from '../../lib/nutrition-offline';
 import { mealsNotKept, unsavedCount, weekDayNotKept } from '../../lib/offline/nutrition-overlay';
 import { useAction, useApi } from '../../lib/hooks';
-import { mealContextNow } from '../../lib/local-day';
+import { mealContextNow, useToday } from '../../lib/local-day';
 import { ShareItemSheet } from '../../components/share-item';
 import { WIDGET_LOG_EVENT, takeWidgetLog } from '../../lib/native-widgets';
 
@@ -138,8 +138,12 @@ function Nutrition() {
   // The day is the eater's, not the server's, so it is resolved on the client after mount —
   // computing it during render would disagree with the server's HTML.
   const [dayStartHour, setDayStartHour] = useState(4);
-  const [today, setToday] = useState<string | null>(null);
-  const [day, setDay] = useState<string | null>(null);
+  const today = useToday(dayStartHour);
+  // LP-442: only a day the person went to is held; otherwise the page is on today, whatever day that
+  // has become since it was opened.
+  const [chosenDay, setChosenDay] = useState<string | null>(null);
+  const day = chosenDay ?? today;
+  const setDay = (next: string) => setChosenDay(next === today ? null : next);
   const [tab, setTab] = useState<Tab>('today');
   const portal = useApi<PortalState>('/portal');
   const canPost =
@@ -174,12 +178,6 @@ function Nutrition() {
     window.addEventListener(WIDGET_LOG_EVENT, openLog);
     return () => window.removeEventListener(WIDGET_LOG_EVENT, openLog);
   }, []);
-
-  useEffect(() => {
-    const context = mealContextNow(dayStartHour);
-    setToday(context.day);
-    setDay((current) => current ?? context.day);
-  }, [dayStartHour]);
 
   const key = today && day ? `/nutrition?today=${today}&day=${day}` : null;
   // Spec 042: the meal plan in use, as it applies to the day on screen.
