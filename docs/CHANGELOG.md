@@ -21,6 +21,7 @@ User-visible changes. Newest first.
   goes around the word instead of through it (LP-420).
 - On the Cash flow chart, "today" no longer lies on the axis figures when the balance was updated a few days
   ago (LP-421).
+- Your weight trend no longer marks its measured weekly rate "est". An info button explains it (LP-422).
 
 ## 2026-12-13: Workouts save and finish with less waiting
 

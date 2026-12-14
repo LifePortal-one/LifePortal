@@ -265,3 +265,23 @@ test('the Food card on Home keeps "est" with the calories figure, on phones of e
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '02-food-est-opened-dark');
 });
+
+test('LP-422: the weight trend explains its measured rate without calling it an estimate', async ({ page }) => {
+  const me = await account('Trend');
+  const weekAgo = new Date(Date.parse(today()) - 7 * 86_400_000).toISOString().slice(0, 10);
+  await call(me, 'PUT', '/nutrition/weigh-ins', { day: weekAgo, weightGrams: 70_500 });
+  await call(me, 'PUT', '/nutrition/weigh-ins', { day: today(), weightGrams: 70_000 });
+  await signIn(page, me);
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/nutrition');
+  await page.getByRole('button', { name: 'You', exact: true }).click();
+  const card = page.locator('section', { has: page.getByRole('heading', { name: 'Weight trend' }) }).last();
+  await expect(card.getByText('-0.5 kg a week across 2 weigh-ins')).toBeVisible();
+  await expect(card.locator('.estimate-mark')).toHaveCount(0);
+  await card.scrollIntoViewIfNeeded();
+  await snap(page, '02-weight-trend');
+  await card.getByRole('button', { name: 'How the weekly rate was measured' }).tap();
+  await expect(page.getByRole('dialog', { name: 'How this was measured' })).toBeVisible();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '02-weight-trend-explained-dark');
+});

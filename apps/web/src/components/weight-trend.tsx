@@ -1,6 +1,7 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import { Info } from 'lucide-react';
 import {
   CartesianGrid,
   Line,
@@ -12,7 +13,7 @@ import {
 } from 'recharts';
 import type { WeighIn } from '@life-portal/shared-types';
 import { diffDays, formatDay } from '@life-portal/shared-domain';
-import { EmptyState, EstimateMark, Panel } from './ui';
+import { EmptyState, Modal, Panel } from './ui';
 
 /**
  * Weight over time, and the rate it is actually moving at.
@@ -21,6 +22,7 @@ import { EmptyState, EstimateMark, Panel } from './ui';
  * −0.4 kg a week and the scale says −0.1, the activity multiplier is wrong, not the scale.
  */
 export function WeightTrend({ weighIns }: { weighIns: WeighIn[] }) {
+  const [explained, setExplained] = useState(false);
   const points = useMemo(
     () => weighIns.map((row) => ({ day: row.day, kg: Math.round(row.weightGrams / 100) / 10 })),
     [weighIns],
@@ -53,9 +55,18 @@ export function WeightTrend({ weighIns }: { weighIns: WeighIn[] }) {
       }
       actions={
         rate != null ? (
-          <span className="text-xs text-ink-faint">
+          // Not "est": this rate is the one that is not an estimate (LP-422).
+          <span className="flex items-center text-xs text-ink-faint">
             measured, not projected
-            <EstimateMark basis="Measured from your first and latest weigh-in. Compare it with the projected rate: if they disagree, the activity level is the figure to adjust." />
+            <button
+              type="button"
+              className="-my-3 -mr-3 flex h-10 w-10 shrink-0 items-center justify-center rounded-full hover:bg-ink/5 hover:text-ink"
+              aria-label="How the weekly rate was measured"
+              aria-haspopup="dialog"
+              onClick={() => setExplained(true)}
+            >
+              <Info size={16} aria-hidden />
+            </button>
           </span>
         ) : undefined
       }
@@ -99,6 +110,12 @@ export function WeightTrend({ weighIns }: { weighIns: WeighIn[] }) {
           </LineChart>
         </ResponsiveContainer>
       </div>
+      <Modal open={explained} onClose={() => setExplained(false)} title="How this was measured">
+        <p className="break-words text-sm text-ink-muted">
+          Measured from your first and latest weigh-in. Compare it with the projected rate: if they disagree, the
+          activity level is the figure to adjust.
+        </p>
+      </Modal>
     </Panel>
   );
 }
