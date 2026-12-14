@@ -243,7 +243,6 @@ export const ROADMAP: Roadmap = {
     { title: 'Known abuse images', detail: 'The photo check judges what a picture shows. Matching known child-abuse images needs a separate service.' },
     { title: 'Screen tests are few', detail: 'Every push runs the checks, the API against a real database, and screen tests of the key flows at phone size with screenshots. They cover sign-in, food, recipes, plans, training, posts and pages; most screens are still checked by hand.' },
     { title: 'Real-device checks', detail: 'Push, messages and swiping on an iPhone.' },
-    { title: 'Free hosting until 1 January', detail: '512 MB database and a web host whose free plan does not allow commercial use. Paid plans from 1 January, within about $30 a month; 100 pages fit in the free database until then.' },
     { title: 'A food database for strangers', detail: 'The world catalogue is USDA basics plus whatever Open Food Facts has; packaged food outside Europe and the US is thin until a paid database is bought.' },
     { title: 'Video plays only where its codec does', detail: 'No transcoding yet.' },
     { title: 'Money modules are built for one person', detail: 'Decide whether they stay yours or become a product.' },

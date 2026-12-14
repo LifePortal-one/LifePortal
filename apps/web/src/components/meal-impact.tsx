@@ -29,12 +29,22 @@ export function MealImpact({
   added,
   targets,
   loading,
+  notKept,
 }: {
   eaten?: EntryTotals;
   added?: EntryTotals;
   targets?: NutritionTargets;
   loading?: boolean;
+  /** LP-435: the day's other meals are not on this device, so there is no total to show. */
+  notKept?: boolean;
 }) {
+  if (notKept)
+    return (
+      <p className="rounded-xl border border-border p-3 text-sm text-ink-muted">
+        {added && `This adds ${round(added.energyKcal).toLocaleString()} kcal. `}
+        What you already logged on this day is not on this device, so the day’s total shows when there is a connection.
+      </p>
+    );
   const metrics: Metric[] = [
     {
       key: 'kcal',

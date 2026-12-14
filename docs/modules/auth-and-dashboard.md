@@ -571,6 +571,9 @@ Without it the server takes the UTC day, which is not everyone's. Home therefore
 day (`todayLocal()`, from the browser's clock) at every read: `requestFor()` in
 `apps/web/src/lib/offline/reads.ts` adds it, and the SWR key stays `/dashboard`. The cards inside `GET /shell` are for that request's `today` too (LP-416).
 
+Without a connection, or until the fresh answer arrives, the cards can be a copy from an earlier day. The Food card then
+names that day ("12 Dec") where it says "Today", at every card width (`pastDayLabel()`, LP-443).
+
 ### Card sizes on Home
 
 Each card takes half, three quarters (`wide`, the default) or all of the strip's width; the

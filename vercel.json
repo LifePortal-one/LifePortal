@@ -11,7 +11,7 @@
   "routes": [
     {
       "src": "^/api/(.*)$",
-      "dest": "https://life-portal.onrender.com/api/$1",
+      "dest": "https://api.lifeportal.one/api/$1",
       "transforms": [
         {
           "type": "request.headers",

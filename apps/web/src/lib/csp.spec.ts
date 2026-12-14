@@ -101,6 +101,6 @@ it('reports only until enforcement is switched on', () => {
 });
 
 it('allows the live socket to the API’s own address', () => {
-  const policy = buildCsp({ nonce: 'n', dev: false, apiUrl: '/api', storageOrigin: undefined, liveUrl: 'https://life-portal.onrender.com/api' });
-  expect(policy).toMatch(/connect-src [^;]*wss:\/\/life-portal\.onrender\.com/);
+  const policy = buildCsp({ nonce: 'n', dev: false, apiUrl: '/api', storageOrigin: undefined, liveUrl: 'https://api.lifeportal.one/api' });
+  expect(policy).toMatch(/connect-src [^;]*wss:\/\/api\.lifeportal\.one/);
 });

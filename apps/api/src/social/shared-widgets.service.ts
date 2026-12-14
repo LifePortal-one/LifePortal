@@ -72,7 +72,8 @@ export class SharedWidgetsService {
   }
 
   private async build(ids: SharedWidget['module'][], ownerId: string, today: string, settings: Awaited<ReturnType<SharedWidgetsService['sharingContext']>>['settings']): Promise<SharedWidget[]> {
-    const share = this.dashboard && this.training && ids.includes('training') ? this.training.shares(ownerId) : Promise.resolve({ workouts: false, records: false });
+    // LP-441: the card waits for what Training reads for all its parts, instead of reading its own days first.
+    const share = this.dashboard && this.training && ids.includes('training') ? this.training.prepare(ownerId, today) : Promise.resolve({ workouts: false, records: false });
     const [built, cards] = await Promise.all([
       Promise.all(ids.map((id) => this.widget(id, ownerId, today, settings))),
       this.dashboard
@@ -139,7 +140,8 @@ export class SharedWidgetsService {
         title = 'Food';
         const profile = await this.nutrition.profile(ownerId);
         hasDiary = profile.shareDiary === true;
-        [stats, food] = await Promise.all([this.nutrition.sharedStats(ownerId, today, profile), this.nutrition.portalFood(ownerId, today, profile)]);
+        // `portalFood` first: it reads the week, and today's meals are taken from that (LP-441).
+        [food, stats] = await Promise.all([this.nutrition.portalFood(ownerId, today, profile), this.nutrition.sharedStats(ownerId, today, profile)]);
       }
       let training: PortalTraining | undefined;
       if (id === 'training' && this.training) {

@@ -124,6 +124,8 @@ the projection goes negative at all.
 
 Top row (two thirds / one third): the day-by-day projection chart (sampled weekly) and the
 **On a specific date** planning panel, beside income, the category breakdown and runway.
+The chart's money axis has even steps of 1, 2 or 5 (times ten, a hundred…), always with zero, from
+`moneyAxisTicks()` (`apps/web/src/lib/money-axis.ts`, LP-434).
 
 Picking a date there does **not** refetch. The page loads `/cashflow` once with a constant SWR
 key and recomputes the three numbers locally with `snapshotAt(projection, date, today)` — the same

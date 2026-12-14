@@ -1,4 +1,4 @@
-import { perRequest } from '../common/request-memo';
+import { alreadyAsked, perRequest } from '../common/request-memo';
 import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
@@ -34,6 +34,8 @@ import { NutritionService } from '../nutrition/nutrition.service';
 import { CatalogueService } from './catalogue.service';
 import { TrainingProfileService } from './profile.service';
 import { toSet, type SetRow } from './set-row';
+import { workoutsByIdKey } from './workout-rows';
+import { recordsAsOf } from './kept-records';
 import { WorkoutExercise, WorkoutSession, WorkoutSet } from './training.schemas';
 
 type SessionRow = WorkoutSession & { _id: unknown };
@@ -132,6 +134,7 @@ export class ProgressService {
     const key = [...lifts].sort().join(',');
     // LP-397: and some of the lifts a wider read of this request already has are taken from it: the
     // open workout's, after Home's card read every lift of the last two weeks.
+    await recordsAsOf();
     const before = await this.readBefore(userId, lifts);
     if (before) return before;
     // LP-372: shared, not copied (the copy was a quarter of the API's CPU): the type is read-only,
@@ -195,13 +198,19 @@ export class ProgressService {
       this.sets.find({ userId, exerciseId: { $in: exerciseIds } }).select(SET_FIELDS).batchSize(READ_BATCH).lean<SetRow[]>(),
     ]);
     const sessionIds = [...new Set([...rows.map((row) => row.sessionId), ...(sessionId ? [sessionId] : [])])];
-    const sessions = sessionIds.length
-      ? await this.sessions
-          .find({ userId, _id: { $in: sessionIds } })
-          .select(`day startedAt status imported.source${sessionId ? ' pauses' : ''}`)
-          .batchSize(READ_BATCH)
-          .lean<SessionRow[]>()
-      : [];
+    // LP-441: the workouts of the last two years are usually here already, for the streak and the week.
+    const known = await alreadyAsked<ReadonlyMap<string, SessionRow>>(workoutsByIdKey(userId));
+    const missing = known ? sessionIds.filter((id) => !known.has(id)) : sessionIds;
+    const sessions = [
+      ...(known ? sessionIds.flatMap((id) => known.get(id) ?? []) : []),
+      ...(missing.length
+        ? await this.sessions
+            .find({ userId, _id: { $in: missing } })
+            .select(`day startedAt status imported.source${sessionId ? ' pauses' : ''}`)
+            .batchSize(READ_BATCH)
+            .lean<SessionRow[]>()
+        : []),
+    ];
     const latestDay = sessions.reduce((max, row) => (row.day > max ? row.day : max), '');
     const weighIns: BodyWeight[] =
       latestDay && wanted.some((item) => NEEDS_BODY_WEIGHT.has(item.measure))
@@ -312,6 +321,9 @@ export class ProgressService {
   }
 }
 
+/** Days and ids are plain ASCII, so their own order is the alphabet's (`localeCompare` is far slower). */
+const compareText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
 /** Every lift of `wanted` from its stored rows: in done order, with body weight and record marks. */
 function assemble(wanted: { exerciseId: string; measure: Measure }[], { workoutExercises, rows, sessions: sessionRows, weighIns }: Gathered): Map<string, ExerciseProgress> {
   const result = new Map<string, ExerciseProgress>();
@@ -324,19 +336,25 @@ function assemble(wanted: { exerciseId: string; measure: Measure }[], { workoutE
       { day: row.day, startedAt: row.startedAt, counts: row.status === 'finished' && !row.imported },
     ]),
   );
+  // LP-441: each exercise's sets once, instead of going through them all for every exercise.
+  const rowsOf = new Map<string, SetRow[]>();
+  for (const row of rows) {
+    const own = rowsOf.get(row.exerciseId);
+    if (own) own.push(row);
+    else rowsOf.set(row.exerciseId, [row]);
+  }
   for (const { exerciseId, measure } of wanted) {
+    const logged = rowsOf.get(exerciseId) ?? [];
     // Each set paired with its session; a set whose session is gone is not progress.
-    const mine = rows.flatMap((row) => {
+    const mine = logged.flatMap((row) => {
       const session = sessions.get(row.sessionId);
-      return row.exerciseId === exerciseId && measureOf.get(row.workoutExerciseId) === measure && session
-        ? [{ row, session }]
-        : [];
+      return measureOf.get(row.workoutExerciseId) === measure && session ? [{ row, session }] : [];
     });
     mine.sort(
       (a, b) =>
-        a.session.day.localeCompare(b.session.day) ||
+        compareText(a.session.day, b.session.day) ||
         a.session.startedAt.getTime() - b.session.startedAt.getTime() ||
-        a.row.sessionId.localeCompare(b.row.sessionId) ||
+        compareText(a.row.sessionId, b.row.sessionId) ||
         // LP-405: a set's `order` is its place in its own block, and a workout may hold the same
         // exercise in two blocks, so the time says which was done first; places only settle a tie.
         a.row.loggedAt.getTime() - b.row.loggedAt.getTime() ||
@@ -363,9 +381,8 @@ function assemble(wanted: { exerciseId: string; measure: Measure }[], { workoutE
       sessions,
       machines,
       marks: personalRecords(measure, sets).marks,
-      otherMeasureSets: rows.filter(
+      otherMeasureSets: logged.filter(
         (row) =>
-          row.exerciseId === exerciseId &&
           sessions.has(row.sessionId) &&
           measureOf.get(row.workoutExerciseId) !== undefined &&
           measureOf.get(row.workoutExerciseId) !== measure,

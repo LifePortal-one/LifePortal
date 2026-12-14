@@ -2,6 +2,50 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-14: The Food camera moves to the new day too
+
+- The Food camera left open overnight saved breakfast on the day before while saying "Today". It now saves
+  on the new day. A log sheet opened from Home the evening before says "Yesterday" the next morning (LP-445).
+
+## 2026-12-14: Health in the background again, and a quicker portal
+
+- Weigh-ins from Apple Health and Health Connect arrive in the background again on phones connected before the
+  server moved. Opening the app once is enough, and it also brings what was missed (LP-440).
+- Your portal opens faster, most of all with years of workouts (LP-441).
+- Website pages are made in the US as well as in Europe, whichever is nearer (LP-441).
+
+## 2026-12-14: Food moves to the new day by itself
+
+- Food left open overnight stayed on the day before, and breakfast was saved there. It now moves to the new
+  day when you come back. A day you went to yourself stays (LP-442).
+- Without a connection, Home's Food card gives the date of its figures when they are from an earlier day, not
+  "Today" (LP-443).
+
+## 2026-12-14: A waiting meal photo names its meal and day
+
+- A meal photo waiting to be checked on Food says "Lunch · 14 Dec 2026", as the rest of the app does, not
+  "lunch · 2026-12-14" (LP-436). Its buttons go under it on a phone, so the line is never cut off.
+
+## 2026-12-14: The API has its own address
+
+- The API answers at `api.lifeportal.one`. Assistants connected through MCP and the bank message Shortcuts
+  should use the new address (Settings → MCP and Spending → tokens show it); the old one keeps working for
+  now (LP-437).
+
+## 2026-12-14: Round figures beside the cash flow chart
+
+- The figures beside the cash flow chart go up in even, round steps (0, 500, 1k, 1.5k, 2k). For small
+  balances they used to repeat: 0k, 0k, 1k, 1k, 2k (LP-434).
+
+## 2026-12-14: A past food day without a connection
+
+- Without a connection, a day you had not opened on this device said 0 kcal and "Nothing yet" even when you had
+  logged food on it. It now says that day's food is not on this device and shows when there is a connection.
+  You can still log on it (LP-433).
+- Logging on such a day no longer shows "Your day after this" as if the day had been empty: it says what the
+  food adds, and that the day's total shows when there is a connection (LP-435).
+- The week strip above such a day now shows that day's own week with the day selected, not this week (LP-439).
+
 ## 2026-12-14: Food logs with less waiting, and a photographed plate only once
 
 - A plate read from a photo is saved whole. When one of its foods failed to save and you pressed Log again,
@@ -14,7 +58,7 @@ User-visible changes. Newest first.
 ## 2026-12-14: Charts without a frame
 
 - Tapping a point of your weight trend, or of any other line chart, no longer draws a thick frame around
-  the line (LP-432).
+  the line, and a tap beside the line none around the chart (LP-432).
 
 ## 2026-12-14: The food week follows the day you're on
 

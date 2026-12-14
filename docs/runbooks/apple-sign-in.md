@@ -27,7 +27,7 @@ The iPhone app's button appears once these are set (`GET /auth/capabilities` →
 
 developer.apple.com → Identifiers → `one.lifeportal.app` → Sign in with Apple → **Edit** →
 Server-to-Server Notification Endpoint:
-`https://life-portal.onrender.com/api/auth/apple/notifications`. Apple then tells us when someone
+`https://api.lifeportal.one/api/auth/apple/notifications`. Apple then tells us when someone
 stops using Sign in with Apple for LifePortal, deletes their Apple account, or turns Hide My Email
 forwarding off or on (`docs/modules/auth-and-dashboard.md`, "Apple's notices").
 
@@ -35,8 +35,8 @@ forwarding off or on (`docs/modules/auth-and-dashboard.md`, "Apple's notices").
 
 1. **Identifiers** → **+** → **Services IDs**: description "LifePortal web", identifier
    `one.lifeportal.web`. Enable **Sign in with Apple** → **Configure**: primary App ID
-   `one.lifeportal.app`, domain `life-portal.onrender.com` (the API's host), return URL
-   `https://life-portal.onrender.com/api/auth/apple/callback`.
+   `one.lifeportal.app`, domain `api.lifeportal.one` (the API's host), return URL
+   `https://api.lifeportal.one/api/auth/apple/callback`.
 2. On Render: `APPLE_SERVICES_ID=one.lifeportal.web`. `API_PUBLIC_URL` and `WEB_BASE_URL` must be
    set already (Google uses them too).
 

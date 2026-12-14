@@ -118,6 +118,9 @@ test('an unknown barcode offers to add the food, with the code saved for next ti
   await expect(card).toBeHidden();
 });
 
+/** LP-426: a plate shows as logged before the server has it, so reading the server waits for its answer. */
+const plateSaved = (page: Page) => page.waitForResponse((answer) => answer.url().endsWith('/nutrition/entries/batch') && answer.request().method() === 'POST' && answer.ok());
+
 test('a meal photo is read, checked and logged (spec 052; the AI answer is stubbed)', async ({ page }) => {
   const ana = await account('Ana');
   const name = `Photo rice ${randomUUID().slice(0, 6)}`;
@@ -179,8 +182,10 @@ test('a meal photo is read, checked and logged (spec 052; the AI answer is stubb
   await review.getByRole('textbox', { name: `Amount of ${name}` }).fill('200');
   await review.getByRole('checkbox', { name: 'Log Side salad with light dressing' }).uncheck();
   await snap(page, '08-meal-review');
+  const saved = plateSaved(page);
   await review.getByRole('button', { name: 'Log it' }).click();
   await expect(page.getByText('Logged 1 food. Scan the next one.')).toBeVisible();
+  await saved;
 
   // Logged at the corrected amount, labelled as an estimate; the salad was left out.
   // The camera's day starts at 04:00, so the range covers yesterday too.
@@ -237,8 +242,10 @@ test('a meal photo matched to your food shows servings beside grams, either one 
   await expect(grams).toHaveValue('640');
   await grams.fill('400');
   await expect(servings).toHaveValue('5');
+  const saved = plateSaved(page);
   await review.getByRole('button', { name: 'Log it' }).click();
   await expect(page.getByText('Logged 1 food. Scan the next one.')).toBeVisible();
+  await saved;
   const from = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   const entries = await call<{ foodId: string; amount: number }[]>(ana, 'GET', `/nutrition/entries?from=${from}&to=${today()}`);
   expect(entries).toEqual([expect.objectContaining({ foodId: food.id, amount: 400 })]);
@@ -279,4 +286,94 @@ test('LP-426: a plate whose answer is lost is logged once, whole, and shows at o
   expect((await call<{ name: string }[]>(ana, 'GET', '/nutrition/foods')).length).toBe(4);
   await page.goto('/nutrition');
   await expect(page.getByText('444').filter({ visible: true }).first()).toBeVisible();
+});
+
+test('LP-436: a meal photo waiting to be checked names its meal and day as the app does', async ({ page }) => {
+  const ana = await account('Ana');
+  await cameraShowing(page, null);
+  let reachable = false;
+  await page.route('**/api/nutrition/meal-guess', (route) => {
+    if (route.request().method() === 'GET') return route.fulfill({ json: { enabled: true, model: 'claude-haiku-5-5', provider: 'anthropic', remainingToday: 30 } });
+    if (!reachable) return route.abort();
+    return route.fulfill({
+      json: {
+        model: 'claude-haiku-5-5',
+        basis: 'Estimated by AI from your photo.',
+        items: [{ name: 'Rice', searchTerm: 'rice', amount: 100, unit: 'g', confidence: 0.8, per100: { energyKcal: 130 }, match: { kind: 'estimate' } }],
+        unsureBelow: 0.5,
+      },
+    });
+  });
+  await signIn(page, ana);
+  await page.goto('/log');
+  await page.getByRole('button', { name: 'Take a photo of your meal' }).click();
+  const ask = page.getByRole('dialog', { name: 'Meal photo' });
+  await ask.getByRole('button', { name: 'Read it' }).click();
+  await ask.getByRole('button', { name: 'Read it when back online' }).click();
+  await expect(ask).toBeHidden(); // kept on the phone
+  const card = page.getByRole('region', { name: 'Meal photos to check' });
+  const named = card.getByText(/^(Breakfast|Lunch|Dinner|Snack|Meal) · \d{1,2} [A-Z][a-z]{2,3} \d{4}$/);
+  await page.goto('/nutrition');
+  await expect(named).toBeVisible();
+  reachable = true;
+  await page.reload();
+  await expect(card.getByText('Your photo is read')).toBeVisible({ timeout: 40_000 });
+  await expect(named).toBeVisible();
+  await snap(page, '08-waiting-photo');
+  // In full on a small phone too, beside the two buttons.
+  await page.setViewportSize({ width: 360, height: 780 });
+  expect(await named.evaluate((line) => line.scrollWidth <= line.clientWidth && line.clientHeight < 20)).toBe(true);
+  await expect(card.getByRole('button', { name: 'Check' })).toBeInViewport({ ratio: 1 });
+  await expect(card.getByRole('button', { name: 'Discard' })).toBeInViewport({ ratio: 1 });
+  await snap(page, '08-waiting-photo-360');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '08-waiting-photo-dark');
+});
+
+test('LP-445: the Food camera left open overnight saves breakfast on the new day', async ({ page }) => {
+  const me = await account('Night camera');
+  const rice = await call<{ id: string }>(me, 'POST', '/nutrition/foods', { name: 'E2E rice', servingSize: 100, unit: 'g', energyKcal: 130, proteinMg: 3_000, carbMg: 28_000, fatMg: 300 });
+  const evening = today();
+  const morning = new Date(Date.parse(evening) + 86_400_000).toISOString().slice(0, 10);
+  await call(me, 'POST', '/nutrition/entries', { day: evening, slot: 'lunch', foodId: rice.id, amount: 300 });
+  await cameraShowing(page, null);
+  await page.clock.install({ time: new Date(`${evening}T22:00:00`) });
+  await signIn(page, me);
+  await page.goto('/log');
+  const comeBackAt = async (time: string) => {
+    await page.clock.setSystemTime(new Date(time));
+    await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
+  };
+  const search = page.getByRole('button', { name: 'Search', exact: true });
+  const sheet = page.getByRole('dialog', { name: 'Log food' });
+
+  // A sheet opened in the evening stays on the evening, and says so in the morning.
+  await search.click();
+  await expect(sheet.getByText('Today', { exact: true })).toBeVisible();
+  await comeBackAt(`${morning}T09:00:00`);
+  await expect(sheet.getByText('Yesterday', { exact: true })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Close' }).click();
+
+  // One opened in the morning is on the new day.
+  await search.click();
+  await expect(sheet.getByText('Today', { exact: true })).toBeVisible();
+  await sheet.getByRole('combobox', { name: 'Search foods' }).fill('E2E rice');
+  await sheet.getByRole('option', { name: /E2E rice/ }).first().click();
+  await snap(page, '08-camera-new-day');
+  await sheet.getByRole('button', { name: 'Record meal' }).click();
+  await expect(sheet).toBeHidden();
+  const slots = async (day: string) => {
+    const read = await call<{ dayTotals: { slots: { slot: string; entries: unknown[] }[] } }>(me, 'GET', `/nutrition?today=${morning}&day=${day}`);
+    return read.dayTotals.slots.filter((slot) => slot.entries.length).map((slot) => slot.slot);
+  };
+  await expect.poll(() => slots(morning)).toEqual(['breakfast']);
+  expect(await slots(evening)).toEqual(['lunch']);
+
+  // Home's log sheet, left open the same way, says which day it is on too.
+  await page.goto('/');
+  await page.locator('.home-widget').getByRole('button', { name: 'Log food' }).click();
+  await expect(sheet.getByText('Today', { exact: true })).toBeVisible();
+  const next = new Date(Date.parse(morning) + 86_400_000).toISOString().slice(0, 10);
+  await comeBackAt(`${next}T09:00:00`);
+  await expect(sheet.getByText('Yesterday', { exact: true })).toBeVisible();
 });

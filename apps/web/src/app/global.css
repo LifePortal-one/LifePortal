@@ -262,9 +262,10 @@ html {
   }
 
   /* LP-432: Recharts draws its lines in layers a keyboard never reaches (tabindex -1), but a tap gives
-     one focus, and browsers frame focused SVG parts on plain :focus, so the whole line had a frame. The
-     chart itself keeps its frame for the keyboard. No class here: Tailwind drops a class of a library's from this layer. */
-  svg g[tabindex='-1']:focus {
+     one focus, and browsers frame focused SVG parts on plain :focus, so the whole line had a frame. A tap
+     beside the line focuses the chart itself (tabindex 0), which keeps its frame for the keyboard only. No class here: Tailwind drops a class of a library's from this layer. */
+  svg g[tabindex='-1']:focus,
+  svg[tabindex]:focus:not(:focus-visible) {
     outline: none;
   }
 

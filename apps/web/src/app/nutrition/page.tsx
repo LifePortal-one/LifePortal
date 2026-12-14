@@ -95,9 +95,9 @@ import {
   useRefusedFood,
   useUpdatedAfterSync,
 } from '../../lib/nutrition-offline';
-import { unsavedCount } from '../../lib/offline/nutrition-overlay';
+import { mealsNotKept, unsavedCount, weekDayNotKept } from '../../lib/offline/nutrition-overlay';
 import { useAction, useApi } from '../../lib/hooks';
-import { mealContextNow } from '../../lib/local-day';
+import { mealContextNow, useToday } from '../../lib/local-day';
 import { ShareItemSheet } from '../../components/share-item';
 import { WIDGET_LOG_EVENT, takeWidgetLog } from '../../lib/native-widgets';
 
@@ -138,8 +138,12 @@ function Nutrition() {
   // The day is the eater's, not the server's, so it is resolved on the client after mount —
   // computing it during render would disagree with the server's HTML.
   const [dayStartHour, setDayStartHour] = useState(4);
-  const [today, setToday] = useState<string | null>(null);
-  const [day, setDay] = useState<string | null>(null);
+  const today = useToday(dayStartHour);
+  // LP-442: only a day the person went to is held; otherwise the page is on today, whatever day that
+  // has become since it was opened.
+  const [chosenDay, setChosenDay] = useState<string | null>(null);
+  const day = chosenDay ?? today;
+  const setDay = (next: string) => setChosenDay(next === today ? null : next);
   const [tab, setTab] = useState<Tab>('today');
   const portal = useApi<PortalState>('/portal');
   const canPost =
@@ -174,12 +178,6 @@ function Nutrition() {
     window.addEventListener(WIDGET_LOG_EVENT, openLog);
     return () => window.removeEventListener(WIDGET_LOG_EVENT, openLog);
   }, []);
-
-  useEffect(() => {
-    const context = mealContextNow(dayStartHour);
-    setToday(context.day);
-    setDay((current) => current ?? context.day);
-  }, [dayStartHour]);
 
   const key = today && day ? `/nutrition?today=${today}&day=${day}` : null;
   // Spec 042: the meal plan in use, as it applies to the day on screen.
@@ -222,6 +220,8 @@ function Nutrition() {
     { day: dayTotals.totals, slot: (slot) => dayTotals.slots.find((each) => each.slot === slot)?.totals ?? dayTotals.totals },
   );
   const viewingToday = day === today;
+  // LP-433: without a connection, a day this device does not have: its totals are not known.
+  const notKept = mealsNotKept(data);
 
   return (
     <>
@@ -319,7 +319,13 @@ function Nutrition() {
             )}
             <div className={clsx('space-y-4', waiting && 'invisible')}>
               <FoodSyncNotes overview={data} />
-              <MacroTiles totals={dayTotals.totals} targets={targets} rules={planState.dayRules} />
+              {notKept ? (
+                <p role="status" className="card p-3 text-sm text-ink-muted">
+                  What you logged on this day is not on this device. It shows when there is a connection. You can still log food here.
+                </p>
+              ) : (
+                <MacroTiles totals={dayTotals.totals} targets={targets} rules={planState.dayRules} />
+              )}
               <FollowingStrip plans={plans} entries={allEntries} day={day} />
               {targets.available && (
                 <p className="text-xs text-ink-faint">
@@ -338,6 +344,7 @@ function Nutrition() {
                       key={`${data.day}:${slot.slot}`}
                       slot={slot}
                       day={day}
+                      notKept={notKept}
                       suggestions={data.suggestions.filter(
                         (row) => row.slot === slot.slot,
                       )}
@@ -370,7 +377,8 @@ function Nutrition() {
                 </div>
 
                 <div className="space-y-5">
-                  <WeekBalancePanel week={data.week} />
+                  {/* LP-439: no sums for a week whose meals are not on this device. */}
+                  {!data.week.days.some(weekDayNotKept) && <WeekBalancePanel week={data.week} />}
                   <CheatSection overview={data} today={today} />
                   <RepeatPanel overview={data} day={day} />
                 </div>
@@ -607,6 +615,7 @@ function MissingInputs({
 function SlotSection({
   slot,
   day,
+  notKept,
   suggestions,
   foods,
   onAdd,
@@ -617,6 +626,8 @@ function SlotSection({
 }: {
   slot: SlotTotals;
   day: string;
+  /** LP-433: the day's meals are not on this device, so an empty meal is not said to be empty. */
+  notKept: boolean;
   /** Already filtered to this slot and ranked by the API. */
   suggestions: MealSuggestion[];
   foods: FoodWithUsage[];
@@ -844,7 +855,7 @@ function SlotSection({
               {collapsed && !!planned?.count && <span className="text-[11px] font-medium text-ink-faint">· {planned.count} planned</span>}
             </span>
             {slot.entries.length === 0 ? (
-              <span className="block text-xs text-ink-faint">{planned?.count ? `Planned · ${planned.kcal.toLocaleString()} kcal` : 'Nothing yet'}</span>
+              <span className="block text-xs text-ink-faint">{planned?.count ? `Planned · ${planned.kcal.toLocaleString()} kcal` : notKept ? 'Not on this device' : 'Nothing yet'}</span>
             ) : (
               <>
                 <span className="block text-[13px] leading-snug text-ink-muted">
@@ -1768,7 +1779,10 @@ function FoodSyncNotes({ overview }: { overview: NutritionOverview }) {
         <p className="text-xs text-warning">
           {offline ? 'No connection. ' : ''}
           {unsaved > 0
-            ? `These totals include ${unsaved} meal${unsaved === 1 ? '' : 's'} not saved yet; they are kept on this device and sent when there is a connection.`
+            ? mealsNotKept(overview)
+              ? // LP-435: such a day shows no totals.
+                `${unsaved} meal${unsaved === 1 ? ' is' : 's are'} not saved yet; kept on this device and sent when there is a connection.`
+              : `These totals include ${unsaved} meal${unsaved === 1 ? '' : 's'} not saved yet; they are kept on this device and sent when there is a connection.`
             : 'Changes are kept on this device and sent when it is back.'}
         </p>
       )}

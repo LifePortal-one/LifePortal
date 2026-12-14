@@ -168,7 +168,10 @@ there is no measured basal rate. `missingInputs[]` names what is absent so the U
 
 **Which day a meal belongs to.** `localDay(now, dayStartHour)` — a meal before `dayStartHour`
 (default 4) belongs to the day that is ending. Computed in the **browser** and sent explicitly;
-the server's day may not be the eater's. `defaultSlot(hour, minute)`: breakfast to 10:30, lunch to
+the server's day may not be the eater's. The Food page stays mounted, so it asks the clock again every
+minute and when the app comes back (`useToday`, LP-442): on today it moves to the new day, while a day the
+person went to, and a log sheet already open, stay. The Food camera does the same (LP-445): a sheet, a
+photo's review and a kept photo take the day and meal from the clock when they are opened. `defaultSlot(hour, minute)`: breakfast to 10:30, lunch to
 15:30, snack to 17:00, dinner to 21:30, snack after.
 
 **Cheat day.** `nextCheatDay(today, cheatDays)` finds the nearest configured weekday (`0` =
@@ -545,6 +548,8 @@ the app clears `source`). `weigh_ins.source` is one schema addition; the other i
 `POST /device-key` makes one, `POST /device-upload` takes the same body with `x-health-key`
 instead of a session (`@TokenAuth()`, `HealthKeyGuard`). Writing to Health is the phone's own
 work, from what these APIs already return (see the Apple Health doc).
+The phone keeps the address it was given with the key, so the app remembers that address and gives
+the phone a new key and address at the next sync after the server's has changed (LP-440).
 
 Food retains calories/protein/carbs/fat and adds a distinct Activity adjustment without a ring.
 When the adjustment is 0 the calorie target keeps its own figure: a typed goal stays `Recorded`, a
@@ -635,7 +640,13 @@ removing a meal, logging a saved meal and weighing in into outbox writes (`nutri
 ids chosen on the device; `lib/offline/nutrition-overlay.ts` applies them to the kept Food day with
 `decorateEntry` and `dayTotals`, so the totals and the week move at once and match after sync. The
 device keeps the Food day for days within 14 days of today (and the latest copy, used for a day
-never opened, with nothing eaten), and `/nutrition/library` with at most 2,000 foods.
+never opened, with nothing eaten), and `/nutrition/library` with at most 2,000 foods. A day never opened
+that may have meals (logged by the latest copy's week, or outside that week and not after the copy) is marked
+`notKept` on the device (LP-433): the page says its meals are not on this device, with no rings and no
+"Nothing yet", and food can still be logged on it. The log sheet then says what the food adds and that the
+day's total is not known here, instead of rings that count only the new food (LP-435).
+Its week strip is the week of that day: the latest copy's when the day is in it, otherwise a bare week whose
+days up to the copy are marked `notKept` too, so they show no bar and the week's sums are left out (LP-439).
 
 **Foods logged together (LP-426, LP-427).** A photographed plate and "Repeat" are one outbox write,
 `nutrition.entry.batch` (`foodWrites.logFoods()`), so they show at once, work offline and are retried by

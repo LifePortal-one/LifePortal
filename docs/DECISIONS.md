@@ -4974,3 +4974,51 @@ same fault, as a lost answer and a second tap would have logged the meal twice.
   `ID_TAKEN`, as is an id another person has.
 - **The log sheet trusts the screen behind it** instead of a time limit: what keeps that screen up to date
   keeps the sheet up to date, and the two never show different totals.
+
+## 2026-12-14: The API is reached at api.lifeportal.one (LP-437, LP-50)
+
+Render gives each service its own `onrender.com` name and fixes its region when it is created. That
+name was written into Google's and Apple's sign-in settings, Paddle, RevenueCat, GitHub, the MCP
+connectors, the Shortcuts and the app binaries, so moving the API (to US East before the US launch,
+or off Render) would have meant changing all of them at once.
+
+- **One name of our own, a CNAME in Vercel DNS with a 60-second TTL.** A move is now one record.
+- **`life-portal.onrender.com` stays on.** Installed apps have it built in until their next update,
+  and Shortcuts people set up keep posting to it. Turning it off is a later decision, once those are gone.
+- **The MCP issuer moves with it**, which ends existing MCP grants (a token is bound to its
+  `resource`): each assistant connects once more. Accepting the old resource as well would have kept
+  a second audience alive for good.
+
+## 2026-12-14: The API and the database run in US East (LP-50)
+
+Most people will be in the US after the launch, and Atlas Flex and Render Starter were being set up
+anyway. Cluster0 moved to AWS us-east-1 in place (same address, about 10 minutes down), and a new
+Render service `life-portal-us` in Virginia took `api.lifeportal.one`; the round trip from the API to
+the database is 1.3 ms there. The two must always be in the same region: from Frankfurt to the US
+it was 92 ms per query, and a page makes dozens of queries.
+
+- **Only one service runs the schedules** (`DISABLE_SCHEDULES=true` on the other). Two services on
+  one database would send every reminder twice.
+- **The Frankfurt service was suspended the same day.** The apps get their screens from the
+  live-update bundle, which every Vercel deploy builds with `api.lifeportal.one`, and no store
+  release is public yet, so nothing still needed the old address.
+- **No privacy text changed**: the policy already says data is stored in the EU and the US.
+
+## 2026-12-14: After the move: an address phones had kept, and records kept in memory (LP-440, LP-441)
+
+- **LP-50 said nothing still needed the old address. Something did.** A phone keeps the address it was given
+  for sending Health weigh-ins in the background, and the app gave it only once. The app now remembers which
+  address it gave and gives the new one, with a new key, at the next sync. Nothing can be sent to a phone that
+  never opens the app again; its weigh-ins come with the next opening.
+- **Website pages are made in Washington and in Frankfurt.** Washington is beside the API and near most readers
+  after the US launch; Frankfurt stays for readers in Europe. Vercel runs each request in one of them and
+  bills the time used, so two regions cost no more than one. The API and the database stay in one region:
+  a second copy of either would mean a second server and slow queries across the ocean.
+- **The recent records are kept in memory, the history is not.** LP-403 decided against keeping a lift's
+  history between sets, because every edit must remember to drop it. Two things differ here: only a small
+  finished answer is kept, and the schemas' own hooks drop it (LP-397), so no write has to remember. With
+  5,400 sets the portal's processor time went from 66 to 14 ms, and with 900 from 23 to 11; the answer is the
+  same byte for byte. Cost: a write straight to the database is not seen for a set older than the window, for
+  six hours at most. The same holds for the seconds in which two servers run during a deploy.
+- **An open workout costs Home two short reads more**, its own "last time", since the card no longer reads
+  every lift's history for it to borrow from.

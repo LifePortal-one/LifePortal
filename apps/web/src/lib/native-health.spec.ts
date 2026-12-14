@@ -1,4 +1,24 @@
-import { claimHealthPhone, dailyWeights, healthConnectedHere, mealTime } from './native-health';
+const set = jest.fn(async (_options: { url: string; key: string }) => undefined);
+const post = jest.fn(async (path: string) => (path === '/nutrition/health/device-key' ? { key: 'a-new-key' } : { received: 0, weighIns: 0 }));
+let server = 'https://old.example/api';
+jest.mock('./api', () => ({
+  api: { get: async () => ({}), post: (path: string) => post(path) },
+  get API_URL() {
+    return server;
+  },
+}));
+jest.mock('./native', () => ({ nativePluginAvailable: () => true, nativePlatform: () => 'ios' }));
+jest.mock('@capacitor/core', () => ({
+  registerPlugin: () => ({
+    readActivity: async () => ({ hours: [] }),
+    readWeights: async () => ({ weights: [] }),
+    readWorkouts: async () => ({ workouts: [], deleted: [] }),
+    clearBackgroundUpload: async () => undefined,
+    setBackgroundUpload: (options: { url: string; key: string }) => set(options),
+  }),
+}));
+
+import { claimHealthPhone, dailyWeights, healthConnectedHere, mealTime, syncHealth } from './native-health';
 
 it("keeps one weigh-in per day, the day's latest, in whole grams", () => {
   const at = (day: number, hour: number) => new Date(2026, 11, day, hour).toISOString();
@@ -50,5 +70,30 @@ describe('claimHealthPhone (a phone lent to someone else)', () => {
     localStorage.setItem('lp.health.synced:owner', String(Date.now()));
     expect(healthConnectedHere('owner')).toBe(true);
     expect(healthConnectedHere('borrower')).toBe(false);
+  });
+});
+
+describe('the address for background weigh-ins (LP-440)', () => {
+  const keysAsked = () => post.mock.calls.filter(([path]) => path === '/nutrition/health/device-key').length;
+  const given = () => set.mock.calls.map(([options]) => options.url);
+
+  it('is given once, and again when the server has moved', async () => {
+    localStorage.setItem('lp.health.synced:me', String(Date.now()));
+    // As phones connected before LP-440 remember it: given, without saying which address.
+    localStorage.setItem('lp.health.background:me', '1');
+    await syncHealth('me');
+    expect(given()).toEqual(['https://old.example/api/nutrition/health/device-upload']);
+    await syncHealth('me');
+    expect([given().length, keysAsked()]).toEqual([1, 1]);
+
+    server = 'https://new.example/api';
+    set.mockRejectedValueOnce(new Error('the phone is locked'));
+    await syncHealth('me');
+    await syncHealth('me');
+    await syncHealth('me');
+    // Refused once, so given again at the next sync, and then no more.
+    expect(given().slice(1)).toEqual(Array(2).fill('https://new.example/api/nutrition/health/device-upload'));
+    expect(keysAsked()).toBe(3);
+    localStorage.clear();
   });
 });

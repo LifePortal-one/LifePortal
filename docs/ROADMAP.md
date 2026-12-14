@@ -23,8 +23,9 @@ the same day. The core stays free; AI is the paid part.
 | **Look and feel** | Colour themes as data with an admin page (v0 and Crisp), glass surfaces, a floating tab bar that shrinks on scroll, resizable Home widgets, the Food page redesign | 037 |
 | **Platform** | Onboarding and setup, feature flags per cohort and user, installable PWA, push notifications with Activity and icon badge, direct messages, tabs that stay alive with swipe navigation, CI running the checks on every push, its own address (`lifeportal.one`) with email sending, password reset and email verification, an error log, download-your-data and account deletion (038), photo moderation with a review queue and account suspension (039; the automatic check waits for its key) | 003, 005, 012, 013 |
 
-**Infrastructure is Tier 0** (about $0/month): Vercel Hobby, Render free (kept awake by a cron
-job), MongoDB Atlas M0.
+**Infrastructure is the soft-launch step of Tier 0** (since 2026-12-14, LP-50; about $40–70/month):
+Vercel Pro, Render Starter in Virginia and MongoDB Atlas Flex in AWS us-east-1, at
+`api.lifeportal.one`.
 
 **How the last weeks went:** almost all work since 2026-11-11 was polish and sub-features that
 this list did not name (offline, themes, brands, widgets, sharing), in line with "the focus
@@ -41,10 +42,6 @@ to the address and answers the same for a registered one, so it no longer reveal
 account. What a stranger meets now is the next concern: with no
 friends and For You still off, their Home feed is empty. Pages (the app's own, with content)
 and switching For You on are what fix that.
-
-**Still open from opening up:** the free hosting
-plans (the server sleeps; Vercel Hobby is not for commercial use) need replacing before the app
-is promoted.
 
 **2026-11-23: pages, assistants and plans.** Pages went into use (the owner runs them, several
 with AI); assistants can now do everything a page can (spec 041); and plans became the centre of
@@ -78,8 +75,9 @@ three have moved into the numbered steps, because friends already use the app.
   Most screens are still checked by hand; `apps/api-e2e` is the unused generated stub.
 - **No general food database:** see step 10a.
 - **Real-device checks** of push, messages and swiping on an iPhone.
-- **Tier 0 limits:** Atlas M0 has 512 MB; Vercel Hobby does not allow commercial use, and Render
-  free is kept awake by a cron job.
+- **Tier 0 limits:** Atlas Flex has 5 GB and shared processors; Render Starter is one 0.5 CPU,
+  512 MB instance. Many routes still make dozens of queries each (LP-325), which matters more than
+  either.
 - **Image moderation:** built 2026-11-22 (spec 039, `docs/modules/moderation.md`): photos others
   can see are checked before they are shown, reports hide a post, the owner reviews and can
   suspend an account. **Owner's steps:** set `IMAGE_CHECK_PROVIDER` and `OPENAI_API_KEY` on the
@@ -314,12 +312,12 @@ indicators, stories (the inbox's friend row is ready for rings).
 
 ## Architecture by tier
 
-### Tier 0: now, under ~1k users, about $0/month
+### Tier 0: now, under ~1k users, about $40–70/month
 
 Provider-by-provider costs, free tiers and the one-cloud-vs-mix question: `docs/hosting-cost-comparison.md`.
 
-Vercel Hobby, Render free, Atlas M0. Add Cloudflare R2's free tier (10 GB, free downloads) for
-photos. A soft-launch step costs about $40–70/month: Render Starter, Atlas Flex, Vercel Pro.
+Vercel Pro, Render Starter, Atlas Flex (the soft-launch step, taken 2026-12-14, LP-50), and
+Cloudflare R2's free tier (10 GB, free downloads) for photos. Before that: free plans, about $0.
 
 ### Tier 1: 10k–100k active users, about $400–1,500/month before AI
 

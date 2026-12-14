@@ -4,11 +4,12 @@
 # Variables marked `sync: false` are deliberately not in git — set them in the dashboard.
 services:
   - type: web
-    name: life-portal-api
+    name: life-portal-us
     runtime: node
-    plan: free
-    # Closest region to the owner. Change freely; it only affects latency.
-    region: frankfurt
+    plan: starter
+    # Beside the database (Atlas AWS us-east-1) and the US launch (LP-50). A region is fixed when a
+    # service is created: moving means a new service, then the api.lifeportal.one CNAME.
+    region: virginia
 
     # `--include=dev` is load-bearing: Render sets NODE_ENV=production for Node services,
     # which makes a plain `npm ci` skip devDependencies — and nx, webpack and typescript all
@@ -66,7 +67,7 @@ services:
 
       # ---- optional ----
       # Set to this service's public HTTPS origin to enable assistant OAuth sign-in.
-      # Example: https://life-portal.onrender.com (no /api suffix).
+      # Example: https://api.lifeportal.one (no /api suffix).
       - key: MCP_OAUTH_ISSUER
         sync: false
       - key: FINNHUB_API_KEY
@@ -82,7 +83,7 @@ services:
       # This deployment: https://lifeportal.one
       - key: WEB_BASE_URL
         sync: false
-      # This service's public origin, no /api. This deployment: https://life-portal.onrender.com
+      # This service's public origin, no /api. This deployment: https://api.lifeportal.one
       # The Google redirect URI is ${API_PUBLIC_URL}/api/auth/google/callback.
       - key: API_PUBLIC_URL
         sync: false

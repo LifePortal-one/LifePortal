@@ -132,6 +132,9 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   the posts For You ranks are kept in memory for a moment and dropped by the schemas' own hooks after
   every write; a raw `collection('users')` write must call `keptAccounts.forget()` or a suspension waits
   15 seconds. Rows from `perRequest()` (connections, conversations, profiles) are shared: never change one.
+- **Write workouts, their exercises and sets, and weigh-ins through their Mongoose models, with `userId` in
+  the filter** (LP-441). The records Home and a portal show are kept in memory for hours and dropped by those
+  schemas' hooks (`training/kept-records.ts`); a raw collection write must call `keptRecords.forget(userId)`.
 - **Config lives in a `@Global()` `ConfigModule`.** A provider declared in `AppModule` is not
   visible to modules `AppModule` imports, so declaring `CONFIG` there broke DI at boot.
 - **Zoom is locked off, and form controls are 16px on coarse pointers.** `maximumScale`/
@@ -392,9 +395,10 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   one read-only exception: `UsageService` (Menu → Numbers) reads who and which day from the
   collections in `USAGE_SOURCES` and returns counts, never an id or any content. See
   `docs/modules/account.md` and `docs/modules/usage.md`.
-- **The production server is always awake.** Render's free plan would sleep, but the owner keeps
-  it awake with a pinger at all times, so scheduled work (`@Cron`, the assistant's scheduled
-  actions) runs on time. Do not plan around a sleeping server. It still restarts on every push to
+- **The production server is always awake.** It is a paid Render instance (Starter, Virginia,
+  since 2026-12-14), which never sleeps, so scheduled work (`@Cron`, the assistant's scheduled
+  actions) runs on time. Do not plan around a sleeping server. Only one service may run the
+  schedules: any other copy pointed at the same database has `DISABLE_SCHEDULES=true`. It still restarts on every push to
   `main`, so anything in flight must survive that.
 - **Never resolve a promise with a Capacitor plugin** (`return Purchases` from an `async`
   function, `Promise.resolve(plugin)`). The plugin is a proxy that answers every property, `then`

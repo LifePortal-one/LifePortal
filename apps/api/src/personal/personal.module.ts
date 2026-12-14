@@ -48,6 +48,7 @@ import {
   summarisePersonal,
 } from '@life-portal/shared-domain';
 import { baseSchemaOptions, centsField, dayField } from '../common/mongoose';
+import { perRequestCopy } from '../common/request-memo';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { FxModule, FxService } from '../fx/fx.module';
 import { Today } from '../common/today';
@@ -140,10 +141,13 @@ export class PersonalService {
   ) {}
 
   async list(userId: string, status?: string): Promise<PersonalPlanDto[]> {
-    const rows = await this.plans
-      .find({ userId, ...(status ? { status } : {}) })
-      .sort({ status: 1, priority: 1, targetDate: 1 });
-    return rows.map((r) => r.toJSON() as unknown as PersonalPlanDto);
+    // LP-441: a portal's widget and its Home card both show these; one read per GET request.
+    return perRequestCopy(`personal-plans:${userId}:${status ?? ''}`, async () => {
+      const rows = await this.plans
+        .find({ userId, ...(status ? { status } : {}) })
+        .sort({ status: 1, priority: 1, targetDate: 1 });
+      return rows.map((r) => r.toJSON() as unknown as PersonalPlanDto);
+    });
   }
 
   async create(userId: string, dto: CreatePlanDto): Promise<PersonalPlanDto> {

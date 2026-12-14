@@ -194,6 +194,7 @@ export function HomeWidget({
   onQuickAction,
   readOnly = false,
   audience,
+  pastDay,
 }: {
   card: WidgetCard;
   nutrition?: NutritionSummary;
@@ -208,6 +209,8 @@ export function HomeWidget({
   readOnly?: boolean;
   /** Spec 046: who the card is shared with, shown in place of the buttons on a portal. */
   audience?: string;
+  /** LP-443: the food figures are of an earlier day than today (a kept copy): said in place of "Today". */
+  pastDay?: string;
 }) {
   const Icon = WIDGET_ICONS[card.key];
   const hue = WIDGET_HUES[card.key];
@@ -270,7 +273,7 @@ export function HomeWidget({
           draggable={false}
           tabIndex={state.editing || readOnly ? -1 : undefined}
           onClick={open}
-          className="flex items-center gap-2 text-sm font-semibold hover:text-accent"
+          className={clsx('flex items-center text-sm font-semibold hover:text-accent', pastDay ? 'gap-1' : 'gap-2')}
         >
           <span
             className={clsx(
@@ -283,10 +286,11 @@ export function HomeWidget({
           <span className="widget-title truncate">{card.title}</span>
           {card.key === 'nutrition' && (
             <span
-              className="widget-today shrink-0 text-xs font-normal text-ink-faint"
+              // "Today" goes when there is no room for it; another day never does.
+              className={clsx('shrink-0 text-xs font-normal', pastDay ? 'text-ink-muted' : 'widget-today text-ink-faint')}
               title={nutrition?.fromPlans?.length ? `Targets from ${nutrition.fromPlans.join(', ')}` : undefined}
             >
-              Today{nutrition?.fromPlans?.length ? ' · your plan' : ''}
+              {pastDay ?? (nutrition?.fromPlans?.length ? 'Today · your plan' : 'Today')}
             </span>
           )}
         </Link>

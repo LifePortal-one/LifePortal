@@ -49,7 +49,7 @@ The app's pages are on the phone; only data comes over the network.
 
 - **The native build.** `LP_NATIVE_BUILD=1 next build` (`next.config.js`) makes the web app as
   plain files (`output: 'export'`) into `apps/web/.next-native`. `apps/web/scripts/build-native-bundle.mjs`
-  runs it with the API's full address (`LP_NATIVE_API_URL`, default `https://life-portal.onrender.com/api`, the API itself: the website's `/api` is served from the US first, LP-147)
+  runs it with the API's full address (`LP_NATIVE_API_URL`, default `https://api.lifeportal.one/api`, the API itself: the website's `/api` is served from the US first, LP-147)
   and either copies it into `apps/mobile/www` (`--mobile`, before `cap sync`: the copy each store
   build ships with) or zips it into `public/app-bundles/<id>.zip` with `latest.json`
   (`{id, url, sha256, minNativeBuild}`), which is how the website's own Vercel deploy

@@ -1,5 +1,5 @@
-import { decorateEntry, dayTotals, foodListOrder } from '@life-portal/shared-domain';
-import type { FoodWithUsage, LoggedFoods, MealEntry, MealSlot, NutritionDay, NutritionLibrary, NutritionOverview, WeighIn } from '@life-portal/shared-types';
+import { decorateEntry, dayTotals, foodListOrder, weekBalance } from '@life-portal/shared-domain';
+import type { FoodWithUsage, LoggedFoods, MealEntry, MealSlot, NutritionDay, NutritionLibrary, NutritionOverview, WeekBalance, WeekDayBalance, WeighIn } from '@life-portal/shared-types';
 
 /**
  * Offline food (spec 029, issue #18): the day as the person sees it is the last overview the
@@ -145,7 +145,7 @@ function withEntries<T extends NutritionDay>(base: T, entries: ShownEntry[]): T 
   const totals = dayTotals(base.day, entries);
   const delta = totals.totals.energyKcal - base.dayTotals.totals.energyKcal;
   const days = base.week.days.map((day) =>
-    day.day === base.day ? { ...day, eatenKcal: day.eatenKcal + delta, logged: totals.entryCount > 0 } : day,
+    day.day === base.day ? { ...day, eatenKcal: day.eatenKcal + delta, logged: totals.entryCount > 0 || (mealsNotKept(base) && day.logged) } : day,
   );
   const eatenKcal = base.week.eatenKcal + (days.some((day) => day.day === base.day) ? delta : 0);
   return {
@@ -222,16 +222,46 @@ export function unsavedCount(overview: NutritionDay): number {
 }
 
 /**
+ * LP-433: a day whose meals this device does not have, so its figures are only what was logged here
+ * since. Set on the device, never by the server: the day read again comes without it.
+ */
+type DeviceDay = NutritionDay & { notKept?: boolean };
+export const mealsNotKept = (day: NutritionDay): boolean => Boolean((day as DeviceDay).notKept);
+
+/** LP-439: the same for one day of a week: nothing on this device says whether it has meals. */
+export const weekDayNotKept = (day: WeekDayBalance): boolean => Boolean((day as WeekDayBalance & { notKept?: boolean }).notKept);
+
+/**
+ * LP-439: the week of a day not on this device. The latest copy's own week when the day is in it;
+ * otherwise that day's week, where every day up to the copy's is not known here and later ones
+ * have nothing logged yet.
+ */
+function weekFrom(latest: NutritionDay, day: string, today: string): WeekBalance {
+  const { week } = latest;
+  if (day >= week.weekStart && day <= week.weekEnd)
+    return { ...week, days: week.days.map((each) => ({ ...each, isToday: each.day === today })) };
+  const made = weekBalance([], today, week.targetKcal != null ? week.targetKcal / 7 : undefined, day);
+  return { ...made, days: made.days.map((each) => (each.day <= latest.today ? { ...each, notKept: true } : each)) };
+}
+
+/**
  * An overview for a day this device has never loaded, built from the latest one it has: the
  * person's foods, meals, targets and weigh-ins, with an empty day. Only used with no connection.
+ * The day is known to be empty only when it came after that copy, or the copy's week has it with
+ * nothing logged; any other is marked as not kept (LP-433). `today` is the person's, which may be later
+ * than the copy's.
  */
-export function emptyDayFrom<T extends NutritionDay>(latest: T, day: string): T {
-  return {
+export function emptyDayFrom<T extends NutritionDay>(latest: T, day: string, today: string = latest.today): T {
+  const inWeek = latest.week.days.find((each) => each.day === day);
+  const made: T & DeviceDay = {
     ...latest,
     day,
     dayTotals: dayTotals(day, []),
     recentMeals: latest.recentMeals,
+    week: weekFrom(latest, day, today),
+    notKept: day <= latest.today && (inWeek?.logged ?? true),
   };
+  return made;
 }
 
 /** The device copy keeps at most this many foods, most recently used first (owner's cap, #18). */

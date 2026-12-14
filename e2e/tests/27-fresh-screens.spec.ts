@@ -429,3 +429,51 @@ test('LP-412: opened without a connection, Home says "offline" once above its ca
   await snap(page, '27-home-online-again');
   await expect(again).toHaveCount(0, { timeout: 20_000 });
 });
+
+test('LP-443: opened without a connection on a new day, Home gives the date of its food figures, not "Today"', async ({ page }) => {
+  const ana = await account('Ana');
+  const rice = await call<{ id: string }>(ana, 'POST', '/nutrition/foods', { name: 'E2E rice', unit: 'g', servingSize: 100, entryMode: 'per_100', energyKcal: 130, proteinMg: 3000, fatMg: 5000, carbMg: 20_000 });
+  const evening = today();
+  const morning = new Date(Date.parse(evening) + 86_400_000).toISOString().slice(0, 10);
+  await call(ana, 'POST', '/nutrition/entries', { day: evening, slot: 'lunch', foodId: rice.id, amount: 300 });
+  const dated = new Date(`${evening}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
+  await page.clock.install({ time: new Date(`${evening}T22:00:00`) });
+  await signIn(page, ana);
+  await page.goto('/');
+  const card = page.locator('[data-tab-panel]:not([inert]) .home-widget').filter({ hasText: 'Food' }).first();
+  await expect(card.getByText('390').filter({ visible: true }).first()).toBeVisible();
+  await expect(card.getByText('Today', { exact: true })).toBeVisible();
+  await page.waitForTimeout(2_000);
+
+  await page.context().setOffline(true);
+  await page.clock.setSystemTime(new Date(`${morning}T09:00:00`));
+  await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
+  await expect(card.getByText(dated, { exact: true })).toBeVisible();
+  await expect(card.getByText('Today', { exact: true })).toHaveCount(0);
+  await snap(page, '27-home-food-yesterday');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '27-home-food-yesterday-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+
+  // Back online it is the new day's card again.
+  await page.context().setOffline(false);
+  await expect(card.getByText('Today', { exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(card.getByText('390')).toHaveCount(0);
+
+  // At half width, where "Today" is left out for room, another day is still said.
+  await call(ana, 'PUT', '/dashboard/size', { id: 'nutrition', size: 'half' });
+  await page.clock.setSystemTime(new Date(`${evening}T22:00:00`));
+  await page.reload();
+  await expect(card.getByText('390').filter({ visible: true }).first()).toBeVisible();
+  await page.waitForTimeout(2_000);
+  await page.context().setOffline(true);
+  await page.clock.setSystemTime(new Date(`${morning}T09:00:00`));
+  await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
+  await expect(card.getByText(dated, { exact: true })).toBeVisible();
+  await snap(page, '27-home-food-yesterday-half');
+  for (const width of [390, 375, 360]) {
+    await page.setViewportSize({ width, height: 844 });
+    const title = card.locator('.widget-title');
+    await expect.poll(() => title.evaluate((node) => node.scrollWidth <= node.clientWidth), { message: `"Food" is whole at ${width} px` }).toBe(true);
+  }
+});

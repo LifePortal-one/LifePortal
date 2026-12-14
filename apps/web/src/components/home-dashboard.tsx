@@ -44,7 +44,7 @@ import { api } from '../lib/api';
 import { RECOVERS, revalidate, useApi } from '../lib/hooks';
 import { LoadProblem, LoadProblemBar } from './load-problem';
 import { loadErrorKind } from '../lib/load-error';
-import { mealContextNow } from '../lib/local-day';
+import { mealContextNow, pastDayLabel, useToday } from '../lib/local-day';
 import { useStartWorkout } from '../lib/training-offline';
 import { useNutritionDay } from '../lib/nutrition-offline';
 
@@ -71,6 +71,7 @@ export function Dashboard() {
   const data = dashboardCopy.data;
   // The day and meal by the person's clock at the tap: the cards may be a copy from yesterday.
   const [logging, setLogging] = useState<{ day: string; slot: MealSlot } | null>(null);
+  const today = useToday();
   const router = useRouter();
   // Play starts the plan's next workout the card names (issue #7), or an empty one.
   const { start: startWorkout, error: startError } = useStartWorkout();
@@ -234,6 +235,7 @@ export function Dashboard() {
               nutrition={
                 card.key === 'nutrition' ? data.summaries.nutrition : undefined
               }
+              pastDay={card.key === 'nutrition' ? pastDayLabel(data.summaries.nutrition?.day, today) : undefined}
               state={state}
               onMenu={() => {
                 setSaveError(null);
@@ -431,6 +433,7 @@ export function Dashboard() {
           onClose={() => setLogging(null)}
           foods={food?.foods ?? []}
           day={logging.day}
+          today={today ?? logging.day}
           slot={logging.slot}
         />
       )}

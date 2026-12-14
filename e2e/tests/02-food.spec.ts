@@ -308,12 +308,30 @@ test('LP-432: tapping a point of the weight trend draws no frame around the line
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   await expect(card.getByText('70.0 kg')).toBeVisible();
   await snap(page, '02-weight-trend-tapped-dark');
-  const framed = await card.evaluate((section) =>
-    [...section.querySelectorAll('.recharts-wrapper, .recharts-wrapper *')]
-      .filter((each) => getComputedStyle(each).outlineStyle !== 'none')
-      .map((each) => `${each.tagName} ${each.getAttribute('class')} ${each.getAttribute('tabindex')}`),
-  );
-  expect(framed).toEqual([]);
+  const framed = () =>
+    card.evaluate((section) =>
+      [...section.querySelectorAll('.recharts-wrapper, .recharts-wrapper *')]
+        .filter((each) => getComputedStyle(each).outlineStyle !== 'none')
+        .map((each) => `${each.tagName} ${each.getAttribute('class')} ${each.getAttribute('tabindex')}`),
+    );
+  expect(await framed()).toEqual([]);
+
+  // Near the chart's top edge the tap focuses the chart itself, and beside the line a layer of it: no frame either.
+  const chart = card.locator('svg.recharts-surface').first();
+  const area = (await chart.boundingBox())!;
+  const tapAt = (height: number) => page.touchscreen.tap(area.x + area.width * 0.6, area.y + area.height * height);
+  await tapAt(0.1);
+  await expect(chart).toBeFocused();
+  expect(await framed()).toEqual([]);
+  await tapAt(0.5);
+  await page.waitForTimeout(300);
+  expect(await framed()).toEqual([]);
+  await snap(page, '02-weight-trend-tapped-beside-dark');
+
+  // Reached with the keyboard, the chart still shows where the focus is.
+  await page.keyboard.press('Shift+Tab');
+  await expect(chart).toBeFocused();
+  expect(await framed()).toHaveLength(1);
 });
 
 test('LP-430: the panel of an earlier week offers no calories for the next cheat day', async ({ page }) => {
@@ -373,6 +391,128 @@ test('LP-431: another day keeps the strip and the place on the page while it is 
   await expect(pressed).toHaveAccessibleName(/60 kcal/);
   expect(await scroller()).toBe(150);
   await snap(page, '02-food-day-waited');
+});
+
+test('LP-433: without a connection, a logged day not opened before is not said to be empty', async ({ page }) => {
+  const me = await account('Offline day');
+  const rice = await call<{ id: string }>(me, 'POST', '/nutrition/foods', food('E2E rice', 130, 3));
+  await call(me, 'POST', '/nutrition/entries', { day: daysAgo(8), slot: 'lunch', foodId: rice.id, amount: 500 });
+  await call(me, 'POST', '/nutrition/entries', { day: today(), slot: 'lunch', foodId: rice.id, amount: 100 });
+  await signIn(page, me);
+  await page.goto('/nutrition');
+  const lunch = page.locator('section', { has: page.getByRole('heading', { name: 'Lunch' }) }).last();
+  await expect(lunch.getByText('E2E rice').first()).toBeVisible();
+  await page.waitForTimeout(1500);
+  await page.context().setOffline(true);
+  for (let back = 1; back <= 8; back += 1) await page.getByRole('button', { name: 'Previous day' }).click();
+  const note = page.getByText('What you logged on this day is not on this device.');
+  await expect(note).toBeVisible();
+  await expect(lunch.getByText('Not on this device')).toBeVisible();
+  await expect(page.getByText('Nothing yet').filter({ visible: true })).toHaveCount(0);
+  // LP-439: the strip is that day's week, with the day selected and none of it said to be empty.
+  const strip = page.getByRole('group', { name: 'That week' });
+  await expect(strip.getByRole('button', { pressed: true })).toHaveAccessibleName(new RegExp(` ${Number(daysAgo(8).slice(8))}, .*, not on this device$`));
+  await expect(strip.getByRole('button', { name: /nothing logged/ })).toHaveCount(0);
+  await expect(page.getByText(/of 7 days logged/).filter({ visible: true })).toHaveCount(0);
+  await snap(page, '02-food-day-not-kept');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '02-food-day-not-kept-dark');
+  // A day that is on the device is as it was, and back online the other one is read.
+  await page.getByRole('button', { name: 'Today', exact: true }).filter({ visible: true }).last().click();
+  await expect(lunch.getByText('E2E rice').first()).toBeVisible();
+  await expect(note).toHaveCount(0);
+  for (let back = 1; back <= 8; back += 1) await page.getByRole('button', { name: 'Previous day' }).click();
+  await expect(note).toBeVisible();
+  await page.context().setOffline(false);
+  await expect(lunch.getByText('E2E rice').first()).toBeVisible({ timeout: 40_000 });
+  await expect(note).toHaveCount(0);
+  await expect(strip.getByRole('button', { pressed: true })).toHaveAccessibleName(/, 650 kcal$/);
+});
+
+test('LP-442: Food left open overnight moves to the new day, and breakfast is saved on it', async ({ page }) => {
+  const me = await account('Overnight');
+  const rice = await call<{ id: string }>(me, 'POST', '/nutrition/foods', food('E2E rice', 130, 3));
+  const evening = today();
+  const morning = new Date(Date.parse(evening) + 86_400_000).toISOString().slice(0, 10);
+  await call(me, 'POST', '/nutrition/entries', { day: evening, slot: 'lunch', foodId: rice.id, amount: 300 });
+  await page.clock.install({ time: new Date(`${evening}T22:00:00`) });
+  await signIn(page, me);
+  await page.goto('/nutrition');
+  const meal = (name: string) => page.locator('section', { has: page.getByRole('heading', { name }) }).last();
+  await expect(meal('Lunch').getByText('E2E rice').first()).toBeVisible();
+  const comeBackAt = async (time: string) => {
+    await page.clock.setSystemTime(new Date(time));
+    await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
+  };
+  await page.getByRole('button', { name: 'Previous day' }).click();
+  await expect(meal('Lunch').getByText('Nothing yet')).toBeVisible();
+  await page.getByRole('button', { name: 'Next day' }).click();
+  await expect(meal('Lunch').getByText('E2E rice').first()).toBeVisible();
+
+  await comeBackAt(`${morning}T09:00:00`);
+  await expect(meal('Lunch').getByText('Nothing yet')).toBeVisible();
+  await snap(page, '02-food-new-day');
+  await page.getByRole('button', { name: 'Log food' }).first().click();
+  const sheet = page.getByRole('dialog').first();
+  await sheet.getByRole('combobox', { name: 'Search foods' }).fill('E2E rice');
+  await sheet.getByRole('option', { name: /E2E rice/ }).first().click();
+  await sheet.getByRole('button', { name: 'Record meal' }).click();
+  await expect(sheet).toBeHidden();
+  await expect
+    .poll(async () => {
+      const day = await call<{ dayTotals: { slots: { slot: string; entries: unknown[] }[] } }>(me, 'GET', `/nutrition?today=${morning}&day=${morning}`);
+      return day.dayTotals.slots.filter((slot) => slot.entries.length).map((slot) => slot.slot);
+    })
+    .toEqual(['breakfast']);
+
+  // The evening before, gone back to, is kept the next morning.
+  await page.getByRole('button', { name: 'Previous day' }).click();
+  await expect(meal('Lunch').getByText('E2E rice').first()).toBeVisible();
+  const next = new Date(Date.parse(morning) + 86_400_000).toISOString().slice(0, 10);
+  await comeBackAt(`${next}T09:00:00`);
+  await page.waitForTimeout(1000);
+  await expect(meal('Lunch').getByText('E2E rice').first()).toBeVisible();
+});
+
+test('LP-435: without a connection, the log sheet gives no total for a day that is not on the device', async ({ page }) => {
+  const me = await account('Offline log');
+  const rice = await call<{ id: string }>(me, 'POST', '/nutrition/foods', food('E2E rice', 130, 3));
+  await call(me, 'POST', '/nutrition/entries', { day: daysAgo(8), slot: 'lunch', foodId: rice.id, amount: 500 });
+  await call(me, 'POST', '/nutrition/entries', { day: today(), slot: 'lunch', foodId: rice.id, amount: 100 });
+  await signIn(page, me);
+  await page.goto('/nutrition');
+  const meal = (name: string) => page.locator('section', { has: page.getByRole('heading', { name }) }).last();
+  await expect(meal('Lunch').getByText('E2E rice').first()).toBeVisible();
+  // The sheet's own code is on the device once it has been opened; today's total is known.
+  const sheet = page.getByRole('dialog').first();
+  const choose = async () => {
+    await meal('Dinner').getByRole('button', { name: /^(Add|Log)/ }).first().click();
+    await sheet.getByRole('combobox', { name: 'Search foods' }).fill('E2E rice');
+    await sheet.getByRole('option', { name: /E2E rice/ }).first().click();
+  };
+  await choose();
+  await expect(sheet.getByText('Your day after this')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await page.waitForTimeout(1000);
+  await page.context().setOffline(true);
+  for (let back = 1; back <= 8; back += 1) await page.getByRole('button', { name: 'Previous day' }).click();
+  await expect(page.getByText('What you logged on this day is not on this device.')).toBeVisible();
+  await choose();
+  await expect(sheet.getByText(/This adds 130 kcal\. What you already logged on this day is not on this device/)).toBeVisible();
+  await expect(sheet.getByText('Your day after this')).toHaveCount(0);
+  await snap(page, '02-food-log-not-kept');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '02-food-log-not-kept-dark');
+  await sheet.getByRole('button', { name: 'Record meal' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByText('1 meal is not saved yet; kept on this device')).toBeVisible();
+  await expect(page.getByText(/These totals include/)).toHaveCount(0);
+  await snap(page, '02-food-day-not-kept-logged');
+  await page.context().setOffline(false);
+  await expect(meal('Lunch').getByText('E2E rice').first()).toBeVisible({ timeout: 40_000 });
+  await expect(meal('Dinner').getByText('E2E rice').first()).toBeVisible();
+  await expect(page.getByText(/not saved yet/)).toHaveCount(0, { timeout: 40_000 });
 });
 
 test('LP-427: Repeat shows the meal at once, without a connection too, and saves it once', async ({ page }) => {

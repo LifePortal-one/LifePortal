@@ -93,7 +93,9 @@ describe('opening Home', () => {
     const parts = ['/portal', '/social/me?preview=normal&widgets=none', '/messages/unread', '/notifications/activity/unseen', '/social/requests/count', '/nutrition/profile', '/training/profile', '/ai/plan', '/dashboard', '/training/sessions/current'];
     const pull = await api.counted(() => api.call<ShellAnswer>(ana, 'GET', `/shell?today=${today}&parts=${encodeURIComponent(parts.join(','))}`));
     expect(Object.keys(pull.result.body.parts).sort()).toEqual([...parts].sort());
-    expect(queries(pull.commands).length).toBeLessThanOrEqual(44);
+    // LP-441: the card's records are kept, so it no longer reads every lift's history; the open
+    // workout then asks for its own "last time" (two short reads where there was one long one).
+    expect(queries(pull.commands).length).toBeLessThanOrEqual(46);
   });
 
   it('tells a connection that opens after the frame whether anything happened since', async () => {

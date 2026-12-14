@@ -12,6 +12,7 @@ import {
   type PlanTargetType,
 } from '@life-portal/shared-types';
 import { baseSchemaOptions, requiredDayField } from '../common/mongoose';
+import { keptRecords } from './kept-records';
 
 /**
  * Training (spec 020). See `docs/modules/training.md`.
@@ -321,6 +322,7 @@ export class WorkoutSession {
 export const NOT_IMPORTED = { imported: { $exists: false } } as const;
 
 export const WorkoutSessionSchema = SchemaFactory.createForClass(WorkoutSession);
+keptRecords.watch(WorkoutSessionSchema);
 WorkoutSessionSchema.index({ userId: 1, requestId: 1 }, { unique: true });
 WorkoutSessionSchema.index(
   { userId: 1 },
@@ -381,6 +383,7 @@ export class WorkoutExercise {
 }
 
 export const WorkoutExerciseSchema = SchemaFactory.createForClass(WorkoutExercise);
+keptRecords.watch(WorkoutExerciseSchema);
 WorkoutExerciseSchema.index({ userId: 1, requestId: 1 }, { unique: true });
 WorkoutExerciseSchema.index({ sessionId: 1, order: 1 });
 WorkoutExerciseSchema.index({ userId: 1, exerciseId: 1, createdAt: -1 });
@@ -412,6 +415,7 @@ export class WorkoutSet {
 }
 
 export const WorkoutSetSchema = SchemaFactory.createForClass(WorkoutSet);
+keptRecords.watch(WorkoutSetSchema);
 WorkoutSetSchema.index({ userId: 1, requestId: 1 }, { unique: true });
 WorkoutSetSchema.index({ workoutExerciseId: 1, order: 1 });
 WorkoutSetSchema.index({ userId: 1, exerciseId: 1, loggedAt: -1 });
