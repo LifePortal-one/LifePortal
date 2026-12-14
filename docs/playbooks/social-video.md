@@ -23,12 +23,13 @@ short window and laid our captions over the recording.
 ## Layout we use (owner, 2026-12-14)
 
 - **Captions go above the phone and never over the recording.** One or two lines (44 px, bold) in a
-  dark box at most 700 px wide, ending 16 px above the phone; it may rise to y ~110, into the free
-  band between the Dynamic Island and the phone, centred between the apps' back and search buttons.
+  dark box at most 700 px wide, ending 16 px above the phone, and never above y ~315: TikTok's
+  "Following · For You" tabs and its "Story" pill sit down to there.
 - **The app is shown whole, in a phone-shaped frame with the recording's own proportions**
-  (1170:2532), never cropped into a short rectangle: 576×1248 at y 302–1550, with a light rounded
-  bezel and a soft glow. Approved by the owner from a mock-up of one frame under Instagram's own
-  interface (2026-12-14); make such a mock-up before changing these sizes.
+  (1170:2532), never cropped into a short rectangle: 540×1170 at y 503–1673, with a light rounded
+  bezel and a soft glow. It ends just above TikTok's account name, which sits higher than
+  Instagram's. Approved by the owner from mock-ups and phone screenshots of the posted Reel in both
+  apps (2026-12-14); check a new layout the same way, against TikTok and Instagram both.
 - **The disclosure** ("Demo account with sample data", plus "profile photo AI-generated" when Emma's
   photo is on screen) is a small second line inside the caption box, so nothing sits under the phone.
 - **The end card** (logo, one line, link button) stays between y 650 and 1250 and x 110–880.
