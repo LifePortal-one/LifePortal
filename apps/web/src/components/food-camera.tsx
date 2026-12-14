@@ -227,9 +227,14 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
     if (shared) void prepareImage(shared).then((media) => setFound({ kind: 'photo', media })).catch(() => undefined);
   }, []);
 
+  // LP-451: a barcode the database does not know leaves its card up, but the shutter still takes
+  // the photo (the packet's own text is what the meal reader needs then); the photo replaces the card.
+  const shutterFree = !found || found.kind === 'missing' || found.kind === 'offline';
+
   async function takePhoto() {
+    if (!shutterFree) return;
     if (native) {
-      if (!ready || covered || found) return;
+      if (!ready || covered) return;
       const photo = await nativePreview.takePhoto().catch(() => null);
       if (photo) setFound({ kind: 'photo', media: await prepareImage(photo) });
       return;
@@ -240,7 +245,7 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
   live.current.takePhoto = takePhoto;
 
   // On iPhone the native camera gets the volume buttons and the Camera Control itself (`shutter`).
-  useHardwareShutter(ready && !failed && !covered && !found && !(native && nativePlatform() === 'ios'), () => void takePhoto());
+  useHardwareShutter(ready && !failed && !covered && shutterFree && !(native && nativePlatform() === 'ios'), () => void takePhoto());
 
   const closeSheet = () => {
     setLogging(null);

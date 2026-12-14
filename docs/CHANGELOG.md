@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-14: Take the photo even when the barcode is not found
+
+- The Food camera's shutter kept still while "Not in the database yet" was showing, so a packet whose barcode
+  nobody had added could not be photographed for the meal reader. The shutter now takes the photo and the card
+  goes away (LP-451).
+
 ## 2026-12-14: Restore purchases says what it found
 
 - In the app, Restore purchases that finds no subscription now says "No Plus subscription was found on this
