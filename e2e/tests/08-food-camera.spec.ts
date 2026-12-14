@@ -118,6 +118,9 @@ test('an unknown barcode offers to add the food, with the code saved for next ti
   await expect(card).toBeHidden();
 });
 
+/** LP-426: a plate shows as logged before the server has it, so reading the server waits for its answer. */
+const plateSaved = (page: Page) => page.waitForResponse((answer) => answer.url().endsWith('/nutrition/entries/batch') && answer.request().method() === 'POST' && answer.ok());
+
 test('a meal photo is read, checked and logged (spec 052; the AI answer is stubbed)', async ({ page }) => {
   const ana = await account('Ana');
   const name = `Photo rice ${randomUUID().slice(0, 6)}`;
@@ -179,8 +182,10 @@ test('a meal photo is read, checked and logged (spec 052; the AI answer is stubb
   await review.getByRole('textbox', { name: `Amount of ${name}` }).fill('200');
   await review.getByRole('checkbox', { name: 'Log Side salad with light dressing' }).uncheck();
   await snap(page, '08-meal-review');
+  const saved = plateSaved(page);
   await review.getByRole('button', { name: 'Log it' }).click();
   await expect(page.getByText('Logged 1 food. Scan the next one.')).toBeVisible();
+  await saved;
 
   // Logged at the corrected amount, labelled as an estimate; the salad was left out.
   // The camera's day starts at 04:00, so the range covers yesterday too.
@@ -237,8 +242,10 @@ test('a meal photo matched to your food shows servings beside grams, either one 
   await expect(grams).toHaveValue('640');
   await grams.fill('400');
   await expect(servings).toHaveValue('5');
+  const saved = plateSaved(page);
   await review.getByRole('button', { name: 'Log it' }).click();
   await expect(page.getByText('Logged 1 food. Scan the next one.')).toBeVisible();
+  await saved;
   const from = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
   const entries = await call<{ foodId: string; amount: number }[]>(ana, 'GET', `/nutrition/entries?from=${from}&to=${today()}`);
   expect(entries).toEqual([expect.objectContaining({ foodId: food.id, amount: 400 })]);
