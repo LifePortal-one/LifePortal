@@ -1098,7 +1098,8 @@ are at commit `227d72ec`.
 
 #### PERF-056 The website's pages are made in Washington for readers in Europe
 
-**Fixed (LP-377, 2026-12-12).** `regions: ["fra1"]`. To be confirmed in production with `x-vercel-id`.
+**Fixed (LP-377, 2026-12-12).** `regions: ["fra1"]`. Since 2026-12-14 `["iad1", "fra1"]` (LP-441): readers in the
+US get theirs from Washington, readers in Europe still from Frankfurt.
 
 - **Where:** `apps/web/vercel.json` has no `regions`, so Vercel runs the page function in its default, `iad1`. Every page needs the function, because the layout reads the request's nonce (`apps/web/src/app/layout.tsx:71-73`).
 - **Evidence (measured, production, 12 requests each on one open connection):** `x-vercel-id: fra1::iad1::…` on pages: the request enters in Frankfurt and is answered in Washington. Median wait: `/login` 225 ms, `/pricing` 221 ms; a static file from the same entry point 68–80 ms; `/api/health`, which goes to Render in Frankfurt, 120 ms.

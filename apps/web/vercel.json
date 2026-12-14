@@ -6,6 +6,7 @@
     }
   },
   "regions": [
+    "iad1",
     "fra1"
   ],
   "installCommand": "cd ../.. && npm ci --no-audit --no-fund",

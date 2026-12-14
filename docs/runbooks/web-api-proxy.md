@@ -97,7 +97,7 @@ use. `WEB_PROXY_SECRET` can stay.
 ## Notes
 
 - Each API call takes one more hop: the browser to Vercel's nearest edge (Paris here), then to
-  Render (Frankfurt). Same-origin calls also skip the CORS preflight, and the browser reuses its
+  Render (Virginia since 2026-12-14). Same-origin calls also skip the CORS preflight, and the browser reuses its
   connection to the web origin.
 - Photos and videos still go straight from the browser to storage (R2), not through Vercel.
 - Proxied traffic counts toward Vercel's bandwidth.
