@@ -373,6 +373,20 @@ used (`markTrialUsed`), so one account never gets both.
   have it (Apple: `checkTrialOrIntroductoryPriceEligibility`; Google offers the free phase only to
   people who may have it). Without one, the free-week cards are not shown in the app.
 - Buying opens the store's sheet; a cancelled sheet is not an error. Then `store/sync`.
+- **Restore** that finds no active subscription (`customerInfo` has no active entitlement or
+  subscription) still syncs, then says "No Plus subscription was found on this Apple ID" (or
+  Google account). When the store's purchase belongs to another account (RevenueCat error codes
+  `7` / `13`, receipt already in use), buying or restoring says so and asks the person to sign in
+  to that account (`lib/store-messages.ts`, LP-450).
+- **One Apple ID, two accounts.** Plus belongs to the account, not to the phone: signing in as
+  another account calls `logIn`, so that account starts without Plus and without the store's trial
+  (one per Apple ID). What a purchase or restore by the second account does depends on
+  RevenueCat's **Restore behavior** (Project settings → General). The app assumes **Transfer to
+  new App User ID**: the subscription moves to the account that restored, the webhook's `TRANSFER`
+  reads both ids and the first account loses Plus. With "Keep with original App User ID" (or
+  "Transfer if there are no active subscriptions" while one is active) RevenueCat refuses with
+  error `7`, and the app shows the "belongs to another account" message. Top-ups are one-time
+  purchases credited to the account that bought them and never move.
 - Required next to every purchase button (`StoreFinePrint`, guideline 3.1.2): how it renews and
   where to cancel, links to the Terms and the Privacy Policy, and **Restore purchases**.
 - A store subscription is managed in the store: "Manage in the App Store / Google Play" opens the
@@ -412,6 +426,8 @@ developer account, with the app transferred to it (DECISIONS 2026-12-06).
    `$rc_monthly` and `$rc_annual` packages. Project settings → **Integrations → Webhooks**: URL
    `https://api.lifeportal.one/api/billing/revenuecat-webhook`, an authorization header value
    (a long random string, e.g. `Bearer` and 32 random bytes), all events, production and sandbox.
+   Project settings → General → **Restore behavior: Transfer to new App User ID** (see "One Apple
+   ID, two accounts" above).
 4. **Render**: `REVENUECAT_SECRET_KEY` (API keys → a secret key, v1), `REVENUECAT_WEBHOOK_AUTH`
    (the header value from step 3), `REVENUECAT_APPLE_KEY` and `REVENUECAT_GOOGLE_KEY` (the public
    `appl_…`/`goog_…` keys). The apps start selling once these are set; no new build is needed for

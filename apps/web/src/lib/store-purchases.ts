@@ -3,6 +3,7 @@
 import type { BillingInterval, BillingStatus } from '@life-portal/shared-types';
 import { api } from './api';
 import { nativePlatform, nativePluginAvailable } from './native';
+import { nothingRestored, storeError } from './store-messages';
 
 /**
  * LP-71: Plus bought inside the iPhone and Android apps, where the stores allow only their own
@@ -168,7 +169,7 @@ export async function storeBuy(
   } catch (error) {
     if ((error as { userCancelled?: boolean | null }).userCancelled)
       return false;
-    throw error;
+    throw storeError(error, nativePlatform());
   }
   await api.post<BillingStatus>('/billing/store/sync');
   return true;
@@ -177,8 +178,15 @@ export async function storeBuy(
 /** "Restore purchases": the store's subscription for this Apple ID or Google account, again. */
 export async function storeRestore(key: string, userId: string): Promise<void> {
   const { rc } = await purchases(key, userId);
-  await within(rc.restorePurchases(), 30_000);
+  const { customerInfo } = await within(rc.restorePurchases(), 30_000).catch(
+    (error: unknown) => {
+      throw storeError(error, nativePlatform());
+    },
+  );
   await api.post<BillingStatus>('/billing/store/sync');
+  // LP-450: a restore that finds nothing is not an error to the SDK, but the person should hear it.
+  const nothing = nothingRestored(customerInfo, nativePlatform());
+  if (nothing) throw new Error(nothing);
 }
 
 /** Spec 058: a top-up as the store sells it, with the store's own price ("€4.99"). */
@@ -225,7 +233,7 @@ export async function storeBuyCredits(
   } catch (error) {
     if ((error as { userCancelled?: boolean | null }).userCancelled)
       return false;
-    throw error;
+    throw storeError(error, nativePlatform());
   }
   await api.post<BillingStatus>('/billing/store/sync');
   return true;

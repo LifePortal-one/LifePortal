@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-14: Restore purchases says what it found
+
+- In the app, Restore purchases that finds no subscription now says "No Plus subscription was found on this
+  Apple ID" instead of nothing. When the Apple ID's Plus belongs to another LifePortal account, buying or
+  restoring says so and asks you to sign in to that account (LP-450).
+
 ## 2026-12-14: A meal photo left overnight says its day
 
 - A meal photo checked the next morning is logged on the evening it was taken, and the dialog now says so:
