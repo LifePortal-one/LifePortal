@@ -308,12 +308,30 @@ test('LP-432: tapping a point of the weight trend draws no frame around the line
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   await expect(card.getByText('70.0 kg')).toBeVisible();
   await snap(page, '02-weight-trend-tapped-dark');
-  const framed = await card.evaluate((section) =>
-    [...section.querySelectorAll('.recharts-wrapper, .recharts-wrapper *')]
-      .filter((each) => getComputedStyle(each).outlineStyle !== 'none')
-      .map((each) => `${each.tagName} ${each.getAttribute('class')} ${each.getAttribute('tabindex')}`),
-  );
-  expect(framed).toEqual([]);
+  const framed = () =>
+    card.evaluate((section) =>
+      [...section.querySelectorAll('.recharts-wrapper, .recharts-wrapper *')]
+        .filter((each) => getComputedStyle(each).outlineStyle !== 'none')
+        .map((each) => `${each.tagName} ${each.getAttribute('class')} ${each.getAttribute('tabindex')}`),
+    );
+  expect(await framed()).toEqual([]);
+
+  // Near the chart's top edge the tap focuses the chart itself, and beside the line a layer of it: no frame either.
+  const chart = card.locator('svg.recharts-surface').first();
+  const area = (await chart.boundingBox())!;
+  const tapAt = (height: number) => page.touchscreen.tap(area.x + area.width * 0.6, area.y + area.height * height);
+  await tapAt(0.1);
+  await expect(chart).toBeFocused();
+  expect(await framed()).toEqual([]);
+  await tapAt(0.5);
+  await page.waitForTimeout(300);
+  expect(await framed()).toEqual([]);
+  await snap(page, '02-weight-trend-tapped-beside-dark');
+
+  // Reached with the keyboard, the chart still shows where the focus is.
+  await page.keyboard.press('Shift+Tab');
+  await expect(chart).toBeFocused();
+  expect(await framed()).toHaveLength(1);
 });
 
 test('LP-430: the panel of an earlier week offers no calories for the next cheat day', async ({ page }) => {

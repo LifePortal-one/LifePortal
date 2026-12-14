@@ -14,7 +14,7 @@ User-visible changes. Newest first.
 ## 2026-12-14: Charts without a frame
 
 - Tapping a point of your weight trend, or of any other line chart, no longer draws a thick frame around
-  the line (LP-432).
+  the line, and a tap beside the line none around the chart (LP-432).
 
 ## 2026-12-14: The food week follows the day you're on
 
