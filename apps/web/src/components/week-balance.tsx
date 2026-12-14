@@ -16,16 +16,17 @@ export function WeekBalancePanel({ week }: { week: WeekBalanceData }) {
   const peak = Math.max(1, ...week.days.map((day) => day.eatenKcal), week.targetKcal ? week.targetKcal / 7 : 0);
   const dayTarget = week.targetKcal != null ? week.targetKcal / 7 : undefined;
   const difference = week.differenceKcal;
+  const current = week.days.some((day) => day.isToday);
 
   return (
     <Panel
-      title={week.days.some((day) => day.isToday) ? 'This week' : 'That week'}
+      title={current ? 'This week' : 'That week'}
       description={`${formatDay(week.weekStart)} – ${formatDay(week.weekEnd)} · ${week.daysLogged} of 7 days logged`}
     >
       <div className="mb-4 grid grid-cols-3 gap-3 text-center">
         <Figure label="Eaten" value={`${week.eatenKcal.toLocaleString()}`} suffix="kcal" />
         <Figure
-          label="Target so far"
+          label={current ? 'Target so far' : 'Target, logged days'}
           value={
             dayTarget != null ? `${Math.round(dayTarget * week.daysLogged).toLocaleString()}` : '—'
           }
@@ -81,7 +82,8 @@ export function WeekBalancePanel({ week }: { week: WeekBalanceData }) {
         })}
       </div>
 
-      {week.bankedKcal > 0 && (
+      {/* LP-430: only this week's calories are banked for the cheat day; another week's are not on offer. */}
+      {current && week.bankedKcal > 0 && (
         <p className="mt-3 rounded-lg border border-success-solid/30 bg-success-solid/5 px-3 py-2 text-xs text-success">
           <span className="tabular font-semibold">{week.bankedKcal.toLocaleString()} kcal</span>{' '}
           banked from the days you logged under target. An allowance for your cheat day, not a

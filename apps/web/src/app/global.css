@@ -261,6 +261,13 @@ html {
     @apply outline outline-2 outline-offset-2 outline-accent;
   }
 
+  /* LP-432: Recharts draws its lines in layers a keyboard never reaches (tabindex -1), but a tap gives
+     one focus, and browsers frame focused SVG parts on plain :focus, so the whole line had a frame. The
+     chart itself keeps its frame for the keyboard. No class here: Tailwind drops a class of a library's from this layer. */
+  svg g[tabindex='-1']:focus {
+    outline: none;
+  }
+
   .btn-ghost {
     @apply btn border border-border text-ink-muted hover:border-ink-faint hover:text-ink;
   }

@@ -603,8 +603,9 @@ here is stored or changes a figure.
 - **`FoodHero`** (`components/food-day.tsx`) opens Today: the day on a gradient with the day
   arrows, "Today" and Share, and **the week of the day shown as seven days to tap**
   (`overview.week`: `weekBalance(…, of: day)`, LP-428; before, it was always this week, so going
-  back past a Monday left the strip on this week). The week panel below says "That week" then. The
-  cheat-day allowance always reads this week. A
+  back past a Monday left the strip on this week). The week panel below says "That week" then, labels
+  the target "Target, logged days" and offers no banked calories (LP-430): the cheat-day allowance
+  always reads this week. A
   day's bar is what was eaten against the daily target (full at the target); without a target, a
   logged day is a full bar. It deliberately carries no calories or macros: a first version did,
   and it repeated the rings directly below (owner feedback).

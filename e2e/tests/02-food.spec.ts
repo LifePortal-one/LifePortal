@@ -12,6 +12,8 @@ const food = (name: string, kcal: number, protein: number) => ({
   carbMg: 20_000,
 });
 
+const daysAgo = (days: number) => new Date(Date.parse(today()) - days * 86_400_000).toISOString().slice(0, 10);
+
 test('logs a recipe in portions and shows it as one row that opens to its foods', async ({ page }) => {
   const ana = await account('Ana');
   const rice = await call<{ id: string }>(ana, 'POST', '/nutrition/foods', food('E2E rice', 130, 3));
@@ -288,6 +290,51 @@ test('LP-422: the weight trend explains its measured rate without calling it an 
   await expect(page.getByRole('dialog', { name: 'How this was measured' })).toBeVisible();
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '02-weight-trend-explained-dark');
+});
+
+test('LP-432: tapping a point of the weight trend draws no frame around the line', async ({ page }) => {
+  const me = await account('Trend tap');
+  await call(me, 'PUT', '/nutrition/weigh-ins', { day: daysAgo(7), weightGrams: 70_500 });
+  await call(me, 'PUT', '/nutrition/weigh-ins', { day: today(), weightGrams: 70_000 });
+  await signIn(page, me);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/nutrition');
+  await page.getByRole('button', { name: 'You', exact: true }).click();
+  const card = page.locator('section', { has: page.getByRole('heading', { name: 'Weight trend' }) }).last();
+  const point = card.locator('.recharts-line-dot').last();
+  await point.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(1800);
+  const box = (await point.boundingBox())!;
+  await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(card.getByText('70.0 kg')).toBeVisible();
+  await snap(page, '02-weight-trend-tapped-dark');
+  const framed = await card.evaluate((section) =>
+    [...section.querySelectorAll('.recharts-wrapper, .recharts-wrapper *')]
+      .filter((each) => getComputedStyle(each).outlineStyle !== 'none')
+      .map((each) => `${each.tagName} ${each.getAttribute('class')} ${each.getAttribute('tabindex')}`),
+  );
+  expect(framed).toEqual([]);
+});
+
+test('LP-430: the panel of an earlier week offers no calories for the next cheat day', async ({ page }) => {
+  const me = await account('Past week');
+  await call(me, 'PUT', '/nutrition/profile', { sex: 'female', heightCm: 165, birthDate: '1992-01-01', goal: 'maintain', energyOverrideKcal: 2000 });
+  await call(me, 'PUT', '/nutrition/weigh-ins', { day: today(), weightGrams: 70_000 });
+  const rice = await call<{ id: string }>(me, 'POST', '/nutrition/foods', food('E2E rice', 130, 3));
+  await call(me, 'POST', '/nutrition/entries', { day: daysAgo(7), slot: 'lunch', foodId: rice.id, amount: 300 });
+  await signIn(page, me);
+  await page.goto('/nutrition');
+  await expect(page.getByRole('heading', { name: 'This week' })).toBeVisible();
+  await expect(page.getByText('Target so far')).toBeVisible();
+  for (let back = 1; back <= 7; back += 1) await page.getByRole('button', { name: 'Previous day' }).click();
+  const panel = page.locator('section', { has: page.getByRole('heading', { name: 'That week' }) }).last();
+  await expect(panel.getByText('1 of 7 days logged')).toBeVisible();
+  await expect(panel.getByText('Target, logged days')).toBeVisible();
+  // 2,000 for the one day logged, 390 eaten: what would have been offered as banked.
+  await expect(panel.getByText('1,610')).toBeVisible();
+  await expect(panel.getByText(/banked/)).toHaveCount(0);
+  await panel.scrollIntoViewIfNeeded();
+  await snap(page, '02-food-past-week');
 });
 
 test('LP-427: Repeat shows the meal at once, without a connection too, and saves it once', async ({ page }) => {

@@ -11,10 +11,17 @@ User-visible changes. Newest first.
 - After a new barcode is scanned, its sheet opens sooner (LP-427).
 - Opening the log sheet, and logging a recipe, ask the server for less (LP-427).
 
+## 2026-12-14: Charts without a frame
+
+- Tapping a point of your weight trend, or of any other line chart, no longer draws a thick frame around
+  the line (LP-432).
+
 ## 2026-12-14: The food week follows the day you're on
 
 - Going back to a day in an earlier week now shows that week's seven days on the Food page, and
   its week panel, instead of staying on this week (LP-428).
+- The panel of an earlier week no longer offers its banked calories for your next cheat day, and no longer
+  says "so far" about a week that is over (LP-430).
 
 ## 2026-12-14: Home's Food card, small corrections
 
