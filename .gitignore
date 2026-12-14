@@ -68,3 +68,8 @@ e2e/results-store
 # LP-145: signing keys never go into the repository (they live in GitHub secrets).
 *.jks
 *.keystore
+tools/social-video/clips/
+tools/social-video/edit/
+tools/social-video/out/
+tools/social-video/music.mp3
+tools/social-video/shorts.json

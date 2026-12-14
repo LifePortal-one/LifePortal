@@ -20,7 +20,12 @@ caption. The first three Reels (December 2026) were remade twice: first because 
 under the Dynamic Island and the bottom was covered, then because the fix cropped the app into a
 short window and laid our captions over the recording.
 
-## Layout we use (owner, 2026-12-14)
+## Layout we use: the standard (owner, 2026-12-14)
+
+**This is the layout for every LifePortal Reel, TikTok and Short from now on** (owner: "keep this
+layout and always use this"). Build them with `tools/social-video/make_short.py`, which has these
+sizes built in; change them only with a new mock-up checked against both apps and the owner's yes.
+
 
 - **Captions go above the phone and never over the recording.** One or two lines (44 px, bold) in a
   dark box at most 700 px wide, ending 16 px above the phone, and never above y ~315: TikTok's

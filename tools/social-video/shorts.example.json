@@ -1,0 +1,190 @@
+[
+ {
+  "name": "coach",
+  "musicStart": 8,
+  "end": [
+   "Food. Training. A coach that knows both."
+  ],
+  "url": "lifeportal.one",
+  "scenes": [
+   {
+    "clip": "c1-coach",
+    "in": 0.6,
+    "out": 5.8,
+    "slot": 4.0,
+    "text": "Ask your coach what to eat tonight.",
+    "focus": "bottom"
+   },
+   {
+    "clip": "c1-coach",
+    "in": 5.8,
+    "out": 20.0,
+    "slot": 4.2,
+    "text": "It reads your day and does the math.",
+    "focus": "top"
+   },
+   {
+    "clip": "c1-coach",
+    "in": 20.0,
+    "out": 25.0,
+    "slot": 4.0,
+    "text": "Then builds a dinner that fits.",
+    "focus": "top"
+   },
+   {
+    "clip": "c2-log",
+    "in": 0.4,
+    "out": 5.6,
+    "slot": 3.2,
+    "text": "One tap to log it.",
+    "focus": "bottom"
+   },
+   {
+    "clip": "c3-day",
+    "in": 0,
+    "out": 3.2,
+    "slot": 2.8,
+    "text": "Dinner's in. 12 kcal to spare.",
+    "focus": "top"
+   }
+  ]
+ },
+ {
+  "name": "import",
+  "musicStart": 30,
+  "end": [
+   "Bring your history. Keep going."
+  ],
+  "url": "lifeportal.one",
+  "scenes": [
+   {
+    "clip": "i1-import",
+    "in": 0.5,
+    "out": 6.5,
+    "slot": 3.6,
+    "text": "Switching from another workout app?",
+    "focus": "top"
+   },
+   {
+    "clip": "i1-import",
+    "in": 6.5,
+    "out": 16.0,
+    "slot": 4.0,
+    "text": "Bring every workout with you.",
+    "focus": "top"
+   },
+   {
+    "clip": "i1-import",
+    "in": 16.0,
+    "out": 23.0,
+    "slot": 3.6,
+    "text": "Exercises matched. Imported in seconds.",
+    "focus": "bottom"
+   },
+   {
+    "clip": "i3-history",
+    "in": 0.6,
+    "out": 10.5,
+    "slot": 4.4,
+    "text": "Your history and streak come too.",
+    "focus": "top"
+   }
+  ]
+ },
+ {
+  "name": "portal",
+  "musicStart": 55,
+  "end": [
+   "Your food and training, on one page."
+  ],
+  "url": "lifeportal.one",
+  "scenes": [
+   {
+    "clip": "p1-portal",
+    "in": 0.2,
+    "out": 4.2,
+    "slot": 3.4,
+    "text": "Your food and training. One page.",
+    "focus": "top"
+   },
+   {
+    "clip": "p1-portal",
+    "in": 4.2,
+    "out": 9.5,
+    "slot": 3.6,
+    "text": "Share a workout with friends.",
+    "focus": "mid"
+   },
+   {
+    "clip": "p1-portal",
+    "in": 9.5,
+    "out": 15.5,
+    "slot": 3.6,
+    "text": "Or what you had for breakfast.",
+    "focus": "bottom"
+   },
+   {
+    "clip": "p1-portal",
+    "in": 19.2,
+    "out": 24.8,
+    "slot": 3.6,
+    "text": "You choose who sees what.",
+    "focus": "top"
+   }
+  ],
+  "footer": "Demo account with sample data \u00b7 profile photo AI-generated"
+ },
+ {
+  "name": "creators-wanted",
+  "musicStart": 80,
+  "end": [
+   "Make videos about food and training?",
+   "We'd like to work with you."
+  ],
+  "url": "lifeportal.one/creators",
+  "endSlot": 3.2,
+  "scenes": [
+   {
+    "clip": "p1-portal",
+    "in": 0.2,
+    "out": 3.2,
+    "slot": 2.6,
+    "text": "LifePortal is looking for creators.",
+    "focus": "top"
+   },
+   {
+    "clip": "c1-coach",
+    "in": 20.0,
+    "out": 23.0,
+    "slot": 2.6,
+    "text": "Film what you actually use.",
+    "focus": "top"
+   },
+   {
+    "clip": "i3-history",
+    "in": 2.0,
+    "out": 6.0,
+    "slot": 2.6,
+    "text": "Earn 20% commission on the sales you bring.",
+    "focus": "top"
+   },
+   {
+    "clip": "c2-log",
+    "in": 0.4,
+    "out": 4.0,
+    "slot": 2.6,
+    "text": "Approved creators get Plus free.",
+    "focus": "bottom"
+   },
+   {
+    "clip": "w1-creators",
+    "in": 3.0,
+    "out": 11.5,
+    "slot": 3.4,
+    "text": "Apply at lifeportal.one/creators",
+    "focus": "top"
+   }
+  ],
+  "footer": "Demo account with sample data \u00b7 profile photo AI-generated"
+ }
+]
