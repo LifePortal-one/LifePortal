@@ -2036,9 +2036,11 @@ export class NutritionService {
         { from: addDays(viewed, -SUGGESTION_LOOKBACK_DAYS), to: viewed },
         { from: weekStart(today), to: weekEnd(today) },
         { from: addDays(today, -RECENT_MEAL_DAYS), to: today },
+        // LP-428: the week of the day viewed, for its week strip (the same read when it is this week).
+        { from: weekStart(viewed), to: weekEnd(viewed) },
       ]),
     ]);
-    const [history, weekEntries, recent] = windows;
+    const [history, weekEntries, recent, viewedWeek] = windows;
     const [targets, todays] = await Promise.all(
       [viewed, today].map((each) => this.withActivity(userId, nutritionTargets({ profile, weighIns: latest, today }), profile, each)),
     );
@@ -2051,7 +2053,8 @@ export class NutritionService {
       profile,
       targets,
       dayTotals: dayTotals(viewed, history),
-      week: balance(targets),
+      // LP-428: the week of the day viewed; the cheat day below stays on this week.
+      week: weekBalance(viewedWeek, today, targets.activity?.startingTargetKcal ?? targets.energyKcal?.value, viewed),
       cheat: await this.cheatInfo(userId, today, balance(todays)),
       ...lists,
       recentMeals: this.recentMeals(recent, byId),

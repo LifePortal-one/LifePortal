@@ -301,7 +301,8 @@ test('LP-427: Repeat shows the meal at once, without a connection too, and saves
   await expect(repeat).toBeVisible();
   await page.waitForTimeout(1500);
   await page.context().setOffline(true);
-  await repeat.click();
+  // A double tap is one meal.
+  await repeat.dblclick();
   // The meal is under Breakfast before any server has heard of it.
   await expect(page.getByText('E2E porridge').filter({ visible: true }).first()).toBeVisible();
   await snap(page, '02-repeat-offline');

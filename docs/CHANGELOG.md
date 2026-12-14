@@ -11,6 +11,11 @@ User-visible changes. Newest first.
 - After a new barcode is scanned, its sheet opens sooner (LP-427).
 - Opening the log sheet, and logging a recipe, ask the server for less (LP-427).
 
+## 2026-12-14: The food week follows the day you're on
+
+- Going back to a day in an earlier week now shows that week's seven days on the Food page, and
+  its week panel, instead of staying on this week (LP-428).
+
 ## 2026-12-14: Home's Food card, small corrections
 
 - With no nutrition goals set, "No goal" is readable under every ring on a large phone. Its lower half was

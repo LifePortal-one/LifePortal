@@ -1120,6 +1120,9 @@ function CheatSection({
   );
 }
 
+/** How long "Repeat" rests after a tap. */
+const REPEAT_REST_MS = 1000;
+
 function RepeatPanel({
   overview,
   day,
@@ -1139,7 +1142,13 @@ function RepeatPanel({
   const repeat = (meal: RecentMeal) => {
     const foods = foodsOf(meal, overview.foods);
     const { day: sourceDay, slot } = meal;
-    if (foods) void run(() => foodWrites.logFoods(foods, { day, slot, label: `${SLOT_LABELS[slot]} again` }), { revalidate: false });
+    if (foods)
+      void run(async () => {
+        await foodWrites.logFoods(foods, { day, slot, label: `${SLOT_LABELS[slot]} again` });
+        // It is saved in an instant and shows further up the page: the button rests a moment, so a
+        // second tap of the same press is not a second meal.
+        await new Promise((resolve) => setTimeout(resolve, REPEAT_REST_MS));
+      }, { revalidate: false });
     else void run(() => api.post('/nutrition/entries/repeat', { sourceDay, sourceSlot: slot, day, slot }));
   };
 

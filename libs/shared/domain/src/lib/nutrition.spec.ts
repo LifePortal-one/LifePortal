@@ -311,6 +311,22 @@ describe('week balance', () => {
     expect(balance.bankedKcal).toBe(0);
   });
 
+  it('shows the week of another day when asked, with no day as today (LP-428)', () => {
+    // The Sunday before this week: its week runs 10–16 August, all of it before today.
+    const balance = weekBalance(
+      ['2026-08-10', '2026-08-16', TODAY].map((day) => entry({ day, slot: 'lunch', amount: 100 })),
+      TODAY,
+      2_000,
+      '2026-08-16',
+    );
+    expect(balance.weekStart).toBe('2026-08-10');
+    expect(balance.weekEnd).toBe('2026-08-16');
+    expect(balance.days.map((day) => day.day)).toEqual(['2026-08-10', '2026-08-11', '2026-08-12', '2026-08-13', '2026-08-14', '2026-08-15', '2026-08-16']);
+    expect(balance.days.some((day) => day.isToday)).toBe(false);
+    expect(balance.daysLogged).toBe(2);
+    expect(balance.bankedKcal).toBe(2 * (2_000 - 380));
+  });
+
   it('omits target-derived figures when there is no target', () => {
     const balance = weekBalance([entry({ day: TODAY, slot: 'lunch' })], TODAY);
     expect(balance.targetKcal).toBeUndefined();
