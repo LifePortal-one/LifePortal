@@ -34,6 +34,7 @@ import {
   servingsToAmount,
 } from '@life-portal/shared-domain';
 import { foodWrites, useNutritionDay } from '../lib/nutrition-offline';
+import { mealsNotKept } from '../lib/offline/nutrition-overlay';
 import { FoodCombobox } from './food-combobox';
 import { FoodForm } from './food-form';
 import { FoodThumb } from './food-thumb';
@@ -156,6 +157,7 @@ export function LogFoodModal({
     open && entryDay ? `/nutrition?today=${today}&day=${entryDay}` : null,
     { asShown: true },
   );
+  const notKept = overview.data ? mealsNotKept(overview.data) : false;
   const eaten = useMemo(() => {
     const totals = overview.data?.dayTotals.totals;
     if (!totals) return undefined;
@@ -479,6 +481,7 @@ export function LogFoodModal({
               added={plus(waitingTotals, preview)}
               targets={overview.data?.targets}
               loading={overview.isLoading}
+              notKept={notKept}
             />
             {current && (
               <button type="button" className="btn-ghost w-full justify-center" onClick={addAnother}>
@@ -489,7 +492,7 @@ export function LogFoodModal({
         )}
         {/* Nothing being set up, but foods waiting: the rings still show the day with them. */}
         {!facts && waitingTotals && (
-          <MealImpact eaten={eaten} added={waitingTotals} targets={overview.data?.targets} loading={overview.isLoading} />
+          <MealImpact eaten={eaten} added={waitingTotals} targets={overview.data?.targets} loading={overview.isLoading} notKept={notKept} />
         )}
       </Modal>
       {addingFood && (

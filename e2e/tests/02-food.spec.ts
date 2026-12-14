@@ -423,6 +423,47 @@ test('LP-433: without a connection, a logged day not opened before is not said t
   await expect(note).toHaveCount(0);
 });
 
+test('LP-435: without a connection, the log sheet gives no total for a day that is not on the device', async ({ page }) => {
+  const me = await account('Offline log');
+  const rice = await call<{ id: string }>(me, 'POST', '/nutrition/foods', food('E2E rice', 130, 3));
+  await call(me, 'POST', '/nutrition/entries', { day: daysAgo(8), slot: 'lunch', foodId: rice.id, amount: 500 });
+  await call(me, 'POST', '/nutrition/entries', { day: today(), slot: 'lunch', foodId: rice.id, amount: 100 });
+  await signIn(page, me);
+  await page.goto('/nutrition');
+  const meal = (name: string) => page.locator('section', { has: page.getByRole('heading', { name }) }).last();
+  await expect(meal('Lunch').getByText('E2E rice').first()).toBeVisible();
+  // The sheet's own code is on the device once it has been opened; today's total is known.
+  const sheet = page.getByRole('dialog').first();
+  const choose = async () => {
+    await meal('Dinner').getByRole('button', { name: /^(Add|Log)/ }).first().click();
+    await sheet.getByRole('combobox', { name: 'Search foods' }).fill('E2E rice');
+    await sheet.getByRole('option', { name: /E2E rice/ }).first().click();
+  };
+  await choose();
+  await expect(sheet.getByText('Your day after this')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(sheet).toBeHidden();
+  await page.waitForTimeout(1000);
+  await page.context().setOffline(true);
+  for (let back = 1; back <= 8; back += 1) await page.getByRole('button', { name: 'Previous day' }).click();
+  await expect(page.getByText('What you logged on this day is not on this device.')).toBeVisible();
+  await choose();
+  await expect(sheet.getByText(/This adds 130 kcal\. What you already logged on this day is not on this device/)).toBeVisible();
+  await expect(sheet.getByText('Your day after this')).toHaveCount(0);
+  await snap(page, '02-food-log-not-kept');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '02-food-log-not-kept-dark');
+  await sheet.getByRole('button', { name: 'Record meal' }).click();
+  await expect(sheet).toBeHidden();
+  await expect(page.getByText('1 meal is not saved yet; kept on this device')).toBeVisible();
+  await expect(page.getByText(/These totals include/)).toHaveCount(0);
+  await snap(page, '02-food-day-not-kept-logged');
+  await page.context().setOffline(false);
+  await expect(meal('Lunch').getByText('E2E rice').first()).toBeVisible({ timeout: 40_000 });
+  await expect(meal('Dinner').getByText('E2E rice').first()).toBeVisible();
+  await expect(page.getByText(/not saved yet/)).toHaveCount(0, { timeout: 40_000 });
+});
+
 test('LP-427: Repeat shows the meal at once, without a connection too, and saves it once', async ({ page }) => {
   const ana = await account('Ana');
   const food = await call<{ id: string }>(ana, 'POST', '/nutrition/foods', { name: 'E2E porridge', unit: 'g', servingSize: 100, entryMode: 'per_100', energyKcal: 137, proteinMg: 5000, carbMg: 20_000, fatMg: 2000 });

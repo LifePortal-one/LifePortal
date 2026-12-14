@@ -1780,7 +1780,10 @@ function FoodSyncNotes({ overview }: { overview: NutritionOverview }) {
         <p className="text-xs text-warning">
           {offline ? 'No connection. ' : ''}
           {unsaved > 0
-            ? `These totals include ${unsaved} meal${unsaved === 1 ? '' : 's'} not saved yet; they are kept on this device and sent when there is a connection.`
+            ? mealsNotKept(overview)
+              ? // LP-435: such a day shows no totals.
+                `${unsaved} meal${unsaved === 1 ? ' is' : 's are'} not saved yet; kept on this device and sent when there is a connection.`
+              : `These totals include ${unsaved} meal${unsaved === 1 ? '' : 's'} not saved yet; they are kept on this device and sent when there is a connection.`
             : 'Changes are kept on this device and sent when it is back.'}
         </p>
       )}

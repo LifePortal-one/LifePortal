@@ -638,7 +638,8 @@ device keeps the Food day for days within 14 days of today (and the latest copy,
 never opened, with nothing eaten), and `/nutrition/library` with at most 2,000 foods. A day never opened
 that may have meals (logged by the latest copy's week, or outside that week and not after the copy) is marked
 `notKept` on the device (LP-433): the page says its meals are not on this device, with no rings and no
-"Nothing yet", and food can still be logged on it.
+"Nothing yet", and food can still be logged on it. The log sheet then says what the food adds and that the
+day's total is not known here, instead of rings that count only the new food (LP-435).
 
 **Foods logged together (LP-426, LP-427).** A photographed plate and "Repeat" are one outbox write,
 `nutrition.entry.batch` (`foodWrites.logFoods()`), so they show at once, work offline and are retried by

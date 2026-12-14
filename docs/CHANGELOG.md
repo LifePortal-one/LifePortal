@@ -12,6 +12,8 @@ User-visible changes. Newest first.
 - Without a connection, a day you had not opened on this device said 0 kcal and "Nothing yet" even when you had
   logged food on it. It now says that day's food is not on this device and shows when there is a connection.
   You can still log on it (LP-433).
+- Logging on such a day no longer shows "Your day after this" as if the day had been empty: it says what the
+  food adds, and that the day's total shows when there is a connection (LP-435).
 
 ## 2026-12-14: Food logs with less waiting, and a photographed plate only once
 
