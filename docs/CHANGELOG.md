@@ -95,7 +95,7 @@ User-visible changes. Newest first.
 
 - If the phone locked or the app was frozen while it was renewing your sign-in, the next renewal
   signed you out (it looked like a stolen sign-in). Now the app is signed in again instead
-  (LP-382), also when two renewals arrive at the same moment (LP-428).
+  (LP-382), also when two renewals arrive at the same moment (LP-383).
 - On the website, two renewals arriving together no longer sign you out a while later (LP-384).
 - When many people share one network, the server's "too many attempts" no longer signs you out. The app
   keeps your sign-in and renews it later (LP-385).
