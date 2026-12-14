@@ -153,7 +153,7 @@ export function FoodCombobox({
         </span>
         <span className="shrink-0 text-right">
           <span className={clsx('tabular block text-sm font-semibold', MACRO_TEXT.kcal)}>
-            {selected.perServing.energyKcal}
+            {selected.perServing.energyKcal.toLocaleString()}
             <span className="ml-0.5 text-[10px] font-normal text-ink-faint">kcal</span>
           </span>
           <MacroLine food={selected} />
@@ -257,7 +257,7 @@ export function FoodCombobox({
                 </span>
                 <span className="shrink-0 text-right">
                   <span className="tabular block text-sm font-medium text-ink">
-                    {food.perServing.energyKcal}
+                    {food.perServing.energyKcal.toLocaleString()}
                     <span className="ml-0.5 text-[10px] font-normal text-ink-faint">kcal</span>
                   </span>
                   <MacroLine food={food} />
@@ -386,8 +386,8 @@ function useWorldSearch(query: string): { results?: FoodLookupResult[]; searchin
 export function lookupKcalText(result: FoodLookupResult): string {
   if (result.energyKcalPer100 == null) return 'no calorie figure';
   const serving = result.servingSize;
-  if (serving && serving !== 100) return `${Math.round((result.energyKcalPer100 * serving) / 100)} kcal per ${serving} ${result.unit}`;
-  return `${result.energyKcalPer100} kcal per 100 ${result.unit}`;
+  if (serving && serving !== 100) return `${Math.round((result.energyKcalPer100 * serving) / 100).toLocaleString()} kcal per ${serving} ${result.unit}`;
+  return `${result.energyKcalPer100.toLocaleString()} kcal per 100 ${result.unit}`;
 }
 
 function servingText(food: FoodWithUsage) {

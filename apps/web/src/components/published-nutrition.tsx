@@ -102,7 +102,7 @@ export function PublishedFoodMacros({ food }: { food: PublishedFood }) {
   if (!totals) return null;
   return (
     <p className="mt-1 text-xs text-ink-muted">
-      <span className={MACRO_TEXT.kcal}>{number(totals.energyKcal)} kcal</span> ·{' '}
+      <span className={MACRO_TEXT.kcal}>{number(totals.energyKcal).toLocaleString()} kcal</span> ·{' '}
       <span className={MACRO_TEXT.protein}>P {number(totals.proteinG)}g</span>
       {' · '}
       <span className={MACRO_TEXT.carbs}>C {number(totals.carbG)}g</span>

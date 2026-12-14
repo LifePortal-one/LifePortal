@@ -37,7 +37,7 @@ function remainingText({ value, target, unit }: NutritionMetric, short = false) 
   if (!Number.isFinite(value)) return 'Loading…';
   if (target === undefined) return short ? 'No goal' : 'No goal set';
   const remaining = Math.round((target - value) * 10) / 10;
-  const amount = short ? Math.round(Math.abs(remaining)).toLocaleString() : `${Math.abs(remaining)} ${unit}`;
+  const amount = short ? Math.round(Math.abs(remaining)).toLocaleString() : `${Math.abs(remaining).toLocaleString()} ${unit}`;
   return `${amount} ${remaining < 0 ? 'over' : 'left'}`;
 }
 
@@ -55,7 +55,7 @@ export function NutritionRing({ metric }: { metric: NutritionMetric }) {
       <div
         className="nutrition-ring"
         role="img"
-        aria-label={`${label}: ${value} ${unit} consumed. ${remainingText(metric)}.`}
+        aria-label={`${label}: ${value?.toLocaleString()} ${unit} consumed. ${remainingText(metric)}.`}
       >
         <svg viewBox="0 0 80 80" aria-hidden="true">
           <circle
@@ -108,7 +108,7 @@ export function MacroBar({ metric }: { metric: NutritionMetric }) {
   const ratio = target !== undefined && target > 0 ? Math.min(1, Math.max(0, value / target)) : 0;
   const over = target !== undefined && value > target;
   return (
-    <li aria-label={`${label}: ${value} ${unit} consumed. ${remainingText(metric)}.`}>
+    <li aria-label={`${label}: ${value?.toLocaleString()} ${unit} consumed. ${remainingText(metric)}.`}>
       <div className="flex items-baseline justify-between gap-1 text-[11px] leading-tight" aria-hidden>
         <span className="truncate font-medium">{label}</span>
         <span className={clsx('shrink-0 tabular', over ? 'text-danger' : 'text-ink-muted')}>

@@ -248,4 +248,7 @@ test('the Food card on Home keeps "est" with the calories figure, on phones of e
     expect(Math.max(...seen.heights) - Math.min(...seen.heights), `a taller line at ${width} px`).toBeLessThan(0.6);
     await snap(page, `02-food-page-estimated-${width}`);
   }
+  // LP-418: the food's row writes its calories as the meal and the rings do.
+  await expect(page.locator('li', { hasText: 'E2E feast' }).getByText('3,600', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText(/\d{4,} ?kcal/)).toHaveCount(0);
 });

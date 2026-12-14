@@ -13,6 +13,8 @@ User-visible changes. Newest first.
 - Home's Food card stays on your own day wherever you are. In the evening in America it moved to tomorrow,
   so a meal logged with "+" was saved on the wrong day and one logged in Food was missing (LP-416).
 - On the Food page, "est" no longer lowers the calories line below the other three (LP-417).
+- Calories of 1,000 or more have the thousands separator everywhere, as on the rings: food rows, recipes,
+  plans, posts, and the target on a portal. One screen could say "3,600 kcal" and "3600" (LP-418).
 
 ## 2026-12-13: Workouts save and finish with less waiting
 

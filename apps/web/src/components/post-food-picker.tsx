@@ -230,7 +230,7 @@ export function PostFoodPicker({
                 <Option
                   icon={CalendarDays}
                   title={`The whole day`}
-                  detail={`${data.dayTotals.entryCount} foods · ${data.dayTotals.totals.energyKcal} kcal · with targets`}
+                  detail={`${data.dayTotals.entryCount} foods · ${data.dayTotals.totals.energyKcal.toLocaleString()} kcal · with targets`}
                   onClick={() => pick({ kind: 'day', day: data.day }, `${dayLabel(data.day)}’s food`)}
                 />
                 {data.dayTotals.slots
@@ -240,7 +240,7 @@ export function PostFoodPicker({
                       <Option
                         icon={CookingPot}
                         title={SLOT_LABELS[slot.slot]}
-                        detail={`${slot.entries.length} food${slot.entries.length === 1 ? '' : 's'} · ${slot.totals.energyKcal} kcal`}
+                        detail={`${slot.entries.length} food${slot.entries.length === 1 ? '' : 's'} · ${slot.totals.energyKcal.toLocaleString()} kcal`}
                         onClick={() =>
                           pick({ kind: 'meal', day: data.day, slot: slot.slot }, SLOT_LABELS[slot.slot])
                         }
@@ -287,7 +287,7 @@ export function PostFoodPicker({
                     icon={Apple}
                     title={food.name}
                     image={food.image?.url}
-                    detail={[food.brand, `${food.perServing.energyKcal} kcal per serving`]
+                    detail={[food.brand, `${food.perServing.energyKcal.toLocaleString()} kcal per serving`]
                       .filter(Boolean)
                       .join(' · ')}
                     onClick={() => pick({ kind: 'food', foodId: food.id }, food.name)}
@@ -308,7 +308,7 @@ export function PostFoodPicker({
                     key={meal.id}
                     icon={Layers}
                     title={meal.name}
-                    detail={meal.components.length ? `${meal.components.length} foods · ${meal.totals.energyKcal} kcal` : 'Recipe'}
+                    detail={meal.components.length ? `${meal.components.length} foods · ${meal.totals.energyKcal.toLocaleString()} kcal` : 'Recipe'}
                     onClick={() => pick({ kind: 'combination', savedMealId: meal.id }, meal.name)}
                   />
                 ))}

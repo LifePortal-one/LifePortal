@@ -202,7 +202,7 @@ export function AppleHealthPanel({ activity, setupGuide = false }: { activity?: 
               {[
                 [activity.estimatedFromStepsKcal ? 'Active kcal · est' : 'Active kcal', activity.recordedActiveKcal.toLocaleString()],
                 ['Steps', activity.steps.toLocaleString()],
-                ['Adjustment', `+${activity.adjustmentKcal} kcal`],
+                ['Adjustment', `+${activity.adjustmentKcal.toLocaleString()} kcal`],
               ].map(([label, value]) => (
                 <div key={label} className="rounded-xl bg-special-solid/10 p-3">
                   <dt className="text-[11px] text-ink-muted">{label}</dt>
@@ -218,7 +218,7 @@ export function AppleHealthPanel({ activity, setupGuide = false }: { activity?: 
             )}
             <HealthActivityChart activity={activity} />
             <p className="text-xs text-ink-muted">
-              Starting target {activity.startingTargetKcal} kcal → current target {activity.currentTargetKcal} kcal. The adjustment is
+              Starting target {activity.startingTargetKcal.toLocaleString()} kcal → current target {activity.currentTargetKcal.toLocaleString()} kcal. The adjustment is
               already included.
             </p>
           </>

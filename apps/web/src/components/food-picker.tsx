@@ -75,7 +75,7 @@ export function FoodPicker({
                 </span>
                 <span className="shrink-0 text-right text-xs text-ink-faint">
                   <span className="tabular block text-ink-muted">
-                    {food.perServing.energyKcal} kcal
+                    {food.perServing.energyKcal.toLocaleString()} kcal
                   </span>
                   <span className="tabular">
                     {food.servingSize} {food.unit} · P {mgToG(food.perServing.proteinMg)} g

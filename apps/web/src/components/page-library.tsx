@@ -203,7 +203,7 @@ function Recipes({ share }: { share: Share }) {
                 <p className="font-medium">{meal.name}</p>
                 <p className="text-xs text-ink-faint">
                   {meal.components.length
-                    ? `${meal.components.length} ${meal.components.length === 1 ? 'food' : 'foods'} · ${meal.totals.energyKcal} kcal${meal.loggable ? '' : ' · a food is missing'}`
+                    ? `${meal.components.length} ${meal.components.length === 1 ? 'food' : 'foods'} · ${meal.totals.energyKcal.toLocaleString()} kcal${meal.loggable ? '' : ' · a food is missing'}`
                     : 'No nutrition numbers'}
                   {meal.steps?.length ? ` · ${meal.steps.length} ${meal.steps.length === 1 ? 'step' : 'steps'}` : ''}
                 </p>
@@ -386,7 +386,7 @@ export function RecipeEditor({
             <span className="text-sm text-ink-muted">{Number(servings) === 1 ? 'serving' : 'servings'}</span>
             {components.length > 0 && Number(servings) > 1 && (
               <span className="ml-auto text-xs text-ink-faint">
-                about {Math.round(totalKcal / Number(servings))} kcal a serving
+                about {Math.round(totalKcal / Number(servings)).toLocaleString()} kcal a serving
               </span>
             )}
           </div>

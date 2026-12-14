@@ -399,8 +399,8 @@ export function FoodForm({
 
           {mismatch && (
             <p className="rounded-lg border border-warning-solid/40 bg-warning-solid/10 px-3 py-2 text-xs text-warning">
-              Those macros work out to about {mismatch.impliedKcal} kcal per 100 {unit}, not{' '}
-              {factsFromInput(payload, entryMode, payload.servingSize).energyKcalPer100}. Worth
+              Those macros work out to about {mismatch.impliedKcal.toLocaleString()} kcal per 100 {unit}, not{' '}
+              {factsFromInput(payload, entryMode, payload.servingSize).energyKcalPer100.toLocaleString()}. Worth
               checking whether the calories and the macros are stated the same way — it will save
               as entered either way.
             </p>

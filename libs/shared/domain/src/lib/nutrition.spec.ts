@@ -699,7 +699,7 @@ describe('nutritionTargets', () => {
     expect(targets.energyKcal?.value).toBe(floor);
     expect(targets.floorApplied?.floorKcal).toBe(floor);
     expect(targets.floorApplied?.requestedKcal).toBeLessThan(floor);
-    expect(targets.floorApplied?.reason).toContain('floor');
+    expect(targets.floorApplied?.reason).toContain('under the floor of 1,780 kcal');
   });
 
   it('uses the female floor when the basal rate is lower still', () => {

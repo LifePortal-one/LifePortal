@@ -115,7 +115,7 @@ export function PublicPortalView({ username }: { username: string }) {
                       {post.caption && <p className="mt-1 whitespace-pre-wrap break-words text-sm text-ink-muted">{post.caption}</p>}
                       {post.macros && (
                         <p className="mt-2 text-xs text-ink-faint">
-                          {Math.round(post.macros.energyKcal)} kcal · P {Math.round(post.macros.proteinG)} g · C {Math.round(post.macros.carbG)} g · F {Math.round(post.macros.fatG)} g
+                          {Math.round(post.macros.energyKcal).toLocaleString()} kcal · P {Math.round(post.macros.proteinG)} g · C {Math.round(post.macros.carbG)} g · F {Math.round(post.macros.fatG)} g
                         </p>
                       )}
                     </div>

@@ -749,8 +749,8 @@ export function PostCard({
                 : post.itemCount === 0
                 ? 'Recipe · no nutrition numbers'
                 : post.kind === 'mealPlan'
-                  ? `${planDays} ${planDays === 1 ? 'day' : 'days'}${post.totalKcal === undefined ? '' : ` · about ${perDay(post.totalKcal)} kcal a day`}`
-                  : `${post.itemCount} food${post.itemCount === 1 ? '' : 's'}${post.totalKcal === undefined ? '' : ` · ${post.totalKcal} kcal`}`}
+                  ? `${planDays} ${planDays === 1 ? 'day' : 'days'}${post.totalKcal === undefined ? '' : ` · about ${perDay(post.totalKcal).toLocaleString()} kcal a day`}`
+                  : `${post.itemCount} food${post.itemCount === 1 ? '' : 's'}${post.totalKcal === undefined ? '' : ` · ${post.totalKcal.toLocaleString()} kcal`}`}
             </p>
           </div>
         </div>
@@ -1110,7 +1110,7 @@ function ImportPost({
                   <span>
                     {food.name}
                     <span className="mt-1 block text-xs text-ink-faint">
-                      {food.energyKcalPer100} kcal / 100 {food.unit}
+                      {food.energyKcalPer100.toLocaleString()} kcal / 100 {food.unit}
                       {status.alreadyImported
                         ? ' · Already imported'
                         : status.duplicateName

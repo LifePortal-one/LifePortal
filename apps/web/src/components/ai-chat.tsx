@@ -144,12 +144,12 @@ function LogCard({ message, card, onChange }: { message: AiChatMessage; card: Ai
             <span className="min-w-0 truncate">
               {item.name} <span className="text-ink-faint">· {item.amount} {item.unit}</span>
             </span>
-            <span className="tabular shrink-0 text-ink-muted">{item.energyKcal} kcal</span>
+            <span className="tabular shrink-0 text-ink-muted">{item.energyKcal.toLocaleString()} kcal</span>
           </li>
         ))}
       </ul>
       <p className="mt-1.5 border-t border-border pt-1.5 text-xs text-ink-muted">
-        {total} kcal · protein {mgToG(protein, 1)} g
+        {total.toLocaleString()} kcal · protein {mgToG(protein, 1)} g
       </p>
       {error && <p className="mt-2 text-xs text-danger">{error}</p>}
       {card.status === 'proposed' ? (
@@ -201,7 +201,7 @@ function FoodCard({ message, card, onChange }: { message: AiChatMessage; card: A
         {food.brand && <span className="font-normal text-ink-muted"> · {food.brand}</span>}
       </p>
       <p className="tabular mt-0.5 text-xs text-ink-muted">
-        Per 100 {food.unit}: {food.per100.energyKcal} kcal · P {mgToG(food.per100.proteinMg, 1)} g · C {mgToG(food.per100.carbMg, 1)} g · F {mgToG(food.per100.fatMg, 1)} g
+        Per 100 {food.unit}: {food.per100.energyKcal.toLocaleString()} kcal · P {mgToG(food.per100.proteinMg, 1)} g · C {mgToG(food.per100.carbMg, 1)} g · F {mgToG(food.per100.fatMg, 1)} g
       </p>
       <p className={clsx('mt-0.5 text-[11px]', food.source === 'label' ? 'text-ink-faint' : 'text-warning')}>
         {food.source === 'label' ? 'Copied from the label: check it against the pack.' : 'The AI’s estimate, not from a label.'}
@@ -211,7 +211,7 @@ function FoodCard({ message, card, onChange }: { message: AiChatMessage; card: A
           <span className="min-w-0 truncate">
             Log {log.amount} {food.unit} <span className="text-ink-faint">· {SLOT_LABEL[log.slot] ?? log.slot}{log.day !== todayLocal() ? `, ${shortDay(log.day)}` : ''}</span>
           </span>
-          <span className="tabular shrink-0 text-ink-muted">{log.energyKcal} kcal</span>
+          <span className="tabular shrink-0 text-ink-muted">{log.energyKcal.toLocaleString()} kcal</span>
         </p>
       )}
       {error && <p className="mt-2 text-xs text-danger">{error}</p>}
@@ -350,7 +350,7 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
                 <p className="flex justify-between text-xs font-semibold">
                   <span>{day.name}</span>
                   <span className="tabular text-ink-muted">
-                    {day.entries.reduce((sum, entry) => sum + entry.energyKcal, 0)} kcal · P {mgToG(day.entries.reduce((sum, entry) => sum + entry.proteinMg, 0), 0)} g
+                    {day.entries.reduce((sum, entry) => sum + entry.energyKcal, 0).toLocaleString()} kcal · P {mgToG(day.entries.reduce((sum, entry) => sum + entry.proteinMg, 0), 0)} g
                   </span>
                 </p>
                 {day.rules?.length ? <PlanRuleList rules={day.rules} /> : null}
@@ -361,7 +361,7 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
                         {entry.name} <span className="text-ink-faint">· {SLOT_LABEL[entry.slot] ?? entry.slot}</span>
                       </span>
                       <span className="tabular shrink-0 text-ink-muted">
-                        {entry.amount ? `${entry.amount} ${entry.unit}` : `${entry.energyKcal} kcal`}
+                        {entry.amount ? `${entry.amount} ${entry.unit}` : `${entry.energyKcal.toLocaleString()} kcal`}
                       </span>
                     </li>
                   ))}
@@ -1152,7 +1152,7 @@ function ScansSheet({ open, onClose, onAsk }: { open: boolean; onClose: () => vo
                   </span>
                 </span>
                 <span className="flex shrink-0 items-center gap-1 text-xs text-ink-muted">
-                  <span className="tabular">{item.energyKcal} kcal</span>
+                  <span className="tabular">{item.energyKcal.toLocaleString()} kcal</span>
                   {item.logged ? <Check size={14} className="text-success" aria-label="Logged" /> : <span className="text-ink-faint">· not logged</span>}
                 </span>
               </li>

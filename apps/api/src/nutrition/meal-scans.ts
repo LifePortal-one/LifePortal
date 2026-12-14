@@ -195,7 +195,7 @@ export class MealScansService {
   async forSharing(userId: string, scanId: string): Promise<{ photo?: { key: string; width: number; height: number }; caption: string }> {
     const row = await this.own(userId, scanId);
     const total = row.items.reduce((sum, item) => sum + item.energyKcal, 0);
-    const caption = `${row.items.map((item) => `${item.name} ${item.amount} ${item.unit}`).join(' · ') || 'A meal'} · about ${total} kcal`;
+    const caption = `${row.items.map((item) => `${item.name} ${item.amount} ${item.unit}`).join(' · ') || 'A meal'} · about ${total.toLocaleString('en-GB')} kcal`;
     return { ...(row.photo ? { photo: { key: row.photo.key, width: row.photo.width ?? 1024, height: row.photo.height ?? 1024 } } : {}), caption: caption.slice(0, 1000) };
   }
 

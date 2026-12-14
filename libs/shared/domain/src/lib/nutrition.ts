@@ -822,7 +822,7 @@ export function nutritionTargets(input: TargetsInput): NutritionTargets {
   const tdee: Estimate<number> = {
     value: tdeeValue,
     basis: profile.everydayMovement
-      ? `Resting ${bmrValue} + everyday movement ${everydayKcal} + weekly exercise averaged ${exerciseKcal} kcal/day, divided by 0.9 for estimated digestion. Movement fractions and METs are planning assumptions, not measurements; strength includes normal rests. Brain energy is already resting expenditure.`
+      ? `Resting ${bmrValue.toLocaleString('en-GB')} + everyday movement ${everydayKcal.toLocaleString('en-GB')} + weekly exercise averaged ${exerciseKcal.toLocaleString('en-GB')} kcal/day, divided by 0.9 for estimated digestion. Movement fractions and METs are planning assumptions, not measurements; strength includes normal rests. Brain energy is already resting expenditure.`
       : `Basal rate × ${factor} for "${ACTIVITY_LABELS[profile.activityLevel]}". Activity is the biggest single lever here, and it is self-reported — if your weight moves differently from the projection, this is the number to adjust first.`,
     assumptions: {
       bmr: bmrValue,
@@ -842,7 +842,7 @@ export function nutritionTargets(input: TargetsInput): NutritionTargets {
     floorApplied = {
       floorKcal: energyKcal,
       requestedKcal,
-      reason: `${plan.label} asks for ${requestedKcal} kcal, which is under the floor of ${floorKcal} kcal (the greater of your basal rate and ${ENERGY_FLOOR_KCAL[sex]} kcal). The target was raised to the floor: a deficit that big costs muscle and adherence, and buys little extra fat loss.`,
+      reason: `${plan.label} asks for ${requestedKcal.toLocaleString('en-GB')} kcal, which is under the floor of ${floorKcal.toLocaleString('en-GB')} kcal (the greater of your basal rate and ${ENERGY_FLOOR_KCAL[sex].toLocaleString('en-GB')} kcal). The target was raised to the floor: a deficit that big costs muscle and adherence, and buys little extra fat loss.`,
     };
   }
 
@@ -931,7 +931,7 @@ export function nutritionTargets(input: TargetsInput): NutritionTargets {
       }
     }
     if (macroAdjustment) {
-      macroAdjustment.reason = `Protein and fat together came to more than ${energyKcal} kcal, which would leave carbohydrate negative. ${reasons.join(', then ')}. Fat gives way before protein, and neither goes below its floor.`;
+      macroAdjustment.reason = `Protein and fat together came to more than ${energyKcal.toLocaleString('en-GB')} kcal, which would leave carbohydrate negative. ${reasons.join(', then ')}. Fat gives way before protein, and neither goes below its floor.`;
     }
     carbG = Math.max(
       0,
@@ -970,7 +970,7 @@ export function nutritionTargets(input: TargetsInput): NutritionTargets {
           : 'sane';
   }
 
-  const energyBasis = `${plan.label}: maintenance ${tdeeValue} kcal × ${plan.energyFactor}.${
+  const energyBasis = `${plan.label}: maintenance ${tdeeValue.toLocaleString('en-GB')} kcal × ${plan.energyFactor}.${
     floorApplied ? ' Raised to the floor — see the warning.' : ''
   }`;
 

@@ -398,7 +398,7 @@ export function PlannedLines({ items, slot, day }: { items: PlannedItem[]; slot:
                 <p className="truncate font-medium text-ink-muted">{line.name}</p>
                 <p className="text-[13px] leading-snug text-ink-faint">
                   Planned{slots.length > 1 ? ` · ${planSlotsLabel(slots).toLowerCase()}` : ''} · {amountText(line)}
-                  {line.totals.energyKcal} kcal · P {mgToG(line.totals.proteinMg)} g
+                  {line.totals.energyKcal.toLocaleString()} kcal · P {mgToG(line.totals.proteinMg)} g
                 </p>
               </div>
               {logButton(item, 0, line.name, line.missing)}
@@ -411,7 +411,7 @@ export function PlannedLines({ items, slot, day }: { items: PlannedItem[]; slot:
                   <p className="truncate font-medium text-ink-muted">{option.name}</p>
                   <p className="text-[13px] leading-snug text-ink-faint">
                     {amountText(option)}
-                    {option.missing ? 'no numbers' : `${option.totals.energyKcal} kcal · P ${mgToG(option.totals.proteinMg)} g`}
+                    {option.missing ? 'no numbers' : `${option.totals.energyKcal.toLocaleString()} kcal · P ${mgToG(option.totals.proteinMg)} g`}
                   </p>
                 </div>
                 {logButton(item, index + 1, option.name, option.missing)}
@@ -602,7 +602,7 @@ export function MealPlans({ canLog }: { canLog: boolean }) {
                     {[
                       allPlanRules(plan).length ? `${allPlanRules(plan).length} ${allPlanRules(plan).length === 1 ? 'rule' : 'rules'}` : '',
                       plan.days.some((day) => day.entries.length)
-                        ? `${plan.days.length} ${plan.days.length === 1 ? 'day' : 'days'} of meals, about ${plan.dailyAverage.energyKcal} kcal and ${mgToG(plan.dailyAverage.proteinMg)} g protein a day`
+                        ? `${plan.days.length} ${plan.days.length === 1 ? 'day' : 'days'} of meals, about ${plan.dailyAverage.energyKcal.toLocaleString()} kcal and ${mgToG(plan.dailyAverage.proteinMg)} g protein a day`
                         : '',
                     ]
                       .filter(Boolean)
@@ -663,7 +663,7 @@ export function MealPlans({ canLog }: { canLog: boolean }) {
                         <p className="text-sm font-semibold">
                           {day.name}
                           <span className="ml-2 text-xs font-normal text-ink-faint">
-                            {day.totals.energyKcal} kcal · P {mgToG(day.totals.proteinMg)} g
+                            {day.totals.energyKcal.toLocaleString()} kcal · P {mgToG(day.totals.proteinMg)} g
                           </span>
                         </p>
                         {canLog && day.entries.length > 0 && (
@@ -701,11 +701,11 @@ export function MealPlans({ canLog }: { canLog: boolean }) {
                                 {entry.amount ? ` · ${entry.amount} ${entry.unit ?? ''}` : ''}
                                 {entry.missing ? ' (no numbers)' : ''}
                               </span>
-                              <span className="shrink-0 text-ink-muted">{entry.totals.energyKcal} kcal</span>
+                              <span className="shrink-0 text-ink-muted">{entry.totals.energyKcal.toLocaleString()} kcal</span>
                               {entry.options?.map((option, index) => (
                                 <span key={index} className="basis-full pl-4 text-ink-muted">
                                   <span className="font-semibold text-accent">or</span> {option.name}
-                                  {option.amount ? ` · ${option.amount} ${option.unit ?? ''}` : ''} · {option.totals.energyKcal} kcal
+                                  {option.amount ? ` · ${option.amount} ${option.unit ?? ''}` : ''} · {option.totals.energyKcal.toLocaleString()} kcal
                                 </span>
                               ))}
                             </li>
@@ -892,7 +892,7 @@ export function MealPlanEditor({ plan, onClose, onSaved }: { plan?: MealPlan; on
                         <option value="">Choose a recipe…</option>
                         {usable.map((meal) => (
                           <option key={meal.id} value={meal.id}>
-                            {meal.name} · {meal.totals.energyKcal} kcal
+                            {meal.name} · {meal.totals.energyKcal.toLocaleString()} kcal
                           </option>
                         ))}
                       </Select>
@@ -918,7 +918,7 @@ export function MealPlanEditor({ plan, onClose, onSaved }: { plan?: MealPlan; on
                               <option value="">Choose a recipe…</option>
                               {usable.map((meal) => (
                                 <option key={meal.id} value={meal.id}>
-                                  {meal.name} · {meal.totals.energyKcal} kcal
+                                  {meal.name} · {meal.totals.energyKcal.toLocaleString()} kcal
                                 </option>
                               ))}
                             </Select>
@@ -1061,7 +1061,7 @@ export function FoodRuleNotes({ checks, onlyBroken = false }: { checks: readonly
       : check.basis === 'share'
         ? `${check.value}%`
         : check.metric === 'energy'
-          ? `${check.value} kcal`
+          ? `${check.value.toLocaleString()} kcal`
           : `${mgToG(check.value, 1)} g`;
   return (
     <ul className="space-y-0.5 text-[12px] leading-snug" aria-label="Your plan on this food">

@@ -220,7 +220,7 @@ export function MealGuessReview({
                       </button>
                     )}
                     <span className="tabular block text-xs text-ink-faint">
-                      {Math.round((facts.energyKcal * amount) / 100)} kcal · P {mgToG(Math.round((facts.proteinMg * amount) / 100))} g
+                      {Math.round((facts.energyKcal * amount) / 100).toLocaleString()} kcal · P {mgToG(Math.round((facts.proteinMg * amount) / 100))} g
                     </span>
                   </span>
                 </div>
@@ -244,7 +244,7 @@ export function MealGuessReview({
             </option>
           ))}
         </Select>
-        <p className="tabular shrink-0 text-sm font-semibold">≈ {total} kcal</p>
+        <p className="tabular shrink-0 text-sm font-semibold">≈ {total.toLocaleString()} kcal</p>
       </div>
     </Modal>
   );

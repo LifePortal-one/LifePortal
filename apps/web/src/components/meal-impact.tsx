@@ -118,10 +118,10 @@ function ImpactRing({ metric }: { metric: Metric }) {
       <div
         className="relative mx-auto aspect-square w-full max-w-[80px]"
         role="img"
-        aria-label={`${label}: ${round(before)} ${unit} eaten, this meal adds ${round(added)} ${unit}, ${round(after)} ${unit} after.${
+        aria-label={`${label}: ${round(before).toLocaleString()} ${unit} eaten, this meal adds ${round(added).toLocaleString()} ${unit}, ${round(after).toLocaleString()} ${unit} after.${
           remaining === undefined
             ? ''
-            : ` ${Math.abs(remaining)} ${unit} ${remaining < 0 ? 'over' : 'left'}.`
+            : ` ${Math.abs(remaining).toLocaleString()} ${unit} ${remaining < 0 ? 'over' : 'left'}.`
         }`}
       >
         <svg viewBox="0 0 80 80" className="h-full w-full" aria-hidden>

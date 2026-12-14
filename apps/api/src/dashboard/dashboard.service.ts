@@ -662,12 +662,12 @@ export class DashboardService {
         ? [
             {
               label: 'Eaten',
-              value: `${nutrition.eatenKcal} kcal`,
+              value: `${nutrition.eatenKcal.toLocaleString('en-GB')} kcal`,
               raw: nutrition.eatenKcal,
             },
             {
               label: overBy > 0 ? 'Over by' : 'Left today',
-              value: leftKcal == null ? '—' : `${Math.abs(leftKcal)} kcal`,
+              value: leftKcal == null ? '—' : `${Math.abs(leftKcal).toLocaleString('en-GB')} kcal`,
               raw: leftKcal,
               tone,
               estimated: nutrition.targetsAvailable,
@@ -685,7 +685,7 @@ export class DashboardService {
         : [
             {
               label: 'Eaten',
-              value: `${nutrition.eatenKcal} kcal`,
+              value: `${nutrition.eatenKcal.toLocaleString('en-GB')} kcal`,
               raw: nutrition.eatenKcal,
             },
             {

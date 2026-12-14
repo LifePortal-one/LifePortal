@@ -33,7 +33,7 @@ export function MacroRings({
   let offset = 0;
   return (
     <div className={clsx('grid grid-cols-4 items-center gap-1 text-center', className)}>
-      <div className="relative mx-auto aspect-square w-full max-w-[72px]" role="img" aria-label={`${kcal} kcal`}>
+      <div className="relative mx-auto aspect-square w-full max-w-[72px]" role="img" aria-label={`${Math.round(kcal).toLocaleString()} kcal`}>
         <svg viewBox="0 0 40 40" className="h-full w-full -rotate-90" aria-hidden>
           <circle cx="20" cy="20" r={R} fill="none" stroke="rgb(var(--border))" strokeWidth="4" />
           {parts.map((part) => {

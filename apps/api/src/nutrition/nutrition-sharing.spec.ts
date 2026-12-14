@@ -64,14 +64,14 @@ describe('food sharing categories', () => {
   it('shares targets without meal totals', async () => {
     const f = fixture({ shareTargets: true });
     expect(await f.service.sharedStats('owner', '2026-10-22')).toEqual([
-      { label: 'Daily target', value: '2345 kcal', estimated: true },
+      { label: 'Daily target', value: '2,345 kcal', estimated: true },
     ]);
   });
   it('marks a shared target as the owner\'s own Home does: a typed goal is exact (LP-415)', async () => {
     const f = fixture({ shareTargets: true });
     f.summary.mockResolvedValue({ targetsAvailable: true, targetKcal: 2400, targetBasis: {} } as never);
     expect(await f.service.sharedStats('owner', '2026-10-22')).toEqual([
-      { label: 'Daily target', value: '2400 kcal', estimated: false },
+      { label: 'Daily target', value: '2,400 kcal', estimated: false },
     ]);
     expect((await f.service.portalFood('owner', '2026-10-22'))?.targets).toEqual({ kcal: 2400, estimated: false });
   });

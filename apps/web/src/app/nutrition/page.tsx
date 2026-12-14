@@ -524,7 +524,7 @@ function MacroTiles({
             <div className="flex items-center gap-2">
               <strong className="whitespace-nowrap text-sm">
                 {(targets.activity?.adjustmentKcal ?? 0) >= 0 ? '+' : ''}
-                {targets.activity?.adjustmentKcal ?? 0} kcal
+                {(targets.activity?.adjustmentKcal ?? 0).toLocaleString()} kcal
               </strong>
               <HealthSyncButton />
               <button
@@ -675,13 +675,13 @@ function SlotSection({
                 )}
                 {updatedAfterSync.has(entry.id) && updatedAfterSync.get(entry.id) !== entry.totals.energyKcal && (
                   <p className="text-[11px] text-ink-faint">
-                    Updated after sync: the food changed since, so it was saved at {entry.totals.energyKcal} kcal, not{' '}
+                    Updated after sync: the food changed since, so it was saved at {entry.totals.energyKcal.toLocaleString()} kcal, not{' '}
                     {updatedAfterSync.get(entry.id)}.
                   </p>
                 )}
               </div>
               <span className="shrink-0 text-right leading-tight">
-                <span className="tabular block text-base font-bold">{entry.totals.energyKcal}</span>
+                <span className="tabular block text-base font-bold">{entry.totals.energyKcal.toLocaleString()}</span>
                 <span className="block text-[10px] text-ink-faint">kcal</span>
               </span>
               {/* With a mouse or trackpad the same three actions stay visible. */}
@@ -768,7 +768,7 @@ function SlotSection({
                 {unsaved && <span className="block text-[11px] font-medium text-warning">Not saved yet · on this device</span>}
               </span>
               <span className="shrink-0 text-right leading-tight">
-                <span className="tabular block text-base font-bold">{totals.energyKcal}</span>
+                <span className="tabular block text-base font-bold">{totals.energyKcal.toLocaleString()}</span>
                 <span className="block text-[10px] text-ink-faint">kcal</span>
               </span>
               <ChevronDown className={clsx('h-4 w-4 shrink-0 text-ink-faint transition-transform', open && 'rotate-180')} aria-hidden />
@@ -978,7 +978,7 @@ function SlotSuggestions({
           >
             <Plus size={13} className={clsx('shrink-0', style.text)} aria-hidden="true" />
             <span className="min-w-0 truncate font-medium text-ink">{suggestion.name}</span>
-            <span className="tabular shrink-0 text-[11px] text-ink-muted">{suggestion.totals.energyKcal}</span>
+            <span className="tabular shrink-0 text-[11px] text-ink-muted">{suggestion.totals.energyKcal.toLocaleString()}</span>
           </button>
         ))}
       </div>
@@ -1158,7 +1158,7 @@ function RepeatPanel({
               <span className="min-w-0 truncate">
                 {meal.name}
                 <span className="ml-1 text-xs text-ink-faint">
-                  {meal.totals.energyKcal} kcal · {meal.components.length} {meal.components.length === 1 ? 'food' : 'foods'}
+                  {meal.totals.energyKcal.toLocaleString()} kcal · {meal.components.length} {meal.components.length === 1 ? 'food' : 'foods'}
                 </span>
               </span>
               <button
@@ -1189,7 +1189,7 @@ function RepeatPanel({
               <span className="min-w-0 truncate text-ink-muted">
                 {SLOT_LABELS[meal.slot]}, {formatDay(meal.day)}
                 <span className="ml-1 text-xs text-ink-faint">
-                  {meal.totals.energyKcal} kcal
+                  {meal.totals.energyKcal.toLocaleString()} kcal
                 </span>
               </span>
               <button
@@ -1493,7 +1493,7 @@ function SavedMealsPanel({
                 <p className="min-w-0 truncate">
                   {meal.name}
                   <span className="ml-2 text-xs text-ink-faint">
-                    {meal.components.length ? `${meal.totals.energyKcal} kcal · P ${mgToG(meal.totals.proteinMg)}g` : 'no nutrition numbers'}
+                    {meal.components.length ? `${meal.totals.energyKcal.toLocaleString()} kcal · P ${mgToG(meal.totals.proteinMg)}g` : 'no nutrition numbers'}
                   </span>
                 </p>
                 <div className="flex shrink-0 items-center gap-3">

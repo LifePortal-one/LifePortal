@@ -1951,11 +1951,11 @@ export class NutritionService {
     if (profile.shareMeals || profile.shareTargets)
       summary = await this.summary(userId, today);
     if (profile.shareMeals && summary)
-      stats.push({ label: 'Eaten today', value: `${summary.eatenKcal} kcal` });
+      stats.push({ label: 'Eaten today', value: `${summary.eatenKcal.toLocaleString('en-GB')} kcal` });
     if (profile.shareTargets && summary?.targetKcal !== undefined)
       stats.push({
         label: 'Daily target',
-        value: `${summary.targetKcal} kcal`,
+        value: `${summary.targetKcal.toLocaleString('en-GB')} kcal`,
         estimated: summary.targetBasis?.calories !== undefined,
       });
     if (profile.shareWeight) {

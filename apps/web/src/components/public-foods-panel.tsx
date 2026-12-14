@@ -134,7 +134,7 @@ function PublicFoodsModal({
                       )}
                     </p>
                     <p className="text-xs text-ink-faint">
-                      {food.servingSize} {food.unit} serving · {food.energyKcalPer100} kcal/100
+                      {food.servingSize} {food.unit} serving · {food.energyKcalPer100.toLocaleString()} kcal/100
                       {food.unit} · P {mgToG(food.proteinMgPer100)}g
                       <span className="ml-2">shared by {food.sharedByName}</span>
                     </p>

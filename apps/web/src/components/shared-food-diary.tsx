@@ -110,7 +110,7 @@ export function DailyFoodDiary({
                       </p>
                     </div>
                     <span className="shrink-0 text-right leading-tight">
-                      <span className="tabular block text-base font-bold">{food.totals.energyKcal}</span>
+                      <span className="tabular block text-base font-bold">{food.totals.energyKcal.toLocaleString()}</span>
                       <span className="block text-[10px] text-ink-faint">kcal</span>
                     </span>
                   </li>

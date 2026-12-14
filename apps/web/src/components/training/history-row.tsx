@@ -64,7 +64,7 @@ export function HistoryRow({
         {alongside.map((other, index) => (
           <span key={index} className="block truncate text-xs text-ink-muted">
             ⌚ {other.sourceName}
-            {other.energyKcal ? ` · ${other.energyKcal} kcal` : ''}
+            {other.energyKcal ? ` · ${other.energyKcal.toLocaleString()} kcal` : ''}
           </span>
         ))}
       </span>

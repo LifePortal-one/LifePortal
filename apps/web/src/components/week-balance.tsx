@@ -69,8 +69,8 @@ export function WeekBalancePanel({ week }: { week: WeekBalanceData }) {
                   )}
                   style={{ height: `${Math.max(day.logged ? 4 : 2, height)}%` }}
                   role="img"
-                  aria-label={`${formatDay(day.day)}: ${day.logged ? `${day.eatenKcal} kcal` : 'nothing logged'}`}
-                  title={`${formatDay(day.day)}: ${day.logged ? `${day.eatenKcal} kcal` : 'nothing logged'}`}
+                  aria-label={`${formatDay(day.day)}: ${day.logged ? `${day.eatenKcal.toLocaleString()} kcal` : 'nothing logged'}`}
+                  title={`${formatDay(day.day)}: ${day.logged ? `${day.eatenKcal.toLocaleString()} kcal` : 'nothing logged'}`}
                 />
               </div>
               <span className={clsx('text-[10px]', day.isToday ? 'text-ink' : 'text-ink-faint')}>

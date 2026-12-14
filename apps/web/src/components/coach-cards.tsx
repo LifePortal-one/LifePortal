@@ -224,7 +224,7 @@ function Body({ card }: { card: MoreCard }) {
                   <Row
                     key={index}
                     left={day.name}
-                    right={`${day.entries.reduce((sum, entry) => sum + entry.energyKcal, 0)} kcal · P ${mgToG(day.entries.reduce((sum, entry) => sum + entry.proteinMg, 0), 0)} g`}
+                    right={`${day.entries.reduce((sum, entry) => sum + entry.energyKcal, 0).toLocaleString()} kcal · P ${mgToG(day.entries.reduce((sum, entry) => sum + entry.proteinMg, 0), 0)} g`}
                   />
                 ))}
               </ul>
@@ -243,7 +243,7 @@ function Body({ card }: { card: MoreCard }) {
         <>
           <p className="mt-1 font-semibold">{card.name}</p>
           <p className="tabular mt-0.5 text-xs text-ink-muted">
-            {card.servings ? `${card.servings} servings · ${Math.round(kcal / card.servings)} kcal · P ${mgToG(protein / card.servings, 0)} g each` : `${kcal} kcal · P ${mgToG(protein, 0)} g`}
+            {card.servings ? `${card.servings} servings · ${Math.round(kcal / card.servings).toLocaleString()} kcal · P ${mgToG(protein / card.servings, 0)} g each` : `${kcal.toLocaleString()} kcal · P ${mgToG(protein, 0)} g`}
             {card.slot && ` · ${SLOT_LABEL[card.slot] ?? card.slot}`}
           </p>
           {card.items.length > 0 && (
@@ -368,7 +368,7 @@ function foodValue(key: keyof AiFoodFields, value: string | number | undefined, 
   if (value === undefined) return undefined;
   if (key === 'name' || key === 'brand') return String(value) || '—';
   if (key === 'servingSize') return `${value} ${unit}`;
-  if (key === 'energyKcal') return `${value} kcal`;
+  if (key === 'energyKcal') return `${value.toLocaleString()} kcal`;
   // Salt is shown, sodium is stored: salt = sodium × 2.5.
   if (key === 'sodiumMg') return `${mgToG((value as number) * 2.5, 2)} g`;
   return `${mgToG(value as number, 1)} g`;
@@ -410,7 +410,7 @@ function EntryEditBody({ card }: { card: AiEntryEditCard }) {
     <>
       <p className="mt-1 font-semibold">{card.remove ? `Delete ${card.name}` : card.name}</p>
       <p className="tabular mt-0.5 text-xs text-ink-muted">
-        {card.amount} {card.unit} · {card.energyKcal} kcal · {slot(card.slot)}, {dayText(card.day)}
+        {card.amount} {card.unit} · {card.energyKcal.toLocaleString()} kcal · {slot(card.slot)}, {dayText(card.day)}
       </p>
       {!card.remove && (
         <ul className="mt-1.5 space-y-1">

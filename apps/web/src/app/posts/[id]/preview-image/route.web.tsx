@@ -93,7 +93,7 @@ function Rings({ macros }: { macros: NonNullable<PublicPostPreview['macros']> })
             justifyContent: 'center',
           }}
         >
-          <span style={{ fontSize: 38, color: INK }}>{Math.round(macros.energyKcal)}</span>
+          <span style={{ fontSize: 38, color: INK }}>{Math.round(macros.energyKcal).toLocaleString('en-US')}</span>
           <span style={{ fontSize: 18, color: COLORS.kcal }}>kcal</span>
         </div>
       </div>

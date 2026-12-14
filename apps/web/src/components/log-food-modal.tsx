@@ -329,7 +329,7 @@ export function LogFoodModal({
                       </span>
                     </span>
                     <span className="tabular shrink-0 text-xs font-semibold">
-                      {totals.energyKcal}
+                      {totals.energyKcal.toLocaleString()}
                       <span className="ml-0.5 font-normal text-ink-faint">kcal</span>
                     </span>
                   </button>
@@ -359,7 +359,7 @@ export function LogFoodModal({
             <div className="min-w-0">
               <p className="truncate text-sm font-medium">{entry.facts.name}</p>
               <p className="text-xs text-ink-faint">
-                Logged at {entry.facts.energyKcalPer100} kcal per 100 {unit}. A
+                Logged at {entry.facts.energyKcalPer100.toLocaleString()} kcal per 100 {unit}. A
                 different food is a different meal.
               </p>
             </div>
@@ -398,7 +398,7 @@ export function LogFoodModal({
                     </span>
                     <span className="w-16 shrink-0 text-right">
                       <span className="tabular block text-sm font-medium text-ink">
-                        {suggestion.totals.energyKcal}
+                        {suggestion.totals.energyKcal.toLocaleString()}
                         <span className="ml-0.5 text-[10px] font-normal text-ink-faint">kcal</span>
                       </span>
                       <MacroSplit macros={suggestion.totals} thin className="mt-1" />

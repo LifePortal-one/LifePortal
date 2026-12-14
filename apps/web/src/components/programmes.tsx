@@ -101,7 +101,7 @@ export function Programmes({ canUse }: { canUse: boolean }) {
                       <span className="min-w-0 flex-1 truncate">
                         {programme.mealPlan.name}
                         <span className="ml-2 text-xs text-ink-faint">
-                          {programme.mealPlan.dayCount} {programme.mealPlan.dayCount === 1 ? 'day' : 'days'} · about {programme.mealPlan.dailyKcal} kcal a day
+                          {programme.mealPlan.dayCount} {programme.mealPlan.dayCount === 1 ? 'day' : 'days'} · about {programme.mealPlan.dailyKcal.toLocaleString()} kcal a day
                         </span>
                       </span>
                       {programme.mealPlan.activeSince && <span className="shrink-0 rounded-full bg-accent-solid/15 px-2 py-0.5 text-[11px] font-medium text-accent">Following</span>}

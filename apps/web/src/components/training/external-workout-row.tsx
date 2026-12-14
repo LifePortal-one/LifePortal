@@ -34,7 +34,7 @@ export function ExternalWorkoutRow({ workout }: { workout: ExternalWorkout }) {
   const details = [
     workout.distanceMeters ? distance(workout.distanceMeters) : null,
     formatDuration(workout.durationSeconds),
-    workout.energyKcal ? `${workout.energyKcal} kcal` : null,
+    workout.energyKcal ? `${workout.energyKcal.toLocaleString()} kcal` : null,
   ].filter(Boolean);
   return (
     <div className="flex w-full items-center gap-3 rounded-2xl border border-dashed border-border p-3">

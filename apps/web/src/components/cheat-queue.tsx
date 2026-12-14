@@ -148,7 +148,7 @@ export function CheatQueue({
                   {row.totals && (
                     <>
                       {' · '}
-                      <span className="tabular">{row.totals.energyKcal} kcal</span>
+                      <span className="tabular">{row.totals.energyKcal.toLocaleString()} kcal</span>
                       {' · P '}
                       {mgToG(row.totals.proteinMg)}g C {mgToG(row.totals.carbMg)}g F{' '}
                       {mgToG(row.totals.fatMg)}g
