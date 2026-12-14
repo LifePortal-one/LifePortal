@@ -301,7 +301,7 @@ function PaymentRow({
               )
               .join(' · ')}
             {allocations.some((allocation) => allocation.projected) ? (
-              <EstimateMark basis="Where the app thinks it went. Nothing has been confirmed." />
+              <EstimateMark still basis="Where the app thinks it went. Nothing has been confirmed." />
             ) : null}
           </button>
         )}

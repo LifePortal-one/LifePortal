@@ -41,7 +41,8 @@ function remainingText({ value, target, unit }: NutritionMetric, short = false) 
   return `${amount} ${remaining < 0 ? 'over' : 'left'}`;
 }
 
-export function NutritionRing({ metric }: { metric: NutritionMetric }) {
+/** `explain`: "est" opens its reasoning on a tap. Only where the ring is not inside a card's link. */
+export function NutritionRing({ metric, explain }: { metric: NutritionMetric; explain?: boolean }) {
   const { value, target, unit, label } = metric;
   const ratio =
     target !== undefined && target > 0
@@ -96,7 +97,7 @@ export function NutritionRing({ metric }: { metric: NutritionMetric }) {
         )}
       >
         <span className="whitespace-nowrap">{remainingText(metric, true)}</span>
-        {metric.basis && <EstimateMark basis={metric.basis} />}
+        {metric.basis && <EstimateMark basis={metric.basis} still={!explain} />}
       </p>
     </div>
   );

@@ -550,6 +550,8 @@ included. The portal's `estimated` is read from the same figure (`summary.target
 so it always agrees with the owner's Home (LP-415).
 Calories are written with a thousands separator wherever people read them (`toLocaleString()`;
 `'en-GB'` in text the API builds), never as a bare number (LP-418).
+"est" (`EstimateMark`) opens its basis on a tap (LP-419). Inside a link or a button it is `still`;
+a `NutritionRing` is still unless given `explain`, as on the Food page.
 Main calorie denominator is already adjusted. Macro targets remain the starting model's goals.
 
 Weekly/cheat banking uses the starting target; today's Health adjustment is never copied to

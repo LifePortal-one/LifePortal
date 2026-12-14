@@ -251,4 +251,17 @@ test('the Food card on Home keeps "est" with the calories figure, on phones of e
   // LP-418: the food's row writes its calories as the meal and the rings do.
   await expect(page.locator('li', { hasText: 'E2E feast' }).getByText('3,600', { exact: true }).first()).toBeVisible();
   await expect(page.getByText(/\d{4,} ?kcal/)).toHaveCount(0);
+
+  // LP-419: a tap on "est" shows how the figure was worked out; a phone has no hover.
+  const explanation = page.getByRole('dialog', { name: 'How this was worked out' });
+  await page.locator('.macro-tile .estimate-mark').filter({ visible: true }).first().tap();
+  await expect(explanation).toBeVisible();
+  await snap(page, '02-food-est-opened');
+  await explanation.getByRole('button', { name: 'Close' }).tap();
+  await expect(explanation).toHaveCount(0);
+  await page.getByRole('button', { name: 'You', exact: true }).click();
+  await page.locator('dt', { hasText: 'Maintenance' }).locator('.estimate-mark').tap();
+  await expect(explanation).toBeVisible();
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '02-food-est-opened-dark');
 });

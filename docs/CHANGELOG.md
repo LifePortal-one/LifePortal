@@ -15,6 +15,8 @@ User-visible changes. Newest first.
 - On the Food page, "est" no longer lowers the calories line below the other three (LP-417).
 - Calories of 1,000 or more have the thousands separator everywhere, as on the rings: food rows, recipes,
   plans, posts, and the target on a portal. One screen could say "3,600 kcal" and "3600" (LP-418).
+- Tap "est" beside a figure to see how it was worked out. It only showed when hovering with a mouse, so
+  never on a phone (LP-419). On Home's cards a tap still opens the card.
 
 ## 2026-12-13: Workouts save and finish with less waiting
 

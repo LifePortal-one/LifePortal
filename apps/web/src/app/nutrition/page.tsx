@@ -484,6 +484,7 @@ function MacroTiles({
               return (
                 <>
                   <NutritionRing
+                    explain
                     metric={{
                       label: tile.label,
                       value: tile.eaten,
@@ -1587,7 +1588,7 @@ function TargetsPanel({ targets }: { targets: NutritionTargets }) {
   return (
     <Panel
       title="Your targets"
-      description="Every figure says where it came from. Hover the mark to see the equation and its inputs."
+      description="Every figure says where it came from. Tap “est” to see how it was worked out."
     >
       {/* Spec 043: daily rules from followed plans replace the app's own numbers. */}
       {plan && (

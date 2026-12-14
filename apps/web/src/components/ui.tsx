@@ -444,15 +444,37 @@ export function ErrorNote({ message }: { message: string }) {
 
 /**
  * Marks a figure the system estimated rather than recorded, with the reasoning behind it
- * (constitution principle VI). The `title` carries the full basis for a hover.
+ * (constitution principle VI). A tap opens the reasoning, as a phone has no hover (LP-419); the
+ * `title` still shows it to a mouse. `still` is for a mark inside a link or a button, such as a
+ * card on Home, where a second control cannot go.
  */
-export function EstimateMark({ basis }: { basis?: string }) {
+export function EstimateMark({ basis, still }: { basis?: string; still?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const look = 'estimate-mark ml-1 cursor-help align-super text-[10px] text-ink-faint';
+  if (!basis || still)
+    return (
+      <span className={look} title={basis ?? 'Estimated, not recorded'}>
+        est
+      </span>
+    );
   return (
-    <span
-      className="estimate-mark ml-1 cursor-help align-super text-[10px] text-ink-faint"
-      title={basis ?? 'Estimated, not recorded'}
-    >
-      est
-    </span>
+    <>
+      {/* The tap area is taller and wider than the word, without moving anything around it. */}
+      <button
+        type="button"
+        className={clsx(look, "relative after:absolute after:-inset-y-3 after:-left-3 after:right-0 after:content-['']")}
+        title={basis}
+        aria-label="est: how this was worked out"
+        aria-haspopup="dialog"
+        onClick={() => setOpen(true)}
+      >
+        est
+      </button>
+      {open && (
+        <Modal open onClose={() => setOpen(false)} title="How this was worked out">
+          <p className="break-words text-sm text-ink-muted">{basis}</p>
+        </Modal>
+      )}
+    </>
   );
 }
