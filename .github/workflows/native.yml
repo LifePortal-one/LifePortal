@@ -231,7 +231,10 @@ jobs:
             else VERSION="1.0.0"; fi
             TAGGED=0
             if git rev-parse -q --verify "refs/tags/ios-v$VERSION" >/dev/null; then
-              echo "::error::ios-v$VERSION was already released. Give a newer version."; exit 1
+              # Asked for by name: a new build of a version still waiting for review, which App
+              # Store Connect takes with a higher build number (LP-437). The tag stays where it was.
+              if [ -n "$ASKED" ]; then TAGGED=1; echo "Rebuilding ios-v$VERSION with a new build number; the tag is kept." >> "$GITHUB_STEP_SUMMARY"
+              else echo "::error::ios-v$VERSION was already released. Give a newer version."; exit 1; fi
             fi
           fi
           if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "::error::'$VERSION' is not a version like 1.2.3"; exit 1; fi
