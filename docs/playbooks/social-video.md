@@ -4,28 +4,32 @@ How LifePortal's own short videos are laid out and labelled. Read this before ma
 
 ## Safe zones (owner, 2026-12-14)
 
-Reels, TikTok and Shorts play full screen and draw their own interface over the video. On a
-1080×1920 frame, keep **every word, the app window and every disclosure** inside
-**x 140–940, y 260–1440**:
+Reels, TikTok and Shorts play full screen and draw their own interface over the video. Measured on
+iPhone screenshots of our own Reels in TikTok and Instagram, keep **every word, the app and every
+disclosure** inside **x 110–880, y 230–1575** of a 1080×1920 frame:
 
 | Area | Covered by |
 |---|---|
-| Top ~250 px | Status bar, Dynamic Island, the app's back and camera buttons |
-| Bottom ~480 px | Account name and photo, the caption, music line, progress bar |
-| Right ~140 px | Like, comment, repost, share and save buttons |
-| Left ~60 px | Nothing on iPhone, but keep text off the very edge |
+| Top ~230 px | Status bar, Dynamic Island, the app's search, back and camera buttons |
+| Bottom ~360 px | Account name and photo, the caption, labels, progress bar |
+| Right ~200 px | Like, comment, repost, share and save buttons (and a little side crop) |
+| Left ~110 px | Side crop on tall phones |
 
-The first three Reels (coach, import, portal, December 2026) put the caption under the Dynamic
-Island and the "Demo account" line under the post's caption, and had to be remade.
+Don't leave the band between y 1440 and 1560 empty either: on TikTok it shows as a gap above the
+caption. The first three Reels (December 2026) were remade twice: first because the caption sat
+under the Dynamic Island and the bottom was covered, then because the fix cropped the app into a
+short window and laid our captions over the recording.
 
-## Layout we use
+## Layout we use (owner, 2026-12-14)
 
-- The app in a rounded window 720 px wide at y 270–1370, showing about 70% of the screen,
-  scrolled per scene to where the action is (top, middle or bottom of the recording).
-- The scene caption over the window's top edge, at most two lines, in a dark box no wider than 800 px.
-- The disclosure ("Demo account with sample data", plus "profile photo AI-generated" when Emma's
-  photo is on screen) as a small pill just under the window, still above y 1440.
-- An end card with the logo, one line and the link button, all between y 650 and 1250.
+- **Captions go above the phone and never over the recording.** One or two lines in a dark box,
+  at most 700 px wide, between y 235 and the phone.
+- **The app is shown whole, in a phone-shaped frame with the recording's own proportions**
+  (1170:2532), never cropped into a short rectangle: about 526×1140 at y 430–1570, with a light
+  rounded bezel and a soft glow (modelled on a reference Reel the owner liked).
+- **The disclosure** ("Demo account with sample data", plus "profile photo AI-generated" when Emma's
+  photo is on screen) is a small second line inside the caption box, so nothing sits under the phone.
+- **The end card** (logo, one line, link button) stays between y 650 and 1250 and x 110–880.
 
 ## Labels
 
@@ -37,4 +41,5 @@ Island and the "Demo account" line under the post's caption, and had to be remad
 ## Before posting
 
 Grab a frame from every scene and lay the covered areas over it in red: nothing that matters may
-touch red. Then watch it once on a phone, in the real app.
+touch red. Then send the finished video to the owner to watch on a phone **before** it is posted
+anywhere.
