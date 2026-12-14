@@ -554,6 +554,9 @@ function ChartPanel({
         planned: day.date >= today ? day.closingCents / 100 : null,
       }));
   }, [projection.days, today, months]);
+  // The chart starts at the last balance update. Soon after one the "today" line is at the left edge,
+  // where a label on its left would lie on the axis figures (LP-421).
+  const todayNearAxis = points.findIndex((point) => point.date === today) < points.length * 0.15;
 
   return (
     <Panel
@@ -619,7 +622,7 @@ function ChartPanel({
                   strokeDasharray="4 4"
                   label={{
                     value: 'today',
-                    position: 'insideTopRight',
+                    position: todayNearAxis ? 'insideTopLeft' : 'insideTopRight',
                     fill: 'rgb(var(--ink-faint))',
                     fontSize: 10,
                   }}

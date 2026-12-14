@@ -5,10 +5,10 @@ function daysAgo(days: number): string {
   return new Date(Date.parse(today()) - days * 86_400_000).toISOString().slice(0, 10);
 }
 
-/** An account whose money was counted three days ago, with a payment the app placed by itself. */
-async function withMoney(): Promise<Account> {
+/** An account whose money was counted some days ago, with a payment the app placed by itself. */
+async function withMoney(days = 3): Promise<Account> {
   const me = await account('Cash');
-  await call(me, 'PUT', '/cashflow/balance', { amountCents: 1_200_000, currency: 'GEL', asOf: daysAgo(3) });
+  await call(me, 'PUT', '/cashflow/balance', { amountCents: 1_200_000, currency: 'GEL', asOf: daysAgo(days) });
   await call(me, 'POST', '/cashflow/incomes', { label: 'Salary', amountCents: 300_000, currency: 'GEL', recurrence: { cadence: 'monthly', dayOfMonth: 25, startDate: daysAgo(3) } });
   await call(me, 'POST', '/cashflow/expenses', { label: 'Groceries', amountCents: 15_000, currency: 'GEL', kind: 'recurring', recurrence: { cadence: 'weekly', startDate: daysAgo(3) }, settlement: 'manual' });
   await call(me, 'POST', '/spending/payments', { amountCents: 2_500, currency: 'GEL', merchant: 'Corner shop', day: today() });
@@ -39,4 +39,29 @@ test('"est" in a payment has a frame around the word and room for a finger', asy
   await snap(page, '28-payment-est-focus');
   await mark.tap();
   await expect(page.getByRole('dialog', { name: 'How this was worked out' })).toBeVisible();
+});
+
+test('LP-421: "today" on the cash flow chart is clear of the axis figures, soon or long after a balance update', async ({ browser }) => {
+  for (const [name, days] of [['soon', 3], ['a-while', 14], ['later', 60]] as const) {
+    const page = await browser.newPage();
+    await signIn(page, await withMoney(days));
+    for (const width of [360, 390]) {
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto('/cashflow');
+      const label = page.locator('svg.recharts-surface text', { hasText: /^today$/ });
+      await label.scrollIntoViewIfNeeded();
+      for (const horizon of ['1M', '3M', '1Y']) {
+        await page.getByRole('button', { name: horizon, exact: true }).click();
+        await expect(label).toBeVisible();
+        const gap = await label.evaluate((node) => {
+          const axis = [...node.closest('svg')!.querySelectorAll('.recharts-yAxis-tick-labels text, .recharts-yAxis text')];
+          return node.getBoundingClientRect().left - Math.max(...axis.map((figure) => figure.getBoundingClientRect().right));
+        });
+        expect(gap, 'no axis figures found').toBeLessThan(width);
+        expect(gap, `${horizon}, ${days} days after, ${width} px`).toBeGreaterThan(0);
+        if (horizon === '3M') await snap(page, `28-chart-today-${name}-${width}`);
+      }
+    }
+    await page.close();
+  }
 });

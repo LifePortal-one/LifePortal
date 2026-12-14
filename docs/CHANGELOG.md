@@ -19,6 +19,8 @@ User-visible changes. Newest first.
   never on a phone (LP-419). On Home's cards a tap still opens the card.
 - "est" inside a dialog, such as a payment, is as easy to tap as on the pages, and a keyboard's focus frame
   goes around the word instead of through it (LP-420).
+- On the Cash flow chart, "today" no longer lies on the axis figures when the balance was updated a few days
+  ago (LP-421).
 
 ## 2026-12-13: Workouts save and finish with less waiting
 
