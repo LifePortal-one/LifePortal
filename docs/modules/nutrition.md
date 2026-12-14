@@ -544,6 +544,10 @@ instead of a session (`@TokenAuth()`, `HealthKeyGuard`). Writing to Health is th
 work, from what these APIs already return (see the Apple Health doc).
 
 Food retains calories/protein/carbs/fat and adds a distinct Activity adjustment without a ring.
+When the adjustment is 0 the calorie target keeps its own figure: a typed goal stays `Recorded`, a
+calculated one keeps its own basis. Once activity raises it, it is an estimate, a typed goal
+included. The portal's `estimated` is read from the same figure (`summary.targetBasis.calories`),
+so it always agrees with the owner's Home (LP-415).
 Main calorie denominator is already adjusted. Macro targets remain the starting model's goals.
 
 Weekly/cheat banking uses the starting target; today's Health adjustment is never copied to

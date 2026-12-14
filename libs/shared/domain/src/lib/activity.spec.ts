@@ -250,6 +250,25 @@ it('merges thousands of adjacent samples from overlapping devices without adding
   ).toBe(2000);
 });
 
+describe('how the calorie target is marked (LP-415)', () => {
+  const calculated = { value: 2800, basis: 'Maintenance × 1', confidence: 'medium' } as const;
+  const energy = (samples: HealthSample[], from: NutritionTargets = targets) =>
+    activityTargets(from, profile, '2026-10-31', samples, now, samples.length ? now : undefined).energyKcal;
+
+  it('leaves the figure as it was when activity adds nothing', () => {
+    for (const rows of [[], [sample(5)]]) {
+      expect(energy(rows)).toEqual({ value: 2800, recorded: true });
+      expect(energy(rows, { ...targets, energyKcal: calculated })).toEqual(calculated);
+    }
+  });
+
+  it('is an estimate once activity raises it, a typed goal included', () => {
+    const raised = energy([sample(200)]);
+    expect(raised).toMatchObject({ value: 2950, confidence: 'low' });
+    expect(raised).not.toHaveProperty('recorded');
+  });
+});
+
 describe('steps without a Watch', () => {
   const weighed = { ...targets, weightGrams: 96_000 } as NutritionTargets;
   const run = (samples: HealthSample[]) => activityTargets(weighed, profile, '2026-10-31', samples, now, now).activity!;

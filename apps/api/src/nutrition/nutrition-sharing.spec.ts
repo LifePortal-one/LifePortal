@@ -30,6 +30,7 @@ function fixture(flags: {
     fatEatenG: 0,
     entryCount: 1,
     targetKcal: 2345,
+    targetBasis: { calories: 'Maintenance' },
   } as never);
   const rows = [
     { _id: 'w2', day: '2026-10-25', weightGrams: 75000 },
@@ -65,6 +66,14 @@ describe('food sharing categories', () => {
     expect(await f.service.sharedStats('owner', '2026-10-22')).toEqual([
       { label: 'Daily target', value: '2345 kcal', estimated: true },
     ]);
+  });
+  it('marks a shared target as the owner\'s own Home does: a typed goal is exact (LP-415)', async () => {
+    const f = fixture({ shareTargets: true });
+    f.summary.mockResolvedValue({ targetsAvailable: true, targetKcal: 2400, targetBasis: {} } as never);
+    expect(await f.service.sharedStats('owner', '2026-10-22')).toEqual([
+      { label: 'Daily target', value: '2400 kcal', estimated: false },
+    ]);
+    expect((await f.service.portalFood('owner', '2026-10-22'))?.targets).toEqual({ kcal: 2400, estimated: false });
   });
   it('shares only recorded weight and excludes future weigh-ins', async () => {
     const f = fixture({ shareWeight: true });

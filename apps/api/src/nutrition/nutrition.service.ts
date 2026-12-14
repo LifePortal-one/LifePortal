@@ -1956,7 +1956,7 @@ export class NutritionService {
       stats.push({
         label: 'Daily target',
         value: `${summary.targetKcal} kcal`,
-        estimated: profile.energyOverrideKcal == null,
+        estimated: summary.targetBasis?.calories !== undefined,
       });
     if (profile.shareWeight) {
       const [latest] = await this.weighInAt(userId, today);
@@ -1995,7 +1995,7 @@ export class NutritionService {
         ...(summary.proteinTargetG !== undefined ? { proteinG: summary.proteinTargetG } : {}),
         ...(summary.carbTargetG !== undefined ? { carbG: summary.carbTargetG } : {}),
         ...(summary.fatTargetG !== undefined ? { fatG: summary.fatTargetG } : {}),
-        estimated: profile.energyOverrideKcal == null,
+        estimated: summary.targetBasis?.calories !== undefined,
       };
     return out;
   }

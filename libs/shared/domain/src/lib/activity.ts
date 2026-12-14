@@ -215,6 +215,9 @@ export function activityTargets(
         ? ('stale' as const)
         : ('partial' as const),
   };
+  // Nothing added: the target keeps its own standing, so a goal the person typed stays recorded and
+  // a calculated one keeps its own explanation (LP-415).
+  if (adjustment === 0) return { ...targets, activity };
   return {
     ...targets,
     activity,

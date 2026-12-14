@@ -3,7 +3,7 @@
  * the portal's own arrangement, separate from Home's.
  */
 import { randomUUID } from 'node:crypto';
-import type { PublicPortal } from '@life-portal/shared-types';
+import type { NutritionSummary, PublicPortal } from '@life-portal/shared-types';
 import { startApi, type TestApi } from './harness';
 
 let api: TestApi;
@@ -13,6 +13,7 @@ beforeAll(async () => {
 afterAll(() => api?.close());
 
 const today = new Date().toISOString().slice(0, 10);
+const tomorrow = new Date(Date.parse(today) + 86_400_000).toISOString().slice(0, 10);
 
 describe('a portal’s widgets', () => {
   it('shows Food part by part, as shared, and keeps its own arrangement', async () => {
@@ -25,7 +26,7 @@ describe('a portal’s widgets', () => {
     expect((await api.call(ana, 'POST', '/nutrition/entries', { foodId: food.body.id, amount: 100, slot: 'breakfast', day: today })).status).toBeLessThan(300);
     expect((await api.call(ana, 'PUT', '/portal', { moduleVisibility: { nutrition: 'public' } })).status).toBe(200);
 
-    const portal = async () => (await api.call<PublicPortal>(null, 'GET', `/public/portals/${username}?today=${today}`)).body;
+    const portal = async (day = today) => (await api.call<PublicPortal>(null, 'GET', `/public/portals/${username}?today=${day}`)).body;
     // Nothing shared inside Food yet: no Food widget at all.
     expect((await portal()).widgets).toEqual([]);
 
@@ -44,6 +45,15 @@ describe('a portal’s widgets', () => {
     expect(targets?.food?.targets?.kcal).toBeGreaterThan(0);
     expect(targets?.food?.today).toBeUndefined();
     expect(targets?.food?.week).toBeUndefined();
+    // A calculated goal is an estimate; one the person typed is exact, for the owner and for visitors alike (LP-415).
+    const basis = async () => (await api.call<NutritionSummary>(ana, 'GET', `/nutrition/summary?today=${today}`)).body.targetBasis?.calories;
+    expect(targets?.food?.targets?.estimated).toBe(true);
+    expect(await basis()).toBeTruthy();
+    expect(await basis()).not.toContain('active energy');
+    await api.call(ana, 'PUT', '/nutrition/profile', { energyOverrideKcal: 2400 });
+    // Figures for visitors are kept a minute per day (LP-375), so this asks for a day not read yet.
+    expect((await portal(tomorrow)).widgets[0].food?.targets).toMatchObject({ kcal: 2400, estimated: false });
+    expect(await basis()).toBeUndefined();
 
     // The portal's own arrangement: sizes are the portal's, not Home's.
     expect((await api.call(ana, 'PUT', '/portal/arrangement', { order: ['nutrition'], sizes: { nutrition: '2x3' } })).status).toBe(200);

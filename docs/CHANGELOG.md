@@ -8,6 +8,8 @@ User-visible changes. Newest first.
   cut off (LP-413).
 - With goals set, "est" stays with the calories figure and the four lines under the rings are level. On small
   phones it ran into Protein's column (LP-414). The mark no longer lowers figures on Home's other cards.
+- A calorie goal you typed yourself has no "est" on Home or the Food page, unless activity from Health
+  raised it. Your portal now marks the goal the same way (LP-415).
 
 ## 2026-12-13: Workouts save and finish with less waiting
 
