@@ -66,7 +66,7 @@ services:
 
       # ---- optional ----
       # Set to this service's public HTTPS origin to enable assistant OAuth sign-in.
-      # Example: https://life-portal.onrender.com (no /api suffix).
+      # Example: https://api.lifeportal.one (no /api suffix).
       - key: MCP_OAUTH_ISSUER
         sync: false
       - key: FINNHUB_API_KEY
@@ -82,7 +82,7 @@ services:
       # This deployment: https://lifeportal.one
       - key: WEB_BASE_URL
         sync: false
-      # This service's public origin, no /api. This deployment: https://life-portal.onrender.com
+      # This service's public origin, no /api. This deployment: https://api.lifeportal.one
       # The Google redirect URI is ${API_PUBLIC_URL}/api/auth/google/callback.
       - key: API_PUBLIC_URL
         sync: false

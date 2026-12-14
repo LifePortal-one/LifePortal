@@ -371,7 +371,7 @@ export function googleConfig(env: NodeJS.ProcessEnv, web: string | undefined): G
   }
   const loopback = LOOPBACK.includes(api.hostname);
   if (api.username || api.password || api.search || api.hash || api.pathname !== '/' || (api.protocol !== 'https:' && !(api.protocol === 'http:' && loopback))) {
-    throw new Error('API_PUBLIC_URL must be the API\'s HTTPS origin, e.g. https://life-portal-api.onrender.com (HTTP loopback is allowed for development).');
+    throw new Error('API_PUBLIC_URL must be the API\'s HTTPS origin, e.g. https://api.lifeportal.one (HTTP loopback is allowed for development).');
   }
   const config: GoogleConfig = { clientId, clientSecret, redirectUri: `${api.origin}/api/auth/google/callback` };
   const testBase = env['GOOGLE_OIDC_TEST_BASE']?.trim();

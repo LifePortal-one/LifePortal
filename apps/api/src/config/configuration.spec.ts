@@ -54,7 +54,7 @@ describe('googleConfig (issue #28)', () => {
   const full = {
     GOOGLE_CLIENT_ID: '123-abc.apps.googleusercontent.com',
     GOOGLE_CLIENT_SECRET: 'secret',
-    API_PUBLIC_URL: 'https://life-portal-api.onrender.com/',
+    API_PUBLIC_URL: 'https://api.lifeportal.one/',
   };
   const web = 'https://portal.example.com';
 
@@ -63,7 +63,7 @@ describe('googleConfig (issue #28)', () => {
     expect(googleConfig(full, web)).toEqual({
       clientId: full.GOOGLE_CLIENT_ID,
       clientSecret: 'secret',
-      redirectUri: 'https://life-portal-api.onrender.com/api/auth/google/callback',
+      redirectUri: 'https://api.lifeportal.one/api/auth/google/callback',
     });
   });
 

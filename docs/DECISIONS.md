@@ -4974,3 +4974,18 @@ same fault, as a lost answer and a second tap would have logged the meal twice.
   `ID_TAKEN`, as is an id another person has.
 - **The log sheet trusts the screen behind it** instead of a time limit: what keeps that screen up to date
   keeps the sheet up to date, and the two never show different totals.
+
+## 2026-12-14: The API is reached at api.lifeportal.one (LP-437, LP-50)
+
+Render gives each service its own `onrender.com` name and fixes its region when it is created. That
+name was written into Google's and Apple's sign-in settings, Paddle, RevenueCat, GitHub, the MCP
+connectors, the Shortcuts and the app binaries, so moving the API (to US East before the US launch,
+or off Render) would have meant changing all of them at once.
+
+- **One name of our own, a CNAME in Vercel DNS with a 60-second TTL.** A move is now one record.
+- **`life-portal.onrender.com` stays on.** Installed apps have it built in until their next update,
+  and Shortcuts people set up keep posting to it. Turning it off is a later decision, once those are gone.
+- **The MCP issuer moves with it**, which ends existing MCP grants (a token is bound to its
+  `resource`): each assistant connects once more. Accepting the old resource as well would have kept
+  a second audience alive for good.
+

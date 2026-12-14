@@ -9,7 +9,7 @@ not in an issue or a chat, not in the web app's environment (`NEXT_PUBLIC_*` is 
 
 ## What you need first
 
-- **The API's public origin**, e.g. `https://life-portal-api.onrender.com`. This becomes
+- **The API's public origin**, e.g. `https://api.lifeportal.one`. This becomes
   `API_PUBLIC_URL`.
 - **The web app's origin**, e.g. `https://life-portal.vercel.app`. This is `WEB_BASE_URL`,
   already set for email (#27).
@@ -24,9 +24,9 @@ Found from the repo's homepage, the API's CORS answer and `/api/health` on 2026-
 | | Value |
 |---|---|
 | Web origin (`WEB_BASE_URL`) | `https://lifeportal.one` (since 2026-11-22) |
-| API origin (`API_PUBLIC_URL`) | `https://life-portal.onrender.com` |
-| **Authorized redirect URI** | `https://life-portal.onrender.com/api/auth/google/callback` |
-| Authorized domains | `lifeportal.one`, `onrender.com` |
+| API origin (`API_PUBLIC_URL`) | `https://api.lifeportal.one` |
+| **Authorized redirect URI** | `https://api.lifeportal.one/api/auth/google/callback` |
+| Authorized domains | `lifeportal.one` |
 
 If either origin changes (a custom domain), update the variable and the redirect URI together.
 
@@ -47,7 +47,7 @@ In the console menu: **APIs & Services → OAuth consent screen**. Newer console
    - User support email: your address.
    - Optionally add a logo. A logo means Google reviews the branding before it is shown.
    - **Authorized domains**: add the registrable domain of the web app and of the API, for
-     example `vercel.app` and `onrender.com`, or your own domain if you use one.
+     your own domain, `lifeportal.one`.
    - Developer contact email: your address.
 2. **Audience**: **External**.
    - While the app is in **Testing**, only the addresses under **Test users** can sign in, at

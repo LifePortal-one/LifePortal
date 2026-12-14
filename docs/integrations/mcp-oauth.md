@@ -3,7 +3,7 @@
 ## Deploy the API
 
 1. Deploy this repository's API changes using its existing Render deployment.
-2. Set `MCP_OAUTH_ISSUER=https://life-portal.onrender.com` in that service's environment
+2. Set `MCP_OAUTH_ISSUER=https://api.lifeportal.one` in that service's environment
    (use the actual public API origin if different). Keep `JWT_SECRET` unchanged.
 3. Restart/redeploy. No database migration is needed: Mongoose creates the OAuth collections
    and indexes. They live beside the existing data, not in a separate external service.
@@ -43,7 +43,7 @@ The settings page must not assume the user can open the owner's private plugin. 
 creates a personal hosted connection in ChatGPT Plugins → + → Add custom MCP server:
 
 - Name: Life Portal; description: Track my meals, macros and nutrition goals.
-- Public server URL: `https://life-portal.onrender.com/api/mcp` (or the deployed API URL).
+- Public server URL: `https://api.lifeportal.one/api/mcp` (or the deployed API URL).
 - Authentication: OAuth; dynamic client registration; scope: `nutrition`.
 - Review the notice and create the plugin, install/connect, and sign in with the tester's own
   Life Portal credentials. No shared client secret or manual token is needed.
