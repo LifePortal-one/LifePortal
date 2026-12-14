@@ -150,7 +150,7 @@ bracketed figure when body fat was measured:
 3. Fat floored at `0.5 g/kg` body weight and 15% of energy.
 4. Carbohydrate = the remainder. If negative: fat gives way first (down to `0.5 g/kg`), then
    protein (never below `1.2 g/kg`), and `macroAdjustment` reports it.
-5. Fibre suggestion = 14 g per 1000 kcal.
+5. Fibre suggestion = 14 g per 1,000 kcal.
 6. Projected weekly change = `(energy − maintenance) × 7 ÷ 7700` kg. Verdict thresholds are wider
    than the recommended bands: `fast` above 1.0% of body weight a week (loss) or 0.5% (gain),
    `slow` below 0.25% either way. A narrower rule flagged the app's own `fat_loss` recommendation

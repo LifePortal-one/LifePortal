@@ -769,6 +769,7 @@ describe('nutritionTargets', () => {
   it('suggests fibre from the energy target', () => {
     const targets = targetsFor({ energyOverrideKcal: 2_000 });
     expect(targets.fibreG?.value).toBe(28);
+    expect(targets.fibreG?.basis).toContain('per 1,000 kcal');
   });
 
   it('projects the weekly change and judges the rate', () => {

@@ -829,10 +829,10 @@ export class AiChatService implements OnModuleInit {
     const total = scan.items.reduce((sum, item) => sum + item.energyKcal, 0);
     const lines = scan.items.map(
       (item) =>
-        `- ${item.name} ${item.amount} ${item.unit}, ${item.energyKcal} kcal (${item.kind === 'own' ? `your ${item.matchName ?? 'food'}` : item.kind === 'world' ? `database: ${item.matchName ?? item.name}` : item.fromLabel ? `from the label${item.brand ? `, ${item.brand}` : ''}` : 'my estimate'})`,
+        `- ${item.name} ${item.amount} ${item.unit}, ${item.energyKcal.toLocaleString('en-GB')} kcal (${item.kind === 'own' ? `your ${item.matchName ?? 'food'}` : item.kind === 'world' ? `database: ${item.matchName ?? item.name}` : item.fromLabel ? `from the label${item.brand ? `, ${item.brand}` : ''}` : 'my estimate'})`,
     );
     const summary = scan.items.length
-      ? [`Here is what I saw in your photo, about ${total} kcal:`, ...lines, ...(scan.note ? [scan.note] : []), 'Tell me what to change, or ask me anything about it.'].join('\n')
+      ? [`Here is what I saw in your photo, about ${total.toLocaleString('en-GB')} kcal:`, ...lines, ...(scan.note ? [scan.note] : []), 'Tell me what to change, or ask me anything about it.'].join('\n')
       : `I could not name any food in this photo.${scan.note ? ` ${scan.note}` : ''} Tell me what it is and I can help.`;
     const [mine, theirs] = await this.messages.create([
       { userId, role: 'user', text: 'My meal photo', scanId },

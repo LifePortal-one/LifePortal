@@ -59,6 +59,20 @@ test('a followed plan of rules shows on the tiles and in each meal', async ({ pa
   await snap(page, '03-plan-you');
 });
 
+test('a calorie range from a followed plan is written one way in Your targets (LP-418)', async ({ page }) => {
+  const rita = await account('Rita');
+  const plan = await call<{ id: string }>(rita, 'POST', '/nutrition/meal-plans', {
+    name: 'E2E range',
+    rules: [{ metric: 'energy', scope: 'day', kind: 'between', basis: 'amount', low: 1800, high: 2200 }],
+    days: [{ name: 'Every day', entries: [] }],
+  });
+  await call(rita, 'PUT', `/nutrition/meal-plans/${plan.id}/follow`, { today: today() });
+  await signIn(page, rita);
+  await page.goto('/nutrition');
+  await page.getByRole('button', { name: 'You', exact: true }).click();
+  await expect(page.getByText('Calories: 1,800–2,200 kcal')).toBeVisible();
+});
+
 test('the plan editor writes rules as sentences', async ({ page }) => {
   const ana = await account('Ana');
   await signIn(page, ana);

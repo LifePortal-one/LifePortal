@@ -1036,7 +1036,7 @@ export function nutritionTargets(input: TargetsInput): NutritionTargets {
           },
     fibreG: {
       value: Math.round((energyKcal / 1000) * FIBRE_G_PER_1000_KCAL),
-      basis: `${FIBRE_G_PER_1000_KCAL} g per 1000 kcal (Institute of Medicine, 2005). A suggestion, not a limit.`,
+      basis: `${FIBRE_G_PER_1000_KCAL} g per 1,000 kcal (Institute of Medicine, 2005). A suggestion, not a limit.`,
       confidence: 'medium',
     },
     projectedWeeklyChangeKg,

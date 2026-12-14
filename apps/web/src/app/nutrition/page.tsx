@@ -1581,7 +1581,7 @@ function TargetsPanel({ targets }: { targets: NutritionTargets }) {
     const unit = rule.metric === 'energy' ? 'kcal' : 'g';
     const f = (n: number) => `${n.toLocaleString('en-GB')} ${unit}`;
     if (rule.target !== undefined) return `about ${f(rule.target)}`;
-    if (rule.low !== undefined && rule.high !== undefined) return rule.conflict ? `at least ${f(rule.low)} and at most ${f(rule.high)}` : `${rule.low}–${f(rule.high)}`;
+    if (rule.low !== undefined && rule.high !== undefined) return rule.conflict ? `at least ${f(rule.low)} and at most ${f(rule.high)}` : `${rule.low.toLocaleString('en-GB')}–${f(rule.high)}`;
     return rule.low !== undefined ? `at least ${f(rule.low)}` : `at most ${f(rule.high as number)}`;
   };
   return (
@@ -1687,7 +1687,7 @@ function TargetsPanel({ targets }: { targets: NutritionTargets }) {
               {targets.projectedWeeklyChangeKg} kg
             </span>{' '}
             a week
-            <EstimateMark basis="Energy difference from maintenance × 7 ÷ 7700 kcal per kg. A rule of thumb: real loss slows as you get lighter, because maintenance falls with you." />
+            <EstimateMark basis="Energy difference from maintenance × 7 ÷ 7,700 kcal per kg. A rule of thumb: real loss slows as you get lighter, because maintenance falls with you." />
             {targets.rateVerdict === 'fast' &&
               ' — faster than is usually worth it.'}
             {targets.rateVerdict === 'slow' &&
