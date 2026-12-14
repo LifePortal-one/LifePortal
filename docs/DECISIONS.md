@@ -4989,3 +4989,17 @@ or off Render) would have meant changing all of them at once.
   `resource`): each assistant connects once more. Accepting the old resource as well would have kept
   a second audience alive for good.
 
+## 2026-12-14: The API and the database run in US East (LP-50)
+
+Most people will be in the US after the launch, and Atlas Flex and Render Starter were being set up
+anyway. Cluster0 moved to AWS us-east-1 in place (same address, about 10 minutes down), and a new
+Render service `life-portal-us` in Virginia took `api.lifeportal.one`; the round trip from the API to
+the database is 1.3 ms there. The two must always be in the same region: from Frankfurt to the US
+it was 92 ms per query, and a page makes dozens of queries.
+
+- **Only one service runs the schedules** (`DISABLE_SCHEDULES=true` on the other). Two services on
+  one database would send every reminder twice.
+- **The Frankfurt service stays** until the installed apps use `api.lifeportal.one`; until then
+  their requests are slow, not broken.
+- **No privacy text changed**: the policy already says data is stored in the EU and the US.
+

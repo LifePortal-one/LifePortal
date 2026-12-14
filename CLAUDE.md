@@ -392,9 +392,10 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   one read-only exception: `UsageService` (Menu → Numbers) reads who and which day from the
   collections in `USAGE_SOURCES` and returns counts, never an id or any content. See
   `docs/modules/account.md` and `docs/modules/usage.md`.
-- **The production server is always awake.** Render's free plan would sleep, but the owner keeps
-  it awake with a pinger at all times, so scheduled work (`@Cron`, the assistant's scheduled
-  actions) runs on time. Do not plan around a sleeping server. It still restarts on every push to
+- **The production server is always awake.** It is a paid Render instance (Starter, Virginia,
+  since 2026-12-14), which never sleeps, so scheduled work (`@Cron`, the assistant's scheduled
+  actions) runs on time. Do not plan around a sleeping server. Only one service may run the
+  schedules: any other copy pointed at the same database has `DISABLE_SCHEDULES=true`. It still restarts on every push to
   `main`, so anything in flight must survive that.
 - **Never resolve a promise with a Capacitor plugin** (`return Purchases` from an `async`
   function, `Promise.resolve(plugin)`). The plugin is a proxy that answers every property, `then`
