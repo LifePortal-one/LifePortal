@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-14: The Food camera says a searched food was logged
+
+- Logging a food through Search on the "Not in the database yet" or "No connection" card left the card up as if
+  nothing had been saved. The card now goes away, the camera says the meal was logged and scans on (LP-454).
+
 ## 2026-12-14: A click on a chart's bar keeps its figure
 
 - On a computer, clicking a bar you were pointing at (a week of calories or health activity) hid its figure.

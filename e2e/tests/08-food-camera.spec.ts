@@ -124,6 +124,30 @@ test('an unknown barcode offers to add the food, with the code saved for next ti
   await expect(hint).toBeVisible();
 });
 
+test('LP-454: a food logged through the not-found card\'s Search puts the card away and says so', async ({ page }) => {
+  const ana = await account('Ana');
+  const name = `Own soup ${randomUUID().slice(0, 6)}`;
+  await call(ana, 'POST', '/nutrition/foods', { name, unit: 'g', servingSize: 100, entryMode: 'per_100', energyKcal: 60, proteinMg: 3000, fatMg: 2000, carbMg: 7000 });
+  await cameraShowing(page, ean13());
+  await signIn(page, ana);
+  await page.goto('/log');
+  const card = page.getByRole('dialog', { name: 'Barcode not found' });
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  // Closed without logging, the card is still there.
+  const sheet = page.getByRole('dialog', { name: 'Log food' });
+  await card.getByRole('button', { name: 'Search' }).click();
+  await sheet.getByRole('button', { name: 'Close' }).first().click();
+  await expect(sheet).toBeHidden();
+  await expect(card).toBeVisible();
+  await card.getByRole('button', { name: 'Search' }).click();
+  await sheet.getByRole('combobox', { name: 'Search foods' }).fill(name);
+  await sheet.getByRole('option', { name: new RegExp(name) }).first().click();
+  await sheet.getByRole('button', { name: 'Record meal' }).click();
+  await expect(page.getByText('Logged your meal. Scan the next one.')).toBeVisible();
+  await expect(card).toBeHidden();
+  await snap(page, '08-not-found-logged');
+});
+
 /** LP-426: a plate shows as logged before the server has it, so reading the server waits for its answer. */
 const plateSaved = (page: Page) => page.waitForResponse((answer) => answer.url().endsWith('/nutrition/entries/batch') && answer.request().method() === 'POST' && answer.ok());
 

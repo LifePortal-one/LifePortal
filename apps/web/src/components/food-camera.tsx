@@ -497,6 +497,9 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
           food={logging.food}
           onLogged={() => {
             setLogged(logging.food?.name ?? 'your meal');
+            // LP-454: logged through the not-found card's Search, that card is done: it would hide the line
+            // saying so, and stop the scanning.
+            setFound(null);
             closeSheet();
           }}
         />
