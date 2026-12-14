@@ -559,7 +559,8 @@ html {
 .home-widget .estimate-mark {
   line-height: 0;
 }
-.home-widget .ring-left .estimate-mark {
+/* LP-417: the Food page's rings too. */
+.ring-left .estimate-mark {
   display: inline-block;
   margin-left: 2px;
   font-size: 9px;

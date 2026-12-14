@@ -567,6 +567,10 @@ attention, overdue 1:1s, and a personal plan within a week. Each carries a tone 
 (principle V), which makes "what does this look like on 1 December?" a query parameter and makes
 the API deterministic under test.
 
+Without it the server takes the UTC day, which is not everyone's. Home therefore names the person's own
+day (`todayLocal()`, from the browser's clock) at every read: `requestFor()` in
+`apps/web/src/lib/offline/reads.ts` adds it, and the SWR key stays `/dashboard`. The cards inside `GET /shell` are for that request's `today` too (LP-416).
+
 ### Card sizes on Home
 
 Each card takes half, three quarters (`wide`, the default) or all of the strip's width; the

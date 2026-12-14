@@ -196,10 +196,13 @@ test('the Food card on Home keeps "est" with the calories figure, on phones of e
   const eva = await account('Eva');
   await (await db()).collection('nutrition_profiles').updateOne(
     { userId: eva.id },
-    { $set: { sex: 'female', heightCm: 170, birthDate: '1995-05-05', activityLevel: 'light', goal: 'maintain', cheatDays: [], dayStartHour: 4, energyOverrideKcal: 2400, proteinOverrideG: 150, fatOverrideG: 80, carbOverrideG: 270 } },
+    { $set: { sex: 'female', heightCm: 170, birthDate: '1995-05-05', activityLevel: 'light', goal: 'maintain', cheatDays: [], dayStartHour: 4, proteinOverrideG: 150, fatOverrideG: 80, carbOverrideG: 270 } },
     { upsert: true },
   );
   await call(eva, 'PUT', '/nutrition/weigh-ins', { day: today(), weightGrams: 70_000 });
+  // A calculated calorie goal: one typed by hand is exact and has no "est" (LP-415).
+  const { targets } = await call<{ targets: { energyKcal: { value: number } } }>(eva, 'GET', `/nutrition?today=${today()}&day=${today()}`);
+  const goal = targets.energyKcal.value;
   const feast = await call<{ id: string }>(eva, 'POST', '/nutrition/foods', food('E2E feast', 400, 30));
   await signIn(page, eva);
 
@@ -224,7 +227,25 @@ test('the Food card on Home keeps "est" with the calories figure, on phones of e
       expect(Math.max(...seen.tops) - Math.min(...seen.tops), `not level at ${width} px`).toBeLessThan(0.6);
     }
   };
-  await check('2,400 left');
+  await check(`${goal.toLocaleString('en-US')} left`);
   await call(eva, 'POST', '/nutrition/entries', { day: today(), slot: 'lunch', foodId: feast.id, amount: 900 });
-  await check('1,200 over');
+  await check(`${(3600 - goal).toLocaleString('en-US')} over`);
+
+  // LP-417: the Food page's rings, the same.
+  for (const [width, height] of [[360, 740], [390, 844], [430, 932]]) {
+    await page.setViewportSize({ width, height });
+    await page.goto('/nutrition');
+    const tiles = page.locator('.macro-tile .ring-left').filter({ visible: true });
+    await expect(tiles).toHaveCount(4);
+    await expect(tiles.first().getByText('est', { exact: true })).toBeVisible();
+    const seen = await tiles.evaluateAll((lines) => ({
+      heights: lines.map((line) => line.getBoundingClientRect().height),
+      tooWide: Math.max(...lines.map((line) => line.scrollWidth - line.clientWidth)),
+      tops: lines.map((line) => line.firstElementChild!.getBoundingClientRect().top),
+    }));
+    expect(seen.tooWide, `wider than its tile at ${width} px`).toBeLessThanOrEqual(0);
+    expect(Math.max(...seen.tops) - Math.min(...seen.tops), `not level at ${width} px`).toBeLessThan(0.6);
+    expect(Math.max(...seen.heights) - Math.min(...seen.heights), `a taller line at ${width} px`).toBeLessThan(0.6);
+    await snap(page, `02-food-page-estimated-${width}`);
+  }
 });

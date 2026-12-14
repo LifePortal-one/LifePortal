@@ -68,6 +68,45 @@ test('Home shows a meal logged a moment ago', async ({ page }) => {
   await expect(page.locator('[data-tab-panel]:not([inert])').getByText('321').filter({ visible: true }).first()).toBeVisible();
 });
 
+test.describe('where the person’s day is not the UTC day', () => {
+  // At any hour one of these two has another day than UTC, with its day starting at 4 a.m.
+  const behind = new Date().getUTCHours() < 14;
+  test.use({ timezoneId: behind ? 'Etc/GMT+12' : 'Pacific/Kiritimati' });
+  const theirDay = () => new Date(Date.now() + ((behind ? -12 : 14) - 4) * 3600_000).toISOString().slice(0, 10);
+
+  test('LP-416: Home stays on the person’s own day, and "+" logs to it', async ({ page }) => {
+    const ana = await account('Ana');
+    await call(ana, 'POST', '/nutrition/foods', { name: 'E2E rice', unit: 'g', servingSize: 100, entryMode: 'per_100', energyKcal: 321, proteinMg: 7000, carbMg: 70000, fatMg: 1000 });
+    const days: string[] = [];
+    page.on('response', async (response) => {
+      const url = response.url();
+      if (!response.ok() || !/\/api\/(dashboard|shell)(\?|$)/.test(url)) return;
+      const answer = (await response.json()) as { today: string; parts?: Record<string, { today: string }> };
+      // The first cards come inside the answer the app opens with.
+      const cards = answer.parts ? answer.parts['/dashboard'] : answer;
+      if (cards) days.push(cards.today);
+    });
+    await signIn(page, ana);
+    await page.goto('/');
+    const home = page.locator('[data-tab-panel]:not([inert])');
+    for (const total of ['321', '642']) {
+      await home.getByRole('button', { name: 'Log food' }).filter({ visible: true }).first().click();
+      await page.getByRole('dialog').first().getByRole('combobox', { name: 'Search foods' }).fill('E2E rice');
+      await page.getByRole('option', { name: /E2E rice/ }).first().click();
+      const saved = page.waitForResponse((response) => response.request().method() === 'POST' && response.url().endsWith('/nutrition/entries'));
+      await page.getByRole('button', { name: 'Record meal' }).filter({ visible: true }).first().click();
+      expect((await saved).request().postDataJSON()).toMatchObject({ day: theirDay() });
+      // The second meal is logged from cards the first one refreshed.
+      await expect(home.locator('.home-widget').getByText(total).first()).toBeVisible();
+    }
+    // Opened again, the first cards have both meals.
+    await page.reload();
+    await expect(home.locator('.home-widget').getByText('642').first()).toBeVisible();
+    expect(days.length).toBeGreaterThan(1);
+    expect(new Set(days)).toEqual(new Set([theirDay()]));
+  });
+});
+
 test('a start on a screen that is not a tab leaves the tabs alone', async ({ page }) => {
   const ana = await account('Ana');
   await signIn(page, ana);

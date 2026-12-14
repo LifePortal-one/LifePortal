@@ -10,6 +10,7 @@ import { setFromDevice } from './device-copies';
 import { readEngagement } from '../engagement';
 import { readGiven } from '../given-answers';
 import { readShell } from '../shell-read';
+import { todayLocal } from '../local-day';
 
 /**
  * Which reads are kept on the device for offline use (specs 028 and 029), and under what cache
@@ -109,6 +110,16 @@ export function keepAnswer(path: string, data: unknown): void {
     .catch(() => undefined);
 }
 
+/**
+ * What is asked of the server for `path`. LP-416: Home is for the person's own day, named at every
+ * read; without one the server takes the UTC day, which is tomorrow on a New York evening. It is
+ * added here and not in the key, so Home keeps its cards and its place when the day turns.
+ */
+function requestFor(path: string): string {
+  if (path === '/dashboard') return `${path}?today=${todayLocal()}`;
+  return NUTRITION_DAY.test(path) ? `${path}&library=0` : path;
+}
+
 export { isDeviceCopy, oldestDeviceCopy, onDeviceCopies, forgetDeviceCopies } from './device-copies';
 
 /**
@@ -123,7 +134,7 @@ export async function getWithOfflineCopy<T>(path: string): Promise<T> {
   const filtered = offlineReadKey(path) || seen ? undefined : filteredRead(path);
   const key = offlineReadKey(path) ?? seen ?? filtered?.key;
   try {
-    const data = (await (readGiven(path) ?? readShell(path) ?? readEngagement(path) ?? api.get<T>(NUTRITION_DAY.test(path) ? `${path}&library=0` : path))) as T;
+    const data = (await (readGiven(path) ?? readShell(requestFor(path)) ?? readEngagement(path) ?? api.get<T>(requestFor(path)))) as T;
     setFromDevice(path, undefined);
     if (seen && !offlineReadKey(path)) {
       void waitForOfflineCache()

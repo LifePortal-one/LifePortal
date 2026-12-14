@@ -7,7 +7,7 @@ import { ForPages } from '../auth/acting';
 import { AuthModule } from '../auth/auth.module';
 import { AuthService } from '../auth/auth.service';
 import { CurrentUser } from '../auth/current-user.decorator';
-import { resolveToday, Today } from '../common/today';
+import { Today } from '../common/today';
 import { DashboardModule } from '../dashboard/dashboard.module';
 import { DashboardService } from '../dashboard/dashboard.service';
 import { MessagesModule } from '../messages/messages.module';
@@ -82,8 +82,8 @@ export class ShellService {
     // LP-397: Home's cards and the open workout are read here too, so what they share with the
     // frame and with each other is read once. The cards first: they read the history of every lift
     // done lately, which is the open workout's "last time" and records.
-    // They are for the server's own day, as their route's are: Home asks for it without a day.
-    const cards = !asPage && wanted('/dashboard') ? this.dashboard.build(userId, resolveToday()) : undefined;
+    // LP-416: for the person's own day, as Home asks their route; the UTC day is not everyone's.
+    const cards = !asPage && wanted('/dashboard') ? this.dashboard.build(userId, today) : undefined;
     cards?.catch(() => undefined);
     const parts: Record<string, () => Promise<unknown> | false> = {
       // The person's own, whoever they act as.

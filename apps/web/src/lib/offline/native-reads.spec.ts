@@ -1,6 +1,7 @@
 import { ApiError, NetworkError } from '../api';
 import { getWithOfflineCopy } from './reads';
 import { oldestDeviceCopy } from './device-copies';
+import { todayLocal } from '../local-day';
 
 const store = new Map<string, unknown>();
 const cache = {
@@ -53,4 +54,12 @@ describe('LP-137: in the app, what was seen opens offline', () => {
     await flush();
     expect(store.size).toBe(0);
   });
+});
+
+it('LP-416: Home is always asked for the person’s own day, never left to the server’s', async () => {
+  // Alone, so it goes to its own route and not to the frame's one answer.
+  get.mockReset().mockImplementation(async (path: string) => (path.startsWith('/shell') ? { parts: {} } : { path }));
+  for (let read = 0; read < 2; read += 1) await expect(getWithOfflineCopy('/dashboard')).resolves.toEqual({ path: `/dashboard?today=${todayLocal()}` });
+  await flush();
+  expect([...store.keys()]).toEqual([]);
 });

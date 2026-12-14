@@ -10,6 +10,9 @@ User-visible changes. Newest first.
   phones it ran into Protein's column (LP-414). The mark no longer lowers figures on Home's other cards.
 - A calorie goal you typed yourself has no "est" on Home or the Food page, unless activity from Health
   raised it. Your portal now marks the goal the same way (LP-415).
+- Home's Food card stays on your own day wherever you are. In the evening in America it moved to tomorrow,
+  so a meal logged with "+" was saved on the wrong day and one logged in Food was missing (LP-416).
+- On the Food page, "est" no longer lowers the calories line below the other three (LP-417).
 
 ## 2026-12-13: Workouts save and finish with less waiting
 

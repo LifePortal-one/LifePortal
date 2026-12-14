@@ -69,13 +69,14 @@ export function Dashboard() {
   const dashboardCopy = useOfflineCopy('shell:dashboard', dashboardLive, { startup: true, keep: keptDashboard });
   const { error, isLoading, mutate: reload } = dashboardLive;
   const data = dashboardCopy.data;
-  const [logging, setLogging] = useState<MealSlot | null>(null);
+  // The day and meal by the person's clock at the tap: the cards may be a copy from yesterday.
+  const [logging, setLogging] = useState<{ day: string; slot: MealSlot } | null>(null);
   const router = useRouter();
   // Play starts the plan's next workout the card names (issue #7), or an empty one.
   const { start: startWorkout, error: startError } = useStartWorkout();
   // The same key the log modal reads its rings from, so opening it costs one request.
   const { data: food } = useNutritionDay(
-    logging && data ? `/nutrition?today=${data.today}&day=${data.today}` : null,
+    logging ? `/nutrition?today=${logging.day}&day=${logging.day}` : null,
   );
   const [editing, setEditing] = useState(false);
   const [menuCard, setMenuCard] = useState<WidgetCard | null>(null);
@@ -240,7 +241,7 @@ export function Dashboard() {
               }}
               onQuickAction={
                 card.quickAction?.kind === 'log-food'
-                  ? () => setLogging(mealContextNow().slot)
+                  ? () => setLogging(mealContextNow())
                   : card.quickAction?.kind === 'start-workout'
                     ? () => startWorkout(card.quickAction?.plan)
                     : card.quickAction?.kind === 'resume-workout'
@@ -429,8 +430,8 @@ export function Dashboard() {
           open
           onClose={() => setLogging(null)}
           foods={food?.foods ?? []}
-          day={data.today}
-          slot={logging}
+          day={logging.day}
+          slot={logging.slot}
         />
       )}
       </div>
