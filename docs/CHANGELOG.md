@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-14: The Food camera moves to the new day too
+
+- The Food camera left open overnight saved breakfast on the day before while saying "Today". It now saves
+  on the new day. A log sheet opened from Home the evening before says "Yesterday" the next morning (LP-445).
+
 ## 2026-12-14: Health in the background again, and a quicker portal
 
 - Weigh-ins from Apple Health and Health Connect arrive in the background again on phones connected before the

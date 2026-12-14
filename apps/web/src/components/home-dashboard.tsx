@@ -433,6 +433,7 @@ export function Dashboard() {
           onClose={() => setLogging(null)}
           foods={food?.foods ?? []}
           day={logging.day}
+          today={today ?? logging.day}
           slot={logging.slot}
         />
       )}

@@ -329,3 +329,51 @@ test('LP-436: a meal photo waiting to be checked names its meal and day as the a
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '08-waiting-photo-dark');
 });
+
+test('LP-445: the Food camera left open overnight saves breakfast on the new day', async ({ page }) => {
+  const me = await account('Night camera');
+  const rice = await call<{ id: string }>(me, 'POST', '/nutrition/foods', { name: 'E2E rice', servingSize: 100, unit: 'g', energyKcal: 130, proteinMg: 3_000, carbMg: 28_000, fatMg: 300 });
+  const evening = today();
+  const morning = new Date(Date.parse(evening) + 86_400_000).toISOString().slice(0, 10);
+  await call(me, 'POST', '/nutrition/entries', { day: evening, slot: 'lunch', foodId: rice.id, amount: 300 });
+  await cameraShowing(page, null);
+  await page.clock.install({ time: new Date(`${evening}T22:00:00`) });
+  await signIn(page, me);
+  await page.goto('/log');
+  const comeBackAt = async (time: string) => {
+    await page.clock.setSystemTime(new Date(time));
+    await page.evaluate(() => void document.dispatchEvent(new Event('visibilitychange')));
+  };
+  const search = page.getByRole('button', { name: 'Search', exact: true });
+  const sheet = page.getByRole('dialog', { name: 'Log food' });
+
+  // A sheet opened in the evening stays on the evening, and says so in the morning.
+  await search.click();
+  await expect(sheet.getByText('Today', { exact: true })).toBeVisible();
+  await comeBackAt(`${morning}T09:00:00`);
+  await expect(sheet.getByText('Yesterday', { exact: true })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Close' }).click();
+
+  // One opened in the morning is on the new day.
+  await search.click();
+  await expect(sheet.getByText('Today', { exact: true })).toBeVisible();
+  await sheet.getByRole('combobox', { name: 'Search foods' }).fill('E2E rice');
+  await sheet.getByRole('option', { name: /E2E rice/ }).first().click();
+  await snap(page, '08-camera-new-day');
+  await sheet.getByRole('button', { name: 'Record meal' }).click();
+  await expect(sheet).toBeHidden();
+  const slots = async (day: string) => {
+    const read = await call<{ dayTotals: { slots: { slot: string; entries: unknown[] }[] } }>(me, 'GET', `/nutrition?today=${morning}&day=${day}`);
+    return read.dayTotals.slots.filter((slot) => slot.entries.length).map((slot) => slot.slot);
+  };
+  await expect.poll(() => slots(morning)).toEqual(['breakfast']);
+  expect(await slots(evening)).toEqual(['lunch']);
+
+  // Home's log sheet, left open the same way, says which day it is on too.
+  await page.goto('/');
+  await page.locator('.home-widget').getByRole('button', { name: 'Log food' }).click();
+  await expect(sheet.getByText('Today', { exact: true })).toBeVisible();
+  const next = new Date(Date.parse(morning) + 86_400_000).toISOString().slice(0, 10);
+  await comeBackAt(`${next}T09:00:00`);
+  await expect(sheet.getByText('Yesterday', { exact: true })).toBeVisible();
+});

@@ -13,7 +13,7 @@ import { acquireCamera, releaseCamera } from '../lib/camera-stream';
 import { rememberCaptureMode } from '../lib/capture';
 import { revalidate, useApi } from '../lib/hooks';
 import { giveMealGuessConsent, hasMealGuessConsent, PROVIDER_NAME } from '../lib/meal-guess';
-import { mealContextNow } from '../lib/local-day';
+import { mealContextNow, useToday } from '../lib/local-day';
 import { captureFrame, mealPhotoBase64, prepareImage, type PreparedMedia } from '../lib/media';
 import { takeShared } from '../lib/share-in';
 import { afterFoodAdded } from '../lib/nutrition-after-write';
@@ -55,15 +55,18 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
   const [failed, setFailed] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [found, setFound] = useState<Found | null>(null);
-  const [logging, setLogging] = useState<{ slot: MealSlot; food?: FoodWithUsage } | null>(null);
+  const [logging, setLogging] = useState<{ day: string; slot: MealSlot; food?: FoodWithUsage } | null>(null);
   const [adding, setAdding] = useState<{ code: string; name?: string } | null>(null);
   const [logged, setLogged] = useState<string | null>(null);
   /** LP-138: a meal photo kept to be read when back online. */
   const [kept, setKept] = useState(false);
 
   const [dayStartHour, setDayStartHour] = useState(4);
-  const now = useMemo(() => mealContextNow(dayStartHour), [dayStartHour]);
-  const { data: day } = useNutritionDay(`/nutrition?today=${now.day}&day=${now.day}`);
+  // LP-445: the camera can be left open overnight. Today moves on by itself; what is opened from here
+  // takes its day and meal from the clock at the tap, and keeps them. The last day's foods stay until
+  // the new day is read, so a packet scanned then (or offline) is still found.
+  const today = useToday(dayStartHour);
+  const { data: day } = useNutritionDay(today ? `/nutrition?today=${today}&day=${today}` : null, { keepPreviousData: true });
   useEffect(() => {
     if (day && day.profile.dayStartHour !== dayStartHour) setDayStartHour(day.profile.dayStartHour);
   }, [day, dayStartHour]);
@@ -72,7 +75,7 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
   foodsRef.current = foods;
 
   // The camera, while nothing covers it.
-  const [review, setReview] = useState<{ guess: MealGuess; photoUrl: string; photo: string } | null>(null);
+  const [review, setReview] = useState<{ guess: MealGuess; photoUrl: string; photo: string; day: string; slot: MealSlot } | null>(null);
   // Spec 052: whether the meal guess is on, with which provider, and today's allowance.
   const guessStatus = useApi<MealGuessStatus>('/nutrition/meal-guess');
   // Spec 051: on the way to Post: the frame goes and the picture shrinks before the page changes.
@@ -159,7 +162,7 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
       // The person's own food first: it works offline and keeps their own numbers.
       const own = foodsRef.current.find((food) => food.barcode === code && !food.archived);
       if (own) {
-        setLogging({ slot: mealContextNow(dayStartHour).slot, food: own });
+        setLogging({ ...mealContextNow(dayStartHour), food: own });
         return;
       }
       setFound({ kind: 'looking', code });
@@ -169,7 +172,7 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
         if (lookup.food) {
           void afterFoodAdded(lookup.food);
           setFound(null);
-          setLogging({ slot: mealContextNow(dayStartHour).slot, food: lookup.food });
+          setLogging({ ...mealContextNow(dayStartHour), food: lookup.food });
           return;
         }
         setFound({
@@ -314,10 +317,10 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
           <X size={20} />
         </button>
         </NativeGlassButton>
-        <NativeGlassButton id="camera-search" symbol="magnifyingglass" label="Search" title="Search" dark width={108} onTap={() => setLogging({ slot: mealContextNow(dayStartHour).slot })}>
+        <NativeGlassButton id="camera-search" symbol="magnifyingglass" label="Search" title="Search" dark width={108} onTap={() => setLogging({ ...mealContextNow(dayStartHour) })}>
         <button
           type="button"
-          onClick={() => setLogging({ slot: mealContextNow(dayStartHour).slot })}
+          onClick={() => setLogging({ ...mealContextNow(dayStartHour) })}
           className="flex h-10 items-center gap-2 rounded-full bg-black/40 px-4 text-sm font-semibold backdrop-blur"
         >
           <Search size={16} aria-hidden /> Search
@@ -360,7 +363,7 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
                 Add it
               </button>
             )}
-            <button type="button" className="btn-ghost" onClick={() => setLogging({ slot: mealContextNow(dayStartHour).slot })}>
+            <button type="button" className="btn-ghost" onClick={() => setLogging({ ...mealContextNow(dayStartHour) })}>
               Search
             </button>
             <button type="button" className="btn-ghost" onClick={() => setFound(null)}>
@@ -377,7 +380,7 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
           onSearch={() => {
             URL.revokeObjectURL(found.media.previewUrl);
             setFound(null);
-            setLogging({ slot: mealContextNow(dayStartHour).slot });
+            setLogging({ ...mealContextNow(dayStartHour) });
           }}
           onRetake={() => {
             URL.revokeObjectURL(found.media.previewUrl);
@@ -385,10 +388,10 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
           }}
           onGuess={(guess, photo) => {
             setFound(null);
-            setReview({ guess, photoUrl: found.media.previewUrl, photo });
+            setReview({ guess, photoUrl: found.media.previewUrl, photo, ...mealContextNow(dayStartHour) });
           }}
           onKeep={async (photo) => {
-            await keepMealPhoto({ ...photo, day: now.day, slot: mealContextNow(dayStartHour).slot });
+            await keepMealPhoto({ ...photo, ...mealContextNow(dayStartHour) });
             URL.revokeObjectURL(found.media.previewUrl);
             setFound(null);
             setKept(true);
@@ -401,8 +404,8 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
           photo={review.photo}
           onGuess={(guess) => setReview({ ...review, guess })}
           photoUrl={review.photoUrl}
-          day={now.day}
-          slot={mealContextNow(dayStartHour).slot}
+          day={review.day}
+          slot={review.slot}
           onClose={() => {
             URL.revokeObjectURL(review.photoUrl);
             setReview(null);
@@ -479,8 +482,8 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
           open
           onClose={closeSheet}
           foods={foods}
-          day={now.day}
-          today={now.day}
+          day={logging.day}
+          today={today ?? logging.day}
           slot={logging.slot}
           food={logging.food}
           onLogged={() => {
@@ -503,7 +506,7 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
             setAdding(null);
             setFound(null);
             void revalidate('/nutrition');
-            if (food) setLogging({ slot: mealContextNow(dayStartHour).slot, food: { ...food, perServing: perServingTotals(food), useCount: 0 } });
+            if (food) setLogging({ ...mealContextNow(dayStartHour), food: { ...food, perServing: perServingTotals(food), useCount: 0 } });
           }}
         />
       )}
