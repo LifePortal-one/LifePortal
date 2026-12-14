@@ -6,7 +6,7 @@ How LifePortal's own short videos are laid out and labelled. Read this before ma
 
 Reels, TikTok and Shorts play full screen and draw their own interface over the video. Measured on
 iPhone screenshots of our own Reels in TikTok and Instagram, keep **every word, the app and every
-disclosure** inside **x 110–880, y 230–1560** of a 1080×1920 frame:
+disclosure** inside **x 110–880, y 230–1575** of a 1080×1920 frame:
 
 | Area | Covered by |
 |---|---|
@@ -25,10 +25,10 @@ short window and laid our captions over the recording.
 - **Captions go above the phone and never over the recording.** One or two lines in a dark box,
   at most 700 px wide, between y 235 and the phone.
 - **The app is shown whole, in a phone-shaped frame with the recording's own proportions**
-  (1170:2532), never cropped into a short rectangle: 508×1100 at y 410–1510, with a dark rounded
-  bezel.
+  (1170:2532), never cropped into a short rectangle: about 526×1140 at y 430–1570, with a light
+  rounded bezel and a soft glow (modelled on a reference Reel the owner liked).
 - **The disclosure** ("Demo account with sample data", plus "profile photo AI-generated" when Emma's
-  photo is on screen) is plain small text just under the phone, above y 1560.
+  photo is on screen) is a small second line inside the caption box, so nothing sits under the phone.
 - **The end card** (logo, one line, link button) stays between y 650 and 1250 and x 110–880.
 
 ## Labels
