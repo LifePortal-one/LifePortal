@@ -52,7 +52,8 @@ export interface SharedWidget {
 export interface PortalFood {
   today?: { eatenKcal: number; proteinG: number; carbG: number; fatG: number };
   targets?: { kcal?: number; proteinG?: number; carbG?: number; fatG?: number; estimated: boolean };
-  week?: { days: { day: string; kcal: number }[]; daysLogged: number; avgKcal?: number };
+  /** This week, Monday to Sunday, as Training's beside it; `upcoming` is a day still to come (LP-455). */
+  week?: { days: { day: string; kcal: number; upcoming?: boolean }[]; daysLogged: number; avgKcal?: number };
 }
 export interface SocialPerson {
   userId: string;

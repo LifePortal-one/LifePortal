@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-14: A portal's food week starts on Monday
+
+- The calorie bars under "This week" in Food on a portal run from Monday to Sunday, like Training's beside them.
+  They used to show the last seven days (LP-455).
+
 ## 2026-12-14: The Food camera says a searched food was logged
 
 - Logging a food through Search on the "Not in the database yet" or "No connection" card left the card up as if

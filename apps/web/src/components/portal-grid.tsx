@@ -540,7 +540,7 @@ function TrainingFolder({ widget }: { widget: SharedWidget }) {
   );
 }
 
-/** The last seven days of calories, against the larger of the best day and the target. */
+/** This week's calories, Monday to Sunday as in Training, against the larger of the best day and the target. */
 function WeekBars({ widget, tall = false }: { widget: SharedWidget; tall?: boolean }) {
   const week = widget.food!.week!;
   const weight = widget.stats.find((stat) => stat.label === 'Weight');
@@ -559,7 +559,7 @@ function WeekBars({ widget, tall = false }: { widget: SharedWidget; tall?: boole
         barClass="bg-accent-solid/70"
         max={widget.food?.targets?.kcal}
         interactive={tall}
-        bars={week.days.map((day) => ({ key: day.day, value: day.kcal, axis: weekLetter(day.day), valueText: day.kcal ? `${day.kcal.toLocaleString('en-GB')} kcal` : 'Nothing logged', when: barDay(day.day) }))}
+        bars={week.days.map((day) => ({ key: day.day, value: day.kcal, axis: weekLetter(day.day), valueText: day.kcal ? `${day.kcal.toLocaleString('en-GB')} kcal` : day.upcoming ? 'Still to come' : 'Nothing logged', when: barDay(day.day) }))}
       />
       {weight && <p className="mt-1 text-[11px] text-ink-muted">Weight {weight.value}</p>}
     </div>
