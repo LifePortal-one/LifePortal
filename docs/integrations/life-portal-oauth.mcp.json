@@ -3,13 +3,13 @@
   "mcpServers": {
     "life-portal": {
       "type": "streamable-http",
-      "url": "https://life-portal.onrender.com/api/mcp",
+      "url": "https://api.lifeportal.one/api/mcp",
       "extensions": {
         "com.openai": {
           "auth": {
             "type": "oauth",
             "client": { "mode": "dcr" },
-            "resource": "https://life-portal.onrender.com/api/mcp",
+            "resource": "https://api.lifeportal.one/api/mcp",
             "defaultScopes": ["nutrition"]
           }
         }

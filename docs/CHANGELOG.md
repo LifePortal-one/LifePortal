@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-14: The API has its own address
+
+- The API answers at `api.lifeportal.one`. Assistants connected through MCP and the bank message Shortcuts
+  should use the new address (Settings → MCP and Spending → tokens show it); the old one keeps working for
+  now (LP-437).
+
 ## 2026-12-14: Round figures beside the cash flow chart
 
 - The figures beside the cash flow chart go up in even, round steps (0, 500, 1k, 1.5k, 2k). For small

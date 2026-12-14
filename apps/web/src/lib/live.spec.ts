@@ -1,7 +1,7 @@
 import { liveUrl, reconnectDelay } from './live';
 
 it('connects straight to the API, as a websocket', () => {
-  expect(liveUrl('https://life-portal.onrender.com/api')).toBe('wss://life-portal.onrender.com/api/live');
+  expect(liveUrl('https://api.lifeportal.one/api')).toBe('wss://api.lifeportal.one/api/live');
   expect(liveUrl('http://localhost:3333/api')).toBe('ws://localhost:3333/api/live');
 });
 

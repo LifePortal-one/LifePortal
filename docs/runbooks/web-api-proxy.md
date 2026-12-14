@@ -13,8 +13,8 @@ calls Render directly and keeps tokens as before.
 | | Value |
 |---|---|
 | Web origin | `https://lifeportal.one` (since 2026-11-22; `life-portal-tan.vercel.app` still answers) |
-| API origin | `https://life-portal.onrender.com` |
-| Where Vercel forwards `/api` | `https://life-portal.onrender.com/api` (in `apps/web/vercel.json`) |
+| API origin | `https://api.lifeportal.one` |
+| Where Vercel forwards `/api` | `https://api.lifeportal.one/api` (in `apps/web/vercel.json`) |
 | Vercel Root Directory | `apps/web` |
 
 Vercel reads `vercel.json` only from the project's **Root Directory**, which is `apps/web` here, so
@@ -47,8 +47,8 @@ In the project's **Settings → Environment Variables** (Production), set:
 |---|---|
 | `LP_PROXY_SECRET` | the same secret |
 | `NEXT_PUBLIC_API_URL` | `/api` |
-| `NEXT_PUBLIC_API_PUBLIC_URL` | `https://life-portal.onrender.com/api` |
-| `API_INTERNAL_URL` | `https://life-portal.onrender.com/api` |
+| `NEXT_PUBLIC_API_PUBLIC_URL` | `https://api.lifeportal.one/api` |
+| `API_INTERNAL_URL` | `https://api.lifeportal.one/api` |
 
 Then **redeploy**. `NEXT_PUBLIC_*` values are baked in at build time, so a redeploy is needed.
 
@@ -86,11 +86,11 @@ Then **redeploy**. `NEXT_PUBLIC_*` values are baked in at build time, so a redep
      `/api/auth`.
 4. On the iPhone, from the installed app, open it and reload: still signed in. Sign out and in
    again. Then turn on airplane mode and open the app: it opens as you, offline, as before.
-5. Settings → MCP shows the `onrender.com` address, not `/api`.
+5. Settings → MCP shows the `api.lifeportal.one` address, not `/api`.
 
 ## Rolling back
 
-Set `NEXT_PUBLIC_API_URL` back to `https://life-portal.onrender.com/api` on Vercel and redeploy.
+Set `NEXT_PUBLIC_API_URL` back to `https://api.lifeportal.one/api` on Vercel and redeploy.
 Everyone signs in once more, because the session was in the cookie, which the direct mode does not
 use. `WEB_PROXY_SECRET` can stay.
 

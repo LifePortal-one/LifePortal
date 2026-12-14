@@ -5,13 +5,13 @@
  * for a name nobody has). Interleaved, one at a time, on a warm connection; the difference between
  * the fastest and the median answers is one database round trip plus a little CPU.
  *
- *   node scripts/perf/db-distance.mjs [--api https://life-portal.onrender.com/api] [--n 25]
+ *   node scripts/perf/db-distance.mjs [--api https://api.lifeportal.one/api] [--n 25]
  *
  * Reads only, and few: do not raise --n past 50 against production.
  */
 const args = process.argv.slice(2);
 const opt = (name, fallback) => (args.includes(`--${name}`) ? args[args.indexOf(`--${name}`) + 1] : fallback);
-const api = opt('api', 'https://life-portal.onrender.com/api');
+const api = opt('api', 'https://api.lifeportal.one/api');
 const n = Math.min(Number(opt('n', 25)), 50);
 const routes = { health: '/health', oneQuery: '/public/creators/bio/zz_nobody_here' };
 const times = Object.fromEntries(Object.keys(routes).map((name) => [name, []]));

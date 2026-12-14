@@ -114,7 +114,7 @@ them and to the support address: what a reviewer sees first. Change `/refunds` w
 3. **Checkout → Checkout settings**: default payment link `https://lifeportal.one/settings/ai-usage`;
    add `lifeportal.one` to the approved domains.
 4. **Developer tools → Authentication**: an API key (server) and a client-side token.
-5. **Developer tools → Notifications**: a destination `https://life-portal.onrender.com/api/billing/paddle-webhook`
+5. **Developer tools → Notifications**: a destination `https://api.lifeportal.one/api/billing/paddle-webhook`
    with `subscription.created`, `subscription.updated`, `subscription.activated`,
    `subscription.canceled`, `subscription.past_due`, `transaction.completed`,
    `adjustment.created`, `adjustment.updated` (refunds and chargebacks, LP-98); copy its secret key.
@@ -166,7 +166,7 @@ cycle; absent before LP-91). No card data ever reaches the API.
 
 1. In Stripe (live mode, once the US company exists): a product "LifePortal Plus" with a monthly
    price in USD and one in EUR.
-2. A webhook endpoint `https://life-portal.onrender.com/api/billing/stripe-webhook` with
+2. A webhook endpoint `https://api.lifeportal.one/api/billing/stripe-webhook` with
    `checkout.session.completed`, `customer.subscription.created/updated/deleted`,
    `invoice.paid`, `invoice.payment_failed`.
 3. On Render: `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_PRICE_PLUS_USD`,
@@ -410,7 +410,7 @@ developer account, with the app transferred to it (DECISIONS 2026-12-06).
    `one.lifeportal.app`, the service account JSON). Products: the four store products. An
    **entitlement `plus`** with all of them. An **offering `default`** (current) with the
    `$rc_monthly` and `$rc_annual` packages. Project settings → **Integrations → Webhooks**: URL
-   `https://life-portal.onrender.com/api/billing/revenuecat-webhook`, an authorization header value
+   `https://api.lifeportal.one/api/billing/revenuecat-webhook`, an authorization header value
    (a long random string, e.g. `Bearer` and 32 random bytes), all events, production and sandbox.
 4. **Render**: `REVENUECAT_SECRET_KEY` (API keys → a secret key, v1), `REVENUECAT_WEBHOOK_AUTH`
    (the header value from step 3), `REVENUECAT_APPLE_KEY` and `REVENUECAT_GOOGLE_KEY` (the public
