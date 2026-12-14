@@ -104,9 +104,9 @@ export async function followPlan(plan: { id: string; name: string; rules: PlanRu
 export const unfollowPlan = (planId: string) => api.delete(`${PLANS_KEY}/${planId}/follow?today=${mealContextNow().day}`);
 
 /** The plans followed, as they apply to the calendar day on screen. A page has no diary, so none. */
-export function useFollowedPlans(today: string | null, day: string | null): ActiveMealPlan[] {
+export function useFollowedPlans(today: string | null, day: string | null, options?: { asShown?: boolean }): ActiveMealPlan[] {
   const key = today && day && !actingPageId() ? `${FOLLOWING_KEY}?today=${today}&day=${day}` : null;
-  return useApi<{ following: ActiveMealPlan[] }>(key).data?.following ?? [];
+  return useApi<{ following: ActiveMealPlan[] }>(key, options).data?.following ?? [];
 }
 
 export interface PlannedItem {

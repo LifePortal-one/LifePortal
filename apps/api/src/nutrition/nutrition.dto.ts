@@ -109,6 +109,48 @@ export class RepeatMealDto {
   @IsOptional() @IsIn(MEAL_SLOTS) slot?: string;
 }
 
+/** LP-426: a food made with the meal it is logged in (the AI's estimate, or a label it read). Per 100. */
+export class NewFoodDto {
+  @IsString() @MaxLength(160) name!: string;
+  @IsOptional() @IsString() @MaxLength(120) brand?: string;
+  @IsIn(FOOD_UNITS) unit!: string;
+  @IsInt() @Min(1) @Max(5000) servingSize!: number;
+  @IsInt() @Min(0) @Max(9000) energyKcal!: number;
+  @IsInt() @Min(0) @Max(MAX_NUTRIENT_MG * 20) proteinMg!: number;
+  @IsInt() @Min(0) @Max(MAX_NUTRIENT_MG * 20) fatMg!: number;
+  @IsInt() @Min(0) @Max(MAX_NUTRIENT_MG * 20) carbMg!: number;
+  @IsOptional() @IsString() @MaxLength(500) notes?: string;
+}
+
+/**
+ * One food of a meal logged together. It is the person's own (`foodId`), one from the world
+ * database (`worldId`), or a new one (`food`, with the id the device chose for it in `foodId`).
+ */
+export class LogFoodItemDto {
+  @IsMongoId() id!: string;
+  @IsInt() @Min(1) @Max(MAX_AMOUNT) amount!: number;
+  @IsOptional() @IsString() @MaxLength(300) note?: string;
+  @IsOptional() @IsMongoId() foodId?: string;
+  @IsOptional() @IsMongoId() worldId?: string;
+  @IsOptional() @ValidateNested() @Type(() => NewFoodDto) food?: NewFoodDto;
+  /** The earlier meal this repeats: its own numbers are used when its food has been deleted. */
+  @IsOptional() @IsMongoId() repeats?: string;
+}
+
+/** The scan a photographed plate came from, and which of its items were logged. */
+export class LoggedScanDto {
+  @IsMongoId() id!: string;
+  @IsArray() @ArrayMaxSize(50) @IsInt({ each: true }) @Min(0, { each: true }) items!: number[];
+}
+
+export class LogFoodsDto {
+  @Matches(DAY, DAY_MESSAGE) day!: string;
+  @IsIn(MEAL_SLOTS) slot!: string;
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => LogFoodItemDto)
+  items!: LogFoodItemDto[];
+  @IsOptional() @ValidateNested() @Type(() => LoggedScanDto) scan?: LoggedScanDto;
+}
+
 export class SavedMealComponentDto {
   @IsMongoId() foodId!: string;
   @IsInt() @Min(1) @Max(MAX_AMOUNT) amount!: number;

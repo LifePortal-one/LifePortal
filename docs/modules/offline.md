@@ -215,7 +215,7 @@ Module-level request ids (training's `requestId`) remain; the header is the gene
 
 ## Food on top of the outbox (spec 029, issue #18)
 
-- Same pattern as training: client ids on creates (`id`, `ids`), `dependsOn` the write that
+- Same pattern as training: client ids on creates (`id`, `ids`, and in `entry.batch` the new foods' too), `dependsOn` the write that
   creates a meal, a pure overlay (`nutrition-overlay.ts`), and `settling.ts` (shared by both) to
   keep acknowledged writes applied until the refetch lands.
 - The Food day `GET /nutrition?today=&day=` is the one read kept with a query string: one copy per

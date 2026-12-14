@@ -264,7 +264,28 @@ export interface RecentMeal {
   slot: MealSlot;
   label: string;
   entryIds: Id[];
+  /** LP-427: what was eaten, so the device can log it again at once. Absent in a copy kept from before. */
+  items?: RecentMealItem[];
   totals: EntryTotals;
+}
+
+/** LP-427: one food of an earlier meal. `facts` only when the food is not among the person's listed foods. */
+export interface RecentMealItem {
+  entryId: Id;
+  foodId: Id;
+  amount: number;
+  unit: FoodUnit;
+  note?: string;
+  facts?: EntryFacts;
+}
+
+/**
+ * LP-426: several foods logged together (`POST /nutrition/entries/batch`): a plate read from a
+ * photo, an earlier meal repeated. `foods` holds the ones that were not among the person's foods.
+ */
+export interface LoggedFoods {
+  entries: MealEntry[];
+  foods: FoodWithUsage[];
 }
 
 // ------------------------------------------------------------------ profile
@@ -583,6 +604,11 @@ export interface WorldFoodStats {
 
 export interface BarcodeLookupResponse extends FoodLookupStatus {
   result?: FoodLookupResult;
+}
+
+/** LP-427: a packet scanned to be logged: what the database says, and the food it became in the person's foods. */
+export interface BarcodeScanResponse extends BarcodeLookupResponse {
+  food?: FoodWithUsage;
 }
 
 // ------------------------------------------------------------------ summary and overview

@@ -145,7 +145,7 @@ export function LogFoodModal({
   const preview =
     facts && validAmount ? entryTotals(Math.round(amount), facts) : undefined;
   // Spec 043: what the plans followed say about each food, for the one chosen here.
-  const plans = useFollowedPlans(open ? today : null, open ? entryDay : null);
+  const plans = useFollowedPlans(open ? today : null, open ? entryDay : null, { asShown: true });
   const foodChecks = useMemo(
     () => (facts ? checkFoodRules(eachFoodRules(plans), facts, slot, validAmount ? Math.round(amount) : undefined) : []),
     [plans, facts, slot, validAmount, amount],
@@ -154,6 +154,7 @@ export function LogFoodModal({
   // Spec 029: the day as this device has it, meals still waiting to be sent included.
   const overview = useNutritionDay(
     open && entryDay ? `/nutrition?today=${today}&day=${entryDay}` : null,
+    { asShown: true },
   );
   const eaten = useMemo(() => {
     const totals = overview.data?.dayTotals.totals;

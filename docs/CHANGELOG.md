@@ -2,6 +2,15 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-14: Food logs with less waiting, and a photographed plate only once
+
+- A plate read from a photo is saved whole. When one of its foods failed to save and you pressed Log again,
+  the foods already saved were logged twice, and the AI's estimates were added to your foods twice (LP-426).
+- It shows on your day at once, and is sent by itself if the connection drops.
+- "Repeat" on an earlier meal shows it at once and works without a connection (LP-427).
+- After a new barcode is scanned, its sheet opens sooner (LP-427).
+- Opening the log sheet, and logging a recipe, ask the server for less (LP-427).
+
 ## 2026-12-14: Home's Food card, small corrections
 
 - With no nutrition goals set, "No goal" is readable under every ring on a large phone. Its lower half was

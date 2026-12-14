@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { DESK_PANEL } from '../lib/desk';
 import { Images, Search, Sparkles, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { BarcodeLookupResponse, FoodWithUsage, MealGuess, MealGuessStatus, MealSlot } from '@life-portal/shared-types';
+import type { BarcodeScanResponse, FoodWithUsage, MealGuess, MealGuessStatus, MealSlot } from '@life-portal/shared-types';
 import { perServingTotals } from '@life-portal/shared-domain';
 import { api, NetworkError } from '../lib/api';
 import { barcodeReader, frameFrom } from '../lib/barcode-reader';
@@ -16,6 +16,7 @@ import { giveMealGuessConsent, hasMealGuessConsent, PROVIDER_NAME } from '../lib
 import { mealContextNow } from '../lib/local-day';
 import { captureFrame, mealPhotoBase64, prepareImage, type PreparedMedia } from '../lib/media';
 import { takeShared } from '../lib/share-in';
+import { afterFoodAdded } from '../lib/nutrition-after-write';
 import { useNutritionDay } from '../lib/nutrition-offline';
 import { FoodForm } from './food-form';
 import { LogFoodModal } from './log-food-modal';
@@ -163,12 +164,12 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
       }
       setFound({ kind: 'looking', code });
       try {
-        const lookup = await api.get<BarcodeLookupResponse>(`/nutrition/foods/lookup/barcode/${code}`);
-        if (lookup.result?.worldId) {
-          const food = await api.post<FoodWithUsage>(`/nutrition/foods/world/${lookup.result.worldId}`);
-          void revalidate('/nutrition');
+        // LP-427: looked up and added to the person's foods in one go, so the sheet opens sooner.
+        const lookup = await api.post<BarcodeScanResponse>('/nutrition/foods/scan', { code });
+        if (lookup.food) {
+          void afterFoodAdded(lookup.food);
           setFound(null);
-          setLogging({ slot: mealContextNow(dayStartHour).slot, food });
+          setLogging({ slot: mealContextNow(dayStartHour).slot, food: lookup.food });
           return;
         }
         setFound({

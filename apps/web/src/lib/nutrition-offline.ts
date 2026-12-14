@@ -2,7 +2,7 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from 'react';
 import { snapshotFacts } from '@life-portal/shared-domain';
-import type { Food, MealEntry, MealSlot, NutritionDay, NutritionLibrary, NutritionOverview, SavedMeal } from '@life-portal/shared-types';
+import type { EntryFacts, Food, FoodLookupResult, FoodUnit, MealEntry, MealSlot, NutritionDay, NutritionLibrary, NutritionOverview, RecentMeal, SavedMeal } from '@life-portal/shared-types';
 import { useApi } from './hooks';
 import { afterFoodWrite, LIBRARY_KEY } from './nutrition-after-write';
 import { newObjectId } from './offline/planned-row-id';
@@ -10,6 +10,7 @@ import {
   createdEntryIds,
   nutritionMetaOf,
   overlayOverview,
+  savedEntriesOf,
   type LocalEntry,
   type NutritionWriteMeta,
   type OverlayWrite,
@@ -53,9 +54,9 @@ const subscribeCorrected = (listener: () => void) => {
 
 function noteServerFacts(item: OutboxItem, result: unknown) {
   const meta = nutritionMetaOf(item.meta);
-  if (!meta || (meta.op !== 'entry.add' && meta.op !== 'meal.log')) return;
+  if (!meta || (meta.op !== 'entry.add' && meta.op !== 'meal.log' && meta.op !== 'entry.batch')) return;
   const local = meta.op === 'entry.add' ? [meta.entry] : meta.entries;
-  const saved = (Array.isArray(result) ? result : [result]) as Partial<MealEntry>[];
+  const saved = savedEntriesOf(result);
   let changed = false;
   for (const entry of local) {
     const server = saved.find((row) => row?.id === entry.id);
@@ -102,7 +103,7 @@ function useNutritionWrites(): OverlayWrite[] {
  * the foods, recipes and weigh-ins. Those come from a read of their own (LP-378), so a meal does
  * not bring the whole list again; a copy kept from before that still has them inside.
  */
-export function useNutritionDay(key: string | null, options?: { keepPreviousData?: boolean }) {
+export function useNutritionDay(key: string | null, options?: { keepPreviousData?: boolean; asShown?: boolean }) {
   const result = useApi<NutritionDay>(key, options);
   const library = useApi<NutritionLibrary>(key ? LIBRARY_KEY : null);
   const writes = useNutritionWrites();
@@ -192,6 +193,75 @@ function localEntry(food: Food, input: { day: string; slot: MealSlot; amount: nu
   };
 }
 
+/**
+ * LP-426: one food of a meal logged together: the person's own, one from the world database, a new
+ * one (an estimate from a photo), or a food of an earlier meal this device does not list.
+ */
+export type FoodToLog = { amount: number; note?: string } & (
+  | { own: Food; repeats?: string }
+  | { world: FoodLookupResult & { worldId: string } }
+  | { made: NewFood }
+  | { gone: { foodId: string; unit: FoodUnit; facts: EntryFacts }; repeats: string }
+);
+
+/** A new food's numbers, per 100 of its unit. */
+export interface NewFood {
+  name: string;
+  brand?: string;
+  unit: FoodUnit;
+  servingSize: number;
+  energyKcal: number;
+  proteinMg: number;
+  carbMg: number;
+  fatMg: number;
+  notes?: string;
+}
+
+/** The meal as shown before the server has it, and the same as it is sent. */
+function batchItem(item: FoodToLog, input: { day: string; slot: MealSlot }): { entry: LocalEntry; body: Record<string, unknown> } {
+  const id = newObjectId();
+  const said = { id, amount: item.amount, ...(item.note ? { note: item.note } : {}) };
+  const row = { ...said, day: input.day, slot: input.slot };
+  if ('own' in item)
+    return {
+      entry: localEntry(item.own, { ...input, amount: item.amount, note: item.note }, id),
+      body: { ...said, foodId: item.own.id, ...(item.repeats ? { repeats: item.repeats } : {}) },
+    };
+  if ('gone' in item) return { entry: { ...row, ...item.gone }, body: { ...said, foodId: item.gone.foodId, repeats: item.repeats } };
+  if ('world' in item) {
+    const { worldId, name, brand, unit, servingSize, energyKcalPer100 = 0, proteinMgPer100 = 0, fatMgPer100 = 0, carbMgPer100 = 0 } = item.world;
+    const facts: EntryFacts = { name, ...(brand ? { brand } : {}), servingSize: servingSize ?? 100, energyKcalPer100, proteinMgPer100, fatMgPer100, carbMgPer100 };
+    // Which of the person's foods it becomes is the server's to say: the meal as saved has it.
+    return { entry: { ...row, foodId: '', unit, facts }, body: { ...said, worldId } };
+  }
+  const { name, brand, unit, servingSize, energyKcal, proteinMg, carbMg, fatMg } = item.made;
+  const foodId = newObjectId();
+  const facts: EntryFacts = {
+    name,
+    ...(brand ? { brand } : {}),
+    servingSize,
+    energyKcalPer100: energyKcal,
+    proteinMgPer100: proteinMg,
+    carbMgPer100: carbMg,
+    fatMgPer100: fatMg,
+  };
+  return { entry: { ...row, foodId, unit, facts }, body: { ...said, foodId, food: item.made } };
+}
+
+/**
+ * LP-427: an earlier meal as foods to log again, or undefined when this device cannot say what was
+ * in it (a copy of the day kept from before, or a food it does not have): the server repeats it then.
+ */
+export function foodsOf(meal: RecentMeal, foods: readonly Food[]): FoodToLog[] | undefined {
+  const byId = new Map(foods.map((food) => [food.id, food]));
+  const items = (meal.items ?? []).flatMap(({ entryId, foodId, amount, unit, note, facts }): FoodToLog[] => {
+    const own = byId.get(foodId);
+    const said = { amount, repeats: entryId, ...(note ? { note } : {}) };
+    return own ? [{ ...said, own }] : facts ? [{ ...said, gone: { foodId, unit, facts } }] : [];
+  });
+  return items.length && items.length === meal.entryIds.length ? items : undefined;
+}
+
 /** What a write's result looks like before the server answers: the meal as this device sees it. */
 const asShown = (entry: LocalEntry): MealEntry =>
   ({ ...decorateEntry({ ...entry, userId: '', createdAt: '', updatedAt: '' }), unsaved: true }) as MealEntry;
@@ -210,6 +280,24 @@ export const foodWrites = {
       `Meal · ${food.name}`,
     );
     return asShown(entry);
+  },
+
+  /**
+   * LP-426: several foods as one meal, in one write: all of them are saved or none, they show at
+   * once, and sending them again never doubles them (every id is chosen here). `scan`: the photo
+   * they were read from and which of its items these are.
+   */
+  async logFoods(items: FoodToLog[], input: { day: string; slot: MealSlot; label: string; scan?: { id: string; items: number[] } }): Promise<void> {
+    const rows = items.map((item) => batchItem(item, input));
+    await write(
+      { op: 'entry.batch', entries: rows.map((row) => row.entry) },
+      {
+        method: 'POST',
+        path: '/nutrition/entries/batch',
+        body: { day: input.day, slot: input.slot, items: rows.map((row) => row.body), ...(input.scan ? { scan: input.scan } : {}) },
+      },
+      `Meal · ${input.label}`,
+    );
   },
 
   /** Spec 030: made against the version shown, so a change made meanwhile elsewhere is not lost. */

@@ -344,20 +344,31 @@ export class WorldFoodsService {
 
   /** A barcode: the catalogue, then Open Food Facts, whose answer is kept for the next person. */
   async byBarcode(code: string): Promise<BarcodeLookupResponse> {
+    return (await this.scan(code)).answer;
+  }
+
+  /**
+   * LP-427: the same, with the catalogue row itself when there is one to add, so that adding the
+   * product straight away does not read it again.
+   */
+  async scan(code: string): Promise<{ answer: BarcodeLookupResponse; row?: WorldFoodRecord }> {
     const clean = code.replace(/\D/g, '');
-    if (!clean) return { available: true };
+    if (!clean) return { answer: { available: true } };
     const row = (await this.rows.findOne({ barcode: clean }).lean()) as Row | null;
-    if (row) return trustedBarcodeAnswer(kcalLooksWrong(row) ? toResult(row) : (await this.show([row]))[0]);
+    if (row) {
+      if (kcalLooksWrong(row)) return { answer: trustedBarcodeAnswer(toResult(row)) };
+      return { answer: trustedBarcodeAnswer((await this.show([row]))[0]), row };
+    }
     if (!this.productBudget.take()) {
-      return { available: false, reason: 'Many people are scanning right now. Try again in a minute, or add the food by hand.' };
+      return { answer: { available: false, reason: 'Many people are scanning right now. Try again in a minute, or add the food by hand.' } };
     }
     const live = await this.off.byBarcode(clean);
-    if (!live.result) return live;
-    if (kcalLooksWrong(live.result)) return trustedBarcodeAnswer({ ...live.result, imageUrl: undefined });
+    if (!live.result) return { answer: live };
+    if (kcalLooksWrong(live.result)) return { answer: trustedBarcodeAnswer({ ...live.result, imageUrl: undefined }) };
     const [kept] = await this.keep('off', [live.result]);
     // A product without a calorie figure is not kept, but the form can still start from it (no photo).
-    if (!kept) return { available: true, result: { ...live.result, imageUrl: undefined } };
-    return { available: true, result: (await this.show([kept]))[0] };
+    if (!kept) return { answer: { available: true, result: { ...live.result, imageUrl: undefined } } };
+    return { answer: { available: true, result: (await this.show([kept]))[0] }, row: kept };
   }
 
   async get(id: string): Promise<Row> {

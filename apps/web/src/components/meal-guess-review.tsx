@@ -5,11 +5,12 @@ import Link from 'next/link';
 import { MessageCircle, Minus, Plus, Sparkles } from 'lucide-react';
 import { AI_CHAT_PATH } from './ai-chat';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import type { Food, FoodWithUsage, MealGuess, MealGuessItem, MealGuessQuestion, MealSlot } from '@life-portal/shared-types';
+import type { MealGuess, MealGuessItem, MealGuessQuestion, MealSlot } from '@life-portal/shared-types';
 import { MEAL_SLOTS } from '@life-portal/shared-types';
 import { amountToServings, mgToG, servingsToAmount } from '@life-portal/shared-domain';
 import { api } from '../lib/api';
-import { revalidate, useAction } from '../lib/hooks';
+import { useAction } from '../lib/hooks';
+import { foodWrites, type FoodToLog } from '../lib/nutrition-offline';
 import { mealPhotoBase64 } from '../lib/media';
 import { FoodThumb } from './food-thumb';
 import { Input, Modal, Select } from './ui';
@@ -75,29 +76,29 @@ export function MealGuessReview({
   );
   const kept = rows.filter((row) => row.keep && Number(row.amount) > 0);
 
-  /** The food an item is logged as: yours, one added from the world database, or a new one from the estimate. */
-  async function foodFor(item: MealGuessItem): Promise<string> {
-    if (item.match.kind === 'own') return item.match.food.id;
-    if (item.match.kind === 'world' && item.match.result.worldId) {
-      return (await api.post<FoodWithUsage>(`/nutrition/foods/world/${item.match.result.worldId}`)).id;
-    }
-    // LP-101: numbers read from the pack's label make a food that says so, with its brand.
-    const made = await api.post<Food>('/nutrition/foods', {
-      name: item.name.slice(0, 100),
-      ...(item.fromLabel && item.brand ? { brand: item.brand } : {}),
-      unit: item.unit,
-      servingSize: Math.max(1, Math.round(item.amount)),
-      entryMode: 'per_100',
-      energyKcal: item.per100.energyKcal,
-      proteinMg: item.per100.proteinMg,
-      carbMg: item.per100.carbMg,
-      fatMg: item.per100.fatMg,
-      notes: (item.fromLabel
-        ? 'Read by AI from the label in a meal photo. Check it against the pack.'
-        : `${ENTRY_NOTE}: these numbers are the AI's estimate, not from a label.${item.why ? ` ${item.why}` : ''}`
-      ).slice(0, 500),
-    });
-    return made.id;
+  /** What an item is logged as: your food, one added from the world database, or a new one from the estimate. */
+  function toLog(item: MealGuessItem, amount: number): FoodToLog {
+    const said = { amount, note: ENTRY_NOTE };
+    if (item.match.kind === 'own') return { ...said, own: item.match.food };
+    if (item.match.kind === 'world' && item.match.result.worldId) return { ...said, world: { ...item.match.result, worldId: item.match.result.worldId } };
+    return {
+      ...said,
+      // LP-101: numbers read from the pack's label make a food that says so, with its brand.
+      made: {
+        name: item.name.slice(0, 100),
+        ...(item.fromLabel && item.brand ? { brand: item.brand } : {}),
+        unit: item.unit,
+        servingSize: Math.max(1, Math.round(item.amount)),
+        energyKcal: item.per100.energyKcal,
+        proteinMg: item.per100.proteinMg,
+        carbMg: item.per100.carbMg,
+        fatMg: item.per100.fatMg,
+        notes: (item.fromLabel
+          ? 'Read by AI from the label in a meal photo. Check it against the pack.'
+          : `${ENTRY_NOTE}: these numbers are the AI's estimate, not from a label.${item.why ? ` ${item.why}` : ''}`
+        ).slice(0, 500),
+      },
+    };
   }
 
   return (
@@ -110,17 +111,17 @@ export function MealGuessReview({
       error={action.error}
       onSubmit={() =>
         void action.run(async () => {
-          const entryIds: string[] = [];
-          for (const row of kept) {
-            const foodId = await foodFor(shown(row));
-            entryIds.push((await api.post<{ id: string }>('/nutrition/entries', { day, slot, foodId, amount: Math.round(Number(row.amount)), note: ENTRY_NOTE })).id);
-          }
-          // LP-80: the scan records which of its items were logged. Not awaited; never in the way.
-          if (guess.scanId) {
-            void api
-              .post(`/nutrition/meal-scans/${guess.scanId}/logged`, { items: rows.flatMap((row, index) => (kept.includes(row) ? [index] : [])), entryIds })
-              .catch(() => undefined);
-          }
+          // LP-426: the whole plate in one write, kept on the device first, so it can neither be half
+          // saved nor saved twice. LP-80: it names the scan, which records what was logged of it.
+          await foodWrites.logFoods(
+            kept.map((row) => toLog(shown(row), Math.max(1, Math.round(Number(row.amount))))),
+            {
+              day,
+              slot,
+              label: kept.length === 1 ? kept[0].item.name : `${kept.length} foods from a photo`,
+              ...(guess.scanId ? { scan: { id: guess.scanId, items: rows.flatMap((row, index) => (kept.includes(row) ? [index] : [])) } } : {}),
+            },
+          );
           // Spec 053 (LP-65): how much was corrected, by model only; never the foods. Not awaited.
           void api
             .post(`/ai/feedback?today=${day}`, {
@@ -130,9 +131,8 @@ export function MealGuessReview({
               amountsChanged: kept.filter((row) => Math.round(Number(row.amount)) !== Math.round(row.item.amount)).length,
             })
             .catch(() => undefined);
-          await revalidate('/nutrition');
           onLogged(kept.length);
-        })
+        }, { revalidate: false })
       }
     >
       <div className="flex items-center gap-3">

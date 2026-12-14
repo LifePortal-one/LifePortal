@@ -1,5 +1,5 @@
 import { decorateEntry, dayTotals, foodListOrder } from '@life-portal/shared-domain';
-import type { MealEntry, MealSlot, NutritionDay, NutritionLibrary, NutritionOverview, WeighIn } from '@life-portal/shared-types';
+import type { FoodWithUsage, LoggedFoods, MealEntry, MealSlot, NutritionDay, NutritionLibrary, NutritionOverview, WeighIn } from '@life-portal/shared-types';
 
 /**
  * Offline food (spec 029, issue #18): the day as the person sees it is the last overview the
@@ -19,6 +19,8 @@ export type LocalEntry = Omit<MealEntry, 'totals' | 'servings' | 'userId' | 'cre
 export type NutritionWriteMeta =
   | { op: 'entry.add'; entry: LocalEntry }
   | { op: 'meal.log'; mealId: string; entries: LocalEntry[] }
+  /** LP-426: several foods saved as one: a photographed plate, an earlier meal repeated. */
+  | { op: 'entry.batch'; entries: LocalEntry[] }
   | {
       op: 'entry.patch';
       entryId: string;
@@ -57,7 +59,7 @@ export function nutritionMetaOf(meta: unknown): NutritionWriteMeta | undefined {
 /** The entry ids a write creates, so later writes about them can wait for it (`dependsOn`). */
 export function createdEntryIds(meta: NutritionWriteMeta): string[] {
   if (meta.op === 'entry.add') return [meta.entry.id];
-  if (meta.op === 'meal.log') return meta.entries.map((entry) => entry.id);
+  if (meta.op === 'meal.log' || meta.op === 'entry.batch') return meta.entries.map((entry) => entry.id);
   return [];
 }
 
@@ -79,6 +81,7 @@ function applyEntries(base: MealEntry[], writes: readonly OverlayWrite[]): Shown
         if (!rows.has(meta.entry.id)) rows.set(meta.entry.id, shown(meta.entry, unsaved));
         break;
       case 'meal.log':
+      case 'entry.batch':
         for (const entry of meta.entries) if (!rows.has(entry.id)) rows.set(entry.id, shown(entry, unsaved));
         break;
       case 'entry.patch': {
@@ -161,12 +164,28 @@ function withEntries<T extends NutritionDay>(base: T, entries: ShownEntry[]): T 
 const isEntry = (value: unknown): value is MealEntry =>
   !!value && typeof value === 'object' && typeof (value as MealEntry).id === 'string' && typeof (value as MealEntry).day === 'string' && !!(value as MealEntry).facts;
 
+/** The meals in a write's answer: one, several, or several with the foods made for them (`LoggedFoods`). */
+export function savedEntriesOf(result: unknown): MealEntry[] {
+  const several = (result as Partial<LoggedFoods> | undefined)?.entries ?? result;
+  return (Array.isArray(several) ? several : [several]).filter(isEntry);
+}
+
+/** LP-426: the foods a write's answer says are new to the person's foods. */
+export const savedFoodsOf = (result: unknown): FoodWithUsage[] => (result as Partial<LoggedFoods> | undefined)?.foods ?? [];
+
+/** LP-427: the lists with foods the server just added, without reading them all again. */
+export function withFoods(library: NutritionLibrary, added: readonly FoodWithUsage[]): NutritionLibrary {
+  const known = new Set(library.foods.map((food) => food.id));
+  const fresh = added.filter((food) => !food.archived && !known.has(food.id));
+  return fresh.length ? { ...library, foods: [...library.foods, ...fresh].sort(foodListOrder) } : library;
+}
+
 /**
  * LP-378: a kept day once the server has a write: the write, with the meals as the server saved
  * them where it sent them (its own snapshot of the food, its version). Nothing is read again.
  */
 export function withFoodAnswer<T extends NutritionDay>(day: T, meta: NutritionWriteMeta, result: unknown): T {
-  const saved = (Array.isArray(result) ? result : [result]).filter(isEntry);
+  const saved = savedEntriesOf(result);
   if (meta.op === 'entry.remove' || meta.op === 'weighin.put' || meta.op === 'weighin.remove' || !saved.length)
     return overlayOverview(day, [{ meta, settled: true }]);
   const byId = new Map(saved.map((entry) => [entry.id, entry]));
@@ -180,9 +199,11 @@ export function withFoodAnswer<T extends NutritionDay>(day: T, meta: NutritionWr
 }
 
 /** LP-378: the lists after a write: a weigh-in in its place, a food just eaten counted and moved up. */
-export function withLibraryWrite(library: NutritionLibrary, meta: NutritionWriteMeta): NutritionLibrary {
+export function withLibraryWrite(held: NutritionLibrary, meta: NutritionWriteMeta, result?: unknown): NutritionLibrary {
+  const library = withFoods(held, savedFoodsOf(result));
   if (meta.op === 'weighin.put' || meta.op === 'weighin.remove') return { ...library, weighIns: applyWeighIns(library.weighIns, [{ meta }]) };
-  const saved = meta.op === 'entry.add' ? [meta.entry] : meta.op === 'meal.log' ? meta.entries : [];
+  // A food added from the database with its meal is known by its id only once the server has answered.
+  const saved = meta.op === 'entry.add' ? [meta.entry] : meta.op === 'meal.log' ? meta.entries : meta.op === 'entry.batch' ? (result ? savedEntriesOf(result) : meta.entries) : [];
   if (!saved.length) return library;
   const foods = library.foods.map((food) => {
     const days = saved.filter((entry) => entry.foodId === food.id).map((entry) => entry.day);

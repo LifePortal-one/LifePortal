@@ -86,6 +86,7 @@ All under `/api/nutrition`, all JWT-guarded and user-scoped.
 | `GET` | `/foods/lookup?q=` | World catalogue search, then Open Food Facts within the budget (spec 050). Declared before `/foods/:id` so the literal path wins. Results carry `worldId` and `worldSource`. |
 | `GET` | `/foods/lookup/barcode/:code` | Barcode lookup: the catalogue, then Open Food Facts (kept). |
 | `POST` | `/foods/world/:id` | A catalogue row → the caller's own food, or the one already made from it. Answers a `FoodWithUsage`. |
+| `POST` | `/foods/scan` | `{ code }` → what `lookup/barcode` answers, plus `food` when the product could be added: the caller's own food made from it (LP-427). The camera's scan, so its sheet opens after one request. |
 | `POST` | `/foods/import` | `{ code }` → an owned food row (barcode, through the catalogue). |
 | `GET` | `/world/stats` | Developer only: catalogue size and the USDA import. |
 | `POST` | `/world/usda`, `/world/usda/restart` | Developer only: start or carry on the USDA import; restart from page 0. |
@@ -93,7 +94,8 @@ All under `/api/nutrition`, all JWT-guarded and user-scoped.
 | `POST` | `/foods/import-public/:id` | Import a public food from another user into own database. |
 | `GET`/`POST` | `/entries` | List by `?day=` or `?from=&to=` / log a meal. Create accepts `id` (spec 029: chosen on the device; 409 `ID_TAKEN` if any user has it). A missing food is 404 `FOOD_GONE`. |
 | `PATCH`/`DELETE` | `/entries/:id` | Correct / remove. |
-| `POST` | `/entries/repeat` | Repeat a day or a slot onto another day. |
+| `POST` | `/entries/batch` | Several foods as one meal (LP-426): `{day, slot, items, scan?}` → `LoggedFoods` `{entries, foods}`. See "Foods logged together". |
+| `POST` | `/entries/repeat` | Repeat a day or a slot onto another day. Used by apps from before LP-427, and for a meal the device cannot rebuild. |
 | `GET`/`POST` | `/meals` | Saved meals with current totals / create. |
 | `POST` | `/meals/from-day` | Save what was logged in one slot as a meal. |
 | `PATCH`/`DELETE` | `/meals/:id` | |
@@ -365,8 +367,8 @@ outside the tabs, like `/new`. It reads a band across the middle of the frame ev
 (`lib/barcode-reader.ts`: `BarcodeDetector` when it has EAN-13, else zxing-wasm from
 `public/zxing/`) for EAN-13/8 and UPC-A/E. A code is looked up in the day's cached foods
 (`barcode`, so the person's own food wins and works offline), then
-`GET /foods/lookup/barcode/:code` (world catalogue, then Open Food Facts), and a hit is added with
-`POST /foods/world/:id` and opens `LogFoodModal` with it chosen. The same code is ignored for 4 s
+`POST /foods/scan` (world catalogue, then Open Food Facts), which also adds a hit to the person's
+foods and opens `LogFoodModal` with it chosen. The same code is ignored for 4 s
 after its sheet closes. Not found (Open Food Facts answers an unknown product with 404, read as
 "not found", never as an error; LP-229): **Add it** opens `FoodForm` with `initialBarcode`, saved on the
 new food. The shutter/library photo is for the AI meal guess (LP-37); until then it leads to
@@ -422,9 +424,10 @@ there became the default photo model once. Developer, `@AsPerson`: `GET admin`, 
   `catalogueKcalAgrees()`: within 30 kcal or 1.35 times; LP-320, so butter never becomes apple
   butter), else estimate. The instructions say the app looks foods up after the answer,
   so the model never claims it cannot reach a database.
-- Logging (web, `MealGuessReview`): own food as is; a world match through `POST /foods/world/:id`;
-  an estimate becomes a new food with a note saying its numbers are the AI's. Each entry carries
-  `note: 'Estimated by AI from a photo'`.
+- Logging (web, `MealGuessReview`): the whole plate is one write, `POST /entries/batch` (LP-426): own
+  food as is; a world match by its `worldId`; an estimate becomes a new food with a note saying its
+  numbers are the AI's. Each entry carries `note: 'Estimated by AI from a photo'`, and the scan is
+  marked as logged by the same request.
 - The comparison (developer): `POST admin/compare` with `batchId`, `label`, `thumb` (a small JPEG
   data URL) and `expected` saves a run in `meal_guess_runs` (the developer's own rows, owned);
   `GET admin/runs` lists the last 300, `DELETE admin/runs/:batchId` removes a batch. The web runs a
@@ -626,6 +629,18 @@ ids chosen on the device; `lib/offline/nutrition-overlay.ts` applies them to the
 device keeps the Food day for days within 14 days of today (and the latest copy, used for a day
 never opened, with nothing eaten), and `/nutrition/library` with at most 2,000 foods.
 
+**Foods logged together (LP-426, LP-427).** A photographed plate and "Repeat" are one outbox write,
+`nutrition.entry.batch` (`foodWrites.logFoods()`), so they show at once, work offline and are retried by
+themselves. Each item is an own food (`foodId`), a catalogue product (`worldId`) or a new food (`food`, with
+the id the device chose in `foodId`); `repeats` names the earlier meal, whose frozen facts are used only when
+its food has been deleted. `logFoods()` finds or makes every food first and writes the meals last in one
+go, so a refusal (`FOOD_GONE`) saves nothing. Every id is the device's, so the same plate sent again makes
+no second meal or food, even when the first attempt stopped halfway. `recentMeals[].items` carries what the
+device needs to rebuild a meal (`foodsOf()`), with `facts` only for a food it does not list.
+
+**A sheet over a screen reads what that screen shows (LP-427).** `useApi`'s `asShown`: the log sheet uses
+the day already on screen behind it and reads only another day chosen in it.
+
 **After the server has a food write (LP-378)** the meal as it was saved goes into the days already
 read (`lib/nutrition-after-write.ts`, `withFoodAnswer()`), the food is counted in the kept list, and
 the day is read once, 1.5 s after the last write, for what only the server works out. So a Food
@@ -634,7 +649,7 @@ through `useAction`, which reads what it changed.
 
 Public foods, product search,
 barcode and imports are never kept and say they need a connection; so do foods, saved meals, the
-cheat queue, repeating a day and the profile.
+cheat queue and the profile.
 
 Spec 030 (issue #19): `meal_entries` and `weigh_ins` carry `version?` (missing = 0), bumped by
 every edit. `PATCH /entries/:id` and `PUT /weigh-ins` accept `baseVersion`; a stale one is 409

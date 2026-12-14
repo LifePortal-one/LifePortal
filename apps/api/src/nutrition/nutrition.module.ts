@@ -32,6 +32,7 @@ import {
   CreateFoodDto,
   CreateSavedMealDto,
   ImportFoodDto,
+  LogFoodsDto,
   LogSavedMealDto,
   RepeatMealDto,
   ReorderCheatDto,
@@ -69,7 +70,10 @@ import { ForPages } from '../auth/acting';
 @RequireModule('nutrition')
 @Controller('nutrition')
 export class NutritionController {
-  constructor(private readonly nutrition: NutritionService) {}
+  constructor(
+    private readonly nutrition: NutritionService,
+    private readonly scans: MealScansService,
+  ) {}
 
   /**
    * Everything the detail page needs in one round trip.
@@ -128,6 +132,12 @@ export class NutritionController {
   @Get('foods/lookup/barcode/:code')
   lookupBarcode(@Param('code') code: string) {
     return this.nutrition.barcodeLookup(code);
+  }
+
+  /** LP-427: the camera's scan: looked up and added in one request. */
+  @Post('foods/scan')
+  scanFood(@CurrentUser('userId') userId: string, @Body() dto: ImportFoodDto) {
+    return this.nutrition.scanFood(userId, dto.code);
   }
 
   /** Spec 050: a world catalogue product added to one's foods (or the food already made from it). */
@@ -218,6 +228,15 @@ export class NutritionController {
     return this.nutrition.createEntry(userId, dto);
   }
 
+  /** LP-426: a photographed plate, or an earlier meal again: all of its foods or none. */
+  @Post('entries/batch')
+  async logFoods(@CurrentUser('userId') userId: string, @Body() dto: LogFoodsDto) {
+    const logged = await this.nutrition.logFoods(userId, dto);
+    if (dto.scan) await this.scans.loggedWithMeals(userId, dto.scan.id, dto.scan.items, logged.entries.map((entry) => entry.id));
+    return logged;
+  }
+
+  /** As the app did before LP-427, for the versions still installed. */
   @Post('entries/repeat')
   repeatMeal(
     @CurrentUser('userId') userId: string,

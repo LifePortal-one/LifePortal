@@ -25,6 +25,7 @@ import type {
   NutritionOverview,
   NutritionTargets,
   PlanRuleMetric,
+  RecentMeal,
   SavedMeal,
   SlotTotals,
   TargetFigure,
@@ -87,6 +88,7 @@ import {
   discardFoodWrite,
   foodWrites,
   isUnsaved,
+  foodsOf,
   useFoodOffline,
   useNutritionDay,
   useRefusedFood,
@@ -1132,15 +1134,14 @@ function RepeatPanel({
 
   if (meals.length === 0 && overview.savedMeals.length === 0) return null;
 
-  const repeat = (sourceDay: string, slot: MealSlot) =>
-    void run(async () =>
-      api.post('/nutrition/entries/repeat', {
-        sourceDay,
-        sourceSlot: slot,
-        day,
-        slot,
-      }),
-    );
+  // LP-427: like any meal it shows at once, works offline and is never logged twice by a retry. Only
+  // a meal this device cannot rebuild is asked of the server.
+  const repeat = (meal: RecentMeal) => {
+    const foods = foodsOf(meal, overview.foods);
+    const { day: sourceDay, slot } = meal;
+    if (foods) void run(() => foodWrites.logFoods(foods, { day, slot, label: `${SLOT_LABELS[slot]} again` }), { revalidate: false });
+    else void run(() => api.post('/nutrition/entries/repeat', { sourceDay, sourceSlot: slot, day, slot }));
+  };
 
   const logMeal = (meal: SavedMeal) => setLogging(meal);
 
@@ -1196,7 +1197,7 @@ function RepeatPanel({
               <button
                 type="button"
                 className="btn-ghost shrink-0"
-                onClick={() => repeat(meal.day, meal.slot)}
+                onClick={() => repeat(meal)}
                 disabled={pending}
               >
                 Repeat

@@ -23,12 +23,13 @@ import {
   Optional,
 } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { assertFreeId, withId } from '../common/client-id';
+import { withId } from '../common/client-id';
 import { plainRow } from '../common/mongoose';
 import { assertBase, atVersion, BUMP, rowDeleted, staleEdit, versionOf } from '../common/row-version';
 import { isValidObjectId, Model, Types } from 'mongoose';
 import type {
   BarcodeLookupResponse,
+  BarcodeScanResponse,
   CheatDayInfo,
   CheatMealView,
   DayTotals,
@@ -36,6 +37,7 @@ import type {
   FoodLookupResponse,
   FoodLookupResult,
   FoodWithUsage,
+  LoggedFoods,
   MealEntry as MealEntryDto,
   NutritionDay,
   NutritionLibrary,
@@ -46,6 +48,7 @@ import type {
   PublicFood,
   PublicFoodsResponse,
   RecentMeal,
+  RecentMealItem,
   SavedMeal as SavedMealDto,
   SavedMealComponentView,
   WeekBalance,
@@ -85,7 +88,7 @@ import {
 } from '@life-portal/shared-domain';
 import { BrandsService } from './brands';
 import { OpenFoodFactsProvider } from './openfoodfacts.provider';
-import { WorldFoodsService, displayName } from './world-foods';
+import { WorldFoodsService, displayName, type WorldFoodRecord } from './world-foods';
 import {
   CheatMeal,
   Food,
@@ -101,7 +104,9 @@ import type {
   CreateEntryDto,
   CreateFoodDto,
   CreateSavedMealDto,
+  LogFoodsDto,
   LogSavedMealDto,
+  NewFoodDto,
   RepeatMealDto,
   SaveSlotAsMealDto,
   UpdateCheatMealDto,
@@ -145,7 +150,20 @@ const DEFAULT_PROFILE = {
 /** LP-379: the driver's first answer is 101 rows; with this a long list is one round trip, not two. */
 const READ_BATCH = 1000;
 
+const foodGone = () =>
+  new NotFoundException({
+    code: 'FOOD_GONE',
+    message: 'This food no longer exists, so the meal could not be saved. Log it again with another food, or discard it.',
+  });
+
+const idTaken = () => new ConflictException({ code: 'ID_TAKEN', message: 'That id is already in use. Try again.' });
+
 const isDuplicateKey = (error: unknown) => (error as { code?: number } | null)?.code === 11000;
+
+/** A create with an id the device chose that some row, whoever's, already has (LP-403: the index says so). */
+const refuseTakenId = (error: unknown): never => {
+  throw isDuplicateKey(error) ? idTaken() : error;
+};
 
 /** A recipe's written lines: trimmed, empty ones dropped. */
 const cleanLines = (lines?: string[]) => (lines ?? []).map((line) => line.trim()).filter(Boolean);
@@ -331,13 +349,14 @@ export class NutritionService {
   /** Answered from the `{userId, foodId, day}` index alone: no entry is loaded. */
   private async readUsageByFood(
     userId: string,
+    foodId?: string,
   ): Promise<Map<string, { lastUsedDay: string; useCount: number }>> {
     const rows = await this.entries.aggregate<{
       _id: string;
       lastUsedDay: string;
       useCount: number;
     }>([
-      { $match: { userId } },
+      { $match: { userId, ...(foodId ? { foodId } : {}) } },
       {
         $group: {
           _id: '$foodId',
@@ -363,11 +382,7 @@ export class NutritionService {
     this.warnOnImplausibleFacts(dto.name, facts);
 
     // Use user's default visibility if not specified
-    let visibility = dto.visibility;
-    if (!visibility) {
-      const profile = await this.profile(userId);
-      visibility = profile.defaultFoodVisibility;
-    }
+    const visibility = dto.visibility ?? (await this.profile(userId)).defaultFoodVisibility;
 
     const created = await this.foods.create({
       userId,
@@ -517,13 +532,7 @@ export class NutritionService {
   }
 
   private async findFood(userId: string, id: string, purpose?: 'log') {
-    const gone = () =>
-      purpose === 'log'
-        ? new NotFoundException({
-            code: 'FOOD_GONE',
-            message: 'This food no longer exists, so the meal could not be saved. Log it again with another food, or discard it.',
-          })
-        : new NotFoundException(`Food ${id} not found`);
+    const gone = () => (purpose === 'log' ? foodGone() : new NotFoundException(`Food ${id} not found`));
     if (!isValidObjectId(id)) throw gone();
     const found = await this.foods.findOne({ userId, _id: id });
     if (!found) throw gone();
@@ -541,12 +550,25 @@ export class NutritionService {
     return this.world ? this.world.byBarcode(code) : this.lookup.byBarcode(code);
   }
 
+  private async scanBarcode(code: string): Promise<{ answer: BarcodeLookupResponse; row?: WorldFoodRecord }> {
+    return this.world ? this.world.scan(code) : { answer: await this.lookup.byBarcode(code) };
+  }
+
+  /**
+   * LP-427: a packet held to the camera, looked up and added to the person's foods in one request,
+   * so its sheet can open. Without a `food` the answer says what is missing, as the lookup does.
+   */
+  async scanFood(userId: string, code: string): Promise<BarcodeScanResponse> {
+    const { answer, row } = await this.scanBarcode(code);
+    return row ? { ...answer, food: await this.addWorldFood(userId, row) } : answer;
+  }
+
   /**
    * Imports a product by its barcode as the owner's own food row. From then on it is theirs and
    * editable — the import is a starting point, not a live link to somebody else's database.
    */
   async importFood(userId: string, code: string): Promise<FoodDto> {
-    const found = await this.barcodeLookup(code);
+    const { answer: found, row } = await this.scanBarcode(code);
     if (!found.result) {
       throw new BadRequestException(
         found.reason ??
@@ -559,7 +581,7 @@ export class NutritionService {
         `"${result.name}" has no calorie figure in Open Food Facts, so it cannot be imported as-is. Add it by hand from the packet.`,
       );
     }
-    if (result.worldId && this.world) return this.addWorldFood(userId, result.worldId);
+    if (row) return this.addWorldFood(userId, row);
     return foodJson(await this.createFromLookup(userId, result, 'off'));
   }
 
@@ -568,9 +590,9 @@ export class NutritionService {
    * with the food already made from it (unless that was deleted), so a second tap in search
    * never makes a duplicate.
    */
-  async addWorldFood(userId: string, worldId: string): Promise<FoodWithUsage> {
+  async addWorldFood(userId: string, product: string | WorldFoodRecord): Promise<FoodWithUsage> {
     if (!this.world) throw new NotFoundException('The food catalogue is not available.');
-    const row = await this.world.get(worldId);
+    const row = typeof product === 'string' ? await this.world.get(product) : product;
     const source = row.source === 'usda' ? 'usda' : 'openfoodfacts';
     const existing = await this.foods.findOne({ userId, source, sourceRef: row.ref, archived: false });
     // LP-224: numbers no food can have are never copied into someone's foods.
@@ -579,7 +601,7 @@ export class NutritionService {
     }
     const doc = existing ?? (await this.createFromLookup(userId, { ...row, name: displayName(row), brand: cleanBrand(row.brand), code: row.ref } as unknown as FoodLookupResult, row.source));
     if (!existing) {
-      await this.world.used(worldId);
+      await this.world.used(String(row._id));
       // The product's photo becomes the food's own copy, deleted with it like any food photo.
       if (row.image) {
         try {
@@ -593,7 +615,8 @@ export class NutritionService {
       }
     }
     const food = await this.withImage(foodJson(doc), doc.image);
-    const used = (await this.usageByFood(userId)).get(food.id);
+    // A food made just now was never eaten.
+    const used = existing ? (await this.readUsageByFood(userId, food.id)).get(food.id) : undefined;
     const withUsage: FoodWithUsage = { ...food, perServing: perServingTotals(food), useCount: used?.useCount ?? 0 };
     if (used?.lastUsedDay) withUsage.lastUsedDay = used.lastUsedDay;
     return withUsage;
@@ -1330,7 +1353,6 @@ export class NutritionService {
     const amount = this.resolveAmount(dto, food.servingSize);
     // Spec 029: a meal logged offline arrives with the id the device gave it. The facts are
     // still snapshotted here, from the food as it is now, never taken from the request.
-    await assertFreeId(this.entries, dto.id);
     const created = await this.entries.create({
       ...withId(dto.id),
       userId,
@@ -1342,8 +1364,101 @@ export class NutritionService {
       facts: snapshotFacts(food),
       note: dto.note,
       ...(origin ? { planEntryId: origin.planEntryId, ...(origin.savedMealId ? { savedMealId: origin.savedMealId } : {}), ...(origin.mealLogId ? { mealLogId: origin.mealLogId } : {}) } : {}),
-    } as never);
+    } as never).catch(refuseTakenId);
     return this.serializeEntry(created);
+  }
+
+  /**
+   * LP-426: several foods eaten together, saved as one: a plate read from a photo, an earlier meal
+   * repeated. Every food is found or made first and the meals are written in one go at the end, so
+   * a refusal leaves no half a plate. Sent again it changes nothing: the ids of the meals and of
+   * the new foods are the device's, and those already saved are answered as they are.
+   *
+   * The facts are the food's as it is now, as for any meal; a repeated meal whose food has been
+   * deleted keeps that meal's own (`repeats`).
+   */
+  async logFoods(userId: string, dto: LogFoodsDto): Promise<LoggedFoods> {
+    const day = toDay(dto.day);
+    for (const item of dto.items)
+      if (item.worldId ? item.foodId || item.food : !item.foodId)
+        throw new BadRequestException('Each food is one of your own, one from the database or a new one.');
+
+    const known = new Map(
+      (await this.foods.find({ userId, _id: { $in: dto.items.flatMap((item) => item.foodId ?? []) } })).map((row) => [String(row._id), foodJson(row)]),
+    );
+    const gone = dto.items.filter((item) => item.foodId && !item.food && !known.has(item.foodId));
+    const earlier = new Map(
+      gone.some((item) => item.repeats)
+        ? (await this.entries.find({ userId, _id: { $in: gone.flatMap((item) => item.repeats ?? []) } })).map((row) => [String(row._id), row] as const)
+        : [],
+    );
+    if (gone.some((item) => earlier.get(item.repeats ?? '')?.foodId !== item.foodId)) throw foodGone();
+
+    const worldIds = [...new Set(dto.items.flatMap((item) => item.worldId ?? []))];
+    const fromWorld = new Map(await Promise.all(worldIds.map(async (id) => [id, await this.addWorldFood(userId, id)] as const)));
+    const made = await this.makeFoods(userId, new Map(dto.items.flatMap((item) => (item.food && !known.has(item.foodId!) ? [[item.foodId!, item.food] as const] : []))));
+
+    const newFoods = [...new Set(dto.items.flatMap((item) => (item.food ? (known.get(item.foodId!) ?? made.get(item.foodId!) ?? []) : [])))];
+
+    const rows = dto.items.map((item) => {
+      const food = item.worldId ? fromWorld.get(item.worldId) : (known.get(item.foodId!) ?? made.get(item.foodId!));
+      const before = food ? undefined : earlier.get(item.repeats!);
+      return {
+        ...withId(item.id),
+        userId,
+        day,
+        slot: dto.slot,
+        foodId: food?.id ?? item.foodId,
+        amount: item.amount,
+        unit: food?.unit ?? before?.unit,
+        facts: food ? snapshotFacts(food) : before?.facts,
+        note: item.note,
+      };
+    });
+    const entries = await this.entries.insertMany(rows as never, { ordered: false }).catch(async (error: unknown) => {
+      if (!isDuplicateKey(error)) throw error;
+      // Sent before and the answer was lost: the others went in just now, these are already here.
+      const saved = await this.entries.find({ userId, _id: { $in: dto.items.map((item) => item.id) } });
+      const byId = new Map(saved.map((row) => [String(row._id), row]));
+      return dto.items.map((item) => {
+        const row = byId.get(item.id.toLowerCase());
+        if (!row) throw idTaken();
+        return row;
+      });
+    });
+    return {
+      entries: entries.map((row) => this.serializeEntry(row)),
+      foods: [...fromWorld.values(), ...newFoods.map((food) => ({ ...food, perServing: perServingTotals(food), useCount: 0 }))],
+    };
+  }
+
+  /** New foods with the ids the device chose, written together. */
+  private async makeFoods(userId: string, wanted: ReadonlyMap<string, NewFoodDto>): Promise<Map<string, FoodDto>> {
+    if (!wanted.size) return new Map();
+    const { defaultFoodVisibility } = await this.profile(userId);
+    const rows: Record<string, unknown>[] = [];
+    // One after another: two foods of one new brand must not make that brand twice.
+    for (const [id, food] of wanted) {
+      const facts = factsFromInput(food as CreateFoodDto, 'per_100', food.servingSize);
+      this.warnOnImplausibleFacts(food.name, facts);
+      rows.push({
+        ...withId(id),
+        userId,
+        name: food.name,
+        brand: food.brand ? await this.brandFor(userId, food.brand) : undefined,
+        unit: food.unit,
+        servingSize: food.servingSize,
+        entryMode: 'per_100',
+        favourite: false,
+        source: 'manual',
+        archived: false,
+        notes: food.notes,
+        visibility: defaultFoodVisibility,
+        ...facts,
+      });
+    }
+    const created = (await this.foods.insertMany(rows as never).catch(refuseTakenId)) as unknown as { _id: unknown; toJSON(): unknown }[];
+    return new Map(created.map((row) => [String(row._id), foodJson(row)]));
   }
 
   /**
@@ -1481,42 +1596,45 @@ export class NutritionService {
       foods ?? this.foodsById(userId),
     ]);
 
-    return rows.map((row) => {
-      const plain = plainRow<SavedMealDto>(row, { components: [], archived: false } as Partial<SavedMealDto>) as unknown as Omit<
-        SavedMealDto,
-        'components' | 'totals' | 'loggable'
-      > & { components: { foodId: string; amount: number }[] };
+    return rows.map((row) => this.savedMealView(row, byId));
+  }
 
-      const components: SavedMealComponentView[] = plain.components.map(
-        (component) => {
-          const food = byId.get(component.foodId);
-          if (!food || food.archived) {
-            return {
-              ...component,
-              missing: true,
-              ...(food ? { name: food.name } : {}),
-            };
-          }
+  /** A recipe with each food's name and numbers, as it is now. */
+  private savedMealView(row: unknown, byId: ReadonlyMap<string, FoodDto>): SavedMealDto {
+    const plain = plainRow<SavedMealDto>(row, { components: [], archived: false } as Partial<SavedMealDto>) as unknown as Omit<
+      SavedMealDto,
+      'components' | 'totals' | 'loggable'
+    > & { components: { foodId: string; amount: number }[] };
+
+    const components: SavedMealComponentView[] = plain.components.map(
+      (component) => {
+        const food = byId.get(component.foodId);
+        if (!food || food.archived) {
           return {
             ...component,
-            name: food.name,
-            brand: food.brand,
-            unit: food.unit,
-            totals: entryTotals(component.amount, food),
-            missing: false,
+            missing: true,
+            ...(food ? { name: food.name } : {}),
           };
-        },
-      );
+        }
+        return {
+          ...component,
+          name: food.name,
+          brand: food.brand,
+          unit: food.unit,
+          totals: entryTotals(component.amount, food),
+          missing: false,
+        };
+      },
+    );
 
-      return {
-        ...plain,
-        components,
-        totals: sumTotals(
-          components.filter((c) => c.totals).map((c) => c.totals as never),
-        ),
-        loggable: components.length > 0 && components.every((c) => !c.missing),
-      };
-    });
+    return {
+      ...plain,
+      components,
+      totals: sumTotals(
+        components.filter((c) => c.totals).map((c) => c.totals as never),
+      ),
+      loggable: components.length > 0 && components.every((c) => !c.missing),
+    };
   }
 
   async createSavedMeal(
@@ -1617,21 +1735,12 @@ export class NutritionService {
     id: string,
     dto: LogSavedMealDto,
   ): Promise<MealEntryDto[]> {
-    const meal = await this.oneSavedMeal(userId, id);
+    const { meal, foods: byId } = await this.savedMealWithFoods(userId, id);
     if (!meal.loggable) {
       throw new BadRequestException(
         `"${meal.name}" refers to a food that has been deleted or archived. Fix the meal before logging it.`,
       );
     }
-    const foods = await this.foods.find({
-      userId,
-      _id: {
-        $in: meal.components.map((c) => c.foodId).filter(isValidObjectId),
-      },
-    });
-    const byId = new Map(
-      foods.map((row) => [String(row._id), foodJson(row)]),
-    );
     // Spec 029: logged offline, each component arrives with the id the device gave it.
     if (dto.ids && dto.ids.length !== meal.components.length) {
       throw new ConflictException({
@@ -1639,7 +1748,6 @@ export class NutritionService {
         message: `"${meal.name}" was changed since it was logged on this device. Log it again.`,
       });
     }
-    for (const entryId of dto.ids ?? []) await assertFreeId(this.entries, entryId);
     // Spec 044: some servings of the recipe, every food scaled alike, grouped by one id.
     const servings = dto.servings ?? 1;
     const problem = servingsProblem(servings);
@@ -1664,7 +1772,7 @@ export class NutritionService {
           mealServings: servings,
         };
       }) as never,
-    );
+    ).catch(refuseTakenId);
     return created.map((row) => this.serializeEntry(row));
   }
 
@@ -1672,10 +1780,16 @@ export class NutritionService {
     userId: string,
     id: string,
   ): Promise<SavedMealDto> {
-    const all = await this.listSavedMeals(userId);
-    const found = all.find((meal) => meal.id === id);
-    if (!found) throw new NotFoundException(`Saved meal ${id} not found`);
-    return found;
+    return (await this.savedMealWithFoods(userId, id)).meal;
+  }
+
+  /** LP-427: one recipe and the foods it is made of, without reading the other recipes or foods. */
+  private async savedMealWithFoods(userId: string, id: string): Promise<{ meal: SavedMealDto; foods: ReadonlyMap<string, FoodDto> }> {
+    const row = isValidObjectId(id) ? await this.savedMeals.findOne({ userId, _id: id, archived: false }).lean() : null;
+    if (!row) throw new NotFoundException(`Saved meal ${id} not found`);
+    const ids = row.components.map((component) => component.foodId).filter(isValidObjectId);
+    const foods = new Map((ids.length ? await this.foods.find({ userId, _id: { $in: ids } }) : []).map((food) => [String(food._id), foodJson(food)]));
+    return { meal: this.savedMealView(row, foods), foods };
   }
 
   private async assertFoodsExist(
@@ -1864,13 +1978,20 @@ export class NutritionService {
   }
 
   /** The last few logged meals, newest first, for one-tap repeating. */
-  private recentMeals(entries: MealEntryDto[]): RecentMeal[] {
+  private recentMeals(entries: MealEntryDto[], foods: ReadonlyMap<string, FoodDto>): RecentMeal[] {
+    const item = ({ id, foodId, amount, unit, note, facts }: MealEntryDto): RecentMealItem => {
+      const food = foods.get(foodId);
+      // The device has the facts of the foods it lists; of any other it is told what a repeat gets.
+      const own = food && !food.archived ? undefined : food ? snapshotFacts(food) : facts;
+      return { entryId: id, foodId, amount, unit: food?.unit ?? unit, ...(note ? { note } : {}), ...(own ? { facts: own } : {}) };
+    };
     const groups = new Map<string, RecentMeal>();
     for (const entry of entries) {
       const key = `${entry.day}:${entry.slot}`;
       const existing = groups.get(key);
       if (existing) {
         existing.entryIds.push(entry.id);
+        existing.items?.push(item(entry));
         existing.totals = sumTotals([existing.totals, entry.totals]);
         existing.label = `${existing.entryIds.length} items`;
       } else {
@@ -1879,6 +2000,7 @@ export class NutritionService {
           slot: entry.slot,
           label: entry.facts.name,
           entryIds: [entry.id],
+          items: [item(entry)],
           totals: entry.totals,
         });
       }
@@ -1932,7 +2054,7 @@ export class NutritionService {
       week: balance(targets),
       cheat: await this.cheatInfo(userId, today, balance(todays)),
       ...lists,
-      recentMeals: this.recentMeals(recent),
+      recentMeals: this.recentMeals(recent, byId),
       suggestions: mealSuggestions({ entries: history, foods: [...byId.values()], day: viewed }),
       foodLookup: this.lookup.status,
       hasPublicFoodsToImport: hasPublicFoods,

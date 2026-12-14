@@ -243,3 +243,40 @@ test('a meal photo matched to your food shows servings beside grams, either one 
   const entries = await call<{ foodId: string; amount: number }[]>(ana, 'GET', `/nutrition/entries?from=${from}&to=${today()}`);
   expect(entries).toEqual([expect.objectContaining({ foodId: food.id, amount: 400 })]);
 });
+
+test('LP-426: a plate whose answer is lost is logged once, whole, and shows at once', async ({ page }) => {
+  const ana = await account('Ana');
+  const mark = randomUUID().slice(0, 6);
+  const item = (name: string) => ({ name: `${name} ${mark}`, searchTerm: name, amount: 100, unit: 'g', confidence: 0.8, per100: { energyKcal: 111, proteinMg: 2000, carbMg: 9000, fatMg: 300 }, match: { kind: 'estimate' } });
+  await cameraShowing(page, null);
+  await page.route('**/api/nutrition/meal-guess', (route) =>
+    route.fulfill({
+      json:
+        route.request().method() === 'GET'
+          ? { enabled: true, model: 'claude-haiku-5-5', provider: 'anthropic', remainingToday: 30 }
+          : { model: 'claude-haiku-5-5', basis: 'Estimated by AI from your photo.', items: ['Rice', 'Beans', 'Salad', 'Egg'].map(item), unsureBelow: 0.5 },
+    }),
+  );
+  // The server saves the plate, and the phone never hears of it: once.
+  let sent = 0;
+  await page.route('**/api/nutrition/entries/batch', async (route) => {
+    sent += 1;
+    if (sent > 1) return route.fallback();
+    await route.fetch();
+    return route.abort();
+  });
+  await signIn(page, ana);
+  await page.goto('/log');
+  await page.getByRole('button', { name: 'Take a photo of your meal' }).click();
+  await page.getByRole('dialog', { name: 'Meal photo' }).getByRole('button', { name: 'Read it' }).click();
+  await page.getByRole('dialog', { name: 'Your meal, as the AI saw it' }).getByRole('button', { name: 'Log 4 foods' }).click();
+  await expect(page.getByText('Logged 4 foods. Scan the next one.')).toBeVisible();
+  await expect.poll(() => sent, { timeout: 60_000 }).toBeGreaterThan(1);
+  const from = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  const meals = () => call<{ facts: { name: string } }[]>(ana, 'GET', `/nutrition/entries?from=${from}&to=${today()}`);
+  await page.waitForTimeout(2500);
+  expect((await meals()).map((row) => row.facts.name).sort()).toEqual(['Beans', 'Egg', 'Rice', 'Salad'].map((name) => `${name} ${mark}`));
+  expect((await call<{ name: string }[]>(ana, 'GET', '/nutrition/foods')).length).toBe(4);
+  await page.goto('/nutrition');
+  await expect(page.getByText('444').filter({ visible: true }).first()).toBeVisible();
+});

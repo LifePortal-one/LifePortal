@@ -1,6 +1,6 @@
-import type { NutritionDay, NutritionLibrary } from '@life-portal/shared-types';
+import type { FoodWithUsage, NutritionDay, NutritionLibrary } from '@life-portal/shared-types';
 import { mutate } from './mutate';
-import { withFoodAnswer, withLibraryWrite, type NutritionWriteMeta } from './offline/nutrition-overlay';
+import { savedFoodsOf, withFoodAnswer, withFoods, withLibraryWrite, type NutritionWriteMeta } from './offline/nutrition-overlay';
 import { keepAnswer } from './offline/reads';
 import { refetchSoon } from './refetch-soon';
 
@@ -32,9 +32,19 @@ async function put<T>(matches: (key: string) => boolean, change: (held: T, key: 
   }
 }
 
+/** The other lists of foods and brands, where one is on screen. The library has been given its food. */
+const refetchFoodLists = () => refetchSoon('food-lists', (key) => /^\/nutrition\/(foods|brands)/.test(key));
+
+/** LP-427: a food just added from the database, put in the person's foods without reading them all again. */
+export async function afterFoodAdded(food: FoodWithUsage): Promise<void> {
+  await put<NutritionLibrary>((key) => key === LIBRARY_KEY, (library) => withFoods(library, [food]));
+  refetchFoodLists();
+}
+
 export async function afterFoodWrite(meta: NutritionWriteMeta, result: unknown): Promise<void> {
   await put<NutritionDay>(isDay, (day) => withFoodAnswer(day, meta, result));
-  await put<NutritionLibrary>((key) => key === LIBRARY_KEY, (library) => withLibraryWrite(library, meta));
+  await put<NutritionLibrary>((key) => key === LIBRARY_KEY, (library) => withLibraryWrite(library, meta, result));
+  if (savedFoodsOf(result).length) refetchFoodLists();
   if (meta.op === 'weighin.put' || meta.op === 'weighin.remove')
     // The targets, and everything worked out from them, follow the weight.
     refetchSoon('food-weight', (key) => /^\/nutrition\/(profile|weigh-ins|summary|library)/.test(key));

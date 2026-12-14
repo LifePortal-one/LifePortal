@@ -5,7 +5,7 @@ import { BadgeCheck, ChevronDown, Globe2, Plus, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import type { FoodLookupResponse, FoodLookupResult, FoodWithUsage } from '@life-portal/shared-types';
 import { api, NetworkError } from '../lib/api';
-import { revalidate } from '../lib/hooks';
+import { afterFoodAdded } from '../lib/nutrition-after-write';
 import { mgToG } from '@life-portal/shared-domain';
 import { MACRO_TEXT } from '../lib/macro-colors';
 import { brandKey, foodWords, matchesAll, queryTerms } from '@life-portal/shared-domain';
@@ -70,7 +70,7 @@ export function FoodCombobox({
     setAddError(null);
     try {
       const food = await api.post<FoodWithUsage>(`/nutrition/foods/world/${result.worldId}`);
-      void revalidate('/nutrition');
+      void afterFoodAdded(food);
       choose(food);
     } catch (caught) {
       setAddError(caught instanceof NetworkError ? 'Adding a food from the world database needs a connection.' : caught instanceof Error ? caught.message : 'It could not be added.');

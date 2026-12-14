@@ -289,3 +289,48 @@ test('LP-422: the weight trend explains its measured rate without calling it an 
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '02-weight-trend-explained-dark');
 });
+
+test('LP-427: Repeat shows the meal at once, without a connection too, and saves it once', async ({ page }) => {
+  const ana = await account('Ana');
+  const food = await call<{ id: string }>(ana, 'POST', '/nutrition/foods', { name: 'E2E porridge', unit: 'g', servingSize: 100, entryMode: 'per_100', energyKcal: 137, proteinMg: 5000, carbMg: 20_000, fatMg: 2000 });
+  const earlier = new Date(Date.now() - 2 * 86_400_000).toISOString().slice(0, 10);
+  await call(ana, 'POST', '/nutrition/entries', { day: earlier, slot: 'breakfast', foodId: food.id, amount: 100 });
+  await signIn(page, ana);
+  await page.goto('/nutrition');
+  const repeat = page.getByRole('button', { name: 'Repeat' }).filter({ visible: true }).first();
+  await expect(repeat).toBeVisible();
+  await page.waitForTimeout(1500);
+  await page.context().setOffline(true);
+  await repeat.click();
+  // The meal is under Breakfast before any server has heard of it.
+  await expect(page.getByText('E2E porridge').filter({ visible: true }).first()).toBeVisible();
+  await snap(page, '02-repeat-offline');
+  const saved = page.waitForResponse((response) => response.url().endsWith('/nutrition/entries/batch') && response.ok(), { timeout: 60_000 });
+  await page.context().setOffline(false);
+  await saved;
+  await page.waitForTimeout(2500);
+  const rows = await call<{ day: string; slot: string; facts: { name: string } }[]>(ana, 'GET', `/nutrition/entries?from=${earlier}&to=${today()}`);
+  expect(rows.map((row) => [row.slot, row.facts.name])).toEqual([['breakfast', 'E2E porridge'], ['breakfast', 'E2E porridge']]);
+});
+
+test('LP-427: the log sheet uses the day behind it, and reads another day when one is chosen', async ({ page }) => {
+  const ana = await account('Ana');
+  await call(ana, 'POST', '/nutrition/foods', { name: 'E2E porridge', unit: 'g', servingSize: 100, entryMode: 'per_100', energyKcal: 137, proteinMg: 5000, carbMg: 20_000, fatMg: 2000 });
+  await signIn(page, ana);
+  await page.goto('/nutrition');
+  const log = page.getByRole('button', { name: 'Log food' }).filter({ visible: true }).first();
+  await expect(log).toBeVisible();
+  await page.waitForTimeout(3000);
+  const days: string[] = [];
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.pathname === '/api/nutrition') days.push(url.searchParams.get('day') ?? '');
+  });
+  await log.click();
+  const sheet = page.getByRole('dialog').first();
+  await expect(sheet.getByRole('combobox', { name: 'Search foods' })).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(days).toEqual([]);
+  await sheet.getByRole('button', { name: 'Day before' }).click();
+  await expect.poll(() => days.length).toBe(1);
+});

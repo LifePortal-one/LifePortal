@@ -141,11 +141,27 @@ export class MealScansService {
 
   /** What was logged from a scan: by item position, with the diary rows it became. */
   async logged(userId: string, scanId: string, items: number[], entryIds: string[]): Promise<MealScan> {
+    await this.markLogged(userId, scanId, items, entryIds);
+    return this.view((await this.scans.findById(scanId).lean())!);
+  }
+
+  /**
+   * LP-426: the same for a plate logged with its scan named in the request. Never throws: the
+   * meals are saved, and a scan deleted meanwhile is no reason to refuse them.
+   */
+  async loggedWithMeals(userId: string, scanId: string, items: number[], entryIds: string[]): Promise<void> {
+    try {
+      await this.markLogged(userId, scanId, items, entryIds);
+    } catch (error) {
+      this.logger.warn(`A scan could not be marked as logged: ${(error as Error).message}`);
+    }
+  }
+
+  private async markLogged(userId: string, scanId: string, items: number[], entryIds: string[]): Promise<void> {
     const row = await this.own(userId, scanId);
     const set: Record<string, unknown> = { status: 'logged', entryIds: entryIds.slice(0, 50) };
     for (const index of items) if (Number.isInteger(index) && index >= 0 && index < row.items.length) set[`items.${index}.logged`] = true;
     await this.scans.updateOne({ _id: scanId, userId }, { $set: set });
-    return this.view((await this.scans.findById(scanId).lean())!);
   }
 
   async list(userId: string, options: { before?: string; day?: string; ids?: string[] } = {}): Promise<MealScansPage> {

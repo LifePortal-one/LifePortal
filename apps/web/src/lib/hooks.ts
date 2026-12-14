@@ -14,6 +14,15 @@ import { waitForOfflineCache } from './offline/runtime';
 import { isDeviceCopy } from './offline/device-copies';
 import { isFresh, noteAnswer } from './fresh-for';
 
+export type ApiOptions<T> = SWRConfiguration<T> & {
+  onReturn?: OnReturn;
+  /**
+   * LP-427: for a sheet opened over a screen: what that screen is showing is used as it is, and only
+   * something else (another day) is read. The screen behind keeps it up to date for both.
+   */
+  asShown?: boolean;
+};
+
 /**
  * SWR bound to the API client.
  *
@@ -21,8 +30,8 @@ import { isFresh, noteAnswer } from './fresh-for';
  * behind their back, and refetching everything on every tab switch would burn the Finnhub
  * rate limit for no benefit.
  */
-export function useApi<T>(path: string | null, options?: SWRConfiguration<T> & { onReturn?: OnReturn }) {
-  const { onReturn, ...config } = options ?? {};
+export function useApi<T>(path: string | null, options?: ApiOptions<T>) {
+  const { onReturn, asShown, ...config } = options ?? {};
   // Which tab reads it, so pull-to-refresh leaves the tabs out of sight alone.
   const scope = useContext(RefreshScope);
   useEffect(() => (path ? registerRefreshKey(scope, path, onReturn) : undefined), [scope, path, onReturn]);
@@ -41,7 +50,7 @@ export function useApi<T>(path: string | null, options?: SWRConfiguration<T> & {
     // was answering five tabs' polling at once). It reads again when it opens (`tab-host.tsx`).
     // So for a hidden tab: no timers and no focus reads, and no second read of what is known.
     isVisible: () => isRefreshScopeActive(scope) && document.visibilityState !== 'hidden',
-    revalidateIfStale: isRefreshScopeActive(scope) && (config.revalidateIfStale ?? true) && !(path && isFresh(path)),
+    revalidateIfStale: isRefreshScopeActive(scope) && (config.revalidateIfStale ?? true) && !(path && (isFresh(path) || (asShown && readOnScreen(path)))),
     // LP-364: SWR asks only the component that read a key first to read it again, and that one may
     // be in a hidden tab while the screen in front shows the same thing: a like on a post opened
     // from Home never showed. So it answers when the key is on screen anywhere. SWR calls this on

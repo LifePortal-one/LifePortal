@@ -406,7 +406,7 @@ Writes kept by the outbox (`enqueueWrite`) are in `lib/*-offline.ts`.
 | GET | `/follows/suggested?all=1 or /follows/suggested` | on mount | `components/follow.tsx:183` |
 | GET | `/nutrition/meal-guess` | on mount | `components/food-camera.tsx:76` |
 | GET | `/nutrition/foods/lookup/barcode/…` | once | `components/food-camera.tsx:166` |
-| POST | `/nutrition/foods/world/…` | on action | `components/food-camera.tsx:168` |
+| POST | `/nutrition/foods/scan` | on action | `components/food-camera.tsx` (LP-427) |
 | POST | `/nutrition/meal-guess` | on action | `components/food-camera.tsx:549` |
 | POST | `/nutrition/foods/world/…` | on action | `components/food-combobox.tsx:72` |
 | PATCH | `/nutrition/foods/…` | on action | `components/food-form.tsx:178` |
@@ -448,7 +448,7 @@ Writes kept by the outbox (`enqueueWrite`) are in `lib/*-offline.ts`.
 | POST | `/pages` | on action | `components/identity-switcher.tsx:356` |
 | GET | `/pages` | on mount | `components/identity-switcher.tsx:406` |
 | GET | `/pages` | once | `components/identity-switcher.tsx:479` |
-| POST | `/nutrition/foods/world/…` | on action | `components/meal-guess-review.tsx:82` |
+| POST | `/nutrition/entries/batch` | on action, outbox | `lib/nutrition-offline.ts` (LP-426) |
 | POST | `/nutrition/foods` | on action | `components/meal-guess-review.tsx:85` |
 | POST | `/nutrition/entries` | on action | `components/meal-guess-review.tsx:116` |
 | POST | `/nutrition/meal-guess/answer` | on action | `components/meal-guess-review.tsx:164` |

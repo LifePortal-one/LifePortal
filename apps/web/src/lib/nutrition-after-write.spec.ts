@@ -6,7 +6,7 @@ jest.mock('./mutate', () => ({ mutate: (...args: unknown[]) => mutate(...args) }
 const keepAnswer = jest.fn();
 jest.mock('./offline/reads', () => ({ keepAnswer: (...args: unknown[]) => keepAnswer(...args) }));
 
-import { afterFoodWrite } from './nutrition-after-write';
+import { afterFoodAdded, afterFoodWrite } from './nutrition-after-write';
 import type { LocalEntry } from './offline/nutrition-overlay';
 import { REFETCH_AFTER_MS } from './refetch-soon';
 
@@ -93,4 +93,27 @@ it('leaves a day not read yet alone', async () => {
   await afterFoodWrite({ op: 'entry.add', entry: local('a') }, undefined);
   expect(held[KEY]).toBeUndefined();
   expect(shown(YESTERDAY)).toEqual([]);
+});
+
+describe('foods logged together (LP-426)', () => {
+  const added = { id: 'new', name: 'Rice', archived: false, favourite: false, useCount: 0, createdAt: '3' } as FoodWithUsage;
+  const entries = [local('a'), { ...local('bb'), foodId: '' }];
+  const answer = { entries: [saved('a'), { ...saved('bb'), foodId: 'new' }], foods: [added] };
+
+  it('puts every meal and every new food on screen from the one answer', async () => {
+    await afterFoodWrite({ op: 'entry.batch', entries }, answer);
+    expect(shown(KEY).map((entry) => [entry.id, entry.foodId, entry.version])).toEqual([['a', 'f1', 1], ['bb', 'new', 1]]);
+    expect((held[LIBRARY] as NutritionLibrary).foods.map((food) => [food.id, food.useCount, food.lastUsedDay])).toEqual([['new', 1, DAY], ['f1', 2, DAY], ['f0', 1, '2026-12-10']]);
+    jest.advanceTimersByTime(REFETCH_AFTER_MS);
+    expect(reads).toEqual([[KEY, YESTERDAY, '/nutrition/brands', `/nutrition/meal-plans/following?today=${DAY}&day=${DAY}`, '/dashboard']]);
+  });
+
+  it('adds no food twice, and leaves the other lists alone when no food is new', async () => {
+    await afterFoodWrite({ op: 'entry.batch', entries: [local('a')] }, { entries: [saved('a')], foods: [] });
+    await afterFoodAdded(added);
+    await afterFoodAdded(added);
+    expect((held[LIBRARY] as NutritionLibrary).foods.map((food) => food.id)).toEqual(['f1', 'f0', 'new']);
+    jest.advanceTimersByTime(REFETCH_AFTER_MS);
+    expect(reads[0]).not.toContain(LIBRARY);
+  });
 });

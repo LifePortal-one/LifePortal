@@ -22,8 +22,9 @@ function fixture({ taken = false, food = true } = {}) {
   };
   const saved: unknown[] = [];
   const entries = {
-    exists: jest.fn().mockResolvedValue(taken ? { _id: 'x' } : null),
     create: jest.fn(async (doc: Record<string, unknown>) => {
+      // As the database's own index answers an id some row already has (LP-427).
+      if (taken) throw Object.assign(new Error('duplicate key'), { code: 11000 });
       saved.push(doc);
       return { toJSON: () => ({ id: String(doc['_id'] ?? 'server-id'), ...doc }) };
     }),
@@ -32,12 +33,14 @@ function fixture({ taken = false, food = true } = {}) {
       return docs.map((doc) => ({ toJSON: () => ({ id: String(doc['_id'] ?? 'server-id'), ...doc }) }));
     }),
   };
+  const recipe = { _id: 'a'.repeat(24), name: 'Breakfast bowl', components: [{ foodId, amount: 200 }, { foodId, amount: 50 }] };
+  const savedMeals = { findOne: jest.fn(() => ({ lean: async () => recipe })) };
   const service = new NutritionService(
     {} as never,
     {} as never,
     foods as never,
     entries as never,
-    {} as never,
+    savedMeals as never,
     {} as never,
     {} as never,
     {} as never,
@@ -72,7 +75,7 @@ describe('meals logged offline (spec 029)', () => {
     await expect(
       f.service.createEntry('u', { id: String(new Types.ObjectId()), day: '2026-11-14', slot: 'lunch', foodId: f.foodId, amount: 100 }),
     ).rejects.toMatchObject({ response: { code: 'ID_TAKEN' } });
-    expect(f.entries.create).not.toHaveBeenCalled();
+    expect(f.saved).toEqual([]);
   });
 
   it('says plainly when the food was deleted while the meal waited on the device', async () => {
@@ -86,17 +89,11 @@ describe('meals logged offline (spec 029)', () => {
 
   it('logs a saved meal with one device id per component, and refuses if the meal changed since', async () => {
     const f = fixture();
-    const meal = {
-      id: 'm1',
-      name: 'Breakfast bowl',
-      loggable: true,
-      components: [{ foodId: f.foodId, amount: 200 }, { foodId: f.foodId, amount: 50 }],
-    };
-    (f.service as unknown as { oneSavedMeal: () => Promise<unknown> }).oneSavedMeal = async () => meal;
+    const recipe = 'a'.repeat(24);
     const ids = [String(new Types.ObjectId()), String(new Types.ObjectId())];
-    const logged = await f.service.logSavedMeal('u', 'm1', { day: '2026-11-14', ids });
+    const logged = await f.service.logSavedMeal('u', recipe, { day: '2026-11-14', ids });
     expect(logged.map((entry) => entry.id)).toEqual(ids);
-    await expect(f.service.logSavedMeal('u', 'm1', { day: '2026-11-14', ids: [ids[0]] })).rejects.toBeInstanceOf(
+    await expect(f.service.logSavedMeal('u', recipe, { day: '2026-11-14', ids: [ids[0]] })).rejects.toBeInstanceOf(
       ConflictException,
     );
   });

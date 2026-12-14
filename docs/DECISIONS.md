@@ -4955,3 +4955,22 @@ records the server had just worked out. Now 8. Finishing went from 59 to 34.
   that says nothing, and it goes only to the person's own apps.
 - **The idempotency record stays** (two operations on every set): it is what keeps a set from being saved twice
   on a bad connection.
+
+## 2026-12-14: Foods eaten together are saved together (LP-426, LP-427)
+
+The photo review saved a plate one food at a time, and a failure in the middle was answered by pressing Log
+again, which began from the first food: four foods became seven meals. "Repeat" had a smaller form of the
+same fault, as a lost answer and a second tap would have logged the meal twice.
+
+- **One request for the plate, not a memory of what was already saved.** Remembering in the sheet would be
+  lost when it closed or the app was put away. With one write and ids chosen on the device, every retry is
+  the same plate.
+- **Through the outbox, like any meal.** The sheet closes at once, and a failure is the outbox's to retry. A
+  refusal shows on the Food page with its reason, as for other meals.
+- **No database transaction.** Foods are found or made first and the meals are one insert at the end. If the
+  server stops in between, new foods may be in the list without a meal until the write is sent again, which
+  uses them and makes no others.
+- **Sent again, meals already saved are answered, not refused.** A single meal with an id in use is still 409
+  `ID_TAKEN`, as is an id another person has.
+- **The log sheet trusts the screen behind it** instead of a time limit: what keeps that screen up to date
+  keeps the sheet up to date, and the two never show different totals.
