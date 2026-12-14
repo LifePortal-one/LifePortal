@@ -556,7 +556,9 @@ html {
  * the height free), never into the next column. With a mark in the row all four lines are a little
  * smaller, so the two fit side by side on most phones.
  */
-.home-widget .estimate-mark {
+/* LP-420: only the plain mark. Dialogs are `home-widget` too, and their mark is a button, which needs
+   a box of its own for the focus frame and the tap area. `:where` keeps the ring rule below stronger. */
+.home-widget :where(span).estimate-mark {
   line-height: 0;
 }
 /* LP-417: the Food page's rings too. */

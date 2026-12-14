@@ -17,6 +17,8 @@ User-visible changes. Newest first.
   plans, posts, and the target on a portal. One screen could say "3,600 kcal" and "3600" (LP-418).
 - Tap "est" beside a figure to see how it was worked out. It only showed when hovering with a mouse, so
   never on a phone (LP-419). On Home's cards a tap still opens the card.
+- "est" inside a dialog, such as a payment, is as easy to tap as on the pages, and a keyboard's focus frame
+  goes around the word instead of through it (LP-420).
 
 ## 2026-12-13: Workouts save and finish with less waiting
 

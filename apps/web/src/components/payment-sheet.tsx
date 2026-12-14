@@ -480,10 +480,13 @@ function Decomposition({
             className="flex items-baseline justify-between gap-3 px-3 py-2"
           >
             <div className="min-w-0">
-              <p className="truncate text-sm text-ink">
-                {allocation.label}
+              {/* The mark is outside the part that truncates, which would cut its tap area (LP-420). */}
+              <p className="flex items-baseline text-sm text-ink">
+                <span className="truncate">{allocation.label}</span>
                 {allocation.projected && (
-                  <EstimateMark basis="Proposed by the waterfall, not confirmed by you. It is recomputed every time this page loads." />
+                  <span className="shrink-0">
+                    <EstimateMark basis="Proposed by the waterfall, not confirmed by you. It is recomputed every time this page loads." />
+                  </span>
                 )}
               </p>
               <p className="text-[11px] text-ink-faint">
