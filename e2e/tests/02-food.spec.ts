@@ -337,6 +337,44 @@ test('LP-430: the panel of an earlier week offers no calories for the next cheat
   await snap(page, '02-food-past-week');
 });
 
+test('LP-431: another day keeps the strip and the place on the page while it is read', async ({ page }) => {
+  const me = await account('Day change');
+  const rice = await call<{ id: string }>(me, 'POST', '/nutrition/foods', food('E2E rice', 130, 3));
+  const soup = await call<{ id: string }>(me, 'POST', '/nutrition/foods', food('E2E soup', 60, 2));
+  await call(me, 'POST', '/nutrition/entries', { day: today(), slot: 'breakfast', foodId: rice.id, amount: 100 });
+  await call(me, 'POST', '/nutrition/entries', { day: daysAgo(8), slot: 'breakfast', foodId: soup.id, amount: 100 });
+  await signIn(page, me);
+  await page.goto('/nutrition');
+  const breakfast = page.locator('section', { has: page.getByRole('heading', { name: 'Breakfast' }) }).last();
+  await expect(breakfast.getByText('E2E rice').first()).toBeVisible();
+  // Every other day answers slowly, so what shows meanwhile can be looked at.
+  let slow = true;
+  await page.route(/\/api\/nutrition\?today=/, async (route) => {
+    while (slow) await new Promise((resolve) => setTimeout(resolve, 50));
+    await route.continue();
+  });
+  const scroller = () => page.evaluate(() => document.scrollingElement!.scrollTop);
+  for (let back = 1; back <= 8; back += 1) await page.getByRole('button', { name: 'Previous day' }).click();
+  // The strip is on the day tapped at once; the other day's meals are not under its date.
+  await expect(page.getByText('8 days ago', { exact: true })).toBeVisible();
+  const pressed = page.getByRole('group', { name: 'That week' }).locator('[aria-pressed="true"]');
+  await expect(pressed).toHaveCount(1);
+  await expect(pressed).not.toHaveAccessibleName(/nothing logged/);
+  await expect(page.getByText('Adding up the day…')).toBeVisible();
+  await expect(page.getByText('E2E rice').filter({ visible: true })).toHaveCount(0);
+  await snap(page, '02-food-day-waiting');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '02-food-day-waiting-dark');
+  await page.evaluate(() => window.scrollTo(0, 150));
+  await expect.poll(scroller).toBe(150);
+  slow = false;
+  await expect(breakfast.getByText('E2E soup').first()).toBeVisible();
+  await expect(page.getByText('Adding up the day…')).toHaveCount(0);
+  await expect(pressed).toHaveAccessibleName(/60 kcal/);
+  expect(await scroller()).toBe(150);
+  await snap(page, '02-food-day-waited');
+});
+
 test('LP-427: Repeat shows the meal at once, without a connection too, and saves it once', async ({ page }) => {
   const ana = await account('Ana');
   const food = await call<{ id: string }>(ana, 'POST', '/nutrition/foods', { name: 'E2E porridge', unit: 'g', servingSize: 100, entryMode: 'per_100', energyKcal: 137, proteinMg: 5000, carbMg: 20_000, fatMg: 2000 });

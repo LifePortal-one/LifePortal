@@ -22,6 +22,8 @@ User-visible changes. Newest first.
   its week panel, instead of staying on this week (LP-428).
 - The panel of an earlier week no longer offers its banked calories for your next cheat day, and no longer
   says "so far" about a week that is over (LP-430).
+- Going to another day keeps the week strip and your place on the page while that day loads. The whole page
+  disappeared for a moment and jumped to the top (LP-431).
 
 ## 2026-12-14: Home's Food card, small corrections
 
