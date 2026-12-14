@@ -231,19 +231,25 @@ export async function writeToHealth(userId: string): Promise<void> {
 }
 
 /**
- * Once per phone and account: a key for background weigh-ins (a scale's reading arrives while the
- * app is closed). The key can only send Health readings; Disconnect revokes it, sign-out deletes it.
+ * Once per phone, account and server address: a key for background weigh-ins (a scale's reading
+ * arrives while the app is closed). The key can only send Health readings; Disconnect revokes it,
+ * sign-out deletes it.
+ *
+ * LP-440: the phone keeps the address it was given, so what is remembered here is that address and
+ * not only that one was given. When the server moves, the next sync gives the phone the new one;
+ * what did not arrive meanwhile is in that sync, which reads Health since the last good one.
  */
 async function ensureBackgroundUpload(userId: string): Promise<void> {
+  const url = `${API_URL}/nutrition/health/device-upload`;
   try {
-    if (localStorage.getItem(backgroundKey(userId))) return;
+    if (localStorage.getItem(backgroundKey(userId)) === url) return;
   } catch {
     return;
   }
   const { key } = await api.post<{ key: string }>('/nutrition/health/device-key');
-  await LpHealth.setBackgroundUpload({ url: `${API_URL}/nutrition/health/device-upload`, key });
+  await LpHealth.setBackgroundUpload({ url, key });
   try {
-    localStorage.setItem(backgroundKey(userId), '1');
+    localStorage.setItem(backgroundKey(userId), url);
     localStorage.setItem(BACKGROUND_OWNER, userId);
   } catch {
     /* asked again next time */

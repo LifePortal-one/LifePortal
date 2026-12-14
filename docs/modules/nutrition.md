@@ -547,6 +547,8 @@ the app clears `source`). `weigh_ins.source` is one schema addition; the other i
 `POST /device-key` makes one, `POST /device-upload` takes the same body with `x-health-key`
 instead of a session (`@TokenAuth()`, `HealthKeyGuard`). Writing to Health is the phone's own
 work, from what these APIs already return (see the Apple Health doc).
+The phone keeps the address it was given with the key, so the app remembers that address and gives
+the phone a new key and address at the next sync after the server's has changed (LP-440).
 
 Food retains calories/protein/carbs/fat and adds a distinct Activity adjustment without a ring.
 When the adjustment is 0 the calorie target keeps its own figure: a typed goal stays `Recorded`, a
