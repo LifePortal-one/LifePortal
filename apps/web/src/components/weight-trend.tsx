@@ -13,6 +13,7 @@ import {
 } from 'recharts';
 import type { WeighIn } from '@life-portal/shared-types';
 import { diffDays, formatDay } from '@life-portal/shared-domain';
+import { weightAxisTicks } from '../lib/weight-axis';
 import { EmptyState, Modal, Panel } from './ui';
 
 /**
@@ -27,6 +28,8 @@ export function WeightTrend({ weighIns }: { weighIns: WeighIn[] }) {
     () => weighIns.map((row) => ({ day: row.day, kg: Math.round(row.weightGrams / 100) / 10 })),
     [weighIns],
   );
+
+  const ticks = useMemo(() => weightAxisTicks(points.map((point) => point.kg)), [points]);
 
   const rate = useMemo(() => {
     if (points.length < 2) return undefined;
@@ -85,7 +88,9 @@ export function WeightTrend({ weighIns }: { weighIns: WeighIn[] }) {
             <YAxis
               tick={{ fill: 'rgb(var(--ink-faint))', fontSize: 11 }}
               stroke="rgb(var(--border))"
-              domain={['dataMin - 1', 'dataMax + 1']}
+              domain={[ticks[0], ticks[ticks.length - 1]]}
+              ticks={ticks}
+              interval={0}
               // One decimal: whole kilograms made a single weigh-in render as 100, 100, 99, 99, 98.
               tickFormatter={(value: number) => value.toFixed(1)}
               width={44}

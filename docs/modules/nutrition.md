@@ -555,6 +555,7 @@ a `NutritionRing` is still unless given `explain`, as on the Food page.
 The calorie target's basis is a sentence (goal, percent less or more, maintenance, and the floor when it
 raised the target), never a formula (LP-424).
 The weight trend's weekly rate is measured, so it has an info button, never "est" (LP-422).
+Its axis figures come from `weightAxisTicks()` (web): even steps of 0.5, 1, 2, 5… kg, at most five (LP-425).
 Main calorie denominator is already adjusted. Macro targets remain the starting model's goals.
 
 Weekly/cheat banking uses the starting target; today's Health adjustment is never copied to

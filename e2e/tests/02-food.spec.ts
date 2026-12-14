@@ -281,6 +281,8 @@ test('LP-422: the weight trend explains its measured rate without calling it an 
   await expect(card.getByText('-0.5 kg a week across 2 weigh-ins')).toBeVisible();
   await expect(card.locator('.estimate-mark')).toHaveCount(0);
   await card.scrollIntoViewIfNeeded();
+  // LP-425: the axis goes up in even steps.
+  await expect(card.locator('.recharts-yAxis-tick-labels text')).toHaveText(['69.0', '69.5', '70.0', '70.5', '71.0', '71.5']);
   await snap(page, '02-weight-trend');
   await card.getByRole('button', { name: 'How the weekly rate was measured' }).tap();
   await expect(page.getByRole('dialog', { name: 'How this was measured' })).toBeVisible();

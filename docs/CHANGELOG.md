@@ -25,6 +25,7 @@ User-visible changes. Newest first.
 - "est" on a payment says in plain words how the app placed it (LP-423).
 - "est" on your calorie goal says in words how it was worked out: the goal you chose and what your body uses
   in a day, not "maintenance 1,990 kcal × 1" (LP-424).
+- The weight trend's axis goes up in even, round steps, so a weight can be read off the lines (LP-425).
 
 ## 2026-12-13: Workouts save and finish with less waiting
 
