@@ -58,14 +58,16 @@ it('answers the day apart from its lists, the same day for the same cost', async
   expect(costs[0]).toBeLessThanOrEqual(12);
 });
 
-it('shows a past day, this week and the recent meals from their own ranges', async () => {
+it('shows a past day, its week and the recent meals from their own ranges', async () => {
   const { who, foods } = await diary('food-past', 3);
   const past = addDays(today, -60);
   await eat(who, foods[1], past, 100);
   await eat(who, foods[0], addDays(past, -3), 120);
   const day = (await api.call<NutritionDay>(who, 'GET', `/nutrition?today=${today}&day=${past}&library=0`)).body;
   expect(day.dayTotals).toMatchObject({ day: past, entryCount: 1 });
-  expect(day.week.days.find((each) => each.isToday)?.logged).toBe(true);
+  // LP-428: the week is the viewed day's, in which no day is today.
+  expect(day.week.days.filter((each) => each.logged).map((each) => each.day)).toContain(past);
+  expect(day.week.days.some((each) => each.isToday)).toBe(false);
   expect(day.recentMeals.map((meal) => meal.day)).toEqual([0, 1, 2].map((back) => addDays(today, -back)));
   expect(day.suggestions.map((each) => each.foodId)).toEqual([foods[0]]);
 });
