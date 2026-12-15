@@ -126,3 +126,15 @@ it('lists recent chats first, then friends without a conversation, once each', (
     { userId: 'a', displayName: 'Ana' },
   ]);
 });
+
+it('leaves the author of someone else’s post out of the people to send it to (LP-463)', () => {
+  const person = (userId: string, displayName: string) =>
+    ({ userId, displayName, username: userId }) as never;
+  expect(
+    shareHeads(
+      [{ id: 'c1', other: person('b', 'Bea'), preview: '', lastMessageAt: '', unread: 0 }],
+      [person('a', 'Ana'), person('b', 'Bea')],
+      'b',
+    ),
+  ).toEqual([{ userId: 'a', displayName: 'Ana' }]);
+});

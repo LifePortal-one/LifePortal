@@ -36,8 +36,15 @@ interface Head {
   conversationId?: string;
 }
 
-/** Recent conversations first, then friends you have not talked to yet. */
-export function shareHeads(inbox: InboxEntry[] = [], friends: SocialPerson[] = []): Head[] {
+/**
+ * Recent conversations first, then friends you have not talked to yet. `authorId` (someone else's
+ * post) is left out: sending people their own post back is almost never meant (LP-463).
+ */
+export function shareHeads(
+  inbox: InboxEntry[] = [],
+  friends: SocialPerson[] = [],
+  authorId?: string,
+): Head[] {
   const heads: Head[] = inbox.map((entry) => ({
     userId: entry.other.userId,
     displayName: entry.other.displayName,
@@ -53,7 +60,7 @@ export function shareHeads(inbox: InboxEntry[] = [], friends: SocialPerson[] = [
         ...(friend.avatarUrl ? { avatarUrl: friend.avatarUrl } : {}),
       });
   }
-  return heads;
+  return authorId ? heads.filter((head) => head.userId !== authorId) : heads;
 }
 
 /**
@@ -146,7 +153,8 @@ export function PostShareSheet({
   };
   const url = () => (post ? urlOf(post) : '');
   const canNativeShare = canShareLink();
-  const heads = canMessage ? shareHeads(inbox.data, friends.data?.people) : [];
+  const authorId = given && !given.isOwner ? given.author?.userId : undefined;
+  const heads = canMessage ? shareHeads(inbox.data, friends.data?.people, authorId) : [];
   const loadingHeads = canMessage && (inbox.isLoading || friends.isLoading) && !heads.length;
 
   useEffect(() => {
@@ -257,7 +265,9 @@ export function PostShareSheet({
               <p className="px-4 py-6 text-center text-xs text-ink-muted">Loading chats…</p>
             ) : !heads.length ? (
               <p className="px-4 py-4 text-center text-xs text-ink-muted">
-                Add friends to send them posts.
+                {authorId && (inbox.data?.length || friends.data?.people.length)
+                  ? 'No one else to send it to yet.'
+                  : 'Add friends to send them posts.'}
               </p>
             ) : (
               <ul className="flex gap-3 overflow-x-auto px-4 pb-1 [scrollbar-width:none]">
@@ -428,7 +438,9 @@ export function PostShareSheet({
               ? 'Sent or linked, it is not on your wall or in any feed: it opens for the people you send it to, and for anyone signed in who has its link. “Post” puts it on your wall instead.'
               : post?.linkOnly
                 ? 'Not on any wall or feed. It opens for the people you send it to, and for anyone signed in who has its link.'
-                : 'Links open only for people this post is shared with.'}
+                : given.audience === 'public'
+                  ? 'This post is public: its link opens for anyone.'
+                  : 'Links open only for people this post is shared with.'}
             {!given
               ? ''
               : imageAllowed
