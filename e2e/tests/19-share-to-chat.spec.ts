@@ -42,6 +42,18 @@ test('a plan sent from the Share sheet arrives whole in the chat', async ({ page
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '19-plan-in-chat-dark');
   await page.emulateMedia({ colorScheme: 'light' });
+
+  // LP-462: the post's own Share sheet opens on <body>, over the floating tab bar, with real logos.
+  await page.getByRole('link', { name: 'Open post →' }).click();
+  await page.getByRole('button', { name: /^Share/ }).first().click();
+  const postSheet = page.getByRole('dialog', { name: /^Share/ });
+  const whatsapp = postSheet.getByRole('button', { name: 'WhatsApp' });
+  await expect(whatsapp).toBeVisible();
+  await expect(whatsapp.locator('svg path')).toHaveCount(1);
+  const bottom = (await postSheet.boundingBox())!;
+  const atBottom = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('[role="dialog"]'), [bottom.x + bottom.width / 2, bottom.y + bottom.height - 30]);
+  expect(atBottom).toBe(true);
+  await snap(page, '19-post-share-sheet');
 });
 
 /** Owner, 2026-12-07: a person's "My library", from Menu, shares like a page's. */

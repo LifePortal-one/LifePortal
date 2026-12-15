@@ -2,15 +2,13 @@
 import { APP_NAME } from '../lib/brand';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { BrandIcon } from './brand-icons';
 import {
-  Camera,
   Check,
   Download,
   Link2,
   Loader2,
-  MessageCircle,
-  Music2,
-  Phone,
   Repeat2,
   Share,
   SquarePlus,
@@ -227,7 +225,9 @@ export function PostShareSheet({
   const drag = useSheetDrag(onClose);
   const sentTo = Object.entries(sent);
   const imageState = { disabled: !image, busy: !image && !imageFailed };
-  return (
+  // LP-462: on <body>, like every dialog: rendered inside a tab, the floating tab bar sat over it.
+  if (typeof document === 'undefined') return null;
+  return createPortal(
     <div ref={drag.overlay} className="fixed inset-0 z-50 flex items-end justify-center overscroll-contain" data-no-tab-swipe>
       <div className="absolute inset-0 bg-black/60" onClick={onClose} aria-hidden />
       <div
@@ -352,7 +352,7 @@ export function PostShareSheet({
                 {...imageState}
                 onClick={() => void shareImage('Instagram')}
               >
-                <Camera size={22} />
+                <BrandIcon name="instagram" />
               </AppAction>
               <AppAction
                 label="TikTok"
@@ -360,12 +360,12 @@ export function PostShareSheet({
                 {...imageState}
                 onClick={() => void shareImage('TikTok')}
               >
-                <Music2 size={21} />
+                <BrandIcon name="tiktok" />
               </AppAction>
             </>
           )}
           <AppAction label="WhatsApp" className="bg-[#25D366]" onClick={() => openTarget('whatsapp')}>
-            <Phone size={20} />
+            <BrandIcon name="whatsapp" />
           </AppAction>
           {touch && (
             <AppAction
@@ -373,14 +373,14 @@ export function PostShareSheet({
               className="bg-gradient-to-tr from-sky-500 via-violet-500 to-pink-500"
               onClick={() => openTarget('messenger')}
             >
-              <MessageCircle size={21} />
+              <BrandIcon name="messenger" />
             </AppAction>
           )}
           <AppAction label="Facebook" className="bg-[#1877F2]" onClick={() => openTarget('facebook')}>
-            <span className="text-2xl font-bold leading-none">f</span>
+            <BrandIcon name="facebook" size={28} />
           </AppAction>
           <AppAction label="X" className="bg-black ring-1 ring-white/20" onClick={() => openTarget('x')}>
-            <span className="text-xl font-bold leading-none">𝕏</span>
+            <BrandIcon name="x" size={22} />
           </AppAction>
           {imageAllowed && !imageFailed && (
             <AppAction
@@ -437,7 +437,8 @@ export function PostShareSheet({
           </p>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

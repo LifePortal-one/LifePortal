@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-15: The Share sheet's app logos, and no tab bar over it
+
+- "Share to" shows the apps' own logos (Instagram, TikTok, WhatsApp, Messenger, Facebook, X) instead of
+  stand-in icons. The sheet now opens above the tab bar, which used to cover its bottom (LP-462).
+
 ## 2026-12-15: A workout's note stays private
 
 - The note on a workout (during it, and when finishing) is now marked private: only you see it, in your
