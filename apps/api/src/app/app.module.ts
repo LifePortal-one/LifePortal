@@ -45,6 +45,7 @@ import { ChallengesModule } from '../challenges/challenges.module';
 import { BadgesModule } from '../badges/badges.module';
 import { TournamentsModule } from '../tournaments/tournaments.module';
 import { PersonalModule } from '../personal/personal.module';
+import { WishlistModule } from '../wishlist/wishlist.module';
 import { SettingsModule } from '../settings/settings.module';
 import { SpendingModule } from '../spending/spending.module';
 import { StocksModule } from '../stocks/stocks.module';
@@ -96,6 +97,7 @@ import { SchemaSync, schemaSyncOn } from './schema-sync';
     StocksModule,
     BoardsModule,
     PersonalModule,
+    WishlistModule,
     AiCoreModule,
     AiChatModule,
     BillingModule,

@@ -67,6 +67,7 @@ export function moduleForPath(path: string): FeatureId | undefined {
       loans: 'loans',
       items: 'items',
       personal: 'personal',
+      wishlist: 'wishlist',
       projects: 'projects',
       boards: path.split('/')[2] === 'epam' ? 'epam' : 'projects',
     } as Record<string, FeatureId>

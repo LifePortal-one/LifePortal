@@ -64,6 +64,7 @@ export const MODULE_CARD_IDS: Record<ModuleId, string> = {
   projects: 'projects',
   epam: 'board:epam',
   training: 'training',
+  wishlist: 'wishlist',
 };
 const DEFAULT_ORDER: Record<ModuleId, number> = {
   loans: 1,
@@ -75,6 +76,7 @@ const DEFAULT_ORDER: Record<ModuleId, number> = {
   personal: 20,
   nutrition: 25,
   training: 30,
+  wishlist: 35,
 };
 export function sharedModuleOrder(input: {
   selected: ModuleId[];

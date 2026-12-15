@@ -19,6 +19,7 @@ import { TrainingHeroView } from './training/training-hero';
 import { ScrubBars, barDay } from './scrub-bars';
 import { SortableGrid, type SortableState } from './sortable-grid';
 import { EstimateMark, ErrorNote } from './ui';
+import { PersonWishlistView } from './wishlist';
 
 /** A module's widget look: Money is drawn as Home's cash-flow card. */
 /** Where each module lives in the app, for a widget on your own portal. */
@@ -32,6 +33,7 @@ const MODULE_PAGES: Record<string, string> = {
   personal: '/personal',
   projects: '/projects',
   epam: '/boards/epam',
+  wishlist: '/wishlist',
 };
 
 const keyOf = (module: string): WidgetCard['key'] => (module === 'money' ? 'cashflow' : (module as WidgetCard['key']));
@@ -657,7 +659,7 @@ function PortalFolder({ widget, from, ownerId, viewAs, onClose }: { widget: Shar
 function FolderBody({ widget, ownerId, viewAs }: { widget: SharedWidget; ownerId?: string; viewAs: Viewer }) {
   const food = widget.food;
   // With today's rings shown, the figures that repeat them are left out.
-  const stats = widget.training ? [] : food?.today ? widget.stats.filter((stat) => !['Eaten today', 'Protein', 'Logged foods'].includes(stat.label)) : widget.stats;
+  const stats = widget.training || widget.module === 'wishlist' ? [] : food?.today ? widget.stats.filter((stat) => !['Eaten today', 'Protein', 'Logged foods'].includes(stat.label)) : widget.stats;
   return (
     <div className="space-y-4">
       {food?.today && (
@@ -686,6 +688,8 @@ function FolderBody({ widget, ownerId, viewAs }: { widget: SharedWidget; ownerId
         </dl>
       )}
       {widget.training && <TrainingFolder widget={widget} />}
+      {/* LP-457: the wishes themselves, to reserve from here; a preview of your own cannot reserve. */}
+      {widget.module === 'wishlist' && ownerId && <PersonWishlistView key={`${ownerId}:${viewAs}`} ownerId={ownerId} preview={viewAs} />}
       {food?.week && (
         <section className="flex flex-col" style={{ height: '11rem' }}>
           <WeekBars widget={widget} tall />

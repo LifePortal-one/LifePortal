@@ -11,6 +11,7 @@ import { ItemsModule } from '../items/items.module';
 import { LoansModule } from '../loans/loans.module';
 import { NutritionModule } from '../nutrition/nutrition.module';
 import { PersonalModule } from '../personal/personal.module';
+import { WishlistDataModule } from '../wishlist/wishlist.data';
 import { SettingsModule, SettingsService } from '../settings/settings.module';
 import { FxModule } from '../fx/fx.module';
 import { SpendingModule } from '../spending/spending.module';
@@ -131,6 +132,7 @@ export class DashboardController {
     StocksModule,
     BoardsModule,
     PersonalModule,
+    WishlistDataModule,
     NutritionModule,
     TrainingModule,
     SettingsModule,

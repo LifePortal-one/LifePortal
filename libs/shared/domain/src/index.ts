@@ -67,3 +67,4 @@ export * from './lib/ai-chat';
 export * from './lib/food-candidates';
 export * from './lib/challenges';
 export * from './lib/coach-credits';
+export * from './lib/wishlist';

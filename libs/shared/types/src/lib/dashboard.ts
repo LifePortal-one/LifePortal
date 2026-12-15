@@ -7,6 +7,7 @@ import type { NutritionSummary } from './nutrition';
 import type { PersonalSummary } from './personal';
 import type { StocksSummary } from './stocks';
 import type { TrainingSummary } from './training';
+import type { WishlistSummary } from './wishlist';
 
 /**
  * The dashboard is a registry of cards. Adding a widget means adding a `WidgetKey` and a
@@ -23,6 +24,7 @@ export const WIDGET_KEYS = [
   'nutrition',
   'projects',
   'training',
+  'wishlist',
 ] as const;
 export type WidgetKey = (typeof WIDGET_KEYS)[number];
 
@@ -117,6 +119,7 @@ export interface DashboardResponse {
     personal: PersonalSummary;
     nutrition: NutritionSummary;
     training: TrainingSummary;
+    wishlist: WishlistSummary;
   }>;
   /** Cross-widget nudges, e.g. "salary lands in 4 days" or "quotes are 6 days stale". */
   attention: { tone: WidgetTone; message: string; href?: string }[];

@@ -17,6 +17,7 @@ import {
   Landmark,
   Utensils,
   Dumbbell,
+  Gift,
   Play,
 } from 'lucide-react';
 import type { NutritionSummary, WidgetCard } from '@life-portal/shared-types';
@@ -134,6 +135,7 @@ export const WIDGET_ICONS = {
   items: Package,
   loans: Landmark,
   training: Dumbbell,
+  wishlist: Gift,
 };
 
 /**
@@ -182,6 +184,10 @@ export const WIDGET_HUES: Record<WidgetCard['key'], { tile: string; hover: strin
   board: {
     tile: 'bg-train-pull/10 text-train-pull',
     hover: 'hover:bg-train-pull/20',
+  },
+  wishlist: {
+    tile: 'bg-train-push/10 text-train-push',
+    hover: 'hover:bg-train-push/20',
   },
 };
 

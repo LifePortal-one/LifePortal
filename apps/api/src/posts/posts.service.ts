@@ -63,6 +63,7 @@ import type {
   UpdatePostDto,
 } from './posts.dto';
 import { PostModerationService } from './post-moderation.service';
+import { WishlistService } from '../wishlist/wishlist.data';
 
 /** Matches posts, not reposts. A repost row is never addressable by its own id. */
 const ORIGINAL = { repostOf: { $exists: false } };
@@ -116,6 +117,7 @@ export class PostsService {
     @Optional() private readonly trainingPublications?: TrainingPublicationService,
     @Optional() private readonly moderation?: PostModerationService,
     @Optional() private readonly follows?: FollowsService,
+    @Optional() private readonly wishes?: WishlistService,
   ) {}
 
   /** Spec 036: Training builds and reads its own snapshots; posts only stores them. */
@@ -224,6 +226,7 @@ export class PostsService {
       // Spec 039: only its author ever learns a post is held.
       ...(row.heldAt && row.userId === viewerId ? { held: row.heldReason === 'checking' ? ('checking' as const) : ('review' as const) } : {}),
       ...(await this.trainingPart(row, viewerId)),
+      ...(row.wishId ? { wishId: row.wishId } : {}),
     };
     // A post without food: text and/or photos only.
     if (!p) return { ...base, itemCount: 0, items: [] };
@@ -267,6 +270,7 @@ export class PostsService {
       !row.deleted &&
       row.previewHash === dto.previewHash &&
       row.trainingHash === dto.trainingHash &&
+      (row.wishId ?? '') === (dto.wishId ?? '') &&
       (!row.training || (row.allowCopy !== false) === (dto.allowCopy !== false)) &&
       row.title === dto.title.trim() &&
       row.caption === dto.caption.trim() &&
@@ -284,7 +288,7 @@ export class PostsService {
         title: dto.title,
         caption: dto.caption,
         mediaCount: mediaIds.length,
-        hasFood: !!dto.source || !!dto.training,
+        hasFood: !!dto.source || !!dto.training || !!dto.wishId,
       })
     )
       throw new BadRequestException('Write something, or add a photo or food.');
@@ -295,6 +299,11 @@ export class PostsService {
     // Spec 042: a post may carry food and training together (a recipe with the plan it goes
     // with). Each is previewed, hashed, stored, saved and copied on its own, by its own module.
     if (dto.training) await this.requireTrainingPosts(userId);
+    // LP-457: only your own wish, and only with Wishlist on.
+    if (dto.wishId) {
+      const wish = this.wishes && (await this.access.forUser(userId)).access.wishlist ? await this.wishes.byId(dto.wishId) : null;
+      if (!wish || wish.userId !== userId) throw new BadRequestException('That wish is not yours to post.');
+    }
     const existing = await this.posts
       .findOne({ userId, requestId: dto.requestId })
       .lean();
@@ -344,6 +353,7 @@ export class PostsService {
               ? { training, trainingHash: dto.trainingHash, allowCopy: dto.allowCopy !== false }
               : {}),
             ...(media.length ? { media } : {}),
+            ...(dto.wishId ? { wishId: dto.wishId } : {}),
             title: dto.title.trim(),
             caption: dto.caption.trim(),
             audience: dto.audience,

@@ -79,6 +79,7 @@ import {
 import { ForPages } from '../auth/acting';
 import { User, UserSchema } from '../auth/schemas/user.schema';
 import { PageInsightsService, PostViewKeyRecord, PostViewKeySchema, PostViewsDailyRecord, PostViewsDailySchema } from './page-insights.service';
+import { WishlistDataModule } from '../wishlist/wishlist.data';
 import type { AuthenticatedUser } from '../auth/jwt.strategy';
 @RequireModule('foodPosts')
 @UseInterceptors(SocialNoStore)
@@ -473,6 +474,7 @@ class PublicPostsController {
     TrainingModule,
     SocialModule,
     MailModule,
+    WishlistDataModule,
     MongooseModule.forFeature([
       { name: FoodPostRecord.name, schema: FoodPostSchema },
       { name: PostLikeRecord.name, schema: PostLikeSchema },

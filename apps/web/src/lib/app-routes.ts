@@ -11,7 +11,7 @@ export const APP_ROUTE_ROOTS: readonly string[] = [
   'login', 'menu', 'messages', 'new', 'nutrition', 'people', 'personal', 'posts', 'pricing',
   'privacy', 'profile', 'projects', 'refunds', 'register', 'reset-password', 'rules', 'search',
   'settings', 'setup', 'spending', 'stocks', 'support', 'terms', 'training', 'u', 'verify-email',
-  'wall',
+  'wall', 'wishlist',
 ];
 
 /** Whether the app has a screen at (or under) this path's first segment. `/` and `/@name` do. */

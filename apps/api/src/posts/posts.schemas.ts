@@ -41,6 +41,8 @@ export class FoodPostRecord {
   @Prop() trainingHash?: string;
   /** Spec 036: whether viewers may copy the Training attachment. Absent means yes. */
   @Prop() allowCopy?: boolean;
+  /** LP-457: one of the author's wishes, by id only; read with its own audience each time. */
+  @Prop() wishId?: string;
   /** A copy of each attached file's facts, so a read needs no join. The files never change. */
   @Prop({ type: [Object], default: undefined }) media?: AttachedMedia[];
   @Prop({ default: '', maxlength: 120 }) title!: string;

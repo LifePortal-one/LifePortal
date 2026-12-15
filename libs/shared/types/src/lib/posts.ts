@@ -206,6 +206,11 @@ export interface FoodPost {
   training?: TrainingAttachment;
   /** Spec 036: the author's choice, shown to them on their own post. */
   allowCopy?: boolean;
+  /**
+   * LP-457: a wish from the author's wishlist. Only the id: the wish is read on its own, with its
+   * own audience, every time the post is shown, so a wish made private disappears from the post.
+   */
+  wishId?: string;
   /** Spec 036: whether this viewer may copy the Training attachment into their own data. */
   canCopy?: boolean;
   /**

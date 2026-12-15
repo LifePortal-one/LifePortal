@@ -17,6 +17,9 @@ import kotlin.concurrent.thread
  * into the app's cache (the other app's permission to read it ends with the intent) and hands the
  * page the files as `shared` `{items: [{path, type}]}`, kept until the page listens. The page asks
  * what to do with them: log a meal, or post. At most 16 items, images and videos only.
+ *
+ * LP-457: shared text (a link from a browser or a shop's app) is handed over as `shared`
+ * `{items: [], link, title}` when it holds an http(s) link; the page offers to make it a wish.
  */
 @CapacitorPlugin(name = "LpShare")
 class LpSharePlugin : Plugin() {
@@ -28,6 +31,19 @@ class LpSharePlugin : Plugin() {
     override fun handleOnNewIntent(intent: Intent) {
         val action = intent.action
         if (action != Intent.ACTION_SEND && action != Intent.ACTION_SEND_MULTIPLE) return
+        if (action == Intent.ACTION_SEND && intent.type?.startsWith("text/") == true) {
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+            val subject = intent.getStringExtra(Intent.EXTRA_SUBJECT).orEmpty()
+            intent.action = Intent.ACTION_MAIN
+            intent.removeExtra(Intent.EXTRA_TEXT)
+            val link = LINK.find(text)?.value ?: return
+            notifyListeners(
+                "shared",
+                JSObject().put("items", JSArray()).put("link", link.take(2000)).put("title", subject.ifBlank { text.replace(link, "").trim() }.take(160)),
+                true,
+            )
+            return
+        }
         val uris = sharedUris(intent)
         // Handled once: a later recreation of the activity must not offer it again.
         intent.action = Intent.ACTION_MAIN
@@ -75,5 +91,6 @@ class LpSharePlugin : Plugin() {
 
     companion object {
         private const val MAX_ITEMS = 16
+        private val LINK = Regex("https?://[^\\s<>\"']+", RegexOption.IGNORE_CASE)
     }
 }

@@ -79,6 +79,7 @@ import { StocksModule } from '../stocks/stocks.module';
 import { LoansModule } from '../loans/loans.module';
 import { ItemsModule } from '../items/items.module';
 import { PersonalModule } from '../personal/personal.module';
+import { WishlistDataModule } from '../wishlist/wishlist.data';
 import { BoardsModule } from '../boards/boards.module';
 import { FxModule } from '../fx/fx.module';
 import { MediaService } from '../media/media.service';
@@ -966,6 +967,7 @@ export class SocialController {
     LoansModule,
     ItemsModule,
     PersonalModule,
+    WishlistDataModule,
     BoardsModule,
     FxModule,
     TrainingModule,

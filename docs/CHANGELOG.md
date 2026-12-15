@@ -2,6 +2,20 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-15: Wishlist (internal accounts only)
+
+- A new **Wishlist** module: add what you would love to get, with a link, notes and about what it costs.
+  Paste a shop's link and its name and price fill in. You choose who sees the list (only you, friends or
+  everyone signed in), and each wish can have its own audience (LP-457).
+- Friends can **reserve** a wish so nobody buys it twice: with their name, which everyone who sees the
+  wish sees, or anonymously until a day they choose. An anonymous reservation that was not marked given
+  is free again the day after. Your list shows what is wished for, reserved and received; "Gifts you are
+  giving" lists what you reserved for others.
+- The Wishlist is a widget on Home and on your portal (opening it there lets friends reserve), and
+  "Post to my portal" makes a post carrying one wish, shown to each reader by that wish's own audience.
+- Share a link to LifePortal to make it a wish: from the installed web app on Android now, and from the
+  iPhone and Android apps after their next build.
+
 ## 2026-12-14: The Food camera keeps reading after a food is logged
 
 - Holding the camera on the same packet for a moment after logging it stopped the reading for good: the next

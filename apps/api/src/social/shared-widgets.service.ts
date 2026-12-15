@@ -24,6 +24,7 @@ import { ItemsService } from '../items/items.module';
 import { PersonalService } from '../personal/personal.module';
 import { BoardsService } from '../boards/boards.service';
 import { FxService } from '../fx/fx.module';
+import { WishlistService } from '../wishlist/wishlist.data';
 
 const PUBLIC_FOR_MS = 60_000;
 const PUBLIC_KEPT = 500;
@@ -44,6 +45,7 @@ export class SharedWidgetsService {
     private readonly fx: FxService,
     @Optional() private readonly training?: TrainingPortalService,
     @Optional() private readonly dashboard?: DashboardService,
+    @Optional() private readonly wishlist?: WishlistService,
   ) {}
   async forViewer(
     ownerId: string,
@@ -51,13 +53,17 @@ export class SharedWidgetsService {
     friends: boolean,
     today: string,
     limit = 8,
+    signedOut = false,
   ): Promise<SharedWidget[]> {
     if (!viewerAccess.social) return [];
-    const { ids, settings } = await this.sharingContext(
+    const context = await this.sharingContext(
       ownerId,
       viewerAccess,
       friends,
     );
+    const settings = context.settings;
+    // LP-457: wishes are for people with an account; a visitor's portal has no Wishlist.
+    const ids = signedOut ? context.ids.filter((id) => id !== 'wishlist') : context.ids;
     // LP-156: every permitted widget is built at once (each is several queries, and one after
     // another they took seconds), together with Home's cards for them; then they are taken in
     // display order until the preview is full, an all-private Food card using no slot.
@@ -66,16 +72,16 @@ export class SharedWidgetsService {
     for (let next = 0; next < ids.length && widgets.length < limit; ) {
       const some = ids.slice(next, next + limit - widgets.length);
       next += some.length;
-      widgets.push(...(await this.build(some, ownerId, today, settings)));
+      widgets.push(...(await this.build(some, ownerId, today, settings, friends)));
     }
     return widgets;
   }
 
-  private async build(ids: SharedWidget['module'][], ownerId: string, today: string, settings: Awaited<ReturnType<SharedWidgetsService['sharingContext']>>['settings']): Promise<SharedWidget[]> {
+  private async build(ids: SharedWidget['module'][], ownerId: string, today: string, settings: Awaited<ReturnType<SharedWidgetsService['sharingContext']>>['settings'], friends: boolean): Promise<SharedWidget[]> {
     // LP-441: the card waits for what Training reads for all its parts, instead of reading its own days first.
     const share = this.dashboard && this.training && ids.includes('training') ? this.training.prepare(ownerId, today) : Promise.resolve({ workouts: false, records: false });
     const [built, cards] = await Promise.all([
-      Promise.all(ids.map((id) => this.widget(id, ownerId, today, settings))),
+      Promise.all(ids.map((id) => this.widget(id, ownerId, today, settings, friends))),
       this.dashboard
         ? share.then((shares) => this.dashboard!.portalCards(ownerId, today, ids, shares)).catch(() => new Map())
         : Promise.resolve(new Map()),
@@ -117,7 +123,7 @@ export class SharedWidgetsService {
     const key = `${ownerId}:${today}`;
     const kept = this.publicWidgets.get(key);
     if (kept && kept.choices === choices && Date.now() - kept.at < PUBLIC_FOR_MS) return kept.widgets;
-    const entry = { at: Date.now(), choices, widgets: this.forViewer(ownerId, ownerAccess, false, today) };
+    const entry = { at: Date.now(), choices, widgets: this.forViewer(ownerId, ownerAccess, false, today, 8, true) };
     this.publicWidgets.delete(key);
     this.publicWidgets.set(key, entry);
     // The oldest goes first: a Map keeps the order things were added in.
@@ -130,7 +136,7 @@ export class SharedWidgetsService {
   private readonly publicWidgets = new Map<string, { at: number; choices: string; widgets: Promise<SharedWidget[]> }>();
 
   /** One widget's preview, or null when it has nothing to show yet. */
-  private async widget(id: SharedWidget['module'], ownerId: string, today: string, settings: Awaited<ReturnType<SharedWidgetsService['sharingContext']>>['settings']): Promise<SharedWidget | null> {
+  private async widget(id: SharedWidget['module'], ownerId: string, today: string, settings: Awaited<ReturnType<SharedWidgetsService['sharingContext']>>['settings'], friends: boolean): Promise<SharedWidget | null> {
     {
       let title = '';
       let stats: SharedStat[] = [];
@@ -266,6 +272,17 @@ export class SharedWidgetsService {
             value: String(projects.reduce((n, p) => n + p.overdueTaskCount, 0)),
           },
         ];
+      }
+      if (id === 'wishlist' && this.wishlist) {
+        title = 'Wishlist';
+        // LP-457: only the wishes this viewer may see, each by its own audience.
+        const counts = await this.wishlist.sharedCounts(ownerId, settings.moduleVisibility?.wishlist, friends, today);
+        if (counts)
+          stats = [
+            { label: 'Wishes', value: String(counts.open) },
+            { label: 'Reserved', value: String(counts.reserved) },
+            { label: 'Received', value: String(counts.gifted) },
+          ];
       }
       // Food and Training show their own parts even before there is a figure to put in a stat.
       if (!(stats.length || hasDiary || food || training)) return null;

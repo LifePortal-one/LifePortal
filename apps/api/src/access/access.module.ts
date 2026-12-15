@@ -77,6 +77,7 @@ export class FeatureOverridesDto {
   @ValidateIf((_, value: unknown) => value !== undefined) @IsBoolean() trainingPosts?: boolean;
   @ValidateIf((_, value: unknown) => value !== undefined) @IsBoolean() pages?: boolean;
   @ValidateIf((_, value: unknown) => value !== undefined) @IsBoolean() training?: boolean;
+  @ValidateIf((_, value: unknown) => value !== undefined) @IsBoolean() wishlist?: boolean;
   @ValidateIf((_, value: unknown) => value !== undefined) @IsBoolean() social?: boolean;
   @ValidateIf((_, value: unknown) => value !== undefined)
   @IsBoolean()

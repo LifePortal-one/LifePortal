@@ -11,7 +11,8 @@ import { readNativeFile } from './native-camera';
  * until then; nothing is uploaded before the person chooses.
  */
 interface LpSharePlugin {
-  addListener(event: 'shared', listener: (event: { items: { path: string; type: string }[] }) => void): Promise<PluginListenerHandle>;
+  /** LP-457: a shared web link comes with no items, as `link` (and the page's `title`, if given). */
+  addListener(event: 'shared', listener: (event: { items: { path: string; type: string }[]; link?: string; title?: string }) => void): Promise<PluginListenerHandle>;
 }
 const LpShare = registerPlugin<LpSharePlugin>('LpShare');
 
@@ -23,6 +24,7 @@ export function shareInAvailable(): boolean {
 export function onSharedFiles(onFiles: (files: File[]) => void): () => void {
   if (!shareInAvailable()) return () => undefined;
   const handle = LpShare.addListener('shared', ({ items }) => {
+    if (!items?.length) return;
     void Promise.all(
       items.map(async (item, index) => {
         const blob = await readNativeFile(item.path).catch(() => null);
@@ -34,6 +36,15 @@ export function onSharedFiles(onFiles: (files: File[]) => void): () => void {
       const kept = files.filter((file): file is File => file !== null);
       if (kept.length) onFiles(kept);
     });
+  });
+  return () => void handle.then((h) => h.remove());
+}
+
+/** LP-457: calls `onLink` with a web link shared to the app (a shop's page). Returns the unsubscribe. */
+export function onSharedLink(onLink: (link: { url: string; title: string }) => void): () => void {
+  if (!shareInAvailable()) return () => undefined;
+  const handle = LpShare.addListener('shared', ({ link, title }) => {
+    if (link && /^https?:\/\//i.test(link)) onLink({ url: link, title: title ?? '' });
   });
   return () => void handle.then((h) => h.remove());
 }

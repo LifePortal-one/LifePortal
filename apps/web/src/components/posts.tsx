@@ -52,6 +52,7 @@ import { METRICS_KEY } from './for-you-preferences';
 import { MacroRings } from './macro-rings';
 import { UsePlanFromPost } from './meal-plans';
 import { CopyTrainingButton, TrainingAttachmentView } from './training/training-post';
+import { WishEmbed } from './wishlist';
 import { RECOVERS, revalidate, useAction, useApi } from '../lib/hooks';
 import { LoadProblem, LoadProblemBarAbove } from './load-problem';
 import { takesAwayLoaded } from '../lib/load-error';
@@ -846,6 +847,12 @@ export function PostCard({
         {post.recipe && <RecipeText recipe={post.recipe} postId={post.id} detail={detail} />}
         </div>
       </div>
+      )}
+      {/* LP-457: a wish, read with its own audience every time; gone if the wish was made private. */}
+      {post.wishId && (
+        <div className="mt-4">
+          <WishEmbed wishId={post.wishId} />
+        </div>
       )}
       {post.training && (
         // Spec 036: the Training attachment, exactly as published. A feed card shows the start of it.

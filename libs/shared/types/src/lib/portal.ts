@@ -9,6 +9,8 @@ export const MODULE_IDS = [
   'projects',
   'epam',
   'training',
+  /** LP-457: wishes friends can reserve. Internal only for now (off for production by default). */
+  'wishlist',
 ] as const;
 export type ModuleId = (typeof MODULE_IDS)[number];
 export const COHORTS = ['production', 'internal', 'team'] as const;
@@ -104,6 +106,12 @@ export const MODULES: {
     name: 'Training',
     description: 'Workouts, exercises and records',
     href: '/training',
+  },
+  {
+    id: 'wishlist',
+    name: 'Wishlist',
+    description: 'Gifts you would love, for friends to reserve',
+    href: '/wishlist',
   },
 ];
 /**

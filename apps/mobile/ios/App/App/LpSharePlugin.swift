@@ -4,7 +4,8 @@ import UIKit
 /// LP-187: what the share extension (`Share/ShareViewController.swift`) left in the App Group,
 /// handed to the page as Android's `LpShare` does (`lib/share-in.ts`): `shared` with
 /// `{items: [{path, type}]}`, kept until the page listens. Checked when the plugin loads and
-/// whenever the app comes to the front (the extension opens it, or the person does). A share is
+/// whenever the app comes to the front (the extension opens it, or the person does). A shared web
+/// link (LP-457) comes as `{items: [], link, title}`. A share is
 /// taken once and only within an hour; older folders are removed.
 ///
 /// Registered by `MainViewController.capacitorDidLoad()`.
@@ -39,8 +40,13 @@ public class LpSharePlugin: CAPPlugin, CAPBridgedPlugin {
         try? FileManager.default.removeItem(at: manifest)
         guard let body = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let at = (body["at"] as? String).flatMap({ ISO8601DateFormatter().date(from: $0) }),
-              Date().timeIntervalSince(at) < Self.maxAge,
-              let id = body["folder"] as? String, UUID(uuidString: id) != nil,
+              Date().timeIntervalSince(at) < Self.maxAge else { return }
+        // LP-457: a shared web link, with no files.
+        if let link = body["link"] as? String, link.hasPrefix("http") {
+            notifyListeners("shared", data: ["items": [], "link": String(link.prefix(2000)), "title": (body["title"] as? String) ?? ""], retainUntilConsumed: true)
+            return
+        }
+        guard let id = body["folder"] as? String, UUID(uuidString: id) != nil,
               let items = body["items"] as? [[String: String]] else { return }
         let folder = root.appendingPathComponent(id, isDirectory: true)
         let shared: [[String: String]] = items.compactMap { item in

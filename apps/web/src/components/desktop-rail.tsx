@@ -305,6 +305,7 @@ const MODULE_ICONS: Record<ModuleId, LucideIcon> = {
   projects: WIDGET_ICONS.projects,
   epam: WIDGET_ICONS.board,
   training: WIDGET_ICONS.training,
+  wishlist: WIDGET_ICONS.wishlist,
 };
 
 const FOLD_KEY = 'lp.menu.open:';

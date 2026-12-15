@@ -61,6 +61,7 @@ const CARD_ID: Record<ModuleId, string> = {
   projects: 'projects',
   epam: 'board:epam',
   training: 'training',
+  wishlist: 'wishlist',
 };
 const INTERESTS_STEP = SETUP_STEPS.indexOf('interests-v1');
 const TRIAL_STEP = SETUP_STEPS.indexOf('plus-trial-v1');

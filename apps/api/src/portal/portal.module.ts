@@ -72,6 +72,10 @@ export class VisibilityDto {
   @ValidateIf((_, value: unknown) => value !== undefined)
   @IsIn(AUDIENCES)
   training?: Audience;
+  // LP-457: who sees the wishlist (and every wish without its own audience).
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsIn(AUDIENCES)
+  wishlist?: Audience;
 }
 export class PortalPreferencesDto implements PortalPreferences {
   @ValidateIf((_, value: unknown) => value !== undefined)

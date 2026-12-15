@@ -39,3 +39,4 @@ export * from './lib/verification';
 export * from './lib/widgets';
 export * from './lib/challenges';
 export * from './lib/creators';
+export * from './lib/wishlist';
