@@ -484,7 +484,8 @@ export function PersonWishlistView({ ownerId, preview }: { ownerId: string; prev
 export function WishEmbed({ wishId }: { wishId: string }) {
   const { data, error } = useApi<WishView & { owner: WishPerson }>(`/wishlist/wishes/${wishId}?today=${wishToday()}`);
   const [reserving, setReserving] = useState<WishView | null>(null);
-  if (error) return <p className="rounded-xl bg-ink/5 px-3 py-2 text-sm text-ink-muted">This wish is not available.</p>;
+  // Someone who may not see the wish sees the post without it (the API leaves `wishId` out for them).
+  if (error) return null;
   if (!data) return null;
   const own = !!data.effectiveAudience;
   return (

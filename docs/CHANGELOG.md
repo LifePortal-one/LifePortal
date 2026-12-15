@@ -12,7 +12,7 @@ User-visible changes. Newest first.
   is free again the day after. Your list shows what is wished for, reserved and received; "Gifts you are
   giving" lists what you reserved for others.
 - The Wishlist is a widget on Home and on your portal (opening it there lets friends reserve), and
-  "Post to my portal" makes a post carrying one wish, shown to each reader by that wish's own audience.
+  "Post to my portal" makes a post carrying one wish, shown to each reader by that wish's own audience; people who may not see the wish see the post without it, with no sign it had one.
 - Share a link to LifePortal to make it a wish: from the installed web app on Android now, and from the
   iPhone and Android apps after their next build.
 

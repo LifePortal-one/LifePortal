@@ -38,7 +38,7 @@ import {
   publicationCalories,
   publicationMacros,
   postTopics,
-  followingAuthors, matchesPostFilters, searchPattern } from '@life-portal/shared-domain';
+  followingAuthors, matchesPostFilters, searchPattern, audienceAllows, effectiveWishAudience } from '@life-portal/shared-domain';
 import { AccessService } from '../access/access.module';
 import { NutritionPublicationService } from '../nutrition/nutrition-publication.service';
 import { SocialService } from '../social/social.module';
@@ -64,6 +64,7 @@ import type {
 } from './posts.dto';
 import { PostModerationService } from './post-moderation.service';
 import { WishlistService } from '../wishlist/wishlist.data';
+import { SettingsService } from '../settings/settings.module';
 
 /** Matches posts, not reposts. A repost row is never addressable by its own id. */
 const ORIGINAL = { repostOf: { $exists: false } };
@@ -118,6 +119,7 @@ export class PostsService {
     @Optional() private readonly moderation?: PostModerationService,
     @Optional() private readonly follows?: FollowsService,
     @Optional() private readonly wishes?: WishlistService,
+    @Optional() private readonly settings?: SettingsService,
   ) {}
 
   /** Spec 036: Training builds and reads its own snapshots; posts only stores them. */
@@ -226,7 +228,7 @@ export class PostsService {
       // Spec 039: only its author ever learns a post is held.
       ...(row.heldAt && row.userId === viewerId ? { held: row.heldReason === 'checking' ? ('checking' as const) : ('review' as const) } : {}),
       ...(await this.trainingPart(row, viewerId)),
-      ...(row.wishId ? { wishId: row.wishId } : {}),
+      ...(await this.wishPart(row, viewerId)),
     };
     // A post without food: text and/or photos only.
     if (!p) return { ...base, itemCount: 0, items: [] };
@@ -245,6 +247,27 @@ export class PostsService {
       ...(p.days ? { days: p.days } : {}),
       ...(p.planRules ? { planRules: p.planRules } : {}),
     };
+  }
+  /**
+   * LP-457: a post's wish, only for a reader who may see that wish now (its own audience, else the
+   * list's, and Wishlist and Social still on for its owner). Anyone else gets the post without it,
+   * so they cannot tell it ever carried one. The wish is still read on its own when it is shown.
+   */
+  private async wishPart(row: FoodPostRecord, viewerId: string): Promise<Pick<FoodPost, 'wishId'>> {
+    if (!row.wishId) return {};
+    if (row.userId === viewerId) return { wishId: row.wishId };
+    if (!this.wishes || !this.settings) return {};
+    const [wish, owner, viewer, pair, settings] = await Promise.all([
+      this.wishes.byId(row.wishId),
+      this.access.forUser(row.userId).catch(() => null),
+      this.access.forUser(viewerId).catch(() => null),
+      this.graph.between(viewerId, row.userId),
+      this.settings.get(row.userId),
+    ]);
+    if (!wish || wish.userId !== row.userId || !owner || !viewer) return {};
+    if (!owner.access.social || !owner.access.wishlist || !viewer.access.social || pair?.blockedBy?.length) return {};
+    const list = settings.moduleVisibility?.wishlist ?? 'private';
+    return audienceAllows(effectiveWishAudience(wish.audience, list), pair?.state === 'accepted') ? { wishId: row.wishId } : {};
   }
   /**
    * Spec 036: the Training attachment as this viewer gets it. Left out when its author no longer

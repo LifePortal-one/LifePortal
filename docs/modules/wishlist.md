@@ -101,9 +101,12 @@ would tell the shop who looked.
   may see**. `DashboardService.portalCards()` leaves Wishlist out, because Home's card counts private
   wishes. Opening it shows `PersonWishlistView`, where friends reserve.
 - **→ Posts**: a post may carry `wishId` (only the author's own, with Wishlist on). The post stores
-  the id alone; the web reads `/wishlist/wishes/:id` for every reader (`WishEmbed`), so the wish's
-  own audience applies and a wish made private disappears from the post. A post with a wish is not
-  kept offline as a draft.
+  the id alone. `PostsService.wishPart()` sends `wishId` with the post only to its author and to
+  readers the wish's audience (its own, else the list's) allows now, while the owner has Social and
+  Wishlist on; anyone else gets the post as if it had no wish, so they cannot tell it carried one.
+  The web then reads `/wishlist/wishes/:id` (`WishEmbed`), which checks again and draws nothing when
+  refused, so a wish made private disappears from the post. A post with a wish is not kept offline
+  as a draft.
 - **→ Account** (`ACCOUNT_PLAN`: `custom`): deleting an account deletes its wishes and takes its
   reservations off other people's wishes; the export has its wishes.
 
