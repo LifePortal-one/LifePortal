@@ -410,10 +410,10 @@ export function WorkoutSession({
             value={notes}
             onChange={(event) => setNotes(event.target.value)}
             onBlur={saveNotes}
-            placeholder="Notes"
+            placeholder="Private note · only you see it, in your history"
             rows={2}
             maxLength={2000}
-            aria-label="Workout notes"
+            aria-label="Private workout note"
           />
         </div>
       </section>

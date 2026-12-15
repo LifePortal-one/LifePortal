@@ -1,7 +1,7 @@
 'use client';
 
 import { useMemo, useRef, useState } from 'react';
-import { Dumbbell, ImagePlus, Layers, Repeat, Scale, Send, Timer, Weight, X } from 'lucide-react';
+import { Dumbbell, ImagePlus, Layers, Lock, Repeat, Scale, Send, Timer, Weight, X } from 'lucide-react';
 import type { Audience, NutritionProfile, ProgressPhotosView, RecentWeighIns, SessionDetail } from '@life-portal/shared-types';
 import { displayToGrams, formatDay, gramsToDisplay, workoutTotals } from '@life-portal/shared-domain';
 import { ErrorNote, Input, Modal, Select, Textarea } from '../ui';
@@ -47,6 +47,8 @@ export function FinishSheet({
   const [weight, setWeight] = useState<string | null>(null);
   const [save, setSave] = useState(false);
   const [notes, setNotes] = useState(session.notes ?? '');
+  // LP-461: the post's caption is its own text; the workout's note stays private.
+  const [caption, setCaption] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // LP-116: a photo to remember it by, and posting it, both optional.
@@ -97,7 +99,7 @@ export function FinishSheet({
       const after: AfterFinish = {
         ...(photo ? { photo } : {}),
         ...(progressItems.length ? { progress: progressItems } : {}),
-        ...(post && canPost ? { post: { audience: shownAudience, includeSets, includePhoto: !!photo && includePhoto, caption: notes, requestId } } : {}),
+        ...(post && canPost ? { post: { audience: shownAudience, includeSets, includePhoto: !!photo && includePhoto, caption, requestId } } : {}),
       };
       onFinished(session, after.photo || after.post || after.progress ? after : undefined);
     } catch (caught) {
@@ -243,14 +245,20 @@ export function FinishSheet({
           </section>
         )}
 
-        <Textarea
-          value={notes}
-          onChange={(event) => setNotes(event.target.value)}
-          placeholder="How did it go? (optional)"
-          rows={2}
-          maxLength={2000}
-          aria-label="Workout notes"
-        />
+        <label className="block space-y-1">
+          <span className="flex items-center gap-1.5 text-xs text-ink-faint">
+            <Lock className="h-3.5 w-3.5" aria-hidden />
+            Private note · only you see it, in your history
+          </span>
+          <Textarea
+            value={notes}
+            onChange={(event) => setNotes(event.target.value)}
+            placeholder="How did it go? (optional)"
+            rows={2}
+            maxLength={2000}
+            aria-label="Private workout note"
+          />
+        </label>
 
         {canPost && (
           <section className="space-y-2 rounded-xl border border-border p-3" aria-label="Post this workout">
@@ -276,8 +284,17 @@ export function FinishSheet({
                   <span className="min-w-0 flex-1">Show weights and reps</span>
                   <input type="checkbox" className="h-5 w-5 shrink-0 accent-accent-solid" checked={includeSets} onChange={(event) => setIncludeSets(event.target.checked)} />
                 </label>
+                <Textarea
+                  value={caption}
+                  onChange={(event) => setCaption(event.target.value)}
+                  placeholder="Caption for your post (optional)"
+                  rows={2}
+                  maxLength={1000}
+                  aria-label="Post caption"
+                />
                 <p className="text-xs text-ink-faint">
-                  {photo && includePhoto ? 'With your workout photo, and' : 'With'} your note as the caption. Never your body weight, and never your progress photos: those stay private.
+                  {photo && includePhoto ? 'Your workout photo and this caption are' : 'This caption is'} shown on the post. Your private
+                  note, body weight and progress photos never are.
                 </p>
               </div>
             )}

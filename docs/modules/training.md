@@ -1187,8 +1187,9 @@ post gets its own copy through the post media path.
 
 **The finish sheet** offers "Add a photo" and "Post this workout" (with `trainingPosts`): the
 audience starts at the person's post default and can be changed there, "Include the photo" (the
-workout photo, on by default when there is one) and "Show weights and reps" (off by default), and
-the workout's note becomes the caption. Progress photos (spec 055) never go with a post. Both are carried to the recap
+workout photo, on by default when there is one), "Show weights and reps" (off by default) and
+a **caption** of its own (LP-461). The workout's note (`notes`, on the workout screen and in the
+finish sheet) is private: it is never a post's caption, and both places say "only you see it, in your history". Progress photos (spec 055) never go with a post. Both are carried to the recap
 (`lib/after-finish.ts`), which runs them once the server has the workout (its recap answered), so
 a workout finished offline is photographed and posted when it syncs, while the recap is open. A workout
 shared later (its summary's "Share this workout", or the composer's Training picker) offers its

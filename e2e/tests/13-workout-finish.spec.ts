@@ -23,9 +23,11 @@ test('finishing posts the workout, and History has list, tiles and calendar', as
   await expect(sheet.getByRole('button', { name: 'Add Progress photo' })).toBeVisible();
   await sheet.getByRole('region', { name: 'Workout photo' }).locator('input[type="file"]').setInputFiles(join(__dirname, '../../apps/web/public/meal-tests/banana-oatmeal.jpg'));
   await expect(sheet.getByRole('img', { name: 'Workout photo' })).toBeVisible();
-  await sheet.getByLabel('Workout notes').fill('Push day, felt strong');
+  // LP-461: the note is private; the post has its own caption.
+  await sheet.getByLabel('Private workout note').fill('Left shoulder a bit sore');
   await sheet.getByRole('checkbox').last().check();
   await expect(sheet.getByLabel('Who sees the post')).toBeVisible();
+  await sheet.getByLabel('Post caption').fill('Push day, felt strong');
   // The workout photo goes with the post unless turned off; progress photos never do.
   await expect(sheet.getByRole('checkbox', { name: 'Include the photo' })).toBeChecked();
   await snap(page, '13-finish-sheet');
@@ -38,7 +40,10 @@ test('finishing posts the workout, and History has list, tiles and calendar', as
   await expect(page.getByText(/^Posted/)).toBeVisible({ timeout: 15_000 });
   await snap(page, '13-recap-posted');
   const posts = await call<{ posts: { caption: string; training?: unknown }[] }>(ana, 'GET', `/posts?authorId=${ana.id}`).catch(() => null);
-  if (posts?.posts) expect(posts.posts.some((post) => post.caption === 'Push day, felt strong')).toBe(true);
+  if (posts?.posts) {
+    expect(posts.posts.some((post) => post.caption === 'Push day, felt strong')).toBe(true);
+    expect(posts.posts.some((post) => post.caption?.includes('shoulder'))).toBe(false);
+  }
   await page.getByRole('button', { name: 'Done' }).click();
 
   // History: the three layouts.

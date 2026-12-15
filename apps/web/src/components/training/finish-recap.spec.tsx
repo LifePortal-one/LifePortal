@@ -71,7 +71,7 @@ describe('the finish sheet (#25)', () => {
     render(<FinishSheet session={session} elapsedSeconds={1800} onClose={jest.fn()} onFinished={jest.fn()} />);
     fireEvent.change(screen.getByLabelText('Body weight in kg'), { target: { value: '81,5' } });
     expect(screen.getByRole('status').textContent).toContain("Replaces today's measurement of 80 kg");
-    fireEvent.change(screen.getByLabelText('Workout notes'), { target: { value: 'Felt strong' } });
+    fireEvent.change(screen.getByLabelText('Private workout note'), { target: { value: 'Felt strong' } });
     await confirm();
     expect(trainingWrites.patchSession).toHaveBeenCalledWith(session, { notes: 'Felt strong' });
     expect(trainingWrites.weighIn).toHaveBeenCalledWith('s1', { day: '2026-11-15', weightGrams: 81_500 }, expect.objectContaining({ version: 2 }));

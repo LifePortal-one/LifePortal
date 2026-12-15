@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-15: A workout's note stays private
+
+- The note on a workout (during it, and when finishing) is now marked private: only you see it, in your
+  history. Posting a workout has its own caption field, so the note is never posted by accident. Before,
+  the finishing note became the post's caption (LP-461).
+
 ## 2026-12-15: Friend requests, quicker
 
 - Friends, Requests, Sent and Blocked are compact rows: photo, name and the handle you chose (the one made at
