@@ -274,7 +274,7 @@ function PortalWidget({
   const eye = onPreview && !editing && !icon && (
     <button
       type="button"
-      aria-label={`See ${widget.title} as ${widget.audience === 'friends' ? 'your friends' : 'everyone'} see it`}
+      aria-label={`See ${widget.title} as ${widget.audience === 'friends' ? 'your friends see' : 'everyone sees'} it`}
       className={clsx('flex shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-surface', size.h === 1 ? 'h-6 w-6' : 'h-8 w-8')}
       onClick={(event) => {
         event.stopPropagation();
