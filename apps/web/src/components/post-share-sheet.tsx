@@ -439,7 +439,7 @@ export function PostShareSheet({
               : post?.linkOnly
                 ? 'Not on any wall or feed. It opens for the people you send it to, and for anyone signed in who has its link.'
                 : given.audience === 'public'
-                  ? 'This post is public: its link opens for anyone.'
+                  ? 'This post is public: its link opens for anyone signed in, and shows a preview to everyone else.'
                   : 'Links open only for people this post is shared with.'}
             {!given
               ? ''
