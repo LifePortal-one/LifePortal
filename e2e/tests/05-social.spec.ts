@@ -104,6 +104,16 @@ test('your portal shows Food as a large widget, and you can arrange it', async (
   await page.getByRole('button', { name: 'Open Food' }).filter({ visible: true }).first().click();
   await expect(page).toHaveURL(/\/nutrition/);
   await page.goto('/profile');
+  // LP-456: the eye in its corner opens it as friends see it, without leaving your own view.
+  await page.getByRole('button', { name: 'See Food as your friends see it' }).filter({ visible: true }).first().click();
+  const seen = page.getByRole('dialog', { name: 'Food' });
+  await expect(seen.getByText('As friends see it')).toBeVisible();
+  await expect(seen.getByRole('region', { name: 'Breakfast' })).toContainText('E2E oats');
+  await page.waitForTimeout(400);
+  await snap(page, '05-portal-eye-preview');
+  await seen.getByRole('button', { name: 'Close' }).last().click();
+  await expect(seen).toHaveCount(0);
+  await expect(page).toHaveURL(/\/profile/);
   // What friends see opens like a folder, with the week.
   await viewAsFriend(page);
   await page.getByRole('button', { name: 'Open Food' }).filter({ visible: true }).first().click();

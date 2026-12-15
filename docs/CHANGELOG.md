@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-15: See a widget as others see it
+
+- On your own portal, each shared widget has an eye in its top corner. Tap it to open the widget as your
+  friends (or everyone) see it, without switching your whole portal to "View as" (LP-456).
+
 ## 2026-12-14: Take the photo even when the barcode is not found
 
 - The Food camera's shutter kept still while "Not in the database yet" was showing, so a packet whose barcode

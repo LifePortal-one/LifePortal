@@ -174,6 +174,13 @@ its shared parts. One square tall shows the card's first figure as a line; one s
 icon. The folder still shows the module's shared detail; making it the module's own screens in
 read-only form is the next step.
 
+**The eye (LP-456).** On your own portal, seen as yourself, a widget opens its module; the eye in
+its top-right corner (where Home's card has its quick action; not on a one-square icon, nor while
+arranging) opens the folder as the people it is shared with see it: a Friends widget as a friend,
+an Everyone widget as a stranger. It reads `GET /social/me?preview=friend|stranger`, the same
+server-side preview as "View my profile as", and takes that answer's widget, so nothing is hidden
+in the browser; the folder says "As friends see it" / "As everyone sees it".
+
 ## Portal wallpaper (spec 048)
 
 A portal can have a wallpaper: one of ten presets (`PORTAL_WALLPAPERS`, files in

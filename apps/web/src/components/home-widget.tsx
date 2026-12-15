@@ -194,6 +194,7 @@ export function HomeWidget({
   onQuickAction,
   readOnly = false,
   audience,
+  aside,
   pastDay,
 }: {
   card: WidgetCard;
@@ -209,6 +210,8 @@ export function HomeWidget({
   readOnly?: boolean;
   /** Spec 046: who the card is shared with, shown in place of the buttons on a portal. */
   audience?: string;
+  /** LP-456: on your own portal, the button that previews the card as others see it. */
+  aside?: ReactNode;
   /** LP-443: the food figures are of an earlier day than today (a kept copy): said in place of "Today". */
   pastDay?: string;
 }) {
@@ -296,6 +299,7 @@ export function HomeWidget({
         </Link>
         <div className="flex shrink-0 items-center gap-1">
           {readOnly && audience && <span className="shrink-0 text-[10px] text-ink-faint">{audience}</span>}
+          {readOnly && aside}
           {!readOnly && onQuickAction && (
             <QuickActionButton
               label={card.quickAction?.label ?? 'Log food'}

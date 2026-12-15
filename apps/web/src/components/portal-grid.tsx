@@ -4,8 +4,8 @@ import clsx from 'clsx';
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import { createPortal } from 'react-dom';
 import { useRouter } from 'next/navigation';
-import { X } from 'lucide-react';
-import type { NutritionSummary, PortalWidgetSize, SharedWidget, WidgetCard } from '@life-portal/shared-types';
+import { Eye, X } from 'lucide-react';
+import type { NutritionSummary, PortalWidgetSize, SharedWidget, SocialProfile, WidgetCard } from '@life-portal/shared-types';
 import { portalSize, rankLabel } from '@life-portal/shared-domain';
 import { api } from '../lib/api';
 import { revalidate } from '../lib/hooks';
@@ -76,7 +76,7 @@ export function PortalGrid({
   const [order, setOrder] = useState(() => widgets.map((widget) => widget.module as string));
   const [sizes, setSizes] = useState<Record<string, PortalWidgetSize>>(() => Object.fromEntries(widgets.map((widget) => [widget.module, portalSize(widget.size, widget.module).size])));
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<{ widget: SharedWidget; from: DOMRect } | null>(null);
+  const [open, setOpen] = useState<{ widget: SharedWidget; from: DOMRect; as?: Viewer } | null>(null);
   const shownKey = widgets.map((widget) => `${widget.module}:${widget.size}`).join(',');
   // A fresh read (another device, a new share) replaces what is held, unless arranging now.
   useEffect(() => {
@@ -109,6 +109,23 @@ export function PortalGrid({
     if (onLocked) return onLocked();
     if (own && viewAs === 'normal') return router.push(MODULE_PAGES[widget.module] ?? '/');
     setOpen({ widget, from });
+  };
+  /**
+   * LP-456: on your own portal, the eye opens a widget as the people it is shared with see it: the
+   * server's own preview of your portal (`/social/me?preview=`), not your copy with parts hidden here.
+   */
+  const previewable = own && viewAs === 'normal' && !onLocked;
+  const previewWidget = async (widget: SharedWidget, from: DOMRect) => {
+    const as: Viewer = widget.audience === 'friends' ? 'friend' : 'stranger';
+    setError(null);
+    try {
+      const seen = await api.get<SocialProfile>(`/social/me?preview=${as}`);
+      const shown = seen.widgets.find((item) => item.module === widget.module);
+      if (!shown) return setError(`${widget.title} shows nothing to ${as === 'friend' ? 'friends' : 'everyone'} yet.`);
+      setOpen({ widget: shown, from, as });
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'The preview did not open. Try again.');
+    }
   };
 
   const gridStyle: CSSProperties = {
@@ -157,6 +174,7 @@ export function PortalGrid({
               state={state}
               onResize={(size) => resize(widget.module, size)}
               onOpen={(from) => openWidget(widget, from)}
+              onPreview={previewable ? (from) => void previewWidget(widget, from) : undefined}
             />
           )}
         </SortableGrid>
@@ -164,14 +182,19 @@ export function PortalGrid({
         <div style={gridStyle}>
           {items.map((widget) => (
             <div key={widget.module} style={span(widget)}>
-              <PortalWidget widget={widget} size={sizeOf(widget)} onOpen={(from) => openWidget(widget, from)} />
+              <PortalWidget
+                widget={widget}
+                size={sizeOf(widget)}
+                onOpen={(from) => openWidget(widget, from)}
+                onPreview={previewable ? (from) => void previewWidget(widget, from) : undefined}
+              />
             </div>
           ))}
         </div>
       )}
       {arrangeable && !editing && <p className="mt-2 text-center text-[11px] text-ink-faint">Tap a widget to open it. Hold one to arrange your portal.</p>}
       {error && <ErrorNote message={error} />}
-      {open && <PortalFolder widget={open.widget} from={open.from} ownerId={ownerId} viewAs={viewAs} onClose={() => setOpen(null)} />}
+      {open && <PortalFolder widget={open.widget} from={open.from} ownerId={ownerId} viewAs={open.as ?? viewAs} preview={!!open.as} onClose={() => setOpen(null)} />}
     </div>
   );
 }
@@ -212,12 +235,15 @@ function PortalWidget({
   state,
   onResize,
   onOpen,
+  onPreview,
 }: {
   widget: SharedWidget;
   size: { w: number; h: number; size: PortalWidgetSize };
   state?: SortableState;
   onResize?: (size: PortalWidgetSize) => void;
   onOpen: (from: DOMRect) => void;
+  /** LP-456: your own portal: the eye in the corner, where Home's card has its quick action. */
+  onPreview?: (from: DOMRect) => void;
 }) {
   const ref = useRef<HTMLElement>(null);
   const [picking, setPicking] = useState<DOMRect | null>(null);
@@ -240,6 +266,21 @@ function PortalWidget({
       }}
     >
       {size.w}×{size.h}
+    </button>
+  );
+  // Not on a one-square icon: there is no corner to spare.
+  const eye = onPreview && !editing && !icon && (
+    <button
+      type="button"
+      aria-label={`See ${widget.title} as ${widget.audience === 'friends' ? 'your friends' : 'everyone'} see it`}
+      className={clsx('flex shrink-0 items-center justify-center rounded-lg text-ink-muted hover:bg-surface', size.h === 1 ? 'h-6 w-6' : 'h-8 w-8')}
+      onClick={(event) => {
+        event.stopPropagation();
+        if (ref.current) onPreview(ref.current.getBoundingClientRect());
+      }}
+      onKeyDown={(event) => event.stopPropagation()}
+    >
+      <Eye size={size.h === 1 ? 15 : 18} aria-hidden />
     </button>
   );
   const picker = picking && onResize && (
@@ -282,6 +323,7 @@ function PortalWidget({
           state={{ index: state?.index ?? 0, editing, dragging: !!state?.dragging }}
           readOnly
           audience={size.w >= 3 && !editing ? (widget.audience === 'friends' ? 'Friends' : 'Everyone') : undefined}
+          aside={eye}
         />
         {sizeBadge}
         {picker}
@@ -321,12 +363,13 @@ function PortalWidget({
         </>
       ) : (
         <>
-          <header className={clsx('flex items-center gap-2 pr-7', size.h === 1 ? 'mb-0' : 'mb-1.5')}>
+          <header className={clsx('flex items-center gap-2', !eye && 'pr-7', size.h === 1 ? 'mb-0' : 'mb-1.5')}>
             <span className={clsx('widget-icon flex shrink-0 items-center justify-center rounded-lg', size.h === 1 ? 'h-6 w-6' : 'h-7 w-7', hue.tile)}>
               <Icon size={15} aria-hidden />
             </span>
             <h3 className="widget-title truncate text-sm font-semibold">{widget.title}</h3>
             {size.w >= 3 && !editing && <span className="ml-auto shrink-0 text-[10px] text-ink-faint">{widget.audience === 'friends' ? 'Friends' : 'Everyone'}</span>}
+            {eye && <span className={clsx('-mr-1 shrink-0', !(size.w >= 3) && 'ml-auto')}>{eye}</span>}
           </header>
           <WidgetBody widget={widget} w={size.w} h={size.h} />
         </>
@@ -632,7 +675,22 @@ function SizePicker({ anchor, current, onPick, onClose }: { anchor: DOMRect; cur
  * A widget opened, like an iOS folder: a window that grows out of the widget, the width of the
  * screen, with everything that module shares. Closed by its button, a tap outside or Escape.
  */
-function PortalFolder({ widget, from, ownerId, viewAs, onClose }: { widget: SharedWidget; from: DOMRect; ownerId?: string; viewAs: Viewer; onClose: () => void }) {
+function PortalFolder({
+  widget,
+  from,
+  ownerId,
+  viewAs,
+  preview = false,
+  onClose,
+}: {
+  widget: SharedWidget;
+  from: DOMRect;
+  ownerId?: string;
+  viewAs: Viewer;
+  /** LP-456: opened by the eye on your own portal: says whose view it is. */
+  preview?: boolean;
+  onClose: () => void;
+}) {
   const key = keyOf(widget.module);
   const Icon = WIDGET_ICONS[key] ?? WIDGET_ICONS.projects;
   const hue = WIDGET_HUES[key] ?? WIDGET_HUES.projects;
@@ -641,7 +699,7 @@ function PortalFolder({ widget, from, ownerId, viewAs, onClose }: { widget: Shar
       from={from}
       label={widget.title}
       onClose={onClose}
-      aside={widget.audience === 'friends' ? 'Friends' : 'Everyone'}
+      aside={preview ? (viewAs === 'friend' ? 'As friends see it' : 'As everyone sees it') : widget.audience === 'friends' ? 'Friends' : 'Everyone'}
       icon={
         <span className={clsx('flex h-9 w-9 shrink-0 items-center justify-center rounded-xl', hue.tile)}>
           <Icon size={18} aria-hidden />
