@@ -87,7 +87,9 @@ POST   /wishlist/wishes/:id/given
 the app supports). The address comes from a person, so `link-fetch.ts` refuses anything that is
 not http(s) on port 80/443, and checks every address the name resolves to **in the socket's own
 lookup** (no private, loopback, link-local or reserved range; no DNS rebinding between check and
-connect). Redirects are followed by hand (3 at most), each checked again. At most 1 MB, 6 seconds,
+connect). An IP written in the address is judged on its bytes, not its spelling, so IPv4 inside
+IPv6 (`[::ffff:7f00:1]`, which is how `new URL()` writes `[::ffff:127.0.0.1]`), IPv4-compatible
+and 6to4 forms are refused like the IPv4 they carry. Redirects are followed by hand (3 at most), each checked again. At most 1 MB, 6 seconds,
 30 pages per person in 10 minutes. No cookie or referrer is sent; the shop sees our server. No
 picture is read or shown: the web app's CSP allows no outside images, and showing a shop's picture
 would tell the shop who looked.

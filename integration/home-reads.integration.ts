@@ -95,7 +95,8 @@ describe('opening Home', () => {
     expect(Object.keys(pull.result.body.parts).sort()).toEqual([...parts].sort());
     // LP-441: the card's records are kept, so it no longer reads every lift's history; the open
     // workout then asks for its own "last time" (two short reads where there was one long one).
-    expect(queries(pull.commands).length).toBeLessThanOrEqual(46);
+    // LP-457: one more for the Wishlist card, a new card this account has (one `wishes.find`).
+    expect(queries(pull.commands).length).toBeLessThanOrEqual(47);
   });
 
   it('tells a connection that opens after the frame whether anything happened since', async () => {
