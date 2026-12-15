@@ -19,6 +19,7 @@ import { TrainingHeroView } from './training/training-hero';
 import { ScrubBars, barDay } from './scrub-bars';
 import { SortableGrid, type SortableState } from './sortable-grid';
 import { EstimateMark, ErrorNote } from './ui';
+import { PersonWishlistView } from './wishlist';
 
 /** A module's widget look: Money is drawn as Home's cash-flow card. */
 /** Where each module lives in the app, for a widget on your own portal. */
@@ -32,6 +33,7 @@ const MODULE_PAGES: Record<string, string> = {
   personal: '/personal',
   projects: '/projects',
   epam: '/boards/epam',
+  wishlist: '/wishlist',
 };
 
 const keyOf = (module: string): WidgetCard['key'] => (module === 'money' ? 'cashflow' : (module as WidgetCard['key']));
@@ -583,7 +585,7 @@ function TrainingFolder({ widget }: { widget: SharedWidget }) {
   );
 }
 
-/** The last seven days of calories, against the larger of the best day and the target. */
+/** This week's calories, Monday to Sunday as in Training, against the larger of the best day and the target. */
 function WeekBars({ widget, tall = false }: { widget: SharedWidget; tall?: boolean }) {
   const week = widget.food!.week!;
   const weight = widget.stats.find((stat) => stat.label === 'Weight');
@@ -602,7 +604,7 @@ function WeekBars({ widget, tall = false }: { widget: SharedWidget; tall?: boole
         barClass="bg-accent-solid/70"
         max={widget.food?.targets?.kcal}
         interactive={tall}
-        bars={week.days.map((day) => ({ key: day.day, value: day.kcal, axis: weekLetter(day.day), valueText: day.kcal ? `${day.kcal.toLocaleString('en-GB')} kcal` : 'Nothing logged', when: barDay(day.day) }))}
+        bars={week.days.map((day) => ({ key: day.day, value: day.kcal, axis: weekLetter(day.day), valueText: day.kcal ? `${day.kcal.toLocaleString('en-GB')} kcal` : day.upcoming ? 'Still to come' : 'Nothing logged', when: barDay(day.day) }))}
       />
       {weight && <p className="mt-1 text-[11px] text-ink-muted">Weight {weight.value}</p>}
     </div>
@@ -715,7 +717,7 @@ function PortalFolder({
 function FolderBody({ widget, ownerId, viewAs }: { widget: SharedWidget; ownerId?: string; viewAs: Viewer }) {
   const food = widget.food;
   // With today's rings shown, the figures that repeat them are left out.
-  const stats = widget.training ? [] : food?.today ? widget.stats.filter((stat) => !['Eaten today', 'Protein', 'Logged foods'].includes(stat.label)) : widget.stats;
+  const stats = widget.training || widget.module === 'wishlist' ? [] : food?.today ? widget.stats.filter((stat) => !['Eaten today', 'Protein', 'Logged foods'].includes(stat.label)) : widget.stats;
   return (
     <div className="space-y-4">
       {food?.today && (
@@ -744,6 +746,8 @@ function FolderBody({ widget, ownerId, viewAs }: { widget: SharedWidget; ownerId
         </dl>
       )}
       {widget.training && <TrainingFolder widget={widget} />}
+      {/* LP-457: the wishes themselves, to reserve from here; a preview of your own cannot reserve. */}
+      {widget.module === 'wishlist' && ownerId && <PersonWishlistView key={`${ownerId}:${viewAs}`} ownerId={ownerId} preview={viewAs} />}
       {food?.week && (
         <section className="flex flex-col" style={{ height: '11rem' }}>
           <WeekBars widget={widget} tall />

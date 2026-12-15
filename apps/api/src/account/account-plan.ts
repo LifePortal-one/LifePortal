@@ -52,6 +52,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   espp_plans: owned,
   spend_payments: owned,
   personal_plans: owned,
+  wishes: { kind: 'custom', how: 'LP-457: own wishes are deleted; reservations the account made on other people’s wishes are taken off them.' },
   boards: owned,
   board_tasks: owned,
   board_notes: owned,

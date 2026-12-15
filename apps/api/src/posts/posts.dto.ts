@@ -129,6 +129,8 @@ export class CreatePostDto {
   trainingHash?: string;
   /** Spec 036: whether viewers may copy the Training attachment. Absent means yes. */
   @ValidateIf((_, v: unknown) => v !== undefined) @IsBoolean() allowCopy?: boolean;
+  /** LP-457: one of the author's own wishes. */
+  @ValidateIf((_, v: unknown) => v !== undefined) @IsMongoId() wishId?: string;
 }
 export class UpdatePostDto {
   @IsString() @MaxLength(120) title!: string;

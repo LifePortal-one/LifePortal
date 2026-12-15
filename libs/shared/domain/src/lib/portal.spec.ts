@@ -20,7 +20,9 @@ describe('portal policy', () => {
   it('allows internal general modules but reserves EPAM for the developer', () => {
     const access = resolveFeatureAccess('internal', { epam: true });
     expect(access.epam).toBe(false);
-    expect(MODULE_IDS.filter((id) => access[id])).toHaveLength(8);
+    expect(MODULE_IDS.filter((id) => access[id])).toHaveLength(9);
+    expect(access.wishlist).toBe(true);
+    expect(resolveFeatureAccess('production').wishlist).toBe(false);
     const developer = resolveFeatureAccess('developer', { nutrition: false });
     expect(
       Object.entries(developer).every(([id, on]) => on || id === 'forYouMetrics'),

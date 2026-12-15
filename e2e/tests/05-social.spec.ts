@@ -129,7 +129,20 @@ test('your portal shows Food as a large widget, and you can arrange it', async (
   await bars.scrollIntoViewIfNeeded();
   await page.waitForTimeout(300);
   const area = (await bars.boundingBox())!;
-  await page.mouse.click(area.x + area.width - 4, area.y + area.height - 4);
+  // LP-455: the week runs Monday to Sunday, so today's bar is at its weekday.
+  const weekday = (new Date(`${day}T12:00:00Z`).getUTCDay() + 6) % 7;
+  const bar = [area.x + (area.width * (weekday + 0.5)) / 7, area.y + area.height - 4] as const;
+  await page.touchscreen.tap(...bar);
+  await expect(folder.getByRole('status')).toContainText('kcal');
+  // A second tap puts it away.
+  await page.touchscreen.tap(...bar);
+  await expect(folder.getByRole('status')).toHaveCount(0);
+  // LP-453: a mouse reads the bar by pointing at it, and a click there keeps it.
+  await page.mouse.move(...bar);
+  await expect(folder.getByRole('status')).toContainText('kcal');
+  await page.mouse.down();
+  await page.mouse.up();
+  await page.waitForTimeout(300);
   await expect(folder.getByRole('status')).toContainText('kcal');
   await snap(page, '05-portal-folder-bar');
   await folder.getByRole('button', { name: 'Close' }).last().click();

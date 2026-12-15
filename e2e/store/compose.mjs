@@ -50,10 +50,12 @@ const TARGETS = [
   { folder: 'play-screens', raw: 'raw', shots: PLAY_SHOTS, W: 1080, H: 1920 },
   { folder: 'appstore-screens', raw: 'raw-ios', shots: APPSTORE_SHOTS, W: 1206, H: 2622, whole: true },
   // LP-209: the 13-inch iPad size App Store Connect asks for, from an iPad simulator (portrait).
-  { folder: 'appstore-ipad-screens', raw: 'raw-ipad', shots: APPSTORE_SHOTS, W: 2064, H: 2752, whole: true },
+  // An iPad is far wider for its height than a phone: in the phone's proportions its frame covered the
+  // line under the headline (the coach's names Plus, guideline 2.3.2) and its corners cut the clock.
+  { folder: 'appstore-ipad-screens', raw: 'raw-ipad', shots: APPSTORE_SHOTS, W: 2064, H: 2752, whole: true, device: { width: 1340, top: 850, radius: 44 } },
 ];
 
-for (const { folder, raw, shots: SHOTS, W, H, whole: showWhole } of TARGETS) {
+for (const { folder, raw, shots: SHOTS, W, H, whole: showWhole, device } of TARGETS) {
 if (!existsSync(join(here, raw))) {
   console.log(`skipped ${folder}: e2e/store/${raw}/ is not here`);
   continue;
@@ -64,10 +66,10 @@ mkdirSync(out, { recursive: true });
 for (const old of readdirSync(out)) if (old.endsWith('.png')) rmSync(join(out, old));
 const k = W / 1080;
 const px = (value) => Math.round(value * k);
-const PHONE_W = px(760);
+const PHONE_W = device?.width ?? px(760);
 // The taller App Store frame gives the headline more room above the phone.
-const PHONE_TOP = px(520) + Math.round((H / W - 1920 / 1080) * W * 0.25);
-const RADIUS = px(64);
+const PHONE_TOP = device?.top ?? px(520) + Math.round((H / W - 1920 / 1080) * W * 0.25);
+const RADIUS = device?.radius ?? px(64);
 
 for (const [index, [file, title, subtitle]] of SHOTS.entries()) {
   const lines = title.split('\n');

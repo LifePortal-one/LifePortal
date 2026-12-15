@@ -68,7 +68,7 @@ async function account(name) {
   const email = `${name.toLowerCase()}@store.test`;
   const password = `pw-${randomUUID()}`;
   const from = { 'X-Forwarded-For': `10.${[...randomBytes(3)].join('.')}` };
-  await call(null, 'POST', '/auth/register', { email, password, name }, from);
+  await call(null, 'POST', '/auth/register', { email, password, name, agreed: true, adult: true }, from);
   await call(null, 'POST', '/auth/register/confirm', { email, code: await signupCode(email) }, from);
   await db.collection('users').updateOne({ email }, { $set: { cohort: 'internal', emailVerifiedAt: new Date() } });
   const login = await call(null, 'POST', '/auth/login', { email, password }, from);
@@ -98,6 +98,8 @@ const FOODS = {
   banana: { name: 'Banana', energyKcal: 89, protein: 1.1, carb: 23, fat: 0.3 },
   salmon: { name: 'Salmon fillet, baked', energyKcal: 206, protein: 22, carb: 0, fat: 13 },
   potatoes: { name: 'Baby potatoes, boiled', energyKcal: 77, protein: 2, carb: 17, fat: 0.1 },
+  pizza: { name: 'Pizza Margherita', energyKcal: 250, protein: 11, carb: 31, fat: 9 },
+  icecream: { name: 'Vanilla ice cream', energyKcal: 207, protein: 3.5, carb: 24, fat: 11 },
 };
 
 if (STEP === 'base') {
@@ -120,7 +122,7 @@ await call(emma, 'PUT', '/training/profile', { shareWorkouts: true, shareRecords
 console.log('- accounts: done');
 
 // Food.
-await call(emma, 'PUT', '/nutrition/profile', { sex: 'female', heightCm: 168, birthDate: '1996-04-12', goal: 'maintain', shareMeals: true });
+await call(emma, 'PUT', '/nutrition/profile', { sex: 'female', heightCm: 168, birthDate: '1996-04-12', goal: 'maintain', shareMeals: true, cheatDays: [6] });
 const foods = {};
 for (const [key, item] of Object.entries(FOODS)) {
   foods[key] = await call(emma, 'POST', '/nutrition/foods', {
@@ -138,6 +140,8 @@ const meals = [
   ['snack', 'almonds', 25], ['snack', 'banana', 120],
 ];
 for (const day of days) for (const [slot, key, amount] of meals) await call(emma, 'POST', '/nutrition/entries', { day, slot, foodId: foods[key].id, amount });
+// The iPad's Food page shows the cheat-day list beside the meals, so it has to hold something.
+for (const [key, amount] of [['pizza', 300], ['icecream', 120]]) await call(emma, 'POST', `/nutrition/cheat?today=${phoneToday}`, { foodId: foods[key].id, amount });
 for (let n = 14, grams = 64_950; n >= 0; n -= 2, grams -= 150) {
   await call(emma, 'PUT', `/nutrition/weigh-ins?today=${phoneToday}`, { day: daysAgo(n), weightGrams: grams });
 }

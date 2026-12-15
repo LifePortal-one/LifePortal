@@ -1129,12 +1129,21 @@ describe('targetWeightOutlook (spec 043)', () => {
 });
 
 describe('portalFoodWeek (spec 046)', () => {
-  it('covers the seven days to today and averages only the days with something logged', () => {
-    const week = portalFoodWeek('2026-11-26', new Map([['2026-11-20', 2000], ['2026-11-24', 1500], ['2026-11-26', 1000.4], ['2026-11-19', 9999]]));
-    expect(week.days.map((row) => row.day)).toEqual(['2026-11-20', '2026-11-21', '2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26']);
-    expect(week.days.map((row) => row.kcal)).toEqual([2000, 0, 0, 0, 1500, 0, 1000]);
+  it('runs Monday to Sunday, the days to come marked, and averages only the days with something logged (LP-455)', () => {
+    const week = portalFoodWeek('2026-11-26', new Map([['2026-11-23', 2000], ['2026-11-24', 1500], ['2026-11-26', 1000.4], ['2026-11-22', 9999], ['2026-11-27', 9999]]));
+    expect(week.days.map((row) => row.day)).toEqual(['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-26', '2026-11-27', '2026-11-28', '2026-11-29']);
+    expect(week.days.map((row) => row.kcal)).toEqual([2000, 1500, 0, 1000, 0, 0, 0]);
+    expect(week.days.map((row) => row.upcoming ?? false)).toEqual([false, false, false, false, true, true, true]);
     expect(week.daysLogged).toBe(3);
     expect(week.avgKcal).toBe(1500);
+  });
+  it('holds nothing of last week on a Monday, and the whole week on a Sunday', () => {
+    const sunday = new Map([['2026-11-29', 1800]]);
+    expect(portalFoodWeek('2026-11-30', sunday)).toMatchObject({ daysLogged: 0 });
+    const full = portalFoodWeek('2026-11-29', sunday);
+    expect(full.days[6]).toEqual({ day: '2026-11-29', kcal: 1800 });
+    expect(full.days.some((row) => row.upcoming)).toBe(false);
+    expect(full.daysLogged).toBe(1);
   });
   it('has no average with nothing logged', () => {
     const week = portalFoodWeek('2026-11-26', new Map());

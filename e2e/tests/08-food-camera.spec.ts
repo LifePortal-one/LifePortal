@@ -24,12 +24,17 @@ async function cameraShowing(page: Page, code: string | null) {
     const G = ['0100111', '0110011', '0011011', '0100001', '0011101', '0111001', '0000101', '0010001', '0001001', '0010111'];
     const R = ['1110010', '1100110', '1101100', '1000010', '1011100', '1001110', '1010000', '1000100', '1001000', '1110100'];
     const PARITY = ['LLLLLL', 'LLGLGG', 'LLGGLG', 'LLGGGL', 'LGLLGG', 'LGGLLG', 'LGGGLL', 'LGLGLG', 'LGLGGL', 'LGGLGL'];
-    const d = (digits ?? '0000000000000').split('').map(Number);
-    let bits = '101';
-    for (let i = 1; i <= 6; i += 1) bits += (PARITY[d[0]][i - 1] === 'L' ? L : G)[d[i]];
-    bits += '01010';
-    for (let i = 7; i <= 12; i += 1) bits += R[d[i]];
-    bits += '101';
+    const pattern = (shown: string) => {
+      const d = shown.split('').map(Number);
+      let bits = '101';
+      for (let i = 1; i <= 6; i += 1) bits += (PARITY[d[0]][i - 1] === 'L' ? L : G)[d[i]];
+      bits += '01010';
+      for (let i = 7; i <= 12; i += 1) bits += R[d[i]];
+      return bits + '101';
+    };
+    // `turnCameraTo` changes what the camera sees while the page is open.
+    let current = digits;
+    window.addEventListener('e2e-camera', (event) => (current = (event as CustomEvent<string | null>).detail));
     const canvas = document.createElement('canvas');
     canvas.width = 1280;
     canvas.height = 720;
@@ -39,15 +44,16 @@ async function cameraShowing(page: Page, code: string | null) {
       context.fillStyle = '#fff';
       context.fillRect(0, 0, canvas.width, canvas.height);
       const module = 6;
-      const left = (canvas.width - bits.length * module) / 2;
       context.fillStyle = '#000';
-      if (!digits) {
+      if (!current) {
         // A plate, not a barcode.
         context.beginPath();
         context.arc(640, 360, 250, 0, Math.PI * 2);
         context.fill();
         return;
       }
+      const bits = pattern(current);
+      const left = (canvas.width - bits.length * module) / 2;
       for (let i = 0; i < bits.length; i += 1) if (bits[i] === '1') context.fillRect(left + i * module, 220, module, 280);
     };
     draw();
@@ -58,6 +64,11 @@ async function cameraShowing(page: Page, code: string | null) {
       value: { getUserMedia: async () => stream },
     });
   }, code);
+}
+
+/** Points the open camera at another barcode (null: a plate). */
+async function turnCameraTo(page: Page, code: string | null) {
+  await page.evaluate((detail) => void window.dispatchEvent(new CustomEvent('e2e-camera', { detail })), code);
 }
 
 test('the centre button opens the Food camera; a barcode is read and logged without a tap', async ({ page }) => {
@@ -113,9 +124,46 @@ test('an unknown barcode offers to add the food, with the code saved for next ti
   await page.goto('/log');
   const card = page.getByRole('dialog', { name: 'Barcode not found' });
   await expect(card).toBeVisible({ timeout: 20_000 });
+  // LP-452: the card comes up over the line under the frame, which would cut it in half.
+  const hint = page.getByText('Point at a barcode, or take a photo of your meal');
+  await expect(hint).toBeHidden();
   await snap(page, '08-not-found');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '08-not-found-dark');
   await card.getByRole('button', { name: 'Scan again' }).click();
   await expect(card).toBeHidden();
+  await expect(hint).toBeVisible();
+});
+
+test('LP-454: a food logged through the not-found card\'s Search puts the card away and says so', async ({ page }) => {
+  const ana = await account('Ana');
+  const name = `Own soup ${randomUUID().slice(0, 6)}`;
+  await call(ana, 'POST', '/nutrition/foods', { name, unit: 'g', servingSize: 100, entryMode: 'per_100', energyKcal: 60, proteinMg: 3000, fatMg: 2000, carbMg: 7000 });
+  const next = { name: `Own bar ${randomUUID().slice(0, 6)}`, barcode: ean13() };
+  await call(ana, 'POST', '/nutrition/foods', { ...next, unit: 'g', servingSize: 40, entryMode: 'per_100', energyKcal: 400, proteinMg: 9000, fatMg: 9000, carbMg: 60000 });
+  await cameraShowing(page, ean13());
+  await signIn(page, ana);
+  await page.goto('/log');
+  const card = page.getByRole('dialog', { name: 'Barcode not found' });
+  await expect(card).toBeVisible({ timeout: 20_000 });
+  // Closed without logging, the card is still there.
+  const sheet = page.getByRole('dialog', { name: 'Log food' });
+  await card.getByRole('button', { name: 'Search' }).click();
+  await sheet.getByRole('button', { name: 'Close' }).first().click();
+  await expect(sheet).toBeHidden();
+  await expect(card).toBeVisible();
+  await card.getByRole('button', { name: 'Search' }).click();
+  await sheet.getByRole('combobox', { name: 'Search foods' }).fill(name);
+  await sheet.getByRole('option', { name: new RegExp(name) }).first().click();
+  await sheet.getByRole('button', { name: 'Record meal' }).click();
+  await expect(page.getByText('Logged your meal. Scan the next one.')).toBeVisible();
+  await expect(card).toBeHidden();
+  await snap(page, '08-not-found-logged');
+  // Still pointed at the same packet for a moment, the camera goes on reading: the next packet opens.
+  await page.waitForTimeout(2000);
+  await expect(card).toBeHidden();
+  await turnCameraTo(page, next.barcode);
+  await expect(sheet.getByRole('button', { name: new RegExp(`Food: ${next.name}`) })).toBeVisible();
 });
 
 /** LP-426: a plate shows as logged before the server has it, so reading the server waits for its answer. */

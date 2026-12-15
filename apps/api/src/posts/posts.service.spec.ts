@@ -962,3 +962,59 @@ describe('link-only posts', () => {
     expect(f.posts.updateOne).toHaveBeenCalledWith(expect.anything(), { $set: { audience: 'friends' }, $unset: { linkKey: '', linkViewers: '' } });
   });
 });
+
+describe('LP-457: a wish in a post', () => {
+  function withWish(wishAudience: string | undefined, list: string | undefined) {
+    const f = fixture();
+    Object.assign(f.row, { audience: 'friends', wishId: 'wish-1' });
+    f.access.forUser.mockResolvedValue({ access: { social: true, nutrition: true, foodPosts: true, wishlist: true } });
+    f.graph.between.mockResolvedValue({ state: 'accepted', blockedBy: [] });
+    const wishes = { byId: jest.fn().mockResolvedValue({ _id: 'wish-1', userId: 'owner', ...(wishAudience ? { audience: wishAudience } : {}) }) };
+    const settings = { get: jest.fn().mockResolvedValue({ moduleVisibility: list ? { wishlist: list } : {} }) };
+    const service = new PostsService(
+      f.posts as never,
+      f.reports as never,
+      f.access as never,
+      f.nutrition as never,
+      { ...f.social, own: jest.fn() } as never,
+      f.graph as never,
+      f.media as never,
+      { jwtSecret: 'isolated-test-key' } as never,
+      {} as never,
+      undefined,
+      undefined,
+      undefined,
+      wishes as never,
+      settings as never,
+    );
+    return { ...f, service, wishes };
+  }
+
+  it('gives the wish to a friend when the wish follows a friends list', async () => {
+    const f = withWish(undefined, 'friends');
+    expect(await f.service.detail('friend', String(f.row._id))).toMatchObject({ wishId: 'wish-1' });
+  });
+
+  it('leaves the wish out for a friend when the wish itself is private', async () => {
+    const f = withWish('private', 'friends');
+    const post = await f.service.detail('friend', String(f.row._id));
+    expect(post).not.toHaveProperty('wishId');
+  });
+
+  it('leaves the wish out for someone who is not a friend of a friends-only wish', async () => {
+    const f = withWish(undefined, 'friends');
+    Object.assign(f.row, { audience: 'public' });
+    f.graph.between.mockResolvedValue({ state: 'none', blockedBy: [] });
+    (f.social as { discoverableIds?: jest.Mock }).discoverableIds = jest.fn(async (ids: string[]) => new Set(ids));
+    const post = await f.service.detail('stranger', String(f.row._id));
+    expect(post.id).toBe(String(f.row._id));
+    expect(post).not.toHaveProperty('wishId');
+  });
+
+  it('leaves the wish out when its owner has Wishlist off, and always gives it to its owner', async () => {
+    const f = withWish('public', 'public');
+    f.access.forUser.mockImplementation(async (id: string) => ({ access: { social: true, nutrition: true, foodPosts: true, wishlist: id !== 'owner' } }));
+    expect(await f.service.detail('friend', String(f.row._id))).not.toHaveProperty('wishId');
+    expect(await f.service.detail('owner', String(f.row._id))).toMatchObject({ wishId: 'wish-1' });
+  });
+});

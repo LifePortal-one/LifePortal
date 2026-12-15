@@ -1,7 +1,7 @@
 import type { Currency, ModuleId } from '@life-portal/shared-types';
 import { AccessService } from '../access/access.module';
 import { selectedAvailableModules } from '@life-portal/shared-domain';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import type {
   DashboardResponse,
   WidgetCard,
@@ -29,6 +29,7 @@ import { SettingsService } from '../settings/settings.module';
 import { SpendingService } from '../spending/spending.service';
 import { StocksService } from '../stocks/stocks.service';
 import { TrainingSummaryService } from '../training/summary.service';
+import { WishlistService } from '../wishlist/wishlist.data';
 
 /** Salary landing within this many days is worth a nudge on the dashboard. */
 const SALARY_SOON_DAYS = 5;
@@ -48,6 +49,7 @@ export class DashboardService {
     private readonly fx: FxService,
     private readonly spending: SpendingService,
     private readonly training: TrainingSummaryService,
+    @Optional() private readonly wishlist?: WishlistService,
   ) {}
 
   /**
@@ -71,7 +73,8 @@ export class DashboardService {
   async portalCards(ownerId: string, today: string, modules: readonly ModuleId[], training: { workouts: boolean; records: boolean }): Promise<Map<ModuleId, WidgetCard>> {
     const out = new Map<ModuleId, WidgetCard>();
     // LP-375: only what is asked for is read. Training has its own summary, for other people's eyes.
-    const others = modules.filter((id) => id !== 'nutrition' && id !== 'epam' && id !== 'training');
+    // LP-457: the Wishlist card counts private wishes too, so a portal draws its own from what the viewer may see.
+    const others = modules.filter((id) => id !== 'nutrition' && id !== 'epam' && id !== 'training' && id !== 'wishlist');
     const [dashboard, summary] = await Promise.all([
       others.length ? this.build(ownerId, today, others) : undefined,
       // LP-303: other people never see imported workouts in the week's count, minutes and last
@@ -80,7 +83,7 @@ export class DashboardService {
     ]);
     const cardId: Partial<Record<ModuleId, string>> = { money: 'cashflow' };
     for (const module of modules) {
-      if (module === 'nutrition' || module === 'epam') continue;
+      if (module === 'nutrition' || module === 'epam' || module === 'wishlist') continue;
       let card: WidgetCard | undefined;
       if (module === 'training') {
         if (summary)
@@ -127,6 +130,7 @@ export class DashboardService {
       nutrition,
       spending,
       training,
+      wishlist,
     ] = await Promise.all([
       has('loans') ? this.loans.summary(userId, today) : undefined,
       has('money') ? this.cashflow.summary(userId, today) : undefined,
@@ -147,6 +151,7 @@ export class DashboardService {
       has('nutrition') ? this.nutrition.summary(userId, today) : undefined,
       has('money') ? this.spending.summary(userId, today) : undefined,
       has('training') ? this.training.summary(userId, today) : undefined,
+      has('wishlist') && this.wishlist ? this.wishlist.summary(userId, today, fx) : undefined,
     ]);
     const boardSummaries = allBoards.filter((board) =>
       board.key === 'epam' ? has('epam') : has('projects'),
@@ -169,6 +174,7 @@ export class DashboardService {
     if (personal) cards.push(this.personalCard(personal, currency));
     if (nutrition) cards.push(this.nutritionCard(nutrition));
     if (training) cards.push(this.trainingCard(training));
+    if (wishlist) cards.push(this.wishlistCard(wishlist));
     if (has('projects')) {
       const projects = boardSummaries.filter((board) => board.key !== 'epam');
       cards.push({
@@ -218,6 +224,7 @@ export class DashboardService {
         personal,
         nutrition,
         training,
+        wishlist,
       },
       attention: this.attention({
         loans,
@@ -602,6 +609,27 @@ export class DashboardService {
           ? 'Nothing booked — plan something'
           : undefined,
       order: 20,
+    };
+  }
+
+  /** LP-457: your wishes on Home. Counts only; who reserved what is on the Wishlist page. */
+  private wishlistCard(wishlist: NonNullable<DashboardResponse['summaries']['wishlist']>): WidgetCard {
+    const total = wishlist.openCount + wishlist.reservedCount;
+    return {
+      key: 'wishlist',
+      id: 'wishlist',
+      title: 'Wishlist',
+      subtitle: total ? `${total} ${total === 1 ? 'wish' : 'wishes'} on your list` : 'Nothing on it yet',
+      href: '/wishlist',
+      icon: 'gift',
+      accent: 'rose',
+      tone: 'neutral',
+      stats: [
+        { label: 'Open', value: String(wishlist.openCount), raw: wishlist.openCount },
+        { label: 'Reserved', value: String(wishlist.reservedCount), raw: wishlist.reservedCount },
+        { label: 'Received', value: String(wishlist.giftedCount), raw: wishlist.giftedCount },
+      ],
+      order: 35,
     };
   }
 

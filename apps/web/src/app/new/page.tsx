@@ -18,8 +18,10 @@ function NewPost() {
   const params = useSearchParams();
   const source = parseNewPostSource(params.get('source'));
   const training = parseNewPostTraining(params.get('training'));
+  // LP-457: one of your wishes, from the Wishlist's "Post to my portal".
+  const wish = /^[a-f0-9]{24}$/.test(params.get('wish') ?? '') ? params.get('wish')! : undefined;
   // Spec 051: opened empty (the centre button), it is the camera's Post mode, with Food beside it.
-  const plain = !source && !training;
+  const plain = !source && !training && !wish;
   const portal = useApi<PortalState>('/portal').data;
   // A page cannot log food (spec 040), so as a page there is no Food mode.
   const canLog = !!portal?.access.nutrition && !portal.page;
@@ -32,9 +34,10 @@ function NewPost() {
   };
   return (
     <PostComposer
-      key={params.get('source') ?? params.get('training') ?? 'empty'}
+      key={params.get('source') ?? params.get('training') ?? wish ?? 'empty'}
       initialSource={source}
       initialTraining={training}
+      initialWish={wish}
       onClose={close}
       onDone={(path) => router.replace(path)}
       onFood={plain && canLog ? () => {

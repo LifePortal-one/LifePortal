@@ -162,8 +162,8 @@ holding a widget arranges: drag to move; its size badge opens a 4×4 board of sq
 size. `PUT /portal/arrangement {order, sizes}` saves both (sizes `"<w>x<h>"`; the older
 `small`/`medium`/`large` read as `2x2`/`4x2`/`4x4`), never touching Home. Each `SharedWidget`
 carries `size` and arrives in the portal's own order (`portalOrder`, else Home's). Food adds
-`food` (`NutritionService.portalFood`): today and the week (`portalFoodWeek()`) only with meals
-shared, targets only with targets shared. Tested in `integration/portal-widgets.integration.ts`.
+`food` (`NutritionService.portalFood`): today and this week, Monday to Sunday with the days
+still to come marked `upcoming` (`portalFoodWeek()`, LP-455), only with meals shared, targets only with targets shared. Tested in `integration/portal-widgets.integration.ts`.
 
 **Same card as Home (2026-11-26).** A portal widget two squares tall or more is Home's own widget
 component (`HomeWidget` with `readOnly`: no links, no quick action, no menu), fed by Home's own

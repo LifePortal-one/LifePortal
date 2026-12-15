@@ -154,6 +154,11 @@ made-up account on a **local** stack, never production:
    `food`, `home`, `coach`, `workout`, `training`, `portal`, `post` (`.png`, 1320 × 2868).
    For iPad, the same seven on an **iPad Pro 13-inch** simulator, portrait, saved to
    `e2e/store/raw-ipad/` (2064 × 2752).
+   Set that simulator to Settings → Multitasking & Gestures → **Full Screen Apps** first, or iPadOS
+   draws its window-resize mark in the bottom-right corner of every screen; then go Home and open
+   the app again, so the status bar has no "◀ Settings". Pull Home down to refresh it after
+   `finish`, and open the post's comments. `compose.mjs` gives the iPad its own frame size: check
+   that the line under each headline shows whole (the coach's names Plus).
 5. `npm i --no-save sharp && node e2e/store/compose.mjs && node e2e/store/header.mjs` frames them
    and makes the header and search image. Run `npm run mobile:sync` again without the variable so
    the app points at production.

@@ -525,7 +525,10 @@ team needs, and `apps/mobile/ios/ExportOptions.plist` (method `app-store-connect
 `upload`) signs for the App Store and uploads. Repository secrets: `APP_STORE_CONNECT_KEY_ID`,
 `APP_STORE_CONNECT_ISSUER_ID`, `APP_STORE_CONNECT_PRIVATE_KEY` (the whole `.p8`). The key file
 exists on the runner only for the job. `MARKETING_VERSION` is the version and
-`CURRENT_PROJECT_VERSION` the run number, for the app and its widget extension alike.
+`CURRENT_PROJECT_VERSION` the run number, for the app and its widget extension alike. A version
+already tagged is refused, unless it is asked for by name: then it is built again with the new
+run number and the tag is left alone, for a submission still waiting for review whose build must
+be replaced (LP-437: 1.1.0's built-in screens called the deleted `onrender.com` address).
 `ITSAppUsesNonExemptEncryption` is false (HTTPS only), so builds skip the export-compliance
 question. Each CI machine is new, so Xcode may make itself a development certificate per run for
 the archive step; if Certificates, Identifiers & Profiles fills up with "Created via API" ones,

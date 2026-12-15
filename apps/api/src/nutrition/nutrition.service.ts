@@ -2100,13 +2100,13 @@ export class NutritionService {
 
   /**
    * Spec 046: Food on a portal, part by part behind the owner's switches: today's totals and the
-   * last seven days with meals shared, targets with targets shared. Caller checks the audience.
+   * this week with meals shared, targets with targets shared. Caller checks the audience.
    */
   async portalFood(userId: string, today: string, sharedProfile?: NutritionProfileDto): Promise<PortalFood | undefined> {
     const profile = sharedProfile ?? (await this.profile(userId));
     if (!profile.shareMeals && !profile.shareTargets) return undefined;
-    // LP-441: the last seven days hold today's meals too, so what needs today takes them from here.
-    const week = profile.shareMeals ? this.readEntries(userId, { from: addDays(today, -6), to: today }) : undefined;
+    // LP-441: this week's meals hold today's too, so what needs today takes them from here.
+    const week = profile.shareMeals ? this.readEntries(userId, { from: weekStart(today), to: today }) : undefined;
     if (week) void perRequest(`meals:${userId}:${today}`, async () => (await week).filter((entry) => entry.day === today)).catch(() => undefined);
     const [summary, entries] = await Promise.all([this.summary(userId, today), week ?? []]);
     const out: PortalFood = {};

@@ -13,6 +13,45 @@ User-visible changes. Newest first.
 - On your own portal, each shared widget has an eye in its top corner. Tap it to open the widget as your
   friends (or everyone) see it, without switching your whole portal to "View as" (LP-456).
 
+## 2026-12-15: Wishlist (internal accounts only)
+
+- A new **Wishlist** module: add what you would love to get, with a link, notes and about what it costs.
+  Paste a shop's link and its name and price fill in. You choose who sees the list (only you, friends or
+  everyone signed in), and each wish can have its own audience (LP-457).
+- Friends can **reserve** a wish so nobody buys it twice: with their name, which everyone who sees the
+  wish sees, or anonymously until a day they choose. An anonymous reservation that was not marked given
+  is free again the day after. Your list shows what is wished for, reserved and received; "Gifts you are
+  giving" lists what you reserved for others.
+- The Wishlist is a widget on Home and on your portal (opening it there lets friends reserve), and
+  "Post to my portal" makes a post carrying one wish, shown to each reader by that wish's own audience; people who may not see the wish see the post without it, with no sign it had one.
+- Share a link to LifePortal to make it a wish: from the installed web app on Android now, and from the
+  iPhone and Android apps after their next build.
+
+## 2026-12-14: The Food camera keeps reading after a food is logged
+
+- Holding the camera on the same packet for a moment after logging it stopped the reading for good: the next
+  packet was never read until the camera was opened again. It now reads the next one at once (LP-454).
+
+## 2026-12-14: A portal's food week starts on Monday
+
+- The calorie bars under "This week" in Food on a portal run from Monday to Sunday, like Training's beside them.
+  They used to show the last seven days (LP-455).
+
+## 2026-12-14: The Food camera says a searched food was logged
+
+- Logging a food through Search on the "Not in the database yet" or "No connection" card left the card up as if
+  nothing had been saved. The card now goes away, the camera says the meal was logged and scans on (LP-454).
+
+## 2026-12-14: A click on a chart's bar keeps its figure
+
+- On a computer, clicking a bar you were pointing at (a week of calories or health activity) hid its figure.
+  The figure now stays until the pointer leaves the chart (LP-453).
+
+## 2026-12-14: No half-hidden line on the Food camera
+
+- "Point at a barcode, or take a photo of your meal" was cut in half by the "Not in the database yet" card. The
+  line now goes away while the card is up and comes back with Scan again (LP-452).
+
 ## 2026-12-14: Take the photo even when the barcode is not found
 
 - The Food camera's shutter kept still while "Not in the database yet" was showing, so a packet whose barcode

@@ -1,11 +1,11 @@
 'use client';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ImagePlus, Utensils } from 'lucide-react';
+import { Gift, ImagePlus, Utensils } from 'lucide-react';
 import type { PortalState } from '@life-portal/shared-types';
 import { useApi } from '../lib/hooks';
 import { useAuth } from '../lib/auth-context';
-import { holdShared, onSharedFiles } from '../lib/share-in';
+import { holdShared, onSharedFiles, onSharedLink } from '../lib/share-in';
 import { Modal } from './ui';
 
 /**
@@ -17,8 +17,42 @@ export function ShareIn() {
   const router = useRouter();
   const { user } = useAuth();
   const [files, setFiles] = useState<File[] | null>(null);
+  const [link, setLink] = useState<{ url: string; title: string } | null>(null);
   const portal = useApi<PortalState>(user ? '/portal' : null).data;
   useEffect(() => onSharedFiles(setFiles), []);
+  useEffect(() => onSharedLink(setLink), []);
+  if (link && user) {
+    // LP-457: a link becomes a wish; nothing is read from it until the person says so.
+    const canWish = !!portal?.access.wishlist && !portal.page;
+    const host = (() => {
+      try {
+        return new URL(link.url).hostname.replace(/^www\./, '');
+      } catch {
+        return link.url;
+      }
+    })();
+    return (
+      <Modal open title="Add this to your wishlist?" onClose={() => setLink(null)}>
+        <div className="space-y-3">
+          <p className="break-all text-sm text-ink-muted">{link.title || host}</p>
+          {canWish ? (
+            <button
+              type="button"
+              className="btn-primary w-full justify-center"
+              onClick={() => {
+                setLink(null);
+                router.push(`/wishlist?url=${encodeURIComponent(link.url)}&title=${encodeURIComponent(link.title)}`);
+              }}
+            >
+              <Gift size={18} aria-hidden /> Add a wish
+            </button>
+          ) : (
+            <p className="text-sm text-ink-muted">Nothing here can take a link yet.</p>
+          )}
+        </div>
+      </Modal>
+    );
+  }
   if (!files || !user) return null;
   const access = portal?.access;
   const canLog = !!access?.nutrition && !portal?.page && files.length === 1 && files[0].type.startsWith('image/');

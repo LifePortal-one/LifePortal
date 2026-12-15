@@ -79,6 +79,7 @@ export class AccountService {
       if (exported) put(collection, await this.store.find(collection, { [field]: userId }, EXPORT_ROW_LIMIT));
     }
     put('food_posts', await this.store.find('food_posts', { userId }, EXPORT_ROW_LIMIT));
+    put('wishes', await this.store.find('wishes', { userId }, EXPORT_ROW_LIMIT));
     put('social_connections', await this.store.find('social_connections', { $or: [{ lowId: userId }, { highId: userId }] }, EXPORT_ROW_LIMIT));
     put('follows', await this.store.find('follows', { followerId: userId }, EXPORT_ROW_LIMIT));
     put('messages', await this.store.find('messages', { senderId: userId }, EXPORT_ROW_LIMIT));
@@ -311,6 +312,9 @@ export class AccountService {
       await this.store.deleteMany('messages', { conversationId: { $in: conversationIds } });
       await this.store.deleteMany('conversations', { _id: { $in: directRows.map((row) => row['_id']) } });
     }
+    // LP-457: the account's wishes go; its reservations come off other people's wishes.
+    await this.store.deleteMany('wishes', { userId });
+    await this.store.updateMany('wishes', { 'reservation.userId': userId }, { $unset: { reservation: '' } });
     await this.store.updateMany('tournament_groups', { memberIds: userId }, { $pull: { memberIds: userId, results: { userId } } });
     // Spec 057: out of every challenge, and its name off the ones it started.
     await this.store.updateMany('challenges', { 'participants.userId': userId }, { $pull: { participants: { userId } } });

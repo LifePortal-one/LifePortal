@@ -5022,3 +5022,26 @@ it was 92 ms per query, and a page makes dozens of queries.
   six hours at most. The same holds for the seconds in which two servers run during a deploy.
 - **An open workout costs Home two short reads more**, its own "last time", since the card no longer reads
   every lift's history for it to borrow from.
+
+## 2026-12-15: The wishlist (LP-457)
+
+- **The reservation lives on the wish, not in its own collection.** One reservation per wish is the
+  rule, and a subdocument makes taking it a single conditional write, so two friends pressing
+  Reserve together cannot both get it. The cost is a `custom` account-deletion rule (the claimer is
+  another person in the row).
+- **An anonymous reservation's lapse is derived, never written** (principle III): it holds through
+  the end of its `giftBy` day and is simply not counted after. No schedule frees it, so a restart or
+  a missed run cannot leave a gift stuck. The browser's day is trusted only within a day of the
+  server's, because the date decides who may take the wish.
+- **A wish's own audience overrides the list's, both ways.** The list's audience is the module's
+  portal audience (`moduleVisibility.wishlist`); a wish without its own follows it. A public wish on
+  a private list can still be shared by link or in a post; that is the point of a per-wish choice.
+- **The wisher sees that a wish is reserved even when the reservation is anonymous**, without a
+  name. Hiding it entirely keeps more of a surprise, but lets the wisher buy it themselves and
+  double the gift, which is the thing the feature exists to prevent.
+- **A post carries the wish's id, not a copy.** Unlike food and training snapshots, a wish is meant
+  to change (reserved, received) and its audience must keep applying, like a post shared in chat.
+- **Shop links are read by the server, with the socket's own DNS check**, and no image is kept or
+  shown: the CSP has no outside image source, and loading a shop's picture in a friend's browser
+  would tell the shop who looked. See `docs/modules/wishlist.md`.
+- **Signed-out visitors never see it**, even a public wish: the public portal leaves the widget out.

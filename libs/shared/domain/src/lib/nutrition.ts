@@ -1294,16 +1294,19 @@ export function remainingOf(
 }
 
 /**
- * Spec 046: the week on a portal's Food card. The seven days ending `today` (oldest first), the
- * calories eaten on each, how many days had anything logged, and the average over those days (a
- * day with nothing logged is not a day of eating nothing, so it does not pull the average down).
+ * Spec 046: the week on a portal's Food card. This week, Monday to Sunday like Training's beside it
+ * (LP-455; days after `today` are marked `upcoming`), the calories eaten on each day, how many days
+ * had anything logged, and the average over those days (a day with nothing logged is not a day of
+ * eating nothing, so it does not pull the average down).
  */
-export function portalFoodWeek(today: string, kcalByDay: ReadonlyMap<string, number>): { days: { day: string; kcal: number }[]; daysLogged: number; avgKcal?: number } {
+export function portalFoodWeek(today: string, kcalByDay: ReadonlyMap<string, number>): { days: { day: string; kcal: number; upcoming?: boolean }[]; daysLogged: number; avgKcal?: number } {
+  const monday = weekStart(today);
   const days = Array.from({ length: 7 }, (_, i) => {
-    const day = addDays(today, i - 6);
+    const day = addDays(monday, i);
+    if (isAfter(day, today)) return { day, kcal: 0, upcoming: true };
     return { day, kcal: Math.max(0, Math.round(kcalByDay.get(day) ?? 0)) };
   });
-  const logged = days.filter((row) => kcalByDay.has(row.day));
+  const logged = days.filter((row) => !('upcoming' in row) && kcalByDay.has(row.day));
   return {
     days,
     daysLogged: logged.length,

@@ -10,6 +10,9 @@ import UniformTypeIdentifiers
 /// Photos are re-saved as JPEG, at most 4096 px on the long side, through ImageIO (a share
 /// extension has little memory, and this drops the location and other metadata). Videos are
 /// copied as they are; the page applies its own length and size limits.
+///
+/// LP-457: a web link (Safari, a shop's app) is left as `{at, link, title}` with no files; the
+/// page offers to make it a wish.
 final class ShareViewController: UIViewController {
     private static let group = "group.one.lifeportal.app"
     private static let limit = 16
@@ -60,12 +63,44 @@ final class ShareViewController: UIViewController {
                 items.append(item)
             }
         }
-        guard !items.isEmpty else { return finish(opened: false, message: "LifePortal can take photos and videos.") }
+        if items.isEmpty, let link = await sharedLink(providers) {
+            try? FileManager.default.removeItem(at: folder)
+            let title = (extensionContext?.inputItems as? [NSExtensionItem])?.first?.attributedContentText?.string ?? ""
+            let manifest: [String: Any] = ["at": ISO8601DateFormatter().string(from: Date()), "link": link, "title": String(title.prefix(160))]
+            if let data = try? JSONSerialization.data(withJSONObject: manifest) {
+                try? data.write(to: container.appendingPathComponent("share-in/pending.json"), options: .atomic)
+            }
+            return finish(opened: openApp())
+        }
+        guard !items.isEmpty else { return finish(opened: false, message: "LifePortal can take photos, videos and links.") }
         let manifest: [String: Any] = ["at": ISO8601DateFormatter().string(from: Date()), "folder": id, "items": items]
         if let data = try? JSONSerialization.data(withJSONObject: manifest) {
             try? data.write(to: container.appendingPathComponent("share-in/pending.json"), options: .atomic)
         }
         finish(opened: openApp())
+    }
+
+    /// The first http(s) link shared: a URL, or one inside shared text.
+    private func sharedLink(_ providers: [NSItemProvider]) async -> String? {
+        for provider in providers {
+            if provider.hasItemConformingToTypeIdentifier(UTType.url.identifier),
+               let url = await load(provider, type: UTType.url.identifier) as? URL,
+               url.scheme == "http" || url.scheme == "https" {
+                return url.absoluteString
+            }
+            if provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier),
+               let text = await load(provider, type: UTType.plainText.identifier) as? String,
+               let match = text.range(of: #"https?://[^\s<>"']+"#, options: [.regularExpression, .caseInsensitive]) {
+                return String(text[match])
+            }
+        }
+        return nil
+    }
+
+    private func load(_ provider: NSItemProvider, type: String) async -> NSSecureCoding? {
+        await withCheckedContinuation { done in
+            provider.loadItem(forTypeIdentifier: type, options: nil) { item, _ in done.resume(returning: item) }
+        }
     }
 
     /// A photo as JPEG through ImageIO's thumbnail path: rotated upright, at most 4096 px, no metadata.

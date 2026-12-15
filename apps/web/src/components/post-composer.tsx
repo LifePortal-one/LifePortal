@@ -56,6 +56,7 @@ import {
 } from './new-food-card';
 import { MacroRings } from './macro-rings';
 import { TrainingAttachmentView } from './training/training-post';
+import { WishEmbed } from './wishlist';
 import { PublishedFoodMacros, PublishedNutritionSummary } from './published-nutrition';
 import { ErrorNote, Spinner } from './ui';
 import { requestNotificationOffer } from './notifications';
@@ -107,6 +108,7 @@ export function PostComposer({
   onDone,
   initialSource,
   initialTraining,
+  initialWish,
   defaultAudience,
   onFood,
 }: {
@@ -118,8 +120,11 @@ export function PostComposer({
   initialSource?: PostSelection;
   /** Spec 036: something from Training to share. A post carries food or training, not both yet. */
   initialTraining?: TrainingPostSelection;
+  /** LP-457: one of your wishes, shown in the post as it is whenever someone opens it. */
+  initialWish?: string;
   defaultAudience?: Audience;
 }) {
+  const [wishId, setWishId] = useState<string | null>(initialWish ?? null);
   const [training, setTraining] = useState<TrainingPostSelection | null>(initialTraining ?? null);
   const [trainingPreview, setTrainingPreview] = useState<TrainingPostPreview | null>(null);
   const [trainingError, setTrainingError] = useState<string | null>(null);
@@ -145,7 +150,7 @@ export function PostComposer({
   // LP-115: one picker for Food and one for Training, each able to make something new.
   const [pickingTraining, setPickingTraining] = useState(false);
   const canCreateTraining = useCanShareTraining();
-  const [camera, setCamera] = useState<CameraState>(initialSource || initialTraining ? 'hidden' : 'half');
+  const [camera, setCamera] = useState<CameraState>(initialSource || initialTraining || initialWish ? 'hidden' : 'half');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [requestId] = useState(() => crypto.randomUUID());
@@ -345,7 +350,7 @@ export function PostComposer({
     title: draft.title,
     caption: draft.caption,
     mediaCount: attachments.length,
-    hasFood: !!food || !!training,
+    hasFood: !!food || !!training || !!wishId,
   });
   const ready =
     hasContent &&
@@ -360,7 +365,7 @@ export function PostComposer({
   const keepForLater = deviceOffline || noConnection || attachments.some((item) => item.status === 'waiting');
   const keepProblem = draftProblem(attachments.map((item) => ({ kind: item.media.kind, bytes: item.media.blob.size })));
   const canKeep =
-    hasContent && !newFood && (!training || !!trainingPreview) && !keepProblem && draft.caption.length <= 1000 && !pending && !uploading;
+    hasContent && !newFood && !wishId && (!training || !!trainingPreview) && !keepProblem && draft.caption.length <= 1000 && !pending && !uploading;
 
   async function keepDraft() {
     if (!canKeep) return;
@@ -396,6 +401,7 @@ export function PostComposer({
       // Spec 036: the selection and the hash of the preview on screen; the server builds the rest.
       ...(training && trainingPreview ? { training, trainingHash: trainingPreview.trainingHash, allowCopy } : {}),
       ...(attachments.length ? { mediaIds: mediaIds() } : {}),
+      ...(wishId ? { wishId } : {}),
       title: draft.title.trim(),
       caption: draft.caption.trim(),
       audience: linkOnly ? 'private' : audience,
@@ -747,6 +753,15 @@ export function PostComposer({
             />
           )}
 
+          {wishId && (
+            <div className="space-y-1.5">
+              <WishEmbed wishId={wishId} />
+              <p className="text-xs text-ink-faint">The wish keeps its own audience: people who cannot see it see the post without it.</p>
+              <button type="button" className="text-xs font-medium text-ink-muted hover:text-ink" onClick={() => setWishId(null)}>
+                Remove the wish
+              </button>
+            </div>
+          )}
           {training && (
             <PickedTrainingCard
               selection={training}

@@ -231,6 +231,7 @@ export function revalidateLinked(): Promise<unknown> {
         '/items',
         '/stocks',
         '/personal',
+        '/wishlist',
         '/boards',
         '/nutrition',
       ].some((root) => key.startsWith(root)),

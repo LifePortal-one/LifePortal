@@ -21,7 +21,8 @@ export interface ScrubBar {
  * Bars you can read by touching (or pointing at) them: the touched bar stays bright, the others
  * dim and a callout above says its value. Dragging sideways moves along the bars; a vertical drag
  * still scrolls the page (`touch-action: pan-y`), and the gesture is never a tab swipe. Tapping
- * the highlighted bar again, or anywhere outside the chart, clears it.
+ * the highlighted bar again, or anywhere outside the chart, clears it. A mouse has already picked
+ * the bar by hovering, so its click clears nothing; leaving the chart does (LP-453).
  */
 export function ScrubBars({
   bars,
@@ -89,7 +90,7 @@ export function ScrubBars({
             ? (event) => {
                 event.stopPropagation();
                 const index = indexAt(event.clientX);
-                gesture.current = { startIndex: index, wasActive: index !== null && index === active, moved: false };
+                gesture.current = { startIndex: index, wasActive: event.pointerType !== 'mouse' && index !== null && index === active, moved: false };
                 pick(event.clientX);
               }
             : undefined

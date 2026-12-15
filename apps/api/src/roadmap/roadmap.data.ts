@@ -11,7 +11,7 @@ export const ROADMAP: Roadmap = {
     'A private-by-default life dashboard that grows into a Strava-like social app for food, training and sports, where calories eaten and burned live on the same day. The core stays free; AI is the paid part.',
   areas: [
     { name: 'Money', items: ['Loans with payoff scenarios', 'Free-money cash flow', 'Items to sell', 'Shares and the ESPP plan', 'Spending from bank messages', 'Multi-currency with daily rates'] },
-    { name: 'Work and life', items: ['EPAM boards', 'Side projects', 'Personal plans'] },
+    { name: 'Work and life', items: ['EPAM boards', 'Side projects', 'Personal plans', 'A wishlist friends reserve gifts from (internal only)'] },
     {
       name: 'Food',
       items: [
