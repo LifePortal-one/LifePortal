@@ -414,11 +414,12 @@ function WidgetBody({ widget, w, h }: { widget: SharedWidget; w: number; h: numb
 function foodMetrics(widget: SharedWidget): NutritionMetric[] {
   const today = widget.food!.today!;
   const targets = widget.food?.targets;
+  // LP-460: no target here may be one that is not shared: say nothing rather than "No goal".
   return [
-    { label: 'Calories', value: today.eatenKcal, target: targets?.kcal, unit: 'kcal', color: MACRO_COLORS.kcal, ...(targets?.estimated ? { basis: 'estimated' } : {}) },
-    { label: 'Protein', value: today.proteinG, target: targets?.proteinG, unit: 'g', color: MACRO_COLORS.protein },
-    { label: 'Carbs', value: today.carbG, target: targets?.carbG, unit: 'g', color: MACRO_COLORS.carbs },
-    { label: 'Fat', value: today.fatG, target: targets?.fatG, unit: 'g', color: MACRO_COLORS.fat },
+    { label: 'Calories', value: today.eatenKcal, target: targets?.kcal, unit: 'kcal', color: MACRO_COLORS.kcal, untargeted: '', ...(targets?.estimated ? { basis: 'estimated' } : {}) },
+    { label: 'Protein', value: today.proteinG, target: targets?.proteinG, unit: 'g', color: MACRO_COLORS.protein, untargeted: '' },
+    { label: 'Carbs', value: today.carbG, target: targets?.carbG, unit: 'g', color: MACRO_COLORS.carbs, untargeted: '' },
+    { label: 'Fat', value: today.fatG, target: targets?.fatG, unit: 'g', color: MACRO_COLORS.fat, untargeted: '' },
   ];
 }
 

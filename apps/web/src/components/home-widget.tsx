@@ -31,12 +31,24 @@ export interface NutritionMetric {
   unit: string;
   color: string;
   basis?: string;
+  /**
+   * LP-460: what to say when there is no target. Unset, "No goal". On a portal it is `''`: a missing
+   * target there may only be one the person does not share, and "No goal" would claim they have none.
+   */
+  untargeted?: string;
+}
+
+/** The ring's or bar's spoken label: what was eaten, then what is left when there is anything to say. */
+function spokenText(metric: NutritionMetric) {
+  const left = remainingText(metric);
+  return `${metric.label}: ${metric.value?.toLocaleString()} ${metric.unit} consumed.${left ? ` ${left}.` : ''}`;
 }
 
 /** `short` drops the unit: under a ring the unit is already inside it, and the line must fit. */
-function remainingText({ value, target, unit }: NutritionMetric, short = false) {
+function remainingText(metric: NutritionMetric, short = false) {
+  const { value, target, unit } = metric;
   if (!Number.isFinite(value)) return 'Loading…';
-  if (target === undefined) return short ? 'No goal' : 'No goal set';
+  if (target === undefined) return metric.untargeted ?? (short ? 'No goal' : 'No goal set');
   const remaining = Math.round((target - value) * 10) / 10;
   const amount = short ? Math.round(Math.abs(remaining)).toLocaleString() : `${Math.abs(remaining).toLocaleString()} ${unit}`;
   return `${amount} ${remaining < 0 ? 'over' : 'left'}`;
@@ -57,7 +69,7 @@ export function NutritionRing({ metric, explain }: { metric: NutritionMetric; ex
       <div
         className="nutrition-ring"
         role="img"
-        aria-label={`${label}: ${value?.toLocaleString()} ${unit} consumed. ${remainingText(metric)}.`}
+        aria-label={spokenText(metric)}
       >
         <svg viewBox="0 0 80 80" aria-hidden="true">
           <circle
@@ -97,7 +109,7 @@ export function NutritionRing({ metric, explain }: { metric: NutritionMetric; ex
           over ? 'text-danger' : 'text-ink-muted',
         )}
       >
-        <span className="whitespace-nowrap">{remainingText(metric, true)}</span>
+        <span className="whitespace-nowrap">{remainingText(metric, true) || '\u00a0'}</span>
         {metric.basis && <EstimateMark basis={metric.basis} still={!explain} />}
       </p>
     </div>
@@ -110,7 +122,7 @@ export function MacroBar({ metric }: { metric: NutritionMetric }) {
   const ratio = target !== undefined && target > 0 ? Math.min(1, Math.max(0, value / target)) : 0;
   const over = target !== undefined && value > target;
   return (
-    <li aria-label={`${label}: ${value?.toLocaleString()} ${unit} consumed. ${remainingText(metric)}.`}>
+    <li aria-label={spokenText(metric)}>
       <div className="flex items-baseline justify-between gap-1 text-[11px] leading-tight" aria-hidden>
         <span className="truncate font-medium">{label}</span>
         <span className={clsx('shrink-0 tabular', over ? 'text-danger' : 'text-ink-muted')}>
@@ -257,7 +269,7 @@ export function HomeWidget({
       color: MACRO_COLORS.fat,
       basis: nutrition.targetBasis?.fat,
     },
-  ];
+  ].map((metric) => (readOnly ? { ...metric, untargeted: '' } : metric));
   // In edit mode the links stay links with their click cancelled: replacing the node under the
   // finger would cancel the touch that is dragging it (see sortable-grid.tsx).
   const open = (event: MouseEvent) => {

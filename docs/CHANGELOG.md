@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-15: A portal's Food no longer says "No goal" about someone
+
+- The rings of Food on someone's portal (and on your own, previewed as others see it) no longer read
+  "No goal" when no goal is shown. A goal missing there may only be one the person does not share, so
+  the line under the ring is left empty instead. Your own Food and Home still say "No goal" (LP-460).
+
 ## 2026-12-15: The Share sheet's app logos, and no tab bar over it
 
 - "Share to" shows the apps' own logos (Instagram, TikTok, WhatsApp, Messenger, Facebook, X) instead of
