@@ -440,7 +440,9 @@ export function PostShareSheet({
                 ? 'Not on any wall or feed. It opens for the people you send it to, and for anyone signed in who has its link.'
                 : given.audience === 'public'
                   ? 'This post is public: its link opens for anyone signed in, and shows a preview to everyone else.'
-                  : 'Links open only for people this post is shared with.'}
+                  : given.isOwner
+                    ? 'Links open only for people this post is shared with.'
+                    : `Only the people ${given.author?.displayName ?? 'its author'} shared this post with can open it: anyone else you send it to sees “Post unavailable”.`}
             {!given
               ? ''
               : imageAllowed

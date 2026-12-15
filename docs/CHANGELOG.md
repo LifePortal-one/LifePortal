@@ -7,6 +7,8 @@ User-visible changes. Newest first.
 - Sharing someone else's post no longer offers to send it back to the person who wrote it (LP-463).
 - On a public post the Share sheet says the link opens for anyone signed in (and shows a preview to
   everyone else), instead of only for the people the post is shared with (LP-464, LP-465).
+- On someone else's post that is not public, the Share sheet says only the people they shared it with
+  can open it, and anyone else you send it to sees "Post unavailable" (LP-466).
 
 ## 2026-12-15: A portal's Food no longer says "No goal" about someone
 
