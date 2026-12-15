@@ -5,6 +5,10 @@ list, and the app icon badge. It is a platform module like Access or SocialGraph
 so it has no Home card. Activity is reached from the header bell, and choices are under
 Menu › Notifications.
 
+A friend request in Activity carries **Accept** and **Decline** while it is still waiting (LP-458):
+the page reads `GET /social/connections?kind=incoming` (only when a request is listed) and answers
+with the same `PUT /social/connections/:id` as the Friends screen; nothing new on the server.
+
 Spec, research and contracts: [specs/012-web-push-notifications](../../specs/012-web-push-notifications/spec.md).
 
 ## Gates

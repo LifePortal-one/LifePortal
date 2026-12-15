@@ -22,6 +22,7 @@ import {
   Trash2,
   UserMinus,
   UserX,
+  X,
 } from 'lucide-react';
 import type {
   BadgeId,
@@ -163,129 +164,18 @@ function useConnection(person: SocialPerson, onChanged?: () => void) {
   }
   return { act, message, pending: action.pending, error: action.error };
 }
-export function ConnectionActions({
-  person,
-  onChanged,
-  compact = false,
-}: {
-  person: SocialPerson;
-  onChanged?: () => void;
-  compact?: boolean;
-}) {
-  const { act, message, ...action } = useConnection(person, onChanged);
-  const portal = useApi<PortalState>('/portal');
-  const relationship = person.relationship;
-  return (
-    <div className="mt-4">
-      <div className="flex flex-wrap gap-2">
-        {relationship === 'none' && (
-          <button
-            type="button"
-            className="btn-primary"
-            disabled={action.pending}
-            onClick={() => void act('request')}
-          >
-            Add friend
-          </button>
-        )}
-        {relationship === 'incoming' && (
-          <>
-            <button
-              type="button"
-              className="btn-primary"
-              disabled={action.pending}
-              onClick={() => void act('accept')}
-            >
-              Accept request
-            </button>
-            <button
-              type="button"
-              className="btn-ghost"
-              disabled={action.pending}
-              onClick={() => void act('decline')}
-            >
-              Decline
-            </button>
-          </>
-        )}
-        {relationship === 'outgoing' && (
-          <button
-            type="button"
-            className="btn-ghost"
-            disabled={action.pending}
-            onClick={() => void act('cancel')}
-          >
-            Cancel request
-          </button>
-        )}
-        {relationship === 'blocked' && (
-          <button
-            type="button"
-            className="btn-ghost"
-            disabled={action.pending}
-            onClick={() => void act('unblock')}
-          >
-            Unblock
-          </button>
-        )}
-        {relationship === 'friends' && (
-          <>
-            {messagingAvailable(portal.data?.access) && (
-              <button
-                type="button"
-                className="btn-primary"
-                disabled={action.pending}
-                onClick={() => void message()}
-              >
-                Message
-              </button>
-            )}
-            <span className="flex items-center px-1 text-sm text-success">
-              Friends
-            </span>
-            <button
-              type="button"
-              className="btn-ghost"
-              disabled={action.pending}
-              onClick={() => void act('unfriend')}
-            >
-              Unfriend
-            </button>
-            <button
-              type="button"
-              className="btn-ghost"
-              disabled={action.pending}
-              onClick={() => void act(person.muted ? 'unmute' : 'mute')}
-            >
-              {person.muted ? 'Unmute updates' : 'Mute updates'}
-            </button>
-          </>
-        )}
-        {!compact && relationship !== 'self' && relationship !== 'blocked' && (
-          <button
-            type="button"
-            className="btn-ghost text-danger"
-            title="Blocking removes this friendship and hides sharing in both directions"
-            disabled={action.pending}
-            onClick={() => void act('block')}
-          >
-            Block
-          </button>
-        )}
-      </div>
-      {action.pending && (
-        <p role="status" className="mt-2 text-xs text-ink-muted">
-          Updating connection…
-        </p>
-      )}
-      {action.error && (
-        <div className="mt-3" role="alert">
-          <ErrorNote message={action.error} />
-        </div>
-      )}
-    </div>
-  );
+/**
+ * LP-458: the handle worth showing. A handle nobody chose (`user-<id>`, made at sign-up) says
+ * nothing about the person, so it is left out.
+ */
+export function chosenHandle(person: Pick<SocialPerson, 'userId' | 'username'>): string | undefined {
+  return person.username && person.username !== `user-${person.userId}` ? person.username : undefined;
 }
+
+/**
+ * One person on Friends, Requests, Sent or Blocked (LP-458): a compact row, the photo and name
+ * opening their profile and the answer on the row itself; friends add the widgets they share.
+ */
 export function PersonCard({
   person,
   showActions = true,
@@ -293,45 +183,93 @@ export function PersonCard({
   person: SocialPerson;
   showActions?: boolean;
 }) {
+  const connection = useConnection(person);
+  const handle = chosenHandle(person);
+  const blocked = person.relationship === 'blocked';
+  const page = !!actingPageId() || person.isPage;
+  const who = (
+    <>
+      <Avatar name={person.displayName} url={person.avatarUrl} size={48} />
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-semibold">{person.displayName}</span>
+        {handle && <span className="block truncate text-xs text-ink-faint">@{handle}</span>}
+      </span>
+    </>
+  );
   return (
-    <article className="card p-5">
-      <div className="flex items-start gap-3">
-        <Avatar name={person.displayName} url={person.avatarUrl} size={44} />
-        <div className="flex-1">
-          {person.relationship === 'blocked' ? (
-            <h2 className="font-semibold">{person.displayName}</h2>
+    <article className="card px-4 py-3">
+      <div className="flex items-center gap-3">
+        {blocked ? (
+          <div className="flex min-w-0 flex-1 items-center gap-3">{who}</div>
+        ) : (
+          <Link href={`/people/${person.userId}`} className="flex min-w-0 flex-1 items-center gap-3 hover:text-accent-hover">
+            {who}
+          </Link>
+        )}
+        {showActions &&
+          // A page is followed, never befriended (spec 040), whoever is looking.
+          (page ? (
+            !blocked && <FollowToggle id={person.userId} following={person.following} name={person.displayName} />
           ) : (
-            <Link
-              href={`/people/${person.userId}`}
-              className="font-semibold hover:text-accent-hover"
-            >
-              {person.displayName}
-            </Link>
-          )}
-          <p className="text-xs text-ink-faint">@{person.username}</p>
-          {person.bio && (
-            <p className="mt-2 break-words text-sm text-ink-muted">
-              {person.bio}
-            </p>
-          )}
-        </div>
+            person.relationship !== 'friends' && <RowActions person={person} connection={connection} />
+          ))}
       </div>
-      {person.widgets && <SharedWidgets widgets={person.widgets} compact />}
-      {person.widgets?.length === 0 && (
-        <p className="mt-4 flex items-center gap-2 text-xs text-ink-faint">
+      {connection.error && (
+        <div className="mt-2" role="alert">
+          <ErrorNote message={connection.error} />
+        </div>
+      )}
+      {person.bio && <p className="mt-2 line-clamp-2 break-words text-sm text-ink-muted">{person.bio}</p>}
+      {person.widgets && person.widgets.length > 0 && <SharedWidgets widgets={person.widgets} compact />}
+      {person.relationship === 'friends' && person.widgets?.length === 0 && (
+        <p className="mt-2 flex items-center gap-2 text-xs text-ink-faint">
           <LockKeyhole size={14} />
           No widgets shared with you.
         </p>
       )}
-      {showActions &&
-        // A page is followed, never befriended (spec 040), whoever is looking.
-        (actingPageId() || person.isPage ? (
-          // Spec 040: using the app as a page, the action is Follow. A page has no friends.
-          person.relationship !== 'blocked' && <FollowToggle id={person.userId} following={person.following} name={person.displayName} />
-        ) : (
-          person.relationship !== 'friends' && <ConnectionActions person={person} compact />
-        ))}
     </article>
+  );
+}
+
+/** A row's answer, small enough to sit beside the name: accept and decline, cancel, unblock, add. */
+function RowActions({ person, connection }: { person: SocialPerson; connection: ReturnType<typeof useConnection> }) {
+  const { act, pending } = connection;
+  const pill = 'h-9 shrink-0 rounded-full px-4 py-0 text-sm';
+  const r = person.relationship;
+  return (
+    <div className="flex shrink-0 items-center gap-2">
+      {r === 'incoming' && (
+        <>
+          <button type="button" className={`btn-primary ${pill}`} disabled={pending} onClick={() => void act('accept')}>
+            Accept
+          </button>
+          <button
+            type="button"
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-border text-ink-muted hover:bg-surface"
+            aria-label={`Decline ${person.displayName}’s request`}
+            disabled={pending}
+            onClick={() => void act('decline')}
+          >
+            <X size={17} aria-hidden />
+          </button>
+        </>
+      )}
+      {r === 'outgoing' && (
+        <button type="button" className={`btn-ghost ${pill}`} disabled={pending} onClick={() => void act('cancel')}>
+          Cancel
+        </button>
+      )}
+      {r === 'blocked' && (
+        <button type="button" className={`btn-ghost ${pill}`} disabled={pending} onClick={() => void act('unblock')}>
+          Unblock
+        </button>
+      )}
+      {r === 'none' && (
+        <button type="button" className={`btn-primary ${pill}`} disabled={pending} onClick={() => void act('request')}>
+          Add
+        </button>
+      )}
+    </div>
   );
 }
 type Preview = 'normal' | 'friend' | 'stranger';

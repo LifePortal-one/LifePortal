@@ -9,12 +9,14 @@ import type {
   NotificationPreferences,
   NotificationType,
   NotificationsConfig,
+  PeoplePage,
   PortalState,
   PushDeviceSummary,
 } from '@life-portal/shared-types';
 import { api, ApiError } from '../lib/api';
 import { useLiveConnected } from '../lib/live';
-import { useApi } from '../lib/hooks';
+import { revalidate, useApi } from '../lib/hooks';
+import { useSocialApi } from '../lib/social-hooks';
 import {
   enablePush,
   permission,
@@ -647,6 +649,10 @@ export function ActivityList() {
   const [error, setError] = useState<string | null>(null);
   const first = useApi<ActivityPage>('/notifications/activity');
   const unseen = useApi<{ count: number; badge?: number }>(UNSEEN_KEY);
+  // LP-458: a friend request still waiting is answered on its row; the waiting list says which are.
+  const asks = pages.some((page) => page.items.some((item) => item.type === 'friendRequest'));
+  const incoming = useSocialApi<PeoplePage>(asks ? '/social/connections?kind=incoming' : null);
+  const waiting = new Set(incoming.data?.people.map((person) => person.userId) ?? []);
 
   // Opening Activity marks everything seen and clears the badge (US5).
   useEffect(() => {
@@ -698,6 +704,9 @@ export function ActivityList() {
                 </span>
               </span>
             </Link>
+            {item.type === 'friendRequest' && item.actors.length === 1 && item.othersCount === 0 && (
+              <FriendRequestAnswer actor={item.actors[0]} waiting={waiting.has(item.actors[0].userId)} />
+            )}
           </li>
         ))}
       </ul>
@@ -716,6 +725,54 @@ export function ActivityList() {
         >
           Older activity
         </button>
+      )}
+    </div>
+  );
+}
+
+/**
+ * LP-458: accept or decline a friend request on its notification, while it is still waiting. The
+ * answer stays on the row ("You're friends now") after the request leaves the waiting list.
+ */
+function FriendRequestAnswer({ actor, waiting }: { actor: { userId: string; displayName: string }; waiting: boolean }) {
+  const [answer, setAnswer] = useState<'accept' | 'decline' | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  if (answer)
+    return (
+      <p className="-mt-2 px-5 pb-4 pl-10 text-xs text-ink-muted" role="status">
+        {answer === 'accept' ? `You and ${actor.displayName} are friends now.` : 'Request declined.'}
+      </p>
+    );
+  if (!waiting) return null;
+  const send = (action: 'accept' | 'decline') => {
+    setPending(true);
+    setError(null);
+    api
+      .put(`/social/connections/${actor.userId}`, { action })
+      .then(async () => {
+        setAnswer(action);
+        // Loaded here, not at the top: badges.ts hooks itself into every write when imported.
+        if (action === 'accept') void import('../lib/badges').then(({ checkBadges }) => checkBadges());
+        await revalidate('/social');
+      })
+      .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'That did not work. Try again.'))
+      .finally(() => setPending(false));
+  };
+  return (
+    <div className="-mt-2 px-5 pb-4 pl-10">
+      <div className="flex gap-2">
+        <button type="button" className="btn-primary h-9 rounded-full px-4 py-0 text-sm" disabled={pending} onClick={() => send('accept')}>
+          Accept
+        </button>
+        <button type="button" className="btn-ghost h-9 rounded-full px-4 py-0 text-sm" disabled={pending} onClick={() => send('decline')}>
+          Decline
+        </button>
+      </div>
+      {error && (
+        <div className="mt-2" role="alert">
+          <ErrorNote message={error} />
+        </div>
       )}
     </div>
   );

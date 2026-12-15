@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-15: Friend requests, quicker
+
+- Friends, Requests, Sent and Blocked are compact rows: photo, name and the handle you chose (the one made at
+  sign-up is no longer shown), with Accept and ✕ on the row. The Requests count sits beside its label.
+- A friend request in Activity has Accept and Decline right on it while it is still waiting (LP-458).
+
 ## 2026-12-15: See a widget as others see it
 
 - On your own portal, each shared widget has an eye in its top corner. Tap it to open the widget as your

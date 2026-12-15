@@ -305,4 +305,28 @@ test('a waiting friend request opens on Requests, with its count on the tab', as
   await expect(page.getByRole('tab', { name: /Requests/, selected: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: /Requests/ })).toContainText('1');
   await expect(page.getByText('Ben').first()).toBeVisible();
+  // LP-458: a compact row, with the answer on it; the count sits beside "Requests", on one line.
+  await expect(page.getByRole('button', { name: 'Accept', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Decline Ben’s request' })).toBeVisible();
+  const tab = (await page.getByRole('tab', { name: /Requests/ }).boundingBox())!;
+  expect(tab.height).toBeLessThan(50);
+  await snap(page, '05-friend-requests');
+});
+
+/** LP-458: a friend request is answered on its notification. */
+test('a friend request is accepted from Activity', async ({ page }) => {
+  const ana = await account('Ana');
+  const ben = await account('Ben');
+  for (const [who, name] of [[ana, 'Ana'], [ben, 'Ben']] as const) {
+    await call(who, 'PUT', '/social/me', { username: `${name.toLowerCase()}-${randomUUID().slice(0, 6)}`, displayName: name, bio: '', discoverable: true });
+  }
+  await call(ben, 'PUT', `/social/connections/${ana.id}`, { action: 'request' });
+  await signIn(page, ana);
+  await page.goto('/activity');
+  await expect(page.getByText('Ben sent you a friend request')).toBeVisible();
+  await snap(page, '05-activity-friend-request');
+  await page.getByRole('button', { name: 'Accept', exact: true }).click();
+  await expect(page.getByText('You and Ben are friends now.')).toBeVisible();
+  const friends = await call<{ people: { userId: string }[] }>(ana, 'GET', '/social/connections?kind=friends');
+  expect(friends.people.map((person) => person.userId)).toContain(ben.id);
 });

@@ -40,7 +40,7 @@ export function Friends() {
             key={value}
             role="tab"
             aria-selected={kind === value}
-            className={`min-h-11 flex-1 rounded-xl border border-transparent px-2 text-sm ${kind === value ? 'glass-tab-on font-medium' : 'text-ink-muted'}`}
+            className={`inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-xl border border-transparent px-1 text-sm ${kind === value ? 'glass-tab-on font-medium' : 'text-ink-muted'}`}
             onClick={() => {
               setKind(value);
               setSkip(0);
@@ -48,14 +48,14 @@ export function Friends() {
           >
             {LABELS[value]}
             {value === 'incoming' && waiting && (
-              <span role="img" className="ml-1.5 inline-flex min-w-5 items-center justify-center rounded-full bg-info-solid px-1.5 text-[11px] font-semibold text-white" aria-label={`${waiting} waiting`}>
+              <span role="img" className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-info-solid px-1.5 text-[11px] font-semibold text-white" aria-label={`${waiting} waiting`}>
                 {waiting}
               </span>
             )}
           </button>
         ))}
       </div>
-      <div className="space-y-4">
+      <div className="space-y-2">
         {result.error ? (
           <ErrorNote message={(result.error as Error).message} />
         ) : result.isLoading ? (
