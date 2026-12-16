@@ -35,6 +35,7 @@ import {
   perServingTotals,
   servingsToAmount,
   slotTotals,
+  mealOrder,
   snapshotFacts,
   summariseNutrition,
   sumTotals,
@@ -260,6 +261,13 @@ describe('totals', () => {
       entry({ day: TODAY, slot: 'lunch', foodId: milk.id, amount: 200 }),
     ]);
     expect(totals[1].totals.fibreMg).toBeUndefined();
+  });
+
+  it('LP-470: lists a meal by the place the person gave each food, then the rest as logged', () => {
+    const [a, b, c, d] = [1, 2, 3, 4].map((n) => ({ ...entry({ day: TODAY, slot: 'lunch', amount: 100 }), id: `e${n}` }));
+    const rows = slotTotals([a, { ...b, position: 1 }, c, { ...d, position: 0 }])[1].entries.map((row) => row.id);
+    expect(rows).toEqual(['e4', 'e2', 'e1', 'e3']);
+    expect(mealOrder([{ position: 0, n: 1 }, { position: 0, n: 2 }]).map((row) => row.n)).toEqual([1, 2]);
   });
 
   it('treats a partially known fibre figure as the sum of what is known', () => {

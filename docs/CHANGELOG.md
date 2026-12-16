@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-16: Drag foods the way you see them, and reorder a meal
+
+- The food you hold now lifts as the whole row, and a gap opens where it will land. Let go inside
+  the same meal to reorder it; the order is kept (LP-470).
+
 ## 2026-12-16: Drag a food to another meal
 
 - On Food, hold a logged food for a moment and it lifts: drag it onto another meal and let go to move it

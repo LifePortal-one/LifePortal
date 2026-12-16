@@ -33,7 +33,7 @@ for oil and +40% for syrup. A food is measured in one unit and stays in it.
 | Collection | Purpose |
 | --- | --- |
 | `foods` | The catalogue. Facts per 100 base units, plus `servingSize`, `entryMode`, `favourite`, `archived`, and optional `image: {key, width, height}` (015). |
-| `meal_entries` | **The event row.** One food, one day, one slot, an amount, and a frozen `facts` snapshot. Everything the widget shows derives from these. |
+| `meal_entries` | **The event row.** One food, one day, one slot, an amount, and a frozen `facts` snapshot. Everything the widget shows derives from these. `position?` (LP-470) is its place in its meal, set only by `POST /entries/order`. |
 | `saved_meals` | Named groups of foods and amounts ("my oatmeal bowl"), logged in one action. Components *reference* foods. |
 | `nutrition_profiles` | Intent: sex, height, birth date, activity, goal, cheat days, day-start hour, optional measured basal rate, optional manual target overrides. One row per user, upserted on first read. |
 | `weigh_ins` | Dated measurements: `weightGrams` and optional `bodyFatPct`. Unique on `{userId, day}`. The latest is the current weight. `version?` (spec 030): see below. |
@@ -94,6 +94,7 @@ All under `/api/nutrition`, all JWT-guarded and user-scoped.
 | `POST` | `/foods/import-public/:id` | Import a public food from another user into own database. |
 | `GET`/`POST` | `/entries` | List by `?day=` or `?from=&to=` / log a meal. Create accepts `id` (spec 029: chosen on the device; 409 `ID_TAKEN` if any user has it). A missing food is 404 `FOOD_GONE`. |
 | `PATCH`/`DELETE` | `/entries/:id` | Correct / remove. |
+| `POST` | `/entries/order` | A meal's foods in the order the person put them (LP-470): `{day, slot, ids}` sets each one's `position` to its index. Only the caller's entries on that day, only their place: never `slot` or `version` (bookkeeping, spec 030). Safe to send again. |
 | `POST` | `/entries/batch` | Several foods as one meal (LP-426): `{day, slot, items, scan?}` → `LoggedFoods` `{entries, foods}`. See "Foods logged together". |
 | `POST` | `/entries/repeat` | Repeat a day or a slot onto another day. Used by apps from before LP-427, and for a meal the device cannot rebuild. |
 | `GET`/`POST` | `/meals` | Saved meals with current totals / create. |
@@ -633,14 +634,21 @@ here is stored or changes a figure.
   with a fine pointer the same three buttons stay visible (`.pointer-fine-flex`), so no action is
   reachable by swiping alone. The row is `data-no-tab-swipe`, its `touchmove` listener is
   non-passive and attached at mount, and a mostly vertical move is left to scrolling.
-- **Hold a logged food to move it to another meal** (LP-467, `components/meal-drag.tsx`): after
-  450 ms still (a finger or a mouse button) the food lifts and follows the pointer, its row fades,
-  and the meal under it is outlined; letting go there saves `slot` with the same
-  `PATCH /nutrition/entries/:id` as Edit (queued offline, `baseVersion` as always). Moving more than
+- **Hold a logged food to move it to another meal or another place in its own** (LP-467, LP-470,
+  `components/meal-drag.tsx`): after 450 ms still (a finger or a mouse button) the row lifts: a copy
+  of it on `<body>` follows the pointer, the row itself folds away (`hidden`, never unmounted: the
+  touch must keep reaching the list), and a dashed placeholder its height opens where it would land,
+  among the meal's rows (`data-meal-row`; a recipe is one row). A folded meal is outlined and takes
+  it last. On release the copy settles into the placeholder; a move to another meal saves `slot` with
+  the same `PATCH /nutrition/entries/:id` as Edit (`baseVersion` as always), then the meal's order is
+  saved with `POST /nutrition/entries/order`; a move within a meal saves only the order. Both are
+  queued offline (`entry.patch`, then `entry.order`, which waits for it). A meal lists its foods by
+  `position`, then those without one as logged (`mealOrder()` in the domain, used by `slotTotals()`),
+  so a newly logged food comes last. Moving more than
   8 px first is a scroll or a swipe. Near the top or bottom of the screen the page scrolls. The
   list's `touchmove` listener is non-passive, attached at mount and in the capture phase: while a
   food is carried it cancels the move, so the page, the row's swipe and the tab swipe leave it
-  alone (`SwipeRow` ignores a move already cancelled). Recipe groups are not dragged.
+  alone (`SwipeRow` ignores a move already cancelled). Recipe groups are not dragged as a whole.
 - **Macro tiles** are four across on every width, as on Home's Food card: glass tiles (`.glass`,
   the surface Home's widget cards use), each lit from above in its own macro colour.
 

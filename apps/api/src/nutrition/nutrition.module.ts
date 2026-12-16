@@ -34,6 +34,7 @@ import {
   ImportFoodDto,
   LogFoodsDto,
   LogSavedMealDto,
+  OrderEntriesDto,
   RepeatMealDto,
   ReorderCheatDto,
   SaveSlotAsMealDto,
@@ -243,6 +244,12 @@ export class NutritionController {
     @Body() dto: RepeatMealDto,
   ) {
     return this.nutrition.repeatMeal(userId, dto);
+  }
+
+  /** LP-470: the foods of one meal in the order shown. Safe to send again. */
+  @Post('entries/order')
+  orderEntries(@CurrentUser('userId') userId: string, @Body() dto: OrderEntriesDto) {
+    return this.nutrition.orderEntries(userId, dto);
   }
 
   @Patch('entries/:id')

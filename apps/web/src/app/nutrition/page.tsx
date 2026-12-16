@@ -62,7 +62,7 @@ import { SwipeRow, type SwipeAction } from '../../components/swipe-row';
 import { FoodForm } from '../../components/food-form';
 import { FoodPicker } from '../../components/food-picker';
 import { LogFoodModal } from '../../components/log-food-modal';
-import { MealDragArea, dropTargetClass, useMealDrag } from '../../components/meal-drag';
+import { MEAL_ROW_ATTR, MealDragArea, MealDropPlaceholder, dropTargetClass, orderAfterDrop, useMealDrag, type MealDropTarget } from '../../components/meal-drag';
 import { MealLeftoversButton } from '../../components/meal-leftovers';
 import { NutritionRing } from '../../components/home-widget';
 import {
@@ -180,9 +180,20 @@ function Nutrition() {
     return () => window.removeEventListener(WIDGET_LOG_EVENT, openLog);
   }, []);
 
-  // LP-467: a food dragged to another meal: saved like any edit of the entry (queued offline).
+  // LP-467, LP-470: a food dropped in another meal or another place: a move is an edit of the entry,
+  // then the meal's order is saved (both queued offline, in that order).
   const { run: runMove, error: moveError } = useAction();
-  const moveEntry = (entry: MealEntry, slot: MealSlot) => void runMove(async () => foodWrites.updateEntry(entry, { slot }), { revalidate: false });
+  const dropEntry = (entry: MealEntry, target: MealDropTarget, slots: readonly SlotTotals[]) =>
+    void runMove(async () => {
+      const shown = slots.find((each) => each.slot === target.slot)?.entries ?? [];
+      const rows = recipeGroups(shown.filter((each) => each.id !== entry.id)).map((item) =>
+        item.kind === 'group' ? item.entries.map((each) => each.id) : [item.entry.id],
+      );
+      const ids = orderAfterDrop(rows, entry.id, target.index);
+      if (target.slot !== entry.slot) await foodWrites.updateEntry(entry, { slot: target.slot });
+      else if (ids.join() === shown.map((each) => each.id).join()) return;
+      await foodWrites.orderEntries({ day: entry.day, slot: target.slot, ids });
+    }, { revalidate: false });
 
   const key = today && day ? `/nutrition?today=${today}&day=${day}` : null;
   // Spec 042: the meal plan in use, as it applies to the day on screen.
@@ -343,7 +354,7 @@ function Nutrition() {
               )}
 
               <div className="grid gap-5 lg:grid-cols-3">
-                <MealDragArea className="space-y-3 lg:col-span-2" onMove={moveEntry}>
+                <MealDragArea className="space-y-3 lg:col-span-2" onDrop={(entry, target) => dropEntry(entry, target, dayTotals.slots)}>
                   {moveError && <ErrorNote message={moveError} />}
                   {dayTotals.slots.map((slot) => (
                     <SlotSection
@@ -673,10 +684,12 @@ function SlotSection({
   const label = SLOT_LABELS[slot.slot];
   const [collapsed, setCollapsed] = useCollapsedSlot(slot.slot);
   const mealDrag = useMealDrag();
+  const landsHere = mealDrag.target?.slot === slot.slot ? mealDrag.target.index : null;
+  const carriedFromHere = slot.entries.some((each) => each.id === mealDrag.draggingId);
   const action = 'flex h-10 w-9 items-center justify-center rounded-lg text-ink-muted transition hover:bg-surface hover:text-ink active:scale-95';
   const rowAction = 'flex h-9 w-8 items-center justify-center rounded-lg text-ink-faint transition hover:bg-surface hover:text-ink';
 
-  const renderEntry = (entry: MealEntry) => {
+  const renderEntry = (entry: MealEntry, top = false) => {
             // On a phone the row's actions are behind it: swipe left, or all the way to remove.
             const actions: SwipeAction[] = [
               ...(onShare && !isUnsaved(entry)
@@ -686,9 +699,10 @@ function SlotSection({
               { label: `Remove ${entry.facts.name}`, short: 'Remove', icon: Trash2, onClick: () => remove(entry), danger: true, disabled: pending },
             ];
             return (
-            <li key={entry.id} className={clsx('transition-opacity', mealDrag.draggingId === entry.id && 'opacity-40')}>
+            // LP-470: the carried food folds away (it stays in the tree: its touch must keep reaching the list).
+            <li key={entry.id} {...(top ? { [MEAL_ROW_ATTR]: entry.id } : {})} hidden={mealDrag.draggingId === entry.id}>
               <SwipeRow actions={actions} className="rounded-xl">
-              {/* LP-467: hold to lift the food and drop it on another meal. */}
+              {/* LP-467, LP-470: hold to lift the food, carry it to another meal or place. */}
               <div
                 className="flex select-none items-center gap-2 rounded-xl bg-surface px-2.5 py-2 text-[15px] leading-snug [-webkit-touch-callout:none]"
                 onPointerDown={mealDrag.press(entry)}
@@ -796,7 +810,7 @@ function SlotSection({
         return next;
       });
     return (
-      <li key={group.id}>
+      <li key={group.id} {...{ [MEAL_ROW_ATTR]: group.id }}>
         <SwipeRow actions={actions} className="rounded-xl">
           <div className="flex items-center gap-2 rounded-xl bg-surface px-2.5 py-2 text-[15px] leading-snug">
             <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left" aria-expanded={open} onClick={toggle}>
@@ -833,13 +847,18 @@ function SlotSection({
           </div>
         </SwipeRow>
         {/* Its foods, each changed on its own: "less rice today". */}
-        {open && <ul className="ml-3 mt-1 space-y-1 border-l-2 border-border pl-2">{group.entries.map(renderEntry)}</ul>}
+        {open && <ul className="ml-3 mt-1 space-y-1 border-l-2 border-border pl-2">{group.entries.map((each) => renderEntry(each))}</ul>}
       </li>
     );
   };
 
   return (
-    <section data-meal-slot={slot.slot} className={clsx('card overflow-hidden border-l-4 transition-shadow', style.edge, dropTargetClass(mealDrag.over === slot.slot))} aria-label={label}>
+    <section
+      data-meal-slot={slot.slot}
+      {...(collapsed ? { 'data-meal-collapsed': '' } : {})}
+      className={clsx('card overflow-hidden border-l-4 transition-shadow', style.edge, dropTargetClass(landsHere !== null && !carriedFromHere))}
+      aria-label={label}
+    >
       <header className="flex items-center gap-2.5 p-2.5 sm:p-4">
         {/* The icon and title fold the meal away: its total and macro line stay in the header. */}
         <button
@@ -922,9 +941,12 @@ function SlotSection({
       {/* Spec 043: this meal's rules from the plans followed, shown even when folded. */}
       {planned?.rules}
 
-      {!collapsed && slot.entries.length > 0 && (
+      {!collapsed && (slot.entries.length > 0 || landsHere !== null) && (
         <ul className="space-y-1 px-1.5 pb-1.5 sm:px-4 sm:pb-3">
-          {recipeGroups(slot.entries).map((item) => (item.kind === 'group' ? renderGroup(item) : renderEntry(item.entry)))}
+          {/* LP-470: where a carried food would land, a gap its size opens among the other rows. */}
+          {rowsWithPlaceholder(recipeGroups(slot.entries), mealDrag.draggingId, landsHere, (item) =>
+            item.kind === 'group' ? renderGroup(item) : renderEntry(item.entry, true),
+          ).map((row) => row ?? <MealDropPlaceholder key="placeholder" height={mealDrag.height} />)}
         </ul>
       )}
 
@@ -1820,4 +1842,21 @@ function FoodSyncNotes({ overview }: { overview: NutritionOverview }) {
       ))}
     </div>
   );
+}
+
+/**
+ * LP-470: a meal's rows with `null` where the placeholder goes: at `index` among the rows other than
+ * the carried food's (which stays, folded, where it was).
+ */
+function rowsWithPlaceholder(items: MealItem[], carriedId: string | null, index: number | null, render: (item: MealItem) => ReactNode): (ReactNode | null)[] {
+  const out: (ReactNode | null)[] = [];
+  let seen = 0;
+  for (const item of items) {
+    const carried = item.kind === 'entry' && item.entry.id === carriedId;
+    if (!carried && seen === index) out.push(null);
+    if (!carried) seen += 1;
+    out.push(render(item));
+  }
+  if (index !== null && index >= seen) out.push(null);
+  return out;
 }

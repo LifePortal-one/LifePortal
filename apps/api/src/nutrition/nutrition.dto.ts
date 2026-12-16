@@ -101,6 +101,13 @@ export class UpdateEntryDto {
   @IsOptional() @IsString() @MaxLength(300) note?: string;
 }
 
+/** LP-470: a meal's foods in the order the person put them. */
+export class OrderEntriesDto {
+  @Matches(DAY, DAY_MESSAGE) day!: string;
+  @IsIn(MEAL_SLOTS) slot!: string;
+  @IsArray() @ArrayMaxSize(200) @IsMongoId({ each: true }) ids!: string[];
+}
+
 export class RepeatMealDto {
   @Matches(DAY, DAY_MESSAGE) sourceDay!: string;
   @IsOptional() @IsIn(MEAL_SLOTS) sourceSlot?: string;

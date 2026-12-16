@@ -1511,6 +1511,22 @@ export class NutritionService {
     return row ? this.serializeEntry(row) : null;
   }
 
+  /**
+   * LP-470: the foods of one meal in the order the person put them: `position` is each one's index.
+   * Only the caller's entries on that day are touched, and only their place: not their meal (a move
+   * is an edit of its own, sent first), not `version` (an order is bookkeeping, spec 030).
+   */
+  async orderEntries(userId: string, dto: { day: string; slot: string; ids: string[] }): Promise<{ day: string; slot: string; ids: string[] }> {
+    const day = toDay(dto.day);
+    const ids = [...new Set(dto.ids)].filter((id) => isValidObjectId(id));
+    if (ids.length)
+      await this.entries.bulkWrite(
+        ids.map((id, index) => ({ updateOne: { filter: { userId, day, _id: id }, update: { $set: { position: index } } } })),
+        { ordered: false },
+      );
+    return { day, slot: dto.slot, ids };
+  }
+
   /** Spec 030: deleting a meal already gone (from another device) counts as done. */
   async removeEntry(
     userId: string,

@@ -376,10 +376,22 @@ export function sumTotals(all: EntryTotals[]): EntryTotals {
   return all.reduce(addTotals, emptyTotals());
 }
 
-/** One totals block per slot, always in menu order, including empty slots. */
+/**
+ * LP-470: a meal's foods in the order the person put them: placed ones by `position`, then the
+ * rest in the order they came (as logged). Stable, so equal places keep that order too.
+ */
+export function mealOrder<T extends Pick<MealEntry, 'position'>>(entries: readonly T[]): T[] {
+  const place = (entry: T) => entry.position ?? Number.POSITIVE_INFINITY;
+  return entries
+    .map((entry, index) => ({ entry, index }))
+    .sort((a, b) => place(a.entry) - place(b.entry) || a.index - b.index)
+    .map(({ entry }) => entry);
+}
+
+/** One totals block per slot, always in menu order, including empty slots, each in its own order. */
 export function slotTotals(entries: MealEntry[]): SlotTotals[] {
   return MEAL_SLOTS.map((slot) => {
-    const rows = entries.filter((entry) => entry.slot === slot);
+    const rows = mealOrder(entries.filter((entry) => entry.slot === slot));
     return {
       slot,
       entries: rows,

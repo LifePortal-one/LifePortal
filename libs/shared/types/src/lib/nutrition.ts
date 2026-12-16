@@ -179,6 +179,8 @@ export interface MealEntry extends Timestamped {
   note?: string;
   /** Spec 030: how many times it was edited; sent back as `baseVersion` with an edit. */
   version?: number;
+  /** LP-470: its place in its meal, once the person has moved it; missing ones follow, as logged. */
+  position?: number;
   /** Derived from `amount` and `facts`. */
   totals: EntryTotals;
   /** Servings this amount works out to, for display. */

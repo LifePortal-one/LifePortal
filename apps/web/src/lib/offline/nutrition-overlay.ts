@@ -31,6 +31,8 @@ export type NutritionWriteMeta =
       was?: LocalEntry;
     }
   | { op: 'entry.remove'; entryId: string }
+  /** LP-470: a meal's foods in the order the person put them (bookkeeping: no version). */
+  | { op: 'entry.order'; day: string; slot: MealSlot; ids: string[] }
   | {
       op: 'weighin.put';
       day: string;
@@ -99,6 +101,12 @@ function applyEntries(base: MealEntry[], writes: readonly OverlayWrite[]): Shown
       }
       case 'entry.remove':
         rows.delete(meta.entryId);
+        break;
+      case 'entry.order':
+        meta.ids.forEach((id, position) => {
+          const current = rows.get(id);
+          if (current && current.day === meta.day) rows.set(id, { ...current, position });
+        });
         break;
       default:
         break;
@@ -186,7 +194,7 @@ export function withFoods(library: NutritionLibrary, added: readonly FoodWithUsa
  */
 export function withFoodAnswer<T extends NutritionDay>(day: T, meta: NutritionWriteMeta, result: unknown): T {
   const saved = savedEntriesOf(result);
-  if (meta.op === 'entry.remove' || meta.op === 'weighin.put' || meta.op === 'weighin.remove' || !saved.length)
+  if (meta.op === 'entry.remove' || meta.op === 'entry.order' || meta.op === 'weighin.put' || meta.op === 'weighin.remove' || !saved.length)
     return overlayOverview(day, [{ meta, settled: true }]);
   const byId = new Map(saved.map((entry) => [entry.id, entry]));
   const before = entriesOf(day);

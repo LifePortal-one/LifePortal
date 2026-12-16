@@ -561,15 +561,22 @@ test('LP-427: the log sheet uses the day behind it, and reads another day when o
   await expect.poll(() => days.length).toBe(1);
 });
 
-/** LP-467: hold a logged food and drop it on another meal; with a finger and with a mouse. */
-test('LP-467: a logged food is held and dragged to another meal', async ({ page }) => {
+/**
+ * LP-467, LP-470: hold a logged food and carry it to another meal, with a finger and with a mouse;
+ * the row itself rides along, a placeholder opens where it lands, and a meal can be reordered.
+ */
+test('LP-467: a logged food is held and dragged to another meal, and reordered in it', async ({ page }) => {
   const me = await account('Drag meals');
   const burger = await call<{ id: string }>(me, 'POST', '/nutrition/foods', food('E2E burger', 250, 12));
+  const apple = await call<{ id: string }>(me, 'POST', '/nutrition/foods', food('E2E apple', 52, 0));
   const entry = await call<{ id: string }>(me, 'POST', '/nutrition/entries', { day: today(), slot: 'dinner', foodId: burger.id, amount: 300 });
+  await call(me, 'POST', '/nutrition/entries', { day: today(), slot: 'breakfast', foodId: apple.id, amount: 150 });
   await signIn(page, me);
   await page.goto('/nutrition');
   const section = (name: string) => page.locator('section', { has: page.getByRole('heading', { name, exact: true }) }).last();
-  const slotOf = async () => (await call<{ id: string; slot: string }[]>(me, 'GET', `/nutrition/entries?today=${today()}&day=${today()}`)).find((row) => row.id === entry.id)?.slot;
+  const rows = () => call<{ id: string; slot: string; position?: number; facts: { name: string } }[]>(me, 'GET', `/nutrition/entries?today=${today()}&day=${today()}`);
+  const slotOf = async () => (await rows()).find((row) => row.id === entry.id)?.slot;
+  const breakfastNames = () => section('Breakfast').locator('[data-meal-row]').allInnerTexts();
   await expect(section('Dinner').getByText('E2E burger').first()).toBeVisible();
 
   // A finger: hold, then move onto Lunch's heading, and lift.
@@ -581,8 +588,9 @@ test('LP-467: a logged food is held and dragged to another meal', async ({ page 
   const point = (x: number, y: number) => [{ x, y, id: 1 }];
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(from.x + 10, from.y + 5) });
   await page.waitForTimeout(650);
-  // Lifted: the row stays in place, faded, while the food rides with the finger.
-  await expect(section('Dinner').locator('li.opacity-40')).toHaveCount(1);
+  // Lifted: the whole row rides with the finger, and a gap its size holds its place.
+  await expect(page.locator('[data-meal-ghost]')).toContainText('E2E burger');
+  await expect(section('Dinner').locator('[data-meal-placeholder]')).toHaveCount(1);
   const to = (await section('Lunch').getByRole('heading', { name: 'Lunch' }).boundingBox())!;
   for (let step = 1; step <= 8; step += 1) {
     const x = from.x + 10 + ((to.x - from.x) * step) / 8;
@@ -590,13 +598,15 @@ test('LP-467: a logged food is held and dragged to another meal', async ({ page 
     await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(x, y) });
     await page.waitForTimeout(30);
   }
-  await expect(section('Lunch')).toHaveClass(/ring-2/);
+  await expect(section('Lunch').locator('[data-meal-placeholder]')).toHaveCount(1);
+  await expect(section('Dinner').locator('[data-meal-placeholder]')).toHaveCount(0);
   await snap(page, '02-food-drag-meal');
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
   await expect(section('Lunch').getByText('E2E burger').first()).toBeVisible();
+  await expect(page.locator('[data-meal-ghost]')).toHaveCount(0);
   await expect.poll(slotOf).toBe('lunch');
 
-  // A mouse: press and hold, then carry it to Breakfast.
+  // A mouse: press and hold, then carry it to Breakfast's heading: it lands above the apple.
   const lunchRow = section('Lunch').getByText('E2E burger').first();
   await lunchRow.evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const box = (await lunchRow.boundingBox())!;
@@ -607,4 +617,21 @@ test('LP-467: a logged food is held and dragged to another meal', async ({ page 
   await page.mouse.move(breakfast.x + 10, breakfast.y + 8, { steps: 8 });
   await page.mouse.up();
   await expect.poll(slotOf).toBe('breakfast');
+  await expect.poll(async () => (await breakfastNames()).map((text) => text.split('\n')[0])).toEqual(['E2E burger', 'E2E apple']);
+
+  // Within Breakfast: carry the burger below the apple.
+  const top = section('Breakfast').getByText('E2E burger').first();
+  await top.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const held = (await top.boundingBox())!;
+  const below = (await section('Breakfast').locator('[data-meal-row]').nth(1).boundingBox())!;
+  await page.mouse.move(held.x + 10, held.y + 5);
+  await page.mouse.down();
+  await page.waitForTimeout(650);
+  await page.mouse.move(held.x + 10, below.y + below.height - 4, { steps: 8 });
+  await expect(section('Breakfast').locator('[data-meal-row], [data-meal-placeholder]').last()).toHaveAttribute('data-meal-placeholder');
+  await page.mouse.up();
+  await expect.poll(async () => (await breakfastNames()).map((text) => text.split('\n')[0])).toEqual(['E2E apple', 'E2E burger']);
+  await expect
+    .poll(async () => (await rows()).filter((each) => each.slot === 'breakfast').sort((a, b) => (a.position ?? 99) - (b.position ?? 99)).map((each) => each.facts.name))
+    .toEqual(['E2E apple', 'E2E burger']);
 });

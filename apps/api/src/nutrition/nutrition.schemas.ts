@@ -165,6 +165,11 @@ export class MealEntry {
   @Prop({ maxlength: 300 }) note?: string;
   /** Spec 030: edits so far (missing = 0), for stale-edit checks (`common/row-version.ts`). */
   @Prop({ type: Number, min: 0 }) version?: number;
+  /**
+   * LP-470: where the person put it in its meal, set only by `POST /nutrition/entries/order`.
+   * Missing: after every placed one, in the order logged. Bookkeeping: never bumps `version`.
+   */
+  @Prop({ type: Number, min: 0 }) position?: number;
 }
 
 export const MealEntrySchema = SchemaFactory.createForClass(MealEntry);

@@ -327,6 +327,26 @@ export const foodWrites = {
   },
 
   /**
+   * LP-470: the foods of one meal in the order the person put them. Waits for the writes that
+   * create or move any of them, so a food dragged to another meal arrives there before its place.
+   */
+  orderEntries(input: { day: string; slot: MealSlot; ids: string[] }): Promise<void> {
+    const ids = new Set(input.ids);
+    const moves = outboxItems()
+      .filter((item) => {
+        const meta = nutritionWrites$.owns(item) ? nutritionMetaOf(item.meta) : undefined;
+        return meta?.op === 'entry.patch' && ids.has(meta.entryId);
+      })
+      .map((item) => item.id);
+    return write(
+      { op: 'entry.order', day: input.day, slot: input.slot, ids: input.ids },
+      { method: 'POST', path: '/nutrition/entries/order', body: input },
+      'Reorder meal',
+      [...creatorsOf(input.ids), ...moves],
+    );
+  },
+
+  /**
    * A meal never sent is simply withdrawn, with any correction to it; a saved one is deleted on
    * the server once there is a connection.
    */
