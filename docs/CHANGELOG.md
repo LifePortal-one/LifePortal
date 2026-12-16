@@ -6,6 +6,7 @@ User-visible changes. Newest first.
 
 - The food you hold now lifts as the whole row, and a gap opens where it will land. Let go inside
   the same meal to reorder it; the order is kept (LP-470).
+- On iPhone, holding a food no longer starts selecting the meal's text (LP-471).
 
 ## 2026-12-16: Drag a food to another meal
 

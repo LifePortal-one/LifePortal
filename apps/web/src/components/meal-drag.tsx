@@ -130,6 +130,11 @@ export function MealDragArea({ onDrop, children, className }: { onDrop: (entry: 
       const touch = event.touches[0];
       if (touch) follow(touch.clientX, touch.clientY);
     };
+    // LP-471: a selection iOS starts anyway (its own long press) is dropped while a food is carried.
+    const onSelect = () => {
+      if (drag.current || pending.current) window.getSelection()?.removeAllRanges();
+    };
+    document.addEventListener('selectionchange', onSelect);
     const onTouchEnd = () => drag.current && finish(true);
     el.addEventListener('touchmove', onTouchMove, { passive: false, capture: true });
     el.addEventListener('touchend', onTouchEnd);
@@ -138,6 +143,7 @@ export function MealDragArea({ onDrop, children, className }: { onDrop: (entry: 
       el.removeEventListener('touchmove', onTouchMove, { capture: true });
       el.removeEventListener('touchend', onTouchEnd);
       el.removeEventListener('touchcancel', onTouchEnd);
+      document.removeEventListener('selectionchange', onSelect);
       pending.current?.stop();
       cancelAnimationFrame(frame.current);
       drag.current?.ghost.remove();
@@ -186,6 +192,7 @@ export function MealDragArea({ onDrop, children, className }: { onDrop: (entry: 
         pending.current = { timer: 0, x: at.x, y: at.y, stop };
         if (!row.isConnected) return stop();
         haptic('select');
+        window.getSelection()?.removeAllRanges();
         // The row as it looks, carried on <body>: a copy, so the pressed node stays where it is.
         const box = row.getBoundingClientRect();
         const ghost = row.cloneNode(true) as HTMLElement;
@@ -216,7 +223,9 @@ export function MealDragArea({ onDrop, children, className }: { onDrop: (entry: 
 
   return (
     <MealDragContext.Provider value={{ draggingId: carried?.entry.id ?? null, target, height: carried?.height ?? 0, press }}>
-      <div ref={area} className={className}>
+      {/* LP-471: iOS starts a text selection on a long press near any text, not only the row's. Fields stay
+          selectable: Safari will not type into one under user-select: none. */}
+      <div ref={area} className={clsx('select-none [-webkit-touch-callout:none] [&_input]:select-text [&_textarea]:select-text', className)}>
         {children}
       </div>
       {carried && (
