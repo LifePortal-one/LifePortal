@@ -194,6 +194,21 @@ export function notificationText(
         : event.targetId === 'revoked'
           ? { title: 'LifePortal creator', body: 'Your creator Plus has ended. Thank you for being part of it.' }
           : { title: 'LifePortal creator', body: 'We have answered your creator application.' };
+    // LP-468: no wish, wisher or price reaches the lock screen: whose gift it is stays a surprise.
+    case 'wishReminder': {
+      const kind = (event.targetId ?? '').split(':')[1];
+      return kind === 'letGo'
+        ? { title: 'Wishlist', body: 'A gift you reserved is due in two days. Today is the last day you can let it go.' }
+        : kind === 'lapsed'
+          ? { title: 'Wishlist', body: 'The day you picked for a gift has passed without it, so it is open again and they can see it was you.' }
+          : { title: 'Wishlist', body: 'Today is the day you picked for a gift. Mark it given once it is.' };
+    }
+    case 'wishGroupRequest':
+      return { title, body: 'asked to join your group gift' };
+    case 'wishGroupInvite':
+      return { title, body: 'invited you to chip in on a group gift' };
+    case 'wishGroupJoined':
+      return { title, body: 'let you into the group gift' };
     case 'restOver':
       // Lock-screen text stays generic: no exercise, weight or plan reaches it.
       return { title: 'Rest over', body: 'Time for your next set.' };

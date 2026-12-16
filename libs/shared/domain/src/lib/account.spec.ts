@@ -22,6 +22,8 @@ describe('account export helpers', () => {
     ]);
     expect(isStorageKey('../etc/passwd.jpg')).toBe(false);
     expect(isStorageKey('media/u1/abc.exe')).toBe(false);
+    // LP-468: a wish's picture goes with the account too.
+    expect(isStorageKey('wishes/u1/w1-abc.jpg')).toBe(true);
   });
 
   it('exports a record without credentials, hashes, link keys or storage locations', () => {

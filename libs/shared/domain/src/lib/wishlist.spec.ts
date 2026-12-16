@@ -1,6 +1,13 @@
 import {
   audienceAllows,
+  canLetGo,
   effectiveWishAudience,
+  lapsesOf,
+  letGoUntil,
+  onlyVisibleFor,
+  reservationHolders,
+  revealedAsGiven,
+  wishReminderFor,
   firstLink,
   parsePriceCents,
   readWishLink,
@@ -45,6 +52,58 @@ describe('wishlist reservations', () => {
     expect(trustedToday('2026-12-16', '2026-12-15')).toBe('2026-12-16');
     expect(trustedToday('2026-12-20', '2026-12-15')).toBe('2026-12-15');
     expect(trustedToday(undefined, '2026-12-15')).toBe('2026-12-15');
+  });
+});
+
+describe('LP-468: a giver cannot vanish at the last moment', () => {
+  const anonymous = { userId: 'a', mode: 'anonymous' as const, giftBy: '2026-12-30' };
+
+  it('lets a dated reservation go until two days before its day, and never after', () => {
+    expect(letGoUntil('2026-12-30')).toBe('2026-12-28');
+    expect(canLetGo(anonymous, '2026-12-28')).toBe(true);
+    expect(canLetGo(anonymous, '2026-12-29')).toBe(false);
+    expect(canLetGo(anonymous, '2026-12-30')).toBe(false);
+    expect(canLetGo({ ...anonymous, giftedAt: '2026-12-20' }, '2026-12-20')).toBe(false);
+    expect(canLetGo({ userId: 'a', mode: 'visible' }, '2030-01-01')).toBe(true);
+  });
+
+  it('records who let the day pass: the current reservation and the ones before it', () => {
+    expect(lapsesOf({ reservation: anonymous }, '2026-12-30')).toEqual([]);
+    expect(lapsesOf({ reservation: anonymous, lapses: [{ userIds: ['b'], giftBy: '2026-11-01' }] }, '2026-12-31')).toEqual([
+      { userIds: ['a'], giftBy: '2026-12-30' },
+      { userIds: ['b'], giftBy: '2026-11-01' },
+    ]);
+    expect(lapsesOf({ reservation: { ...anonymous, giftedAt: '2026-12-30' } }, '2027-01-02')).toEqual([]);
+  });
+
+  it('names every member of a group that let its day pass', () => {
+    const group = { ...anonymous, group: { members: [{ userId: 'a' }, { userId: 'c' }] } };
+    expect(reservationHolders(group)).toEqual(['a', 'c']);
+    expect(lapsesOf({ reservation: group }, '2026-12-31')[0].userIds).toEqual(['a', 'c']);
+  });
+
+  it('shows a hidden giver who gave it only once the day is over or the wish is received', () => {
+    const given = { ...anonymous, giftedAt: '2026-12-20' };
+    expect(revealedAsGiven({ reservation: given }, '2026-12-30')).toBe(false);
+    expect(revealedAsGiven({ reservation: given }, '2026-12-31')).toBe(true);
+    expect(revealedAsGiven({ reservation: given, receivedAt: '2026-12-21' }, '2026-12-21')).toBe(true);
+    expect(revealedAsGiven({ reservation: anonymous }, '2027-01-01')).toBe(false);
+  });
+
+  it('keeps someone who let a dated reservation go, or lapse, to reserving in their own name', () => {
+    expect(onlyVisibleFor({ letGo: ['a'] }, 'a', '2026-12-01')).toBe(true);
+    expect(onlyVisibleFor({ reservation: anonymous }, 'a', '2026-12-31')).toBe(true);
+    expect(onlyVisibleFor({ reservation: anonymous }, 'b', '2026-12-31')).toBe(false);
+    expect(reservationProblem('anonymous', '2027-01-10', '2026-12-31', true)).toMatch(/only in your name/);
+    expect(reservationProblem('visible', '2027-01-10', '2026-12-31', true)).toMatch(/without a date/);
+    expect(reservationProblem('visible', undefined, '2026-12-31', true)).toBeNull();
+  });
+
+  it('reminds on the last day to let go, on the day, and the day after a missed day', () => {
+    expect(wishReminderFor('2026-12-30', '2026-12-28')).toBe('letGo');
+    expect(wishReminderFor('2026-12-30', '2026-12-29')).toBeNull();
+    expect(wishReminderFor('2026-12-30', '2026-12-30')).toBe('today');
+    expect(wishReminderFor('2026-12-30', '2026-12-31')).toBe('lapsed');
   });
 });
 
@@ -103,6 +162,13 @@ describe('reading a shop link', () => {
     </script>`;
     expect(readWishLink(html, 'https://x.test/')).toMatchObject({ title: 'Glass kettle', priceCents: 8900, currency: 'GEL' });
     expect(readWishLink('<title> A  book </title>', 'https://x.test/')).toEqual({ url: 'https://x.test/', title: 'A book' });
+  });
+
+  it('LP-468: finds the picture, made absolute against the page', () => {
+    expect(readWishLink('<meta property="og:image" content="/img/kettle.jpg">', 'https://shop.example/p/1').imageUrl).toBe('https://shop.example/img/kettle.jpg');
+    const ld = '<script type="application/ld+json">{"@type":"Product","name":"Mug","image":["https://cdn.example/mug.png"]}</script>';
+    expect(readWishLink(ld, 'https://x.test/').imageUrl).toBe('https://cdn.example/mug.png');
+    expect(readWishLink('<meta property="og:image" content="javascript:alert(1)">', 'https://x.test/').imageUrl).toBeUndefined();
   });
 
   it('drops a price in a currency the app does not support', () => {

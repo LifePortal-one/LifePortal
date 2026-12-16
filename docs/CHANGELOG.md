@@ -2,6 +2,20 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-16: Wishlist pictures, order, gift days and group gifts
+
+- A wish can have a picture: the shop's, taken from its link when you add it, or a photo of your own
+  (LP-468).
+- Put your wishes in order by dragging them; the one on top is shown to friends as most wanted.
+- Reserving with a day now says what that means: the day can't be changed, you can let the gift go
+  until two days before it, and if the day passes without it the wish opens again and the wisher
+  sees it was you. A hidden giver who gave it is shown to the wisher once the day is over. Givers
+  are reminded on the last day to let go, on the day, and if it passed. The wisher sees the day a
+  gift is coming by, never who picked it.
+- Give together: start a group gift (anyone can join, or you let people in), invite friends, say
+  what you'll put in, and start a chat for the group. The wisher doesn't see that a group can be
+  joined.
+
 ## 2026-12-16: Drag foods the way you see them, and reorder a meal
 
 - The food you hold now lifts as the whole row, and a gap opens where it will land. Let go inside

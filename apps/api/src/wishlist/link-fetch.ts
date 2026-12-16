@@ -112,7 +112,7 @@ export function checkedUrl(raw: string): URL {
   return url;
 }
 
-function get(url: URL, signal: AbortSignal): Promise<IncomingMessage> {
+function get(url: URL, signal: AbortSignal, accept = 'text/html,application/xhtml+xml'): Promise<IncomingMessage> {
   const send = url.protocol === 'https:' ? httpsRequest : httpRequest;
   return new Promise((resolve, reject) => {
     const req = send(
@@ -124,7 +124,7 @@ function get(url: URL, signal: AbortSignal): Promise<IncomingMessage> {
         headers: {
           // A plain browser-like request: some shops answer bots with an empty page.
           'user-agent': 'Mozilla/5.0 (compatible; LifePortalLinkPreview/1.0)',
-          accept: 'text/html,application/xhtml+xml',
+          accept,
           'accept-encoding': 'gzip, deflate, br',
           'accept-language': 'en',
         },
@@ -142,6 +142,56 @@ function decoded(response: IncomingMessage): Readable {
   if (encoding === 'deflate') return response.pipe(createInflate());
   if (encoding === 'br') return response.pipe(createBrotliDecompress());
   return response;
+}
+
+/** LP-468: the largest picture taken from a shop's page. */
+const MAX_IMAGE_BYTES = 6 * 1024 * 1024;
+
+/**
+ * LP-468: a shop's picture, with the same protections as a page (public addresses only, checked
+ * again at every redirect, a time limit). Only an image answer is taken, at most 6 MB.
+ */
+export async function fetchImage(raw: string): Promise<Buffer> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    let url = checkedUrl(raw);
+    for (let hop = 0; ; hop++) {
+      const response = await get(url, controller.signal, 'image/avif,image/webp,image/png,image/jpeg,image/*');
+      const status = response.statusCode ?? 0;
+      if (status >= 300 && status < 400 && response.headers.location) {
+        response.resume();
+        if (hop >= MAX_REDIRECTS) throw new LinkRefused('That picture redirects too many times.');
+        url = checkedUrl(new URL(response.headers.location, url).toString());
+        continue;
+      }
+      const type = String(response.headers['content-type'] ?? '');
+      const declared = Number(response.headers['content-length'] ?? 0);
+      if (status < 200 || status >= 300 || !/^image\//i.test(type) || declared > MAX_IMAGE_BYTES) {
+        response.resume();
+        throw new LinkRefused('That picture could not be read.');
+      }
+      const chunks: Buffer[] = [];
+      let size = 0;
+      for await (const chunk of decoded(response)) {
+        size += (chunk as Buffer).length;
+        if (size > MAX_IMAGE_BYTES) {
+          response.destroy();
+          throw new LinkRefused('That picture is too large.');
+        }
+        chunks.push(chunk as Buffer);
+      }
+      return Buffer.concat(chunks);
+    }
+  } catch (error) {
+    if (error instanceof LinkRefused) throw error;
+    if (controller.signal.aborted) throw new LinkRefused('That picture took too long to load.');
+    const cause = (error as { cause?: unknown }).cause;
+    if (cause instanceof LinkRefused) throw cause;
+    throw new LinkRefused('That picture could not be read.');
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The page's HTML (at most 1 MB) and the address it finally came from. */

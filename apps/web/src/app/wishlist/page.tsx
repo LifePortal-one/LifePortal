@@ -12,6 +12,7 @@ import {
   draftOf,
   PersonWishlistView,
   refreshWishlist,
+  ReorderWishes,
   ReserveSheet,
   shareWish,
   ViewerActions,
@@ -55,6 +56,7 @@ function OwnList({ shared, sharedTitle }: { shared?: string; sharedTitle: string
   const { data, error, isLoading } = useApi<OwnWishlist>(`/wishlist?today=${wishToday()}`);
   const [adding, setAdding] = useState<{ draft: WishDraft; read: boolean } | null>(null);
   const [editing, setEditing] = useState<WishView | null>(null);
+  const [reordering, setReordering] = useState(false);
   const [audienceError, setAudienceError] = useState<string | null>(null);
 
   // A link shared into the app: open "Add a wish" with it once, then take it out of the address.
@@ -79,6 +81,7 @@ function OwnList({ shared, sharedTitle }: { shared?: string; sharedTitle: string
   };
   const { summary } = data;
   const add = () => setAdding({ draft: { title: '', url: '', notes: '', currency, audience: null }, read: false });
+  const wishedFor = data.wishes.filter((wish) => wish.state === 'open');
 
   return (
     <>
@@ -113,8 +116,17 @@ function OwnList({ shared, sharedTitle }: { shared?: string; sharedTitle: string
                 </button>
               }
             />
+          ) : reordering ? (
+            <ReorderWishes wishes={wishedFor} rest={data.wishes.filter((wish) => wish.state !== 'open')} onDone={() => setReordering(false)} />
           ) : (
-            <WishSections wishes={data.wishes} render={(wish) => <WishRow key={wish.id} wish={wish} own onOpen={() => setEditing(wish)} />} />
+            <>
+              {wishedFor.length > 1 && (
+                <button type="button" className="text-sm font-medium text-accent hover:underline" onClick={() => setReordering(true)}>
+                  Put them in order
+                </button>
+              )}
+              <WishSections wishes={data.wishes} render={(wish) => <WishRow key={wish.id} wish={wish} own onOpen={() => setEditing(wish)} />} />
+            </>
           )}
         </Panel>
 
@@ -189,7 +201,14 @@ function OwnerActions({ wish, onDone }: { wish: WishView; onDone: () => void }) 
         )}
       </div>
       {wish.reservation && wish.state === 'reserved' && (
-        <p className="text-xs text-ink-faint">{wish.reservation.by ? `${wish.reservation.by.displayName} reserved this.` : 'Someone reserved this anonymously.'} If you got it, “I got it” marks it given.</p>
+        <p className="text-xs text-ink-faint">
+          {wish.reservation.group?.members?.length
+            ? `${wish.reservation.group.members.map((member) => member.displayName).join(', ')} are giving this together.`
+            : wish.reservation.by
+              ? `${wish.reservation.by.displayName} reserved this.`
+              : 'Someone reserved this anonymously.'}{' '}
+          If you got it, “I got it” marks it given.
+        </p>
       )}
       {note && <p className="text-xs text-ink-muted">{note}</p>}
     </div>
@@ -211,7 +230,7 @@ function GivingPanel() {
             <Link href={`/wishlist?user=${wish.owner.userId}`} className="mt-3 block text-xs font-medium text-ink-faint hover:text-accent">
               For {wish.owner.displayName}
             </Link>
-            <WishRow wish={wish} actions={<ViewerActions wish={wish} onReserve={() => setReserving(wish)} />} />
+            <WishRow wish={wish} actions={<ViewerActions wish={wish} onReserve={() => setReserving(wish)} ownerName={wish.owner.displayName} />} />
           </div>
         ))}
       </ul>
@@ -245,7 +264,7 @@ function OneWish({ id }: { id: string }) {
       <h1 className="text-xl font-semibold tracking-tight">{own ? 'Your wish' : `A wish of ${data.owner.displayName}'s`}</h1>
       <Panel>
         <ul>
-          <WishRow wish={data} own={own} actions={own ? undefined : <ViewerActions wish={data} onReserve={setReserving} />} />
+          <WishRow wish={data} own={own} actions={own ? undefined : <ViewerActions wish={data} onReserve={setReserving} ownerName={data.owner.displayName} />} />
         </ul>
         <Link href={own ? '/wishlist' : `/wishlist?user=${data.ownerId}`} className="text-sm font-medium text-accent hover:underline">
           {own ? 'Your wishlist' : `All of ${data.owner.displayName}'s wishes`}

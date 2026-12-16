@@ -94,6 +94,8 @@ export interface GroupInfo {
   /** Open: anyone in it adds their friends and removes people (never the admin). Closed: only the admin. */
   open: boolean;
   members: ChatPerson[];
+  /** LP-468: the chat of a group gift: people join and leave the gift, not the chat. */
+  giftWishId?: string;
 }
 
 /** `page-first`: a page only replies, within 7 days of the person's last message to it. */

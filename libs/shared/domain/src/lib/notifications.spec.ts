@@ -194,6 +194,13 @@ describe('notificationText', () => {
     expect(notificationText({ type: 'creatorProgram', actorName: '', targetId: 'declined' }, off).body).toBe('We have answered your creator application.');
     expect(notificationText({ type: 'creatorProgram', actorName: '', targetId: 'revoked' }, off).body).toContain('Plus has ended');
   });
+  it('LP-468: keeps whose gift it is off the lock screen', () => {
+    const lines = ['letGo', 'today', 'lapsed'].map((kind) => notificationText({ type: 'wishReminder', actorName: '', targetId: `w1:${kind}` }, off));
+    expect(lines[0].body).toContain('last day you can let it go');
+    expect(lines[1].body).toContain('Today is the day');
+    expect(lines[2].body).toContain('open again');
+    expect(notificationText({ type: 'wishGroupInvite', actorName: 'Ana', targetId: 'w1' }, off)).toEqual({ title: 'Ana', body: 'invited you to chip in on a group gift' });
+  });
   it('counts collapsed likes', () => {
     const like = { type: 'postLike' as const, actorName: 'Ana', postTitle: 'Lunch' };
     expect(notificationText(like, { ...off, others: 1 }).body).toBe(

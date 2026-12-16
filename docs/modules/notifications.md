@@ -185,6 +185,10 @@ Current types:
 | `tournamentGroupAssigned` | TournamentsService (`personal`, `remind()`) | none | group | `/training` |
 | `tournamentResultsReady` | TournamentsService (`personal`, `remind()`), once per group when results freeze | none | group | `/training` |
 | `creatorProgram` | CreatorsService (`personal`, `remind()`; LP-279), when the developer approves, declines or revokes a creator | none | `creatorProgram` | `/settings/ai-usage` on approval, else `/creators` |
+| `wishReminder` | WishRemindersJob (`personal`, `remind()`; LP-468), the last day to let a dated gift go, its day, the day after it passed | none | `<wishId>:letGo\|today\|lapsed` | `/wishlist?wish=:id` |
+| `wishGroupRequest` | WishlistViewsService (LP-468), to a group gift's organiser | none | wish | `/wishlist?wish=:id` |
+| `wishGroupInvite` | WishlistViewsService (LP-468) | none | wish | `/wishlist?wish=:id` |
+| `wishGroupJoined` | WishlistViewsService (LP-468), when the organiser lets someone in | none | wish | `/wishlist?wish=:id` |
 
 ## Personal reminders: `remind()` (spec 025)
 
