@@ -1,0 +1,46 @@
+# Vercel deploys main through its GitHub app. On 2026-12-16 a push (LP-467) reached GitHub
+# but never reached Vercel: no deployment, no commit status (LP-469). This job waits after each
+# push to main and, only if Vercel has still said nothing about the commit, calls the project's
+# deploy hook, which builds main. When the app works, it does nothing, so nothing deploys twice.
+# Needs the repository secret VERCEL_DEPLOY_HOOK: the hook's URL from Vercel → Project → Settings
+# → Git → Deploy Hooks (branch main). Without it the job only warns.
+name: vercel-fallback
+
+on:
+  push:
+    branches: [main]
+
+# Vercel builds the newest commit of main; a newer push makes an older check pointless.
+concurrency:
+  group: vercel-fallback
+  cancel-in-progress: true
+
+permissions:
+  statuses: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Wait for Vercel to report the commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HOOK: ${{ secrets.VERCEL_DEPLOY_HOOK }}
+        run: |
+          for i in $(seq 1 16); do
+            sleep 15
+            seen=$(gh api "repos/${GITHUB_REPOSITORY}/commits/${GITHUB_SHA}/statuses" \
+              --jq '[.[] | select(.context | startswith("Vercel"))] | length')
+            if [ "${seen:-0}" -gt 0 ]; then
+              echo "Vercel picked up ${GITHUB_SHA}."
+              exit 0
+            fi
+          done
+          echo "Vercel has not reported ${GITHUB_SHA} after 4 minutes."
+          if [ -z "$HOOK" ]; then
+            echo "::warning::Vercel missed this push and VERCEL_DEPLOY_HOOK is not set, so nothing deployed it."
+            exit 0
+          fi
+          curl -fsS -X POST "$HOOK" > /dev/null
+          echo "::notice::Vercel missed this push; started a deploy of main through the deploy hook."
