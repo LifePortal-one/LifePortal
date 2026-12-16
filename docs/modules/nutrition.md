@@ -633,6 +633,14 @@ here is stored or changes a figure.
   with a fine pointer the same three buttons stay visible (`.pointer-fine-flex`), so no action is
   reachable by swiping alone. The row is `data-no-tab-swipe`, its `touchmove` listener is
   non-passive and attached at mount, and a mostly vertical move is left to scrolling.
+- **Hold a logged food to move it to another meal** (LP-467, `components/meal-drag.tsx`): after
+  450 ms still (a finger or a mouse button) the food lifts and follows the pointer, its row fades,
+  and the meal under it is outlined; letting go there saves `slot` with the same
+  `PATCH /nutrition/entries/:id` as Edit (queued offline, `baseVersion` as always). Moving more than
+  8 px first is a scroll or a swipe. Near the top or bottom of the screen the page scrolls. The
+  list's `touchmove` listener is non-passive, attached at mount and in the capture phase: while a
+  food is carried it cancels the move, so the page, the row's swipe and the tab swipe leave it
+  alone (`SwipeRow` ignores a move already cancelled). Recipe groups are not dragged.
 - **Macro tiles** are four across on every width, as on Home's Food card: glass tiles (`.glass`,
   the surface Home's widget cards use), each lit from above in its own macro colour.
 

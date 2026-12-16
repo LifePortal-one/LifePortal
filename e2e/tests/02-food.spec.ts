@@ -560,3 +560,51 @@ test('LP-427: the log sheet uses the day behind it, and reads another day when o
   await sheet.getByRole('button', { name: 'Day before' }).click();
   await expect.poll(() => days.length).toBe(1);
 });
+
+/** LP-467: hold a logged food and drop it on another meal; with a finger and with a mouse. */
+test('LP-467: a logged food is held and dragged to another meal', async ({ page }) => {
+  const me = await account('Drag meals');
+  const burger = await call<{ id: string }>(me, 'POST', '/nutrition/foods', food('E2E burger', 250, 12));
+  const entry = await call<{ id: string }>(me, 'POST', '/nutrition/entries', { day: today(), slot: 'dinner', foodId: burger.id, amount: 300 });
+  await signIn(page, me);
+  await page.goto('/nutrition');
+  const section = (name: string) => page.locator('section', { has: page.getByRole('heading', { name, exact: true }) }).last();
+  const slotOf = async () => (await call<{ id: string; slot: string }[]>(me, 'GET', `/nutrition/entries?today=${today()}&day=${today()}`)).find((row) => row.id === entry.id)?.slot;
+  await expect(section('Dinner').getByText('E2E burger').first()).toBeVisible();
+
+  // A finger: hold, then move onto Lunch's heading, and lift.
+  const row = section('Dinner').getByText('E2E burger').first();
+  // In the middle of the screen: at the bottom it would sit under the floating tab bar.
+  await row.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const from = (await row.boundingBox())!;
+  const cdp = await page.context().newCDPSession(page);
+  const point = (x: number, y: number) => [{ x, y, id: 1 }];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point(from.x + 10, from.y + 5) });
+  await page.waitForTimeout(650);
+  // Lifted: the row stays in place, faded, while the food rides with the finger.
+  await expect(section('Dinner').locator('li.opacity-40')).toHaveCount(1);
+  const to = (await section('Lunch').getByRole('heading', { name: 'Lunch' }).boundingBox())!;
+  for (let step = 1; step <= 8; step += 1) {
+    const x = from.x + 10 + ((to.x - from.x) * step) / 8;
+    const y = from.y + 5 + ((to.y + 8 - from.y) * step) / 8;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: point(x, y) });
+    await page.waitForTimeout(30);
+  }
+  await expect(section('Lunch')).toHaveClass(/ring-2/);
+  await snap(page, '02-food-drag-meal');
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(section('Lunch').getByText('E2E burger').first()).toBeVisible();
+  await expect.poll(slotOf).toBe('lunch');
+
+  // A mouse: press and hold, then carry it to Breakfast.
+  const lunchRow = section('Lunch').getByText('E2E burger').first();
+  await lunchRow.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  const box = (await lunchRow.boundingBox())!;
+  await page.mouse.move(box.x + 10, box.y + 5);
+  await page.mouse.down();
+  await page.waitForTimeout(650);
+  const breakfast = (await section('Breakfast').getByRole('heading', { name: 'Breakfast' }).boundingBox())!;
+  await page.mouse.move(breakfast.x + 10, breakfast.y + 8, { steps: 8 });
+  await page.mouse.up();
+  await expect.poll(slotOf).toBe('breakfast');
+});

@@ -82,6 +82,8 @@ export function SwipeRow({
     const move = (event: TouchEvent) => {
       const state = gesture.current;
       if (!state) return;
+      // Something else took the gesture (a food being dragged to another meal, LP-467).
+      if (event.defaultPrevented && !state.locked) return;
       const touch = event.touches[0];
       const dx = touch.clientX - state.x;
       const dy = touch.clientY - state.y;

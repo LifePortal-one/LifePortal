@@ -62,6 +62,7 @@ import { SwipeRow, type SwipeAction } from '../../components/swipe-row';
 import { FoodForm } from '../../components/food-form';
 import { FoodPicker } from '../../components/food-picker';
 import { LogFoodModal } from '../../components/log-food-modal';
+import { MealDragArea, dropTargetClass, useMealDrag } from '../../components/meal-drag';
 import { MealLeftoversButton } from '../../components/meal-leftovers';
 import { NutritionRing } from '../../components/home-widget';
 import {
@@ -178,6 +179,10 @@ function Nutrition() {
     window.addEventListener(WIDGET_LOG_EVENT, openLog);
     return () => window.removeEventListener(WIDGET_LOG_EVENT, openLog);
   }, []);
+
+  // LP-467: a food dragged to another meal: saved like any edit of the entry (queued offline).
+  const { run: runMove, error: moveError } = useAction();
+  const moveEntry = (entry: MealEntry, slot: MealSlot) => void runMove(async () => foodWrites.updateEntry(entry, { slot }), { revalidate: false });
 
   const key = today && day ? `/nutrition?today=${today}&day=${day}` : null;
   // Spec 042: the meal plan in use, as it applies to the day on screen.
@@ -338,7 +343,8 @@ function Nutrition() {
               )}
 
               <div className="grid gap-5 lg:grid-cols-3">
-                <div className="space-y-3 lg:col-span-2">
+                <MealDragArea className="space-y-3 lg:col-span-2" onMove={moveEntry}>
+                  {moveError && <ErrorNote message={moveError} />}
                   {dayTotals.slots.map((slot) => (
                     <SlotSection
                       key={`${data.day}:${slot.slot}`}
@@ -374,7 +380,7 @@ function Nutrition() {
                       day.
                     </p>
                   )}
-                </div>
+                </MealDragArea>
 
                 <div className="space-y-5">
                   {/* LP-439: no sums for a week whose meals are not on this device. */}
@@ -666,6 +672,7 @@ function SlotSection({
   const { icon: SlotIcon, style } = SLOT_STYLES[slot.slot];
   const label = SLOT_LABELS[slot.slot];
   const [collapsed, setCollapsed] = useCollapsedSlot(slot.slot);
+  const mealDrag = useMealDrag();
   const action = 'flex h-10 w-9 items-center justify-center rounded-lg text-ink-muted transition hover:bg-surface hover:text-ink active:scale-95';
   const rowAction = 'flex h-9 w-8 items-center justify-center rounded-lg text-ink-faint transition hover:bg-surface hover:text-ink';
 
@@ -679,9 +686,14 @@ function SlotSection({
               { label: `Remove ${entry.facts.name}`, short: 'Remove', icon: Trash2, onClick: () => remove(entry), danger: true, disabled: pending },
             ];
             return (
-            <li key={entry.id}>
+            <li key={entry.id} className={clsx('transition-opacity', mealDrag.draggingId === entry.id && 'opacity-40')}>
               <SwipeRow actions={actions} className="rounded-xl">
-              <div className="flex items-center gap-2 rounded-xl bg-surface px-2.5 py-2 text-[15px] leading-snug">
+              {/* LP-467: hold to lift the food and drop it on another meal. */}
+              <div
+                className="flex select-none items-center gap-2 rounded-xl bg-surface px-2.5 py-2 text-[15px] leading-snug [-webkit-touch-callout:none]"
+                onPointerDown={mealDrag.press(entry)}
+                onContextMenu={(event) => event.preventDefault()}
+              >
               {/* The food's photo, else its brand's logo, else an icon from its name. */}
               <FoodThumb
                 name={entry.facts.name}
@@ -827,7 +839,7 @@ function SlotSection({
   };
 
   return (
-    <section className={clsx('card overflow-hidden border-l-4', style.edge)} aria-label={label}>
+    <section data-meal-slot={slot.slot} className={clsx('card overflow-hidden border-l-4 transition-shadow', style.edge, dropTargetClass(mealDrag.over === slot.slot))} aria-label={label}>
       <header className="flex items-center gap-2.5 p-2.5 sm:p-4">
         {/* The icon and title fold the meal away: its total and macro line stay in the header. */}
         <button

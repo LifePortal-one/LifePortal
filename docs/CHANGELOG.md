@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-16: Drag a food to another meal
+
+- On Food, hold a logged food for a moment and it lifts: drag it onto another meal and let go to move it
+  there, with a finger or a mouse. Before, it took swipe, Edit and choosing the meal (LP-467).
+
 ## 2026-12-16: The Share sheet's wording and people
 
 - Sharing someone else's post no longer offers to send it back to the person who wrote it (LP-463).
