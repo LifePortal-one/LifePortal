@@ -5045,3 +5045,29 @@ it was 92 ms per query, and a page makes dozens of queries.
   shown: the CSP has no outside image source, and loading a shop's picture in a friend's browser
   would tell the shop who looked. See `docs/modules/wishlist.md`.
 - **Signed-out visitors never see it**, even a public wish: the public portal leaves the widget out.
+
+## 2026-12-16: Wish pictures, order, a giver who cannot vanish, group gifts (LP-468)
+
+- **A reservation's day is never moved, and letting go stops two days before it** (owner,
+  2026-12-15). Someone who marked a gift and did nothing would otherwise keep it from everyone
+  else until the last moment. On the day before and the day itself the giver can only give; a gift
+  for the 30th can be let go on the 28th. The sheet warns before anyone picks a day.
+- **A missed day is shown to the wisher alone.** The owner wanted everyone to see it, then chose
+  the wisher only. Stored lapses (`lapses`) are facts of past reservations, written only when a
+  reservation that lapsed is replaced; the current lapse is still derived from `giftBy`.
+- **Letting go of a dated reservation, or letting its day pass, leaves you a visible, undated
+  reservation only on that wish.** Without it, letting go and reserving again is a postponement,
+  which the first rule forbids. A visible reservation without a day hides nothing.
+- **A hidden giver who gave it is revealed to the wisher after the day, or on receipt.** The
+  surprise is kept until then; afterwards the wisher may thank the right person.
+- **Group gifts live on the reservation** (`reservation.group`), like the reservation itself, so
+  joining, leaving and handing over are single conditional writes. The wisher never sees that a
+  group can be joined: a hint would spoil the gift. A block with any member keeps someone out
+  silently, as everywhere else. No money moves through the app; a pledge is only a number.
+- **A gift's chat is a group conversation whose members follow the gift**, not friendship. People
+  in a group gift reached each other through the wish (which checked audience and blocks), and a
+  chat they could leave separately would drift from the group it is for.
+- **Pictures are always our own copy.** A shop's picture is fetched once by the server and
+  re-encoded; it is never loaded from the shop in anyone's browser (the CSP forbids it, and it
+  would tell the shop who looked). The form's preview is a small data URL from the server for the
+  same reason. `sharp` was already a dependency.

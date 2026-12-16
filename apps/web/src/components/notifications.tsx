@@ -374,6 +374,14 @@ const TYPE_LABELS: { type: NotificationType; label: string; hint: string }[] = [
     label: 'Tournament results',
     hint: 'When results are final',
   },
+  {
+    type: 'wishReminder',
+    label: 'Gift days',
+    hint: 'The last day to let a reserved gift go, its day, and when a day passed without it',
+  },
+  { type: 'wishGroupRequest', label: 'Group gift requests', hint: 'When someone asks to join a group gift you organise' },
+  { type: 'wishGroupInvite', label: 'Group gift invitations', hint: 'When someone invites you to chip in' },
+  { type: 'wishGroupJoined', label: 'Let into a group gift', hint: 'When the organiser lets you in' },
 ];
 
 function Toggle({
@@ -414,6 +422,7 @@ export function NotificationSettings() {
   const messaging = !!portal.data?.access.messages;
   const training = !!portal.data?.access.training;
   const tournaments = !!portal.data?.access.tournaments;
+  const wishlist = !!portal.data?.access.wishlist;
   const available = !!config.data?.available;
   const prefs = useApi<NotificationPreferences>(
     available ? '/notifications/preferences' : null,
@@ -501,7 +510,8 @@ export function NotificationSettings() {
             ({ type }) =>
               (type !== 'message' || messaging) &&
               (type !== 'restOver' || training) &&
-              (!type.startsWith('tournament') || tournaments),
+              (!type.startsWith('tournament') || tournaments) &&
+              (!type.startsWith('wish') || wishlist),
           ).map(({ type, label, hint }) => (
             <Toggle
               key={type}
@@ -640,6 +650,14 @@ function activityText(item: ActivityItem): string {
       return 'Your tournament groups are set';
     case 'tournamentResultsReady':
       return 'Tournament results are in';
+    case 'wishReminder':
+      return 'A gift you reserved has a day coming up';
+    case 'wishGroupRequest':
+      return `${who} asked to join your group gift`;
+    case 'wishGroupInvite':
+      return `${who} invited you to chip in on a group gift`;
+    case 'wishGroupJoined':
+      return `${who} let you into the group gift`;
   }
 }
 

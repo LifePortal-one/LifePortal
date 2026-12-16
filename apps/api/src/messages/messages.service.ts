@@ -877,6 +877,7 @@ export class MessagesService implements OnModuleInit {
       adminId: row.adminId ?? row.memberIds[0] ?? '',
       open: row.open === true,
       members: row.memberIds.map((memberId) => this.person(people, memberId)),
+      ...(row.giftWishId ? { giftWishId: row.giftWishId } : {}),
     };
   }
 
@@ -971,6 +972,7 @@ export class MessagesService implements OnModuleInit {
   async updateGroup(userId: string, id: string, input: { title?: string; emoji?: string; open?: boolean }): Promise<ConversationView> {
     const row = await this.groupOf(userId, id);
     if (row.adminId !== userId) throw new ForbiddenException('Only the group’s admin can change it.');
+    if (row.giftWishId && input.open !== undefined) throw new ForbiddenException(GIFT_CHAT);
     const title = input.title !== undefined ? input.title.replace(/\s+/g, ' ').trim().slice(0, GROUP_LIMITS.title) : undefined;
     if (title === '') throw new BadRequestException('Give the group a name.');
     await this.conversations.updateOne({ _id: id }, { $set: { ...(title ? { title } : {}), ...(input.emoji !== undefined ? { emoji: cleanEmoji(input.emoji) } : {}), ...(input.open !== undefined ? { open: input.open } : {}) } });
@@ -981,6 +983,7 @@ export class MessagesService implements OnModuleInit {
   /** In an open group any member adds their own friends; in a closed one, the admin. */
   async addMembers(userId: string, id: string, memberIds: string[]): Promise<ConversationView> {
     const row = await this.groupOf(userId, id);
+    if (row.giftWishId) throw new ForbiddenException(GIFT_CHAT);
     if (!row.open && row.adminId !== userId) throw new ForbiddenException('Only the group’s admin can add people to this group.');
     const wanted = [...new Set(memberIds)].filter((memberId) => !row.memberIds.includes(memberId));
     if (!wanted.length) return this.view(userId, id);
@@ -1001,6 +1004,7 @@ export class MessagesService implements OnModuleInit {
    */
   async removeMember(userId: string, id: string, memberId: string): Promise<{ left: true } | ConversationView> {
     const row = await this.groupOf(userId, id);
+    if (row.giftWishId) throw new ForbiddenException(GIFT_CHAT);
     const leaving = memberId === userId;
     // Anyone leaves. In an open group anyone removes others (never the admin); in a closed one, the admin.
     if (!leaving && row.adminId !== userId && (!row.open || memberId === row.adminId)) throw new ForbiddenException('Only the group’s admin can remove people.');
@@ -1017,6 +1021,56 @@ export class MessagesService implements OnModuleInit {
     await this.event(row, userId, leaving ? { type: 'left' } : { type: 'removed', targetIds: [memberId] });
     this.live?.publish([memberId], { type: 'chat', conversationId: id });
     return leaving ? { left: true } : this.view(userId, id);
+  }
+
+  // ------------------------------------------------------------------ group gifts (LP-468)
+
+  /**
+   * LP-468: a group gift's chat, started by one of its members. Its people are the gift's members
+   * (who may not be friends with each other), and only the wishlist changes them.
+   */
+  async createGiftChat(starterId: string, wishId: string, title: string, memberIds: string[]): Promise<string> {
+    const name = title.replace(/\s+/g, ' ').trim().slice(0, GROUP_LIMITS.title) || 'Group gift';
+    const people = [...new Set([starterId, ...memberIds])];
+    const now = this.now();
+    const created = await this.conversations.create({
+      kind: 'group',
+      title: name,
+      emoji: '🎁',
+      adminId: starterId,
+      giftWishId: wishId,
+      memberIds: people,
+      members: people.map((memberId) => ({ userId: memberId, ...(memberId === starterId ? { lastReadAt: now } : {}) })),
+    });
+    const row = created.toObject() as ConversationRow;
+    await this.event(row, starterId, { type: 'created', title: name }, people.filter((memberId) => memberId !== starterId));
+    return String(row._id);
+  }
+
+  /**
+   * LP-468: the chat follows its gift: someone who joined is in it with all its history, someone
+   * who left is out. The first member is its admin. With nobody left it is deleted.
+   */
+  async syncGiftChat(conversationId: string, memberIds: string[]): Promise<void> {
+    if (!isValidObjectId(conversationId)) return;
+    const row = await this.conversations.findOne({ _id: conversationId, giftWishId: { $exists: true } }).lean<ConversationRow>();
+    if (!row) return;
+    const wanted = [...new Set(memberIds)];
+    if (!wanted.length) return this.deleteGroup(conversationId);
+    const joined = wanted.filter((memberId) => !row.memberIds.includes(memberId));
+    const gone = row.memberIds.filter((memberId) => !wanted.includes(memberId));
+    if (joined.length)
+      await this.conversations.updateOne(
+        { _id: conversationId, memberIds: { $nin: joined } },
+        { $push: { memberIds: { $each: joined }, members: { $each: joined.map((memberId) => ({ userId: memberId })) } } },
+      );
+    for (const memberId of gone) await this.conversations.updateOne({ _id: conversationId }, { $pull: { memberIds: memberId, members: { userId: memberId } } });
+    if (!wanted.includes(row.adminId ?? '')) await this.conversations.updateOne({ _id: conversationId }, { $set: { adminId: wanted[0] } });
+    for (const memberId of joined) await this.event(row, memberId, { type: 'joined' });
+    for (const memberId of gone) {
+      await this.event(row, memberId, { type: 'left' });
+      this.live?.publish([memberId], { type: 'chat', conversationId });
+    }
   }
 
   /** A group with no one left: its messages and their photos go with it. */
@@ -1229,6 +1283,9 @@ function cleanEmoji(value?: string): string {
   return text && text.length <= 16 && !/[A-Za-z0-9<>]/.test(text) ? text : '👥';
 }
 
+/** LP-468: why a group gift's chat cannot be changed from Messages. */
+const GIFT_CHAT = 'This chat follows its group gift: people join or leave the gift itself.';
+
 /** Spec 057: a group's line, worded for the reader ("You added Beka and Cara"). */
 export function eventText(actorId: string, event: GroupEvent, viewerId: string, people: Map<string, ChatPerson>): string {
   const name = (id: string) => (id === viewerId ? 'you' : people.get(id)?.displayName ?? 'someone');
@@ -1246,6 +1303,8 @@ export function eventText(actorId: string, event: GroupEvent, viewerId: string, 
       return `${actor} left`;
     case 'renamed':
       return `${actor} named the group ${event.title ?? ''}`.trim();
+    case 'joined':
+      return `${actor} joined`;
   }
 }
 

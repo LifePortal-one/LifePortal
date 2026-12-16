@@ -6,7 +6,8 @@ developer, off for production unless a group policy or an account override turns
 
 **Code:** `apps/api/src/wishlist/wishlist.data.ts` (schema and storage, no knowledge of people, so
 Social and Posts can use it without a cycle), `apps/api/src/wishlist/wishlist.module.ts` (DTOs, the
-people-facing reads, the controller), `apps/api/src/wishlist/link-fetch.ts` (reading a shop's page).
+people-facing reads, the controller), `apps/api/src/wishlist/link-fetch.ts` (reading a shop's page and its picture),
+`apps/api/src/wishlist/wish-images.ts` (pictures, LP-468).
 **Domain logic:** `libs/shared/domain/src/lib/wishlist.ts` (state, lapse, audiences, summary, reading
 a page's title and price). **Web:** `apps/web/src/app/wishlist/page.tsx`,
 `apps/web/src/components/wishlist.tsx`.
@@ -20,7 +21,13 @@ a page's title and price). **Web:** `apps/web/src/app/wishlist/page.tsx`,
 | `priceCents?`, `currency` | About what it costs, in the currency it was entered in (`*Cents`, never converted when stored). |
 | `audience?` | The wish's own audience. **Absent: it follows the list's** (`settings.moduleVisibility.wishlist`, private when missing). |
 | `receivedAt?` | The day the wisher marked it received. |
-| `reservation?` | `{ userId, mode: visible \| anonymous, giftBy?, giftedAt?, at }`: at most one, a subdocument. |
+| `reservation?` | `{ userId, mode: visible \| anonymous, giftBy?, giftedAt?, at, group?, reminded? }`: at most one, a subdocument. For a group gift `userId` is its organiser. |
+| `reservation.group?` | LP-468: `{ open?, members: [{ userId, at, pledgeCents? }], requests: [{ userId, at }], invites: [{ userId, by, at }], conversationId? }`. Members in the order they joined. |
+| `reservation.reminded?` | LP-468: the reminders already sent for this reservation (`letGo`, `today`, `lapsed`). Bookkeeping. |
+| `rank?` | LP-468: the wisher's order, smallest first. A new wish gets the largest + 1. |
+| `image?` | LP-468: `{ key, width, height }`, the app's own copy at `wishes/<userId>/<wishId>-<stamp>.jpg`. The key never leaves the API. |
+| `lapses?` | LP-468: `[{ userIds, giftBy }]`, reservations whose day passed without the gift and that were then replaced, newest first, at most 20. |
+| `letGo?` | LP-468: people who let a *dated* reservation of this wish go. |
 
 **State is derived, never stored** (`wishState()`): `gifted` when `receivedAt` or
 `reservation.giftedAt`; else `reserved` while the reservation holds; else `open`. A reservation holds
@@ -28,11 +35,35 @@ while it is given, has no `giftBy`, or `giftBy >= today`: it lapses **after the 
 nothing is written when it does. An anonymous reservation must have a `giftBy` (today to 400 days
 ahead); a visible one may.
 
-**Taking a reservation is one conditional write** (`WishlistService.reserve()`): it matches only
-when the wish is not your own, not received, not given, and either has no reservation, has one
-whose day has passed, or has yours (changing mode or day). Two people pressing Reserve at once: one
-gets it, the other a 409. Letting go and "I gave it" are conditional on `reservation.userId` too;
-"I gave it" only while the reservation holds.
+**Taking a reservation is one conditional write** (`WishlistService.reserve()`), against the version
+that was read (`reservation.at`): it matches only when the wish is not your own, not received, not
+given, and either has no reservation or has one whose day has passed (which is then pushed into
+`lapses`). Two people pressing Reserve at once: one gets it, the other a 409. "I gave it" is
+conditional on being its holder or a member of its group, and only while it holds.
+
+### A giver cannot vanish at the last moment (LP-468)
+
+The owner's rules, 2026-12-15, all in `libs/shared/domain/src/lib/wishlist.ts`:
+
+- **A day is never moved.** There is no "change": re-reserving your own reservation is a 409. The
+  reserve sheet says so before anyone picks a day.
+- **Letting go** (or leaving a group) is allowed without a day, or until **two days before** it
+  (`canLetGo()`, `letGoUntil()` = `giftBy − LET_GO_DAYS_BEFORE`): a gift for the 30th can be let go
+  on the 28th, not on the 29th or 30th. On those two days the giver can only give.
+- **Someone who let a dated reservation go, or let its day pass**, may reserve that wish again only
+  in their own name and without a day (`onlyVisibleFor()`, `letGo`, `lapses`): otherwise letting go
+  and re-reserving would postpone the day.
+- **When a day passes without the gift**, the wish opens again and **only the wisher** sees who it
+  was (`lapsesOf()`: the current lapsed reservation plus `lapses`; every member of a group). Nobody
+  else is told.
+- **A hidden giver who gave it** is shown to the wisher once the day is over, or when the wisher
+  marks it received if sooner (`revealedAsGiven()`, `reservation.revealed: 'given'`).
+- The wisher still never sees the day of a hidden reservation.
+
+Reminders go to every holder (`WishRemindersJob`, 07:00 UTC, `remind()` with the personal type
+`wishReminder`): the last day to let go, the day itself, and the day after a day that passed. Each is
+claimed with `$addToSet` on `reservation.reminded` before it is sent, so a restart or a second
+server never sends one twice. The lock-screen text names no wish and no wisher.
 
 **The wisher marking it received** sets `receivedAt`; a reservation that still holds is credited
 (`giftedAt` the same day), one that had lapsed is removed. "Not received after all" unsets both.
@@ -55,6 +86,12 @@ Private wishes are never sent to anyone else. A missing or forbidden list is a 4
   can see the wish, the wisher included.
 - **An anonymous one** names nobody, to anyone but the person who made it (`mine`, and only they
   get its `giftBy`). The wisher sees "Someone is getting this".
+- **A group gift** (LP-468) is shown in full (members, pledges, the chat) to its members only; the
+  organiser also sees who asks to join. Anyone else who may see the wish sees its size, whether it
+  is open, and a way to join or ask, and its people only when it gives in its own name. **The wisher
+  never sees that a group can be joined**: for a hidden group nothing at all, for a visible one who
+  is in it. Someone in a block with any member sees no group and is refused as if there were none,
+  and cannot be invited or let in.
 - **Signed-out visitors** never see a wishlist: the public portal leaves the Wishlist widget out
   (`SharedWidgetsService.forViewer(…, signedOut)`), and every route needs an account.
 
@@ -65,18 +102,65 @@ to pages (no acting marker).
 
 ```
 GET    /wishlist?today=                  your list, its audience and summary
-POST   /wishlist                         add { title, url?, notes?, priceCents?, currency?, audience? }
-PATCH  /wishlist/:id                     edit; url '' and priceCents/audience null clear
+POST   /wishlist                         add { title, url?, notes?, priceCents?, currency?, audience?, imageUrl? }
+PATCH  /wishlist/:id                     edit; url '' and priceCents/audience null clear; imageUrl replaces the picture
+PUT    /wishlist/:id/image               { photo: base64 JPEG } (LP-468)
+DELETE /wishlist/:id/image
+PUT    /wishlist/order                   { ids } the wisher's order (LP-468)
 PUT    /wishlist/:id/received            { received }
 DELETE /wishlist/:id
-POST   /wishlist/link                    { url } → { url, title?, siteName?, priceCents?, currency? }
+POST   /wishlist/link                    { url } → { url, title?, siteName?, priceCents?, currency?, imageUrl?, imagePreview? }
 GET    /wishlist/reserved?today=         what you reserved for others (holding or given)
 GET    /wishlist/people/:userId?today=&preview=friend|stranger
 GET    /wishlist/wishes/:id?today=       one wish, with its owner
-PUT    /wishlist/wishes/:id/reservation  { mode, giftBy? }
-DELETE /wishlist/wishes/:id/reservation
+PUT    /wishlist/wishes/:id/reservation  { mode, giftBy?, group?, open? }
+DELETE /wishlist/wishes/:id/reservation  only while it may be let go
 POST   /wishlist/wishes/:id/given
+POST   /wishlist/wishes/:id/group        { open } your reservation becomes a group gift
+PATCH  /wishlist/wishes/:id/group        { open } (organiser)
+POST   /wishlist/wishes/:id/group/join   join (open, or invited) or ask to
+DELETE /wishlist/wishes/:id/group/join   take a request back
+PUT    /wishlist/wishes/:id/group/requests/:userId  { approve } (organiser)
+POST   /wishlist/wishes/:id/group/invites           { userId } (organiser, or any member of an open group)
+DELETE /wishlist/wishes/:id/group/members/me        leave, while it may be let go
+PUT    /wishlist/wishes/:id/group/pledge            { cents | null }
+POST   /wishlist/wishes/:id/group/chat              → { conversationId }, started the first time
 ```
+
+## Group gifts (LP-468)
+
+Several people giving one wish. Someone reserves it "together" (or turns their own reservation into
+a group) and becomes its organiser; they choose whether people ask (approval) or anyone who may see
+the wish joins. An invite is a pre-approval. At most `MAX_GROUP_GIFT_MEMBERS` (30). A member may say
+what they will put in (`pledgeCents`, in the wish's currency); **no money moves through the app**.
+Any member can mark it given.
+
+When the organiser leaves, whoever joined next organises; when the last member leaves, the
+reservation goes (remembered in `letGo` when it had a day). Members cannot leave in the last two
+days, like a single giver, and a lapse names every member to the wisher.
+
+**The chat** is optional: the first member to press "Start a chat" creates a group conversation
+(`MessagesService.createGiftChat()`, `giftWishId` on the conversation) with every member, friends
+or not. It follows the gift (`syncGiftChat()`): someone let in is added with the whole history,
+someone who leaves is taken out, and it is deleted when nobody is left (or the wish is deleted).
+Messages refuses adding, removing, leaving and opening it; its sheet points back to the wish.
+
+Notifications: `wishGroupRequest` (to the organiser), `wishGroupInvite`, `wishGroupJoined`, each
+needing `wishlist` and sent with `notify()`.
+
+## Pictures and order (LP-468)
+
+A wish may have a picture: a shop's, copied once when the wish is saved with `imageUrl` (fetched by
+the server with the same protections as a page, re-encoded with `sharp` to a JPEG of at most
+1000 px, which keeps only the pixels), or a photo of one's own, re-drawn in the browser and checked
+by `cleanJpeg()`. It is stored privately and shown through links signed per read after the audience
+check; a shop never learns who looks at a list, and the picture survives the shop changing its page.
+The form previews a shop's picture through `imagePreview` (a small data URL from the server), since
+pages load no outside pictures. Replacing or deleting a wish deletes its file; so does deleting the
+account (`wishes` is in `FILE_COLLECTIONS`). Without storage configured, pictures are skipped.
+
+The wisher drags their wishes into order (`PUT /wishlist/order`); the first still wished for is
+**most wanted** (`mostWanted`) when two or more are.
 
 `preview` works only on your own id, like the profile's "View as".
 
@@ -90,9 +174,9 @@ lookup** (no private, loopback, link-local or reserved range; no DNS rebinding b
 connect). An IP written in the address is judged on its bytes, not its spelling, so IPv4 inside
 IPv6 (`[::ffff:7f00:1]`, which is how `new URL()` writes `[::ffff:127.0.0.1]`), IPv4-compatible
 and 6to4 forms are refused like the IPv4 they carry. Redirects are followed by hand (3 at most), each checked again. At most 1 MB, 6 seconds,
-30 pages per person in 10 minutes. No cookie or referrer is sent; the shop sees our server. No
-picture is read or shown: the web app's CSP allows no outside images, and showing a shop's picture
-would tell the shop who looked.
+30 pages per person in 10 minutes. No cookie or referrer is sent; the shop sees our server. The
+page's picture (`og:image`, `twitter:image`, a Product's `image`) is fetched the same way, at most
+6 MB and only an `image/*` answer, and never shown from the shop itself (see Pictures).
 
 ## Cross-links
 
@@ -107,8 +191,13 @@ would tell the shop who looked.
   The web then reads `/wishlist/wishes/:id` (`WishEmbed`), which checks again and draws nothing when
   refused, so a wish made private disappears from the post. A post with a wish is not kept offline
   as a draft.
-- **→ Account** (`ACCOUNT_PLAN`: `custom`): deleting an account deletes its wishes and takes its
-  reservations off other people's wishes; the export has its wishes.
+- **→ Account** (`ACCOUNT_PLAN`: `custom`): deleting an account deletes its wishes and their
+  pictures and takes its reservations off other people's wishes. LP-468: it leaves every group gift
+  (an organiser's passes to the next member; one held by nobody else goes), its requests and
+  invites go, and its id comes off `lapses` and `letGo`. A gift chat on one of its wishes stays as a
+  plain group of its members. The export has its wishes.
+- **→ Messages** (LP-468): group gifts' chats, above.
+- **→ Notifications** (LP-468): `wishReminder`, `wishGroupRequest`, `wishGroupInvite`, `wishGroupJoined`.
 
 ## Sharing a link into the app
 
@@ -126,7 +215,6 @@ what a page can do).
 
 ## Not done yet (ideas)
 
-- A reminder to an anonymous giver the day before their date, and to the wisher when a visible
-  reservation is made (both need notification types).
-- A picture per wish: the server would fetch the shop's image once and keep its own copy.
-- "Most wanted" ordering and group gifts (several people chipping in on one wish).
+- A notification to the wisher when a visible reservation is made.
+- Showing the wisher a hidden reservation's day ("Reserved until 24 Dec", without who): offered to
+  the owner on 2026-12-15, not decided.

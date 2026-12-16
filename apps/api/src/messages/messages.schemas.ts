@@ -27,6 +27,11 @@ export class Conversation {
   @Prop() adminId?: string;
   /** Spec 057: an open group lets every member add and remove people; closed (absent), the admin only. */
   @Prop() open?: boolean;
+  /**
+   * LP-468: the chat of a group gift. Its members are the gift's members, set by the wishlist and
+   * never by friendship; nobody adds, removes or leaves here (they join or leave the gift).
+   */
+  @Prop() giftWishId?: string;
   /** LP-266: what a double tap on a message sends; either member changes it for both. Absent: ❤️. */
   @Prop({ maxlength: 16 }) quickReaction?: string;
   /** Sorted member IDs, so a pair has exactly one direct conversation. */
@@ -69,7 +74,7 @@ export class Message {
    * Spec 057: a group's line (`kind: 'event'`): what happened, by `senderId`, to `targetIds`.
    * Worded for each reader on read ("You added Beka").
    */
-  @Prop({ type: Object }) event?: { type: 'created' | 'added' | 'removed' | 'left' | 'renamed'; targetIds?: string[]; title?: string };
+  @Prop({ type: Object }) event?: { type: 'created' | 'added' | 'removed' | 'left' | 'renamed' | 'joined'; targetIds?: string[]; title?: string };
   @Prop({ maxlength: 2000 }) text?: string;
   @Prop() postId?: string;
   /** LP-84: the uploads, checked by `MediaService.reserve()` and claimed as `msg:<id>`. */

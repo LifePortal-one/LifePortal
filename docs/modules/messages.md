@@ -249,6 +249,13 @@ group is a conversation of `kind: 'group'` with `title` (40), `emoji` and `admin
   direct chats only.
 - **Notifications**: each other member gets `message` with `groupTitle` ("Ana in Gym crew"); being
   added notifies the people added.
+- **A group gift's chat** (LP-468, `giftWishId`): made by the wishlist when a gift's member presses
+  "Start a chat", with the 🎁 emoji and the wish's title, and its people are the gift's members,
+  **friends or not** (they found each other through the gift, which already checked who may see
+  the wish and blocks). The wishlist alone changes them (`syncGiftChat()`: a joined line, all the
+  history for someone new; a left line, and out); adding, removing, leaving and opening are a 403
+  here, and the sheet links back to the wish. Empty, it is deleted like any group. Event type
+  `joined` exists for it.
 - **Account deletion**: the account leaves each group, its own messages and photos go, and an
   empty group is deleted. Direct chats go with their messages, as before.
 

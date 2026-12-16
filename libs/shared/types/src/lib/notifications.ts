@@ -31,6 +31,17 @@ export const NOTIFICATION_TYPES = [
    * `declined` or `revoked`). Personal, sent with `remind()`: no member did anything.
    */
   'creatorProgram',
+  /**
+   * LP-468: about a gift the recipient reserved (targetId `<wishId>:letGo|today|lapsed`): the last
+   * day to let it go, the day itself, and the day after a day that passed without it. Personal.
+   */
+  'wishReminder',
+  /** LP-468: someone asked to join the recipient's group gift. */
+  'wishGroupRequest',
+  /** LP-468: a member invited the recipient to chip in on a group gift. */
+  'wishGroupInvite',
+  /** LP-468: the organiser let the recipient into a group gift. */
+  'wishGroupJoined',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

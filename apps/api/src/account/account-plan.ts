@@ -52,7 +52,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   espp_plans: owned,
   spend_payments: owned,
   personal_plans: owned,
-  wishes: { kind: 'custom', how: 'LP-457: own wishes are deleted; reservations the account made on other people’s wishes are taken off them.' },
+  wishes: { kind: 'custom', how: 'LP-457: own wishes are deleted with their pictures; reservations the account made on other people’s wishes are taken off them. LP-468: it leaves every group gift (an organiser’s passes to the next member) and its name comes off past lapses.' },
   boards: owned,
   board_tasks: owned,
   board_notes: owned,
@@ -186,4 +186,4 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
 };
 
 /** Collections whose rows may point at stored files that go with the account. */
-export const FILE_COLLECTIONS = ['post_media', 'foods', 'food_brands', 'exercises', 'training_machines', 'training_plans', 'social_profiles', 'food_posts', 'meal_scans', 'ai_chat_messages', 'workout_sessions', 'progress_photos', 'known_image_matches'] as const;
+export const FILE_COLLECTIONS = ['post_media', 'foods', 'food_brands', 'exercises', 'training_machines', 'training_plans', 'social_profiles', 'food_posts', 'meal_scans', 'ai_chat_messages', 'workout_sessions', 'progress_photos', 'known_image_matches', 'wishes'] as const;

@@ -1,5 +1,6 @@
 'use client';
 import clsx from 'clsx';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { Check } from 'lucide-react';
@@ -123,8 +124,10 @@ export function GroupSheet({ id, view, open, onClose, onChanged, friends }: { id
   const { user } = useAuth();
   const group = view.group!;
   const admin = group.adminId === user?.id;
+  // LP-468: a group gift's chat follows the gift; people join and leave the gift, not the chat.
+  const gift = !!group.giftWishId;
   // Spec 057: who may add and remove here.
-  const manages = admin || group.open;
+  const manages = !gift && (admin || group.open);
   const [adding, setAdding] = useState(false);
   const [chosen, setChosen] = useState<string[]>([]);
   const [title, setTitle] = useState(group.title);
@@ -158,7 +161,7 @@ export function GroupSheet({ id, view, open, onClose, onChanged, friends }: { id
               </button>
             </form>
           )}
-          {admin && <OpenSwitch open={group.open} onChange={(open) => void run(() => api.patch(`/messages/groups/${id}`, { open }))} />}
+          {admin && !gift && <OpenSwitch open={group.open} onChange={(open) => void run(() => api.patch(`/messages/groups/${id}`, { open }))} />}
           <div>
             <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-faint">{group.members.length} people</p>
             <ul className="divide-y divide-border/60">
@@ -211,9 +214,15 @@ export function GroupSheet({ id, view, open, onClose, onChanged, friends }: { id
           {/* Spec 057, slice 2. */}
           <GroupChallenges groupId={id} />
           {error && <ErrorNote message={error} />}
-          <button type="button" className="btn-ghost text-danger" onClick={() => setLeaving(true)}>
-            Leave the group
-          </button>
+          {gift ? (
+            <Link href={`/wishlist?wish=${group.giftWishId}`} className="block text-sm font-medium text-accent hover:underline">
+              This chat follows its group gift: join or leave the gift there
+            </Link>
+          ) : (
+            <button type="button" className="btn-ghost text-danger" onClick={() => setLeaving(true)}>
+              Leave the group
+            </button>
+          )}
         </div>
       </Modal>
       <Modal

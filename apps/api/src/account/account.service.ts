@@ -312,9 +312,29 @@ export class AccountService {
       await this.store.deleteMany('messages', { conversationId: { $in: conversationIds } });
       await this.store.deleteMany('conversations', { _id: { $in: directRows.map((row) => row['_id']) } });
     }
-    // LP-457: the account's wishes go; its reservations come off other people's wishes.
+    // LP-457: the account's wishes go (their pictures went with the files above); a group gift's
+    // chat on one of them stays, as a plain group of its members.
+    const ownWishes = await this.store.find('wishes', { userId });
+    const giftChats = ownWishes.map((row) => (row['reservation'] as { group?: { conversationId?: string } } | undefined)?.group?.conversationId).filter((id): id is string => !!id && Types.ObjectId.isValid(id));
+    if (giftChats.length) await this.store.updateMany('conversations', { _id: { $in: giftChats.map((id) => new Types.ObjectId(id)) } }, { $unset: { giftWishId: '' } });
     await this.store.deleteMany('wishes', { userId });
-    await this.store.updateMany('wishes', { 'reservation.userId': userId }, { $unset: { reservation: '' } });
+    // LP-468: out of every group gift; an organiser's passes to whoever joined next, and a
+    // reservation nobody else shares comes off the wish.
+    for (const row of await this.store.find('wishes', { $or: [{ 'reservation.userId': userId }, { 'reservation.group.members.userId': userId }] })) {
+      const reservation = row['reservation'] as { userId: string; group?: { members?: { userId: string }[] } };
+      const rest = (reservation.group?.members ?? []).filter((member) => member.userId !== userId);
+      if (!rest.length) await this.store.updateMany('wishes', { _id: row['_id'] }, { $unset: { reservation: '' } });
+      else
+        await this.store.updateMany('wishes', { _id: row['_id'] }, {
+          $pull: { 'reservation.group.members': { userId } },
+          ...(reservation.userId === userId ? { $set: { 'reservation.userId': rest[0].userId } } : {}),
+        });
+    }
+    await this.store.updateMany('wishes', { 'reservation.group.requests.userId': userId }, { $pull: { 'reservation.group.requests': { userId } } });
+    await this.store.updateMany('wishes', { 'reservation.group.invites.userId': userId }, { $pull: { 'reservation.group.invites': { userId } } });
+    await this.store.updateMany('wishes', { 'reservation.group.invites.by': userId }, { $pull: { 'reservation.group.invites': { by: userId } } });
+    await this.store.updateMany('wishes', { 'lapses.userIds': userId }, { $pull: { 'lapses.$[lapse].userIds': userId } }, [{ 'lapse.userIds': userId }]);
+    await this.store.updateMany('wishes', { letGo: userId }, { $pull: { letGo: userId } });
     await this.store.updateMany('tournament_groups', { memberIds: userId }, { $pull: { memberIds: userId, results: { userId } } });
     // Spec 057: out of every challenge, and its name off the ones it started.
     await this.store.updateMany('challenges', { 'participants.userId': userId }, { $pull: { participants: { userId } } });
