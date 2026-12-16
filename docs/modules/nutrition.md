@@ -33,7 +33,7 @@ for oil and +40% for syrup. A food is measured in one unit and stays in it.
 | Collection | Purpose |
 | --- | --- |
 | `foods` | The catalogue. Facts per 100 base units, plus `servingSize`, `entryMode`, `favourite`, `archived`, and optional `image: {key, width, height}` (015). |
-| `meal_entries` | **The event row.** One food, one day, one slot, an amount, and a frozen `facts` snapshot. Everything the widget shows derives from these. `position?` (LP-470) is its place in its meal, set only by `POST /entries/order`. |
+| `meal_entries` | **The event row.** One food, one day, one slot, an amount, and a frozen `facts` snapshot. Everything the widget shows derives from these. `position?` (LP-470) is its place in its meal, set only by `POST /entries/order`; an edit that moves the food to another meal or day clears it (LP-472), so it goes to the end there. |
 | `saved_meals` | Named groups of foods and amounts ("my oatmeal bowl"), logged in one action. Components *reference* foods. |
 | `nutrition_profiles` | Intent: sex, height, birth date, activity, goal, cheat days, day-start hour, optional measured basal rate, optional manual target overrides. One row per user, upserted on first read. |
 | `weigh_ins` | Dated measurements: `weightGrams` and optional `bodyFatPct`. Unique on `{userId, day}`. The latest is the current weight. `version?` (spec 030): see below. |

@@ -1489,10 +1489,13 @@ export class NutritionService {
     if (dto.amount != null || dto.servings != null) {
       patch['amount'] = this.resolveAmount(dto, existing.facts.servingSize);
     }
+    // LP-472: a food moved to another meal (or day) leaves its old place behind and goes to the end
+    // of the new meal, as a newly logged one does; a drag then saves its place with `/entries/order`.
+    const moved = (patch['slot'] !== undefined && patch['slot'] !== existing.slot) || (patch['day'] !== undefined && patch['day'] !== existing.day);
 
     const updated = await this.entries.findOneAndUpdate(
       { userId, _id: id, ...atVersion(dto.baseVersion) },
-      { $set: patch, ...BUMP },
+      { $set: patch, ...(moved ? { $unset: { position: 1 } } : {}), ...BUMP },
       { new: true, runValidators: true },
     );
     if (!updated) {
