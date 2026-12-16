@@ -2,6 +2,21 @@
 
 How LifePortal's own short videos are laid out and labelled. Read this before making or editing one.
 
+## What we say (owner, 2026-12-16)
+
+LifePortal is **social media that makes you healthier** (the store tagline, LP-254): a social
+network you use for tracking and logging food and training for free, and share with friends,
+instead of feeds built to keep you scrolling. This is why the founder built it, and our videos lead
+with it; food, training and the AI coach are what you do there.
+
+- Free: logging, tracking and sharing, and they stay free. Plus pays for the AI (the head coach,
+  more meal photos) and keeps the rest free. Never call the AI coach free.
+- Don't name or show other social networks or other people's posts; say "endless scrolling", not
+  a brand.
+- Don't imply a big community while there are few people on it: "share with your friends", not
+  "join thousands".
+- No weight-loss or medical promises; the AI's calories are estimates.
+
 ## Safe zones (owner, 2026-12-14)
 
 Reels, TikTok and Shorts play full screen and draw their own interface over the video. Measured on
