@@ -58,7 +58,8 @@ The owner's rules, 2026-12-15, all in `libs/shared/domain/src/lib/wishlist.ts`:
   else is told.
 - **A hidden giver who gave it** is shown to the wisher once the day is over, or when the wisher
   marks it received if sooner (`revealedAsGiven()`, `reservation.revealed: 'given'`).
-- The wisher still never sees the day of a hidden reservation.
+- **The wisher sees the day** of any reservation ("Someone is getting this · by 24 Dec"), never who
+  picked it (owner, 2026-12-16). Other viewers see neither the day nor a hidden giver.
 
 Reminders go to every holder (`WishRemindersJob`, 07:00 UTC, `remind()` with the personal type
 `wishReminder`): the last day to let go, the day itself, and the day after a day that passed. Each is
@@ -84,8 +85,8 @@ Private wishes are never sent to anyone else. A missing or forbidden list is a 4
 
 - **A visible reservation** names the person (`by`, from `SocialService.authors()`) to everyone who
   can see the wish, the wisher included.
-- **An anonymous one** names nobody, to anyone but the person who made it (`mine`, and only they
-  get its `giftBy`). The wisher sees "Someone is getting this".
+- **An anonymous one** names nobody, to anyone but the person who made it (`mine`). Its `giftBy`
+  goes to them and, since LP-468, to the wisher: "Someone is getting this · by 24 Dec".
 - **A group gift** (LP-468) is shown in full (members, pledges, the chat) to its members only; the
   organiser also sees who asks to join. Anyone else who may see the wish sees its size, whether it
   is open, and a way to join or ask, and its people only when it gives in its own name. **The wisher
@@ -216,5 +217,3 @@ what a page can do).
 ## Not done yet (ideas)
 
 - A notification to the wisher when a visible reservation is made.
-- Showing the wisher a hidden reservation's day ("Reserved until 24 Dec", without who): offered to
-  the owner on 2026-12-15, not decided.

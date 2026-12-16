@@ -5071,3 +5071,6 @@ it was 92 ms per query, and a page makes dozens of queries.
   re-encoded; it is never loaded from the shop in anyone's browser (the CSP forbids it, and it
   would tell the shop who looked). The form's preview is a small data URL from the server for the
   same reason. `sharp` was already a dependency.
+- **The wisher sees a reservation's day, not who** (owner, 2026-12-16). Knowing a gift is coming by
+  a date lets the wisher wait rather than buy it, and it says nothing about who; the giver is
+  revealed only by the rules above.

@@ -79,7 +79,7 @@ export interface WishReservationView {
   by?: WishPerson;
   /** The viewer made it, or is in its group. */
   mine?: true;
-  /** The planned gift day: only shown to whoever reserved (and the group's members). */
+  /** The planned gift day: shown to whoever reserved (and the group's members), and to the wisher without who (LP-468). */
   giftBy?: string;
   /** The day it was marked given. */
   giftedAt?: string;

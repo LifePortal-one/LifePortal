@@ -10,7 +10,8 @@ User-visible changes. Newest first.
 - Reserving with a day now says what that means: the day can't be changed, you can let the gift go
   until two days before it, and if the day passes without it the wish opens again and the wisher
   sees it was you. A hidden giver who gave it is shown to the wisher once the day is over. Givers
-  are reminded on the last day to let go, on the day, and if it passed.
+  are reminded on the last day to let go, on the day, and if it passed. The wisher sees the day a
+  gift is coming by, never who picked it.
 - Give together: start a group gift (anyone can join, or you let people in), invite friends, say
   what you'll put in, and start a chat for the group. The wisher doesn't see that a group can be
   joined.

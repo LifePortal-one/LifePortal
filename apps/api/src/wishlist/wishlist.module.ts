@@ -332,7 +332,8 @@ export class WishlistViewsService implements OnModuleInit {
             mode: r.mode,
             ...(shownBy ? { by: shownBy } : {}),
             ...(mine ? { mine: true as const } : {}),
-            ...(mine && r.giftBy ? { giftBy: r.giftBy } : {}),
+            // LP-468 (owner, 2026-12-16): the wisher sees the day, never who picked it.
+            ...((mine || wisher) && r.giftBy ? { giftBy: r.giftBy } : {}),
             ...(r.giftedAt ? { giftedAt: r.giftedAt } : {}),
             ...(mine && canLetGo(r, today) ? { canLetGo: true as const } : {}),
             ...(revealed ? { revealed: 'given' as const } : {}),

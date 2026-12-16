@@ -213,6 +213,11 @@ describe('LP-468: a giver cannot vanish at the last moment', () => {
     const { ana, beka, gio } = await circle();
     const kettle = await wish(ana, { title: 'Kettle' });
     await reserve(beka, kettle.id, { mode: 'anonymous', giftBy: addDays(today, 4) });
+    // The wisher sees the day, never who picked it; other friends see neither.
+    const held = (await ownList(ana)).wishes.find((w) => w.title === 'Kettle')!;
+    expect(held.reservation).toMatchObject({ mode: 'anonymous', giftBy: addDays(today, 4) });
+    expect(JSON.stringify(held)).not.toContain(beka.id);
+    expect((await seen(gio, kettle.id)).reservation?.giftBy).toBeUndefined();
     await api.db.collection('wishes').updateOne({ title: 'Kettle' }, { $set: { 'reservation.giftBy': addDays(today, -1) } });
     const lapsed = (await ownList(ana)).wishes.find((w) => w.title === 'Kettle')!;
     expect(lapsed.state).toBe('open');

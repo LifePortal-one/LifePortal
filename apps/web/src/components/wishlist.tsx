@@ -109,13 +109,14 @@ function ReservationLine({ wish, own }: { wish: WishView; own: boolean }) {
     return <span>Given</span>;
   }
   if (!r) return null;
-  const day = r.giftBy ? ` · give by ${formatDay(r.giftBy)}` : '';
+  // Only the giver and the wisher are sent the day; the wisher reads it as when, never who.
+  const day = r.giftBy ? ` · ${own ? 'by' : 'give by'} ${formatDay(r.giftBy)}` : '';
   if (r.mine && group) return <span>{group.size > 1 ? `Group gift of ${group.size}` : 'Group gift, only you so far'}{group.organiser ? ' · you organise it' : ''}{day}</span>;
   if (r.mine) return <span>You reserved it{r.mode === 'anonymous' ? ' anonymously' : ''}{day}</span>;
-  if (group?.members?.length) return <span>{namesOf(group.members)} {group.members.length > 1 ? 'are' : 'is'} getting this together</span>;
-  if (group) return <span>{group.size > 1 ? `${group.size} people are` : 'Someone is'} getting this together</span>;
-  if (r.by) return <span className="inline-flex items-center gap-1.5"><Avatar person={r.by} size={16} />{r.by.displayName} is getting this</span>;
-  return <span>Someone is getting this</span>;
+  if (group?.members?.length) return <span>{namesOf(group.members)} {group.members.length > 1 ? 'are' : 'is'} getting this together{day}</span>;
+  if (group) return <span>{group.size > 1 ? `${group.size} people are` : 'Someone is'} getting this together{day}</span>;
+  if (r.by) return <span className="inline-flex items-center gap-1.5"><Avatar person={r.by} size={16} />{r.by.displayName} is getting this{day}</span>;
+  return <span>Someone is getting this{day}</span>;
 }
 
 /** The wish's picture, or a gift tile when it has none. */
