@@ -7,6 +7,11 @@ User-visible changes. Newest first.
 - When the AI coach proposes a new name or brand for a food, the old and new ones are written one
   under the other and wrap, instead of pushing the conversation sideways off the screen (LP-474).
 
+## 2026-12-16: A food moved to another meal goes to its end
+
+- Changing a logged food's meal or day by editing it (or through an assistant) now puts it at the
+  end of that meal, instead of somewhere in the middle (LP-472).
+
 ## 2026-12-16: Wishlist pictures, order, gift days and group gifts
 
 - A wish can have a picture: the shop's, taken from its link when you add it, or a photo of your own

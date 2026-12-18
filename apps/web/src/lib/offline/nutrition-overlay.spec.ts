@@ -83,6 +83,18 @@ describe('Food day offline (spec 029)', () => {
     expect(removed.week.days[1]).toMatchObject({ eatenKcal: 0, logged: false });
   });
 
+  it('LP-472: a food moved to another meal by an edit goes to the end of it, not to its old place', () => {
+    const at = (id: string, slot: MealEntry['slot'], position: number) => ({ ...saved(id, 100), slot, position });
+    const base = overview([at('l1', 'lunch', 0), at('l2', 'lunch', 1), at('b2', 'breakfast', 0), at('b1', 'breakfast', 1)]);
+    const day = overlayOverview(base, [{ meta: { op: 'entry.patch', entryId: 'b2', patch: { slot: 'lunch' } } }]);
+    const lunch = day.dayTotals.slots.find((slot) => slot.slot === 'lunch')?.entries ?? [];
+    expect(lunch.map((entry) => entry.id)).toEqual(['l1', 'l2', 'b2']);
+    expect(lunch[2].position).toBeUndefined();
+    // An edit that keeps the meal keeps the food's place.
+    const same = overlayOverview(base, [{ meta: { op: 'entry.patch', entryId: 'l1', patch: { slot: 'lunch', amount: 50 } } }]);
+    expect(same.dayTotals.slots.find((slot) => slot.slot === 'lunch')?.entries[0]).toMatchObject({ id: 'l1', position: 0 });
+  });
+
   it('logs a saved meal as one row per component, each with its own id', () => {
     const meta = { op: 'meal.log' as const, mealId: 'm1', entries: [local('a', 100), local('b', 50)] };
     expect(createdEntryIds(meta)).toEqual(['a', 'b']);

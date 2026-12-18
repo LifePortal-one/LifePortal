@@ -94,6 +94,8 @@ function applyEntries(base: MealEntry[], writes: readonly OverlayWrite[]): Shown
         if (meta.patch.slot) next.slot = meta.patch.slot;
         if (meta.patch.amount != null) next.amount = meta.patch.amount;
         if (meta.patch.note != null) next.note = meta.patch.note;
+        // LP-472: as on the server, a food moved to another meal or day goes to the end of it.
+        if (next.slot !== current.slot || next.day !== current.day) delete next.position;
         if (meta.baseVersion !== undefined) next.version = Math.max(current.version ?? 0, meta.baseVersion + 1);
         // The snapshot is never refreshed by a correction, here or on the server.
         rows.set(meta.entryId, shown(next, unsaved || Boolean(current.unsaved)));

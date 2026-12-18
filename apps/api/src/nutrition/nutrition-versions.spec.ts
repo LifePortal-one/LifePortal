@@ -94,6 +94,20 @@ describe('meals edited on two devices (spec 030)', () => {
     await expect(f.service.updateEntry('u', id, { amount: 300, baseVersion: 1 })).resolves.toMatchObject({ amount: 300, version: 2 });
   });
 
+  it('LP-472: a food moved to another meal or day loses its place there; an edit in place keeps it', async () => {
+    const f = fixture();
+    const id = meal(f);
+    f.entries.docs[0]['position'] = 0;
+    await f.service.updateEntry('u', id, { slot: 'breakfast', amount: 120 });
+    expect(f.entries.docs[0]['position']).toBe(0);
+    await f.service.updateEntry('u', id, { slot: 'lunch' });
+    expect(f.entries.docs[0]).toMatchObject({ slot: 'lunch' });
+    expect(f.entries.docs[0]).not.toHaveProperty('position');
+    f.entries.docs[0]['position'] = 2;
+    await f.service.updateEntry('u', id, { day: '2026-11-15' });
+    expect(f.entries.docs[0]).not.toHaveProperty('position');
+  });
+
   it('turns a correction of a deleted meal into ROW_DELETED, and deleting it twice is fine', async () => {
     const f = fixture();
     const id = meal(f);
