@@ -49,12 +49,15 @@ jobs:
           fc-cache -f >/dev/null && fc-match sans-serif && fc-match system-ui
       - run: npm run build
       - run: npm run test:e2e
+      # LP-475: a full artifact quota must not turn a passing run red. Each upload is about 30 MB,
+      # and a run on every push kept for 14 days filled the account's storage.
       - uses: actions/upload-artifact@v4
         if: always()
+        continue-on-error: true
         with:
           name: phone-screenshots
           path: |
             e2e/screenshots/
             e2e/report/
             e2e/results/
-          retention-days: 14
+          retention-days: 3
