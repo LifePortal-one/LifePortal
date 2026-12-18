@@ -191,7 +191,7 @@ function Row({ left, right }: { left: ReactNode; right?: ReactNode }) {
   return (
     <li className="flex justify-between gap-3 text-xs">
       <span className="min-w-0 truncate">{left}</span>
-      {right !== undefined && <span className="tabular shrink-0 text-ink-muted">{right}</span>}
+      {right !== undefined && <span className="tabular max-w-[75%] shrink-0 break-words text-right text-ink-muted">{right}</span>}
     </li>
   );
 }
@@ -337,8 +337,20 @@ function Body({ card }: { card: MoreCard }) {
   }
 }
 
-/** Before → after, the old value struck through, as the targets card shows it. */
-function Change({ label, before, after }: { label: string; before?: string; after: string }) {
+/**
+ * Before → after, the old value struck through, as the targets card shows it. `text`: words (a
+ * name, a brand), stacked under the label and wrapping, since one line of both widened the chat
+ * past the screen (LP-474).
+ */
+function Change({ label, before, after, text }: { label: string; before?: string; after: string; text?: boolean }) {
+  if (text)
+    return (
+      <li className="text-xs">
+        <span className="block text-ink">{label}</span>
+        {before !== undefined && <span className="block break-words text-ink-faint line-through">{before}</span>}
+        <span className="block break-words font-semibold text-ink">{after}</span>
+      </li>
+    );
   return (
     <Row
       left={label}
@@ -390,7 +402,7 @@ function FoodEditBody({ card }: { card: AiFoodEditCard }) {
       <p className="mt-1 font-semibold">{card.name}</p>
       <ul className="mt-1.5 space-y-1">
         {rows.map(([key, label]) => (
-          <Change key={key} label={numbers && key !== 'name' && key !== 'brand' && key !== 'servingSize' ? `${label} / 100 ${card.unit}` : label} before={foodValue(key, card.before[key], card.unit) ?? 'not set'} after={foodValue(key, card.changes[key], card.unit)!} />
+          <Change key={key} label={numbers && key !== 'name' && key !== 'brand' && key !== 'servingSize' ? `${label} / 100 ${card.unit}` : label} before={foodValue(key, card.before[key], card.unit) ?? 'not set'} after={foodValue(key, card.changes[key], card.unit)!} text={key === 'name' || key === 'brand'} />
         ))}
         {(card.relog || numbers) && (
           <li className="pt-0.5 text-[11px] text-ink-faint">

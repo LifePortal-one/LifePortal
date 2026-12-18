@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-18: The coach's food changes fit the screen
+
+- When the AI coach proposes a new name or brand for a food, the old and new ones are written one
+  under the other and wrap, instead of pushing the conversation sideways off the screen (LP-474).
+
 ## 2026-12-16: Wishlist pictures, order, gift days and group gifts
 
 - A wish can have a picture: the shop's, taken from its link when you add it, or a photo of your own
