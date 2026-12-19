@@ -7,6 +7,8 @@ User-visible changes. Newest first.
 - The small Training widget on iPhone keeps showing your latest record after a workout, and on the
   day your next workout is likely (worked out from how often you usually train) it shows the plan's
   next workout instead. Needs the next app update (LP-476).
+- Home's Training card does the same: on the day your next workout is due, its last line shows it
+  (LP-477).
 
 ## 2026-12-18: The coach's food changes fit the screen
 

@@ -16,6 +16,7 @@ import {
   formatDay,
   formatPct,
   formatRecordValue,
+  nextWorkoutDue,
   relativeDays,
 } from '@life-portal/shared-domain';
 import { BoardsService } from '../boards/boards.service';
@@ -173,7 +174,11 @@ export class DashboardService {
     if (stocks) cards.push(this.stocksCard(stocks, currency));
     if (personal) cards.push(this.personalCard(personal, currency));
     if (nutrition) cards.push(this.nutritionCard(nutrition));
-    if (training) cards.push(this.trainingCard(training));
+    if (training) {
+      // LP-477: the day the next workout is likely, for the card's third line (own Home only).
+      const due = training.nextPlanWorkout ? nextWorkoutDue(await this.training.workoutDays(userId, today), today) : undefined;
+      cards.push(this.trainingCard(training, { today, due }));
+    }
     if (wishlist) cards.push(this.wishlistCard(wishlist));
     if (has('projects')) {
       const projects = boardSummaries.filter((board) => board.key !== 'epam');
@@ -649,8 +654,9 @@ export class DashboardService {
    */
   private trainingCard(
     training: NonNullable<DashboardResponse['summaries']['training']>,
+    upNext?: { today: string; due?: string },
   ): WidgetCard {
-    return trainingCard(training);
+    return trainingCard(training, upNext);
   }
 
   private nutritionCard(
@@ -827,14 +833,20 @@ export class DashboardService {
  * Spec 020 US4: Home's Training card: two figures for the week, then the newest record within 14
  * days or how long since the last workout. One action: resume the open workout, else start one.
  * Also what the phone's Training widget shows (LP-143), so the two never differ.
+ * LP-477: on Home (`upNext`), from the day the next workout is likely (`nextWorkoutDue`) the third
+ * line is the plan's next workout instead. The widgets are sent the card without it: the small one
+ * makes the same switch itself (LP-476) and the medium one has its own Next up line.
  */
-export function trainingCard(training: NonNullable<DashboardResponse['summaries']['training']>): WidgetCard {
+export function trainingCard(training: NonNullable<DashboardResponse['summaries']['training']>, upNext?: { today: string; due?: string }): WidgetCard {
   const minutes = Math.round(training.secondsThisWeek / 60);
   const time =
     minutes >= 60 ? `${Math.floor(minutes / 60)} h ${minutes % 60} min` : `${minutes} min`;
   const record = training.latestRecord;
   const since = training.daysSinceLast;
-  const third: WidgetStat = record
+  const next = training.nextPlanWorkout;
+  const third: WidgetStat = next && !training.openSessionId && upNext?.due && upNext.today >= upNext.due
+    ? { label: `Next up · ${next.planName}`, value: next.workoutName, tone: 'neutral' }
+    : record
     ? { label: `PR · ${record.exerciseName}`, value: formatRecordValue(record, training.weightUnit), tone: 'good' }
     : {
         label: 'Last workout',

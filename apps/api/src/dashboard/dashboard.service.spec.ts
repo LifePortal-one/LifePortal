@@ -13,7 +13,7 @@ function fixture(selectedModules: string[]) {
   const personal = summary();
   const nutrition = summary();
   const spending = summary();
-  const training = summary();
+  const training = { ...summary(), workoutDays: jest.fn().mockResolvedValue([]) };
   training.summary.mockResolvedValue({ workoutsThisWeek: 2, secondsThisWeek: 5400, daysSinceLast: 1, weightUnit: 'kg' });
   nutrition.summary.mockResolvedValue({
     targetsAvailable: false,

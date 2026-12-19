@@ -1301,6 +1301,10 @@ weeks with this app beside those from the previous app. The streak is on **Home'
 "Day streak" is the second figure and the week's time moves into the subtitle, "this week · 1 h
 30 min"; the phone widgets show the same card), on a portal's copy of that card, on a visitor's
 Training widget and folder ("12 days trained, 5 weeks in a row") and on Training's own hero.
+On the person's own Home (LP-477), from the day the next workout is likely (`nextWorkoutDue()`, the
+widget's rule, LP-476 in `docs/modules/widgets.md`) the card's third line is the plan's next workout
+("Upper A", "Next up · Upper / lower") in place of the record or the last workout, unless a workout
+is open. A portal's copy and the widgets' card never get it.
 
 **History pages end on a whole month (LP-274).** `GET /training/sessions` returns 20 workouts and
 then the rest of the oldest one's month (at most 200 more), so the calendar view never shows a
