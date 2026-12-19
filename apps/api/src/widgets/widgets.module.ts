@@ -1,6 +1,6 @@
 import { Controller, Get, Header, Injectable, Module } from '@nestjs/common';
 import type { WidgetSnapshot } from '@life-portal/shared-types';
-import { addDays, loggingStreak } from '@life-portal/shared-domain';
+import { addDays, loggingStreak, nextWorkoutDue } from '@life-portal/shared-domain';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { AccessService } from '../access/access.module';
 import { AsPerson } from '../auth/acting';
@@ -67,12 +67,17 @@ export class WidgetsService {
   }
 
   private async training(userId: string, today: string): Promise<WidgetSnapshot['training']> {
-    const [summary, streakWeeks] = await Promise.all([this.trainingSummary.summary(userId, today), this.trainingPortal.weekStreak(userId, today)]);
+    const [summary, streakWeeks, days] = await Promise.all([
+      this.trainingSummary.summary(userId, today),
+      this.trainingPortal.weekStreak(userId, today),
+      this.trainingSummary.workoutDays(userId, today),
+    ]);
+    const due = nextWorkoutDue(days, today);
     return {
       workoutsThisWeek: summary.workoutsThisWeek,
       streakWeeks,
       inProgress: Boolean(summary.openSessionId),
-      ...(summary.nextPlanWorkout ? { next: { ...summary.nextPlanWorkout } } : {}),
+      ...(summary.nextPlanWorkout ? { next: { ...summary.nextPlanWorkout, ...(due ? { due } : {}) } } : {}),
       card: (({ subtitle, stats }) => ({ ...(subtitle ? { subtitle } : {}), stats: stats.map(({ label, value, tone }) => ({ label, value, ...(tone ? { tone } : {}) })) }))(trainingCard(summary)),
     };
   }

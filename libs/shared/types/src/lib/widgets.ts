@@ -34,7 +34,11 @@ export interface WidgetSnapshot {
     streakWeeks: number;
     /** A workout is open now. */
     inProgress: boolean;
-    next?: { planId: string; planWorkoutId: string; planName: string; workoutName: string };
+    /**
+     * `due` (LP-476): the day the next workout is likely, from the person's own rhythm
+     * (`nextWorkoutDue`); the small widget shows it from that day on, the record line before.
+     */
+    next?: { planId: string; planWorkoutId: string; planName: string; workoutName: string; due?: string };
     /** Home's Training card as the app draws it: "this week", its figures and the record line. */
     card: { subtitle?: string; stats: { label: string; value: string; tone?: string }[] };
   };

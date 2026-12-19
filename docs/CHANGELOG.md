@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-19: The Training widget says what's next on the day
+
+- The small Training widget on iPhone keeps showing your latest record after a workout, and on the
+  day your next workout is likely (worked out from how often you usually train) it shows the plan's
+  next workout instead. Needs the next app update (LP-476).
+
 ## 2026-12-18: The coach's food changes fit the screen
 
 - When the AI coach proposes a new name or brand for a food, the old and new ones are written one

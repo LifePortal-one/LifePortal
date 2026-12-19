@@ -537,7 +537,7 @@ private struct TrainingView: View {
                     .font(.caption)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 case .accessoryInline: Text(training.next.map { "Next: \($0.workoutName)" } ?? "\(training.workoutsThisWeek) workouts this week")
-                default: NextWorkout(training: training, palette: entry.palette, wide: family == .systemMedium)
+                default: NextWorkout(training: training, palette: entry.palette, wide: family == .systemMedium, today: entry.snapshot.map { LpWidgetStore.diaryDay(entry.date, dayStartHour: $0.dayStartHour) })
                 }
             } else {
                 Empty(family: family, text: "Open LifePortal to see your training")
@@ -564,6 +564,14 @@ private struct NextWorkout: View {
     let training: LpWidgetSnapshot.Training
     let palette: Palette
     let wide: Bool
+    /// The diary day the entry is drawn for.
+    var today: String?
+
+    /// LP-476: the plan's next workout once its day has come; before, the record line stays.
+    private var dueNext: LpWidgetSnapshot.Next? {
+        guard let next = training.next, let due = next.due, let today, today >= due else { return nil }
+        return next
+    }
 
     var body: some View {
         let path = startPath(training.next)
@@ -586,7 +594,13 @@ private struct NextWorkout: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            if !wide, let third = stats.dropFirst(2).first {
+            if !wide, let next = dueNext {
+                Divider()
+                // One line, as the record line it stands in for, so the widget's layout does not move.
+                (Text(next.workoutName).font(.system(size: 14, weight: .bold)).foregroundColor(palette.training)
+                    + Text("  next up").font(.system(size: 11)).foregroundColor(.secondary))
+                    .lineLimit(1)
+            } else if !wide, let third = stats.dropFirst(2).first {
                 Divider()
                 (Text(third.value).font(.system(size: 14, weight: .bold)).foregroundColor(tone(third.tone))
                     + Text("  \(third.label)").font(.system(size: 11)).foregroundColor(.secondary))

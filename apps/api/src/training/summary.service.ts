@@ -59,6 +59,15 @@ export class TrainingSummaryService {
     return copyOf(await perRequest(`training-streak:${userId}:${today}`, () => this.readOwnStreak(userId, today)));
   }
 
+  /**
+   * LP-476: the days the person finished a workout of their own here (imported ones included, other
+   * apps' left out), for the widget's guess at the next workout day. The rows are the kept ones.
+   */
+  async workoutDays(userId: string, today: string): Promise<string[]> {
+    const rows = await this.workouts(userId, today);
+    return rows.filter((row) => row.status === 'finished' && row.day <= today).map((row) => row.day);
+  }
+
   private async readOwnStreak(userId: string, today: string): Promise<TrainingStreakWithImports> {
     const [rows, theirs] = await Promise.all([this.workouts(userId, today), this.others(userId, today)]);
     const ours = rows.filter((row) => row.status === 'finished' && row.day <= today);

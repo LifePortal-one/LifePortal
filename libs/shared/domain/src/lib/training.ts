@@ -815,3 +815,27 @@ export function mergeExternalWorkouts<
   }
   return { attached, standalone };
 }
+
+/** LP-476: the usual gap between workouts is looked for in this many of the latest. */
+const RHYTHM_WORKOUTS = 9;
+/** A gap longer than this is a break, not the rhythm. */
+const RHYTHM_MAX_GAP = 14;
+
+/**
+ * LP-476: the day the next workout is likely, from the person's own rhythm: the last day trained
+ * plus the usual gap (the median between the latest days trained, breaks left out), 1 to 7 days.
+ * Plans have no schedule, so this is an estimate. Undefined when nothing was trained yet; with one
+ * day trained, two days after it.
+ */
+export function nextWorkoutDue(workoutDays: readonly string[], today: string): string | undefined {
+  const days = [...new Set(workoutDays.filter((day) => day <= today))].sort().slice(-RHYTHM_WORKOUTS);
+  const last = days[days.length - 1];
+  if (!last) return undefined;
+  const gaps = days
+    .slice(1)
+    .map((day, index) => diffDays(days[index], day))
+    .filter((gap) => gap <= RHYTHM_MAX_GAP)
+    .sort((a, b) => a - b);
+  const usual = gaps.length ? gaps[Math.floor((gaps.length - 1) / 2)] : 2;
+  return addDays(last, Math.min(7, Math.max(1, usual)));
+}

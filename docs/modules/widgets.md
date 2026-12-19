@@ -7,7 +7,12 @@ The phone's home-screen and lock-screen widgets, laid out like the app's Home ca
   and one-tap **quick-log** buttons for the foods most logged at the current meal.
 - **Training**: with no workout open, Home's Training card (`trainingCard()` in
   `dashboard.service.ts`, sent as `training.card`: "this week", workouts and time, then the newest
-  record or the last workout; the medium size has all three and the next workout) and **Start** (opens the app,
+  record or the last workout; the medium size has all three and the next workout. LP-476: the
+  small size puts "<workout> next up" in place of the record line from `training.next.due` on, the
+  day the next workout is likely: the last day trained plus the usual gap between the latest
+  workout days (`nextWorkoutDue()`, the median, breaks over 14 days left out, 1 to 7 days; two after
+  a first workout). Plans have no schedule, so it is a guess from the person's rhythm. Before that
+  day, and with no `due` (an older server), the record line stays) and **Start** (opens the app,
   which builds the workout's sets and starts it, then the widget takes over). While a workout is
   open: the exercise and the workout's time on one line, the set, two steppers (− weight + and
   − reps +, 36 pt keys) for the next set (2.5 kg / 5 lb), and **Set done**; while resting, a bar
@@ -37,8 +42,9 @@ GET /widgets/today?today=  →  web app (lib/native-widgets.ts)  →  LpWidgets 
   the phone owner's, so acting as a page never changes it. Each part is present only when its
   module is on. Food: `NutritionService.summary()` plus `loggedDays()`, with the streak counted to
   today, or to yesterday while today is empty (an empty morning does not break it). Training:
-  `TrainingSummaryService.summary()` (open workout, next plan workout, this week) and
-  `TrainingPortalService.weekStreak()`. No collection of its own. The quick-log buttons are counted
+  `TrainingSummaryService.summary()` (open workout, next plan workout, this week),
+  `TrainingPortalService.weekStreak()` and `TrainingSummaryService.workoutDays()` (the days trained,
+  for `next.due`). No collection of its own. The quick-log buttons are counted
   in the database, one row per food and meal (`quickLog`, LP-375).
 - Taps open `https://lifeportal.one/nutrition` or `/training`, which the app routes like any link
   to its own site (`appUrlOpen`, `inAppPath`).

@@ -37,6 +37,8 @@ struct LpWidgetSnapshot: Codable, Equatable {
         var planWorkoutId: String?
         var planName: String
         var workoutName: String
+        /// LP-476: the day the next workout is likely (`yyyy-MM-dd`), from the person's rhythm.
+        var due: String?
     }
     /// Home's Training card, as the app draws it.
     struct Card: Codable, Equatable {
