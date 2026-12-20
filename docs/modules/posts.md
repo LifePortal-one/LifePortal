@@ -322,6 +322,11 @@ works); a repost was already refused for any private post. Replies belong in the
 audience to change (LP-483): the header shows the audience as a plain icon to its author too, and
 Edit leaves the audience out (it stays private, with its key).
 
+**In a chat** (LP-484, owner 2026-12-20) a food post is the compact card (`PostCard embedded`):
+the macro rings four across in one row (`PublishedNutritionSummary compact`, calories named
+"kcal"), the first three foods on one line each (name, amount, kcal) and "+N more", no topic chips;
+Open post shows the whole of it.
+
 ## Sharing outside the app (017)
 
 **Story image.** `apps/web/src/lib/share-image.ts` draws a 1080×1920 PNG in the browser: brand, a card with the first photo, author, title, and the macro rings with grams and shares. Nothing is uploaded or stored. The sheet renders it as soon as it opens, so `navigator.share({files})` runs inside the tap (iOS refuses a share started after an `await` that outlived the gesture); where files cannot be shared it downloads. The photo is loaded with `fetch(url, {mode: 'cors', cache: 'no-store'})` and `createImageBitmap`, **not** an `<img>`: the post already showed that URL without CORS, and the browser's cached copy taints the canvas. A tainted canvas is redrawn without the photo.

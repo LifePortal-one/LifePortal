@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-20: Food in a chat takes less room
+
+- A food diary, meal or food sent in a chat is compact: the four rings sit in one row and the
+  first three foods are a line each, with how many more; Open post shows everything (LP-484).
+
 ## 2026-12-20: Training days for a plan
 
 - A training plan can have training days now: pick them as M T W T F S S when making or editing it.

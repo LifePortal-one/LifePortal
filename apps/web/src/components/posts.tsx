@@ -38,7 +38,8 @@ import {
   PublishedNutritionSummary,
 } from './published-nutrition';
 import { api } from '../lib/api';
-import { describePlanRule, diaryPublicationLabel, formatDay, planSlotsLabel, publishedSlotName } from '@life-portal/shared-domain';
+import { describePlanRule, diaryPublicationLabel, formatDay, planSlotsLabel, publicationMacros, publishedSlotName } from '@life-portal/shared-domain';
+import { MACRO_TEXT } from '../lib/macro-colors';
 import {
   PostAudienceControl,
   PostDateLink,
@@ -418,6 +419,9 @@ function DietTopicChips({ topics }: { topics?: FoodPost['topics'] }) {
   );
 }
 
+/** LP-484: how many foods a post shows in a chat, one line each. */
+const EMBEDDED_FOODS = 3;
+
 export function PostCard({
   post,
   detail = false,
@@ -724,9 +728,9 @@ export function PostCard({
         <div className="p-3 sm:p-4">
         <div className="flex items-center gap-3">
           <span
-            className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl ${presentation.tint}`}
+            className={`flex ${embedded ? 'h-10 w-10' : 'h-12 w-12'} shrink-0 items-center justify-center rounded-xl ${presentation.tint}`}
           >
-            <PreviewIcon size={25} aria-hidden />
+            <PreviewIcon size={embedded ? 21 : 25} aria-hidden />
           </span>
           <div className="min-w-0 flex-1">
             <p className="mb-0.5 text-[10px] font-medium uppercase tracking-wide text-ink-faint">
@@ -773,9 +777,10 @@ export function PostCard({
             totals={post.totalMacros}
             targets={post.targets}
             diary={post.kind === 'day'}
+            compact={embedded}
           />
         )}
-        <DietTopicChips topics={post.topics} />
+        {!embedded && <DietTopicChips topics={post.topics} />}
         {/* Spec 043: a plan's rules, as sentences. */}
         {post.planRules && (post.planRules.plan.length > 0 || post.planRules.days.some((rules) => rules.length > 0)) && (
           <ul className="mt-3 space-y-1 rounded-xl bg-surface px-3 py-2 text-sm">
@@ -791,13 +796,38 @@ export function PostCard({
             )}
           </ul>
         )}
+        {embedded ? (
+          // LP-484: in a chat, the first foods on one line each; Open post shows them all.
+          <ul className="mt-2 divide-y divide-border/60">
+            {post.items.slice(0, EMBEDDED_FOODS).map((food) => {
+              const totals = publicationMacros([{ ...food, amount: food.amount ?? 100 }]);
+              return (
+                <li key={food.key} className="flex items-baseline gap-2 py-1.5 text-[13px]">
+                  <span className="min-w-0 flex-1 truncate">
+                    <span className="font-medium">{food.name}</span>
+                    {food.brand && <span className="ml-1 text-ink-faint">{food.brand}</span>}
+                  </span>
+                  <span className="shrink-0 tabular text-ink-muted">
+                    {food.amount === undefined ? `per 100 ${food.unit}` : `${food.amount} ${food.unit}`}
+                    {totals && <span className={`ml-1.5 ${MACRO_TEXT.kcal}`}>{Math.round(totals.energyKcal).toLocaleString()} kcal</span>}
+                  </span>
+                </li>
+              );
+            })}
+            {post.itemCount > Math.min(EMBEDDED_FOODS, post.items.length) && (
+              <li className="pt-1.5 text-xs text-ink-faint">
+                +{post.itemCount - Math.min(EMBEDDED_FOODS, post.items.length)} more
+              </li>
+            )}
+          </ul>
+        ) : (
         <ul
           // On the post page the list scrolls in a box that fits between the top bar and the floating
           // tab bar with room left for Like / Comment / Share under it: the screen's height, less the
           // header (--header-offset), the tab bar with the home indicator, and the bar under the list.
           className={`mt-3 divide-y divide-border/70 ${detail ? 'max-h-[max(14rem,calc(100dvh_-_var(--header-offset,4rem)_-_env(safe-area-inset-bottom)_-_15rem))] overflow-y-auto overscroll-contain' : ''}`}
         >
-          {(embedded ? post.items.slice(0, 6) : post.items).map((food, index) => (
+          {post.items.map((food, index) => (
             <li key={food.key} className="py-3 text-sm">
               {post.days && food.dayIndex !== undefined && food.dayIndex !== post.items[index - 1]?.dayIndex && (
                 <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-faint">{post.days[food.dayIndex] ?? `Day ${food.dayIndex + 1}`}</p>
@@ -840,8 +870,9 @@ export function PostCard({
             </li>
           ))}
         </ul>
+        )}
         {post.kind === 'mealPlan' && !post.isOwner && (post.itemCount > 0 || !!post.planRules) && <UsePlanFromPost postId={post.id} title={post.title || post.contentLabel || 'Meal plan'} programme={post.training?.kind === 'plan' && !!post.allowCopy} />}
-        {!detail && post.itemCount > (embedded ? Math.min(6, post.items.length) : post.items.length) && (
+        {!detail && !embedded && post.itemCount > post.items.length && (
           <Link
             href={`/posts/${post.id}`}
             className="mt-3 inline-block text-sm text-accent"

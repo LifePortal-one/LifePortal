@@ -19,18 +19,21 @@ export function PublishedNutritionSummary({
   totals,
   targets,
   diary = false,
+  compact = false,
 }: {
   totals?: PublishedMacros;
   targets?: Partial<PublishedMacros>;
   diary?: boolean;
+  /** LP-484: in a chat: the four in one row, each ring over its figures. */
+  compact?: boolean;
 }) {
   if (!totals) return null;
   return (
     <div className="mt-3">
-      {diary && (
+      {diary && !compact && (
         <p className="mb-2 text-[11px] text-ink-muted">Logged / daily target</p>
       )}
-      <dl className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <dl className={compact ? 'grid grid-cols-4 gap-1.5' : 'grid grid-cols-2 gap-2 sm:grid-cols-4'}>
         {metrics.map(({ key, label, unit, color }) => {
           const actual = totals[key];
           const target = targets?.[key];
@@ -42,12 +45,12 @@ export function PublishedNutritionSummary({
           return (
             <div
               key={key}
-              className="flex items-center gap-2 rounded-lg bg-special-solid/5 p-2"
+              className={compact ? 'flex flex-col items-center gap-1 rounded-lg bg-special-solid/5 px-1 py-1.5 text-center' : 'flex items-center gap-2 rounded-lg bg-special-solid/5 p-2'}
             >
               {diary && (
                 <svg
                   viewBox="0 0 44 44"
-                  className={`h-10 w-10 shrink-0 ${color}`}
+                  className={`${compact ? 'h-8 w-8' : 'h-10 w-10'} shrink-0 ${color}`}
                   role="img"
                   aria-label={`${label}: ${number(actual)} ${unit}${hasTarget ? ` of ${number(target)} ${unit}` : ', target unavailable'}`}
                 >
@@ -76,16 +79,17 @@ export function PublishedNutritionSummary({
                 </svg>
               )}
               <div className="min-w-0">
-                <dt className="text-[10px] text-ink-muted">{label}</dt>
-                <dd className="text-xs font-semibold tabular-nums">
-                  {number(actual)}{' '}
-                  <span className="font-normal text-ink-muted">{unit}</span>
+                {/* Compact: calories are named by their unit, so the figure stays on one line. */}
+                <dt className="text-[10px] text-ink-muted">{compact && unit === 'kcal' ? 'kcal' : label}</dt>
+                <dd className="whitespace-nowrap text-xs font-semibold tabular-nums">
+                  {number(actual)}
+                  {!(compact && unit === 'kcal') && <span className="font-normal text-ink-muted"> {unit}</span>}
                 </dd>
                 {diary && (
                   <dd className="text-[10px] text-ink-muted">
                     {hasTarget
-                      ? `/ ${number(target)} ${unit}`
-                      : 'No saved target'}
+                      ? `/ ${number(target)}${compact ? '' : ` ${unit}`}`
+                      : compact ? '' : 'No saved target'}
                   </dd>
                 )}
               </div>
