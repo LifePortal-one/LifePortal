@@ -2,6 +2,10 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-20: Editing a text or photo post
+
+- Editing a post with no food or training no longer says its food facts stay as posted (LP-485).
+
 ## 2026-12-20: Food in a chat takes less room
 
 - A food diary, meal or food sent in a chat is compact: the four rings sit in one row and the
