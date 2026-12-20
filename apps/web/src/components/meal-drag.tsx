@@ -130,7 +130,7 @@ export function MealDragArea({ onDrop, children, className }: { onDrop: (entry: 
       const touch = event.touches[0];
       if (touch) follow(touch.clientX, touch.clientY);
     };
-    // LP-471: a selection iOS starts anyway (its own long press) is dropped while a food is carried.
+    // LP-479: a selection iOS starts anyway (its own long press) is dropped while a food is carried.
     const onSelect = () => {
       if (drag.current || pending.current) window.getSelection()?.removeAllRanges();
     };
@@ -223,7 +223,7 @@ export function MealDragArea({ onDrop, children, className }: { onDrop: (entry: 
 
   return (
     <MealDragContext.Provider value={{ draggingId: carried?.entry.id ?? null, target, height: carried?.height ?? 0, press }}>
-      {/* LP-471: iOS starts a text selection on a long press near any text, not only the row's. Fields stay
+      {/* LP-479: iOS starts a text selection on a long press near any text, not only the row's. Fields stay
           selectable: Safari will not type into one under user-select: none. */}
       <div ref={area} className={clsx('select-none [-webkit-touch-callout:none] [&_input]:select-text [&_textarea]:select-text', className)}>
         {children}

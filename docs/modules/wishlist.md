@@ -179,6 +179,21 @@ and 6to4 forms are refused like the IPv4 they carry. Redirects are followed by h
 page's picture (`og:image`, `twitter:image`, a Product's `image`) is fetched the same way, at most
 6 MB and only an `image/*` answer, and never shown from the shop itself (see Pictures).
 
+**When a shop turns the server away** (LP-479): many shops sit behind Cloudflare, which lets a
+Georgian visitor in but challenges a data centre like ours (Zoommer). In the native apps the form
+then reads the page on the phone (`lib/device-link.ts`, Capacitor's built-in HTTP, which every
+installed build has), with the same `readWishLink()`, and fetches the picture there too, which is
+then uploaded as a photo of one's own. A page that answers even the phone with Cloudflare's "Just a
+moment…" check (Alta) is not worked around: the name is guessed from the address (`titleFromLink()`,
+"…/apple-airpods-pro-3-p45903" → "Apple Airpods Pro 3") and the form says so. The browser version has
+no phone to fall back on: a page may not read another site.
+
+What is read, in order: a schema.org Product's name before `og:title` (shops fill it with sales
+talk), Amazon's `#productTitle`, then `<title>`; a sale price before the regular one, then the
+Product's offer, microdata (`itemprop="price"` on any element, as eBay writes it), then Amazon's
+`.a-offscreen` with the currency from its sign; `og:image`, the Product's image, Amazon's
+`#landingImage`, then microdata.
+
 ## Cross-links
 
 - **→ Home**: `DashboardService.wishlistCard()` (open, reserved, received), the person's own counts.

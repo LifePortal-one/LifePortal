@@ -11,6 +11,7 @@ import {
   firstLink,
   parsePriceCents,
   readWishLink,
+  titleFromLink,
   reservationHolds,
   reservationProblem,
   summariseWishes,
@@ -169,6 +170,61 @@ describe('reading a shop link', () => {
     const ld = '<script type="application/ld+json">{"@type":"Product","name":"Mug","image":["https://cdn.example/mug.png"]}</script>';
     expect(readWishLink(ld, 'https://x.test/').imageUrl).toBe('https://cdn.example/mug.png');
     expect(readWishLink('<meta property="og:image" content="javascript:alert(1)">', 'https://x.test/').imageUrl).toBeUndefined();
+  });
+
+  it('LP-479: reads Zoommer, Alta, eBay and Amazon pages the way they are written', () => {
+    // Zoommer: Open Graph and product: tags, an empty sale price.
+    const zoommer = `<title>საუკეთესო ფასი │ Apple AirPods Pro 3 White ყურსასმენი</title>
+      <meta property="og:title" content="Apple AirPods Pro 3 MFHP4 White"/>
+      <meta property="og:image" content="https://s3.zoommer.ge/site/a_Thumb.jpeg"/>
+      <meta property="product:price:amount" content="629.00"/><meta property="product:price:currency" content="GEL"/>
+      <meta property="product:sale_price:amount" content=""/><meta property="product:sale_price:currency" content="GEL"/>`;
+    expect(readWishLink(zoommer, 'https://zoommer.ge/p')).toEqual({
+      url: 'https://zoommer.ge/p',
+      title: 'Apple AirPods Pro 3 MFHP4 White',
+      imageUrl: 'https://s3.zoommer.ge/site/a_Thumb.jpeg',
+      priceCents: 62900,
+      currency: 'GEL',
+    });
+    expect(readWishLink(zoommer.replace('sale_price:amount" content=""', 'sale_price:amount" content="579.00"'), 'https://zoommer.ge/p').priceCents).toBe(57900);
+    // Alta: a sales-talk og:title, the Product's name, a numeric price and ImageObjects.
+    const alta = `<meta property="og:title" content="AirPods Pro 3 - Buy at the Best Price in Georgia"/>
+      <meta property="og:image" content="https://imgstore.alta.ge/images/b_Thumb.jpeg"/><meta property="og:site_name" content="Alta.ge"/>
+      <script type="application/ld+json">{"@context":"https://schema.org","@type":"Product","name":"Apple AirPods Pro 3",
+      "image":[{"@type":"ImageObject","url":"https://imgstore.alta.ge/images/a_Thumb.png"}],
+      "offers":{"@type":"Offer","price":699,"priceCurrency":"GEL"}}</script>`;
+    expect(readWishLink(alta, 'https://alta.ge/p')).toEqual({
+      url: 'https://alta.ge/p',
+      title: 'Apple AirPods Pro 3',
+      imageUrl: 'https://imgstore.alta.ge/images/b_Thumb.jpeg',
+      siteName: 'Alta.ge',
+      priceCents: 69900,
+      currency: 'GEL',
+    });
+    // eBay-style microdata on ordinary elements.
+    const ebay = `<h1 itemprop="name">Kettle</h1><span itemprop="price" content="45.50">US $45.50</span>
+      <meta itemprop="priceCurrency" content="USD"><img itemprop="image" src="https://i.ebayimg.com/k.jpg">`;
+    expect(readWishLink(ebay, 'https://www.ebay.com/itm/1')).toMatchObject({ priceCents: 4550, currency: 'USD', imageUrl: 'https://i.ebayimg.com/k.jpg' });
+    // Amazon: its own ids, and a price known only by its sign.
+    const amazon = `<title>Amazon.com: Apple AirPods Pro</title><span id="productTitle" class="a-size-large">  Apple AirPods Pro 3 Wireless Earbuds  </span>
+      <span class="a-price"><span class="a-offscreen">$249.00</span></span>
+      <img id="landingImage" src="https://m.media-amazon.com/s.jpg" data-old-hires="https://m.media-amazon.com/l.jpg">`;
+    expect(readWishLink(amazon, 'https://www.amazon.com/dp/B0')).toEqual({
+      url: 'https://www.amazon.com/dp/B0',
+      title: 'Apple AirPods Pro 3 Wireless Earbuds',
+      imageUrl: 'https://m.media-amazon.com/l.jpg',
+      priceCents: 24900,
+      currency: 'USD',
+    });
+  });
+
+  it('LP-479: guesses a name from the link when the page cannot be read', () => {
+    expect(titleFromLink('https://alta.ge/en/buds/apple-airpods-pro-3-p45903?srsltid=x')).toBe('Apple Airpods Pro 3');
+    expect(titleFromLink('https://zoommer.ge/yursasmenebi-buds/apple-airpods-pro-3-mfhp4-white-p49677')).toBe('Apple Airpods Pro 3 MFHP4 White');
+    expect(titleFromLink('https://www.amazon.com/Apple-AirPods-Pro-Wireless-Earbuds/dp/B0D1XD1ZV3/ref=sr_1_1')).toBe('Apple AirPods Pro Wireless Earbuds');
+    expect(titleFromLink('https://www.ebay.com/itm/356123456789')).toBeUndefined();
+    expect(titleFromLink('https://shop.example/')).toBeUndefined();
+    expect(titleFromLink('not a link')).toBeUndefined();
   });
 
   it('drops a price in a currency the app does not support', () => {
