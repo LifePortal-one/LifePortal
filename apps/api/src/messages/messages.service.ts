@@ -31,6 +31,7 @@ import {
   type CannotSendReason,
   type ChatMessage,
   type ChatPerson,
+  type ChatReplyQuote,
   type ConversationView,
   type FeatureAccess,
   type GroupInfo,
@@ -398,6 +399,7 @@ export class MessagesService implements OnModuleInit {
       ...(sender ? { sender } : {}),
       ...(row.auto ? { auto: true as const } : {}),
       ...(row.reactions?.length && !row.unsentAt ? reactionsFor(row.reactions, viewerId) : {}),
+      ...(row.replyToId && !row.unsentAt ? await this.quote(row, viewerId, people) : {}),
       createdAt: row.createdAt.toISOString(),
     };
     if (row.kind === 'event' && row.event) return { ...base, kind: 'event', text: eventText(row.senderId, row.event, viewerId, people ?? new Map()) };
@@ -412,6 +414,30 @@ export class MessagesService implements OnModuleInit {
     if (row.kind === 'media')
       return { ...base, kind: 'media', media: await this.mediaFiles.sign(row.media), ...(row.text ? { text: row.text } : {}) };
     return { ...base, kind: 'text', text: row.text ?? '' };
+  }
+
+  /**
+   * LP-488: the start of the message a reply answers, as it stands now (an unsent one says so),
+   * read from the same conversation only. Gone altogether: no quote.
+   */
+  private async quote(row: MessageRow, viewerId: string, people?: Map<string, ChatPerson>): Promise<{ replyTo?: ChatReplyQuote }> {
+    if (!isValidObjectId(row.replyToId)) return {};
+    const original = await this.messages
+      .findOne({ _id: row.replyToId, conversationId: row.conversationId })
+      .select('senderId kind text unsentAt')
+      .lean<Pick<MessageRow, 'senderId' | 'kind' | 'text' | 'unsentAt'>>();
+    if (!original) return {};
+    const mine = original.senderId === viewerId;
+    const kind = original.kind === 'post' || original.kind === 'media' ? original.kind : 'text';
+    return {
+      replyTo: {
+        id: String(row.replyToId),
+        mine,
+        ...(people && !mine ? { name: this.person(people, original.senderId).displayName } : {}),
+        text: messagePreview({ kind, text: original.text, unsent: !!original.unsentAt, fromMe: false }),
+        ...(original.unsentAt ? { unsent: true as const } : {}),
+      },
+    };
   }
 
   async page(userId: string, id: string, before?: string): Promise<MessagesPage> {
@@ -525,7 +551,7 @@ export class MessagesService implements OnModuleInit {
   async send(
     userId: string,
     id: string,
-    dto: { requestId: string; text?: string; postId?: string; mediaIds?: string[] },
+    dto: { requestId: string; text?: string; postId?: string; mediaIds?: string[]; replyToId?: string },
     /** `preparedMedia` (LP-85): copies already made for a forward or a shared scan. */
     options: { byHand?: boolean; preparedMedia?: AttachedMedia[] } = {},
   ): Promise<ChatMessage> {
@@ -548,6 +574,9 @@ export class MessagesService implements OnModuleInit {
       createdAt: { $gte: new Date(now.getTime() - 60_000) },
     });
     if (recent >= MESSAGE_RATE_PER_MINUTE) throw new TooFast();
+    // LP-488: a reply answers a message of this same conversation, never one from elsewhere.
+    if (dto.replyToId && !(isValidObjectId(dto.replyToId) && (await this.messages.exists({ _id: dto.replyToId, conversationId: id }))))
+      throw new BadRequestException({ code: 'REPLY_GONE', message: 'That message is not in this chat.' });
     if (dto.postId) {
       const card = await this.card(userId, dto.postId);
       if ('unavailable' in card)
@@ -573,6 +602,7 @@ export class MessagesService implements OnModuleInit {
             kind: media ? 'media' : dto.postId ? 'post' : 'text',
             ...(media ? { media, ...(text ? { text } : {}) } : dto.postId ? { postId: dto.postId } : { text }),
             ...(byPerson ? { byPerson: true } : {}),
+            ...(dto.replyToId ? { replyToId: dto.replyToId } : {}),
             createdAt: now,
           },
         },

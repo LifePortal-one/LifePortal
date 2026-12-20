@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-20: Replies in chats
+
+- Answer a message in a chat: swipe it to the right, or long-press it and tap Reply. Your message
+  shows what it answers above it, and tapping that takes you to the original (LP-488).
+
 ## 2026-12-20: The coach's answer no longer goes missing
 
 - When the coach offered to make a card ("want me to swap it?"), the app sometimes showed only its

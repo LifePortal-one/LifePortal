@@ -1517,12 +1517,23 @@ export class PageAssistantService {
         name: 'reply_in_conversation',
         description:
           'Send a message as the page in an existing conversation. A page only replies: it may write within 7 days of the person’s last message to it, never first, and following the page does not count. Outside that window the send is refused; wait for them to write again.',
-        shape: { pageId, conversationId: id, text: z.string().min(1).max(2000), requestId },
+        shape: {
+          pageId,
+          conversationId: id,
+          text: z.string().min(1).max(2000),
+          // LP-488: answer one message, quoted above the reply, as a person swiping it would.
+          replyToId: id.optional().describe('Optional: the id of the message of this conversation the reply answers; it shows quoted above it. Use it when answering one of several questions.'),
+          requestId,
+        },
         run: (personId, args) =>
           this.counted(personId, args, 'message', 'reply_in_conversation', async (page) => {
             const conversationId = String(args['conversationId']);
             const view = await this.messages.view(page, conversationId);
-            const sent = await this.messages.send(page, conversationId, { requestId: (args['requestId'] as string | undefined) ?? randomUUID(), text: String(args['text']) });
+            const sent = await this.messages.send(page, conversationId, {
+              requestId: (args['requestId'] as string | undefined) ?? randomUUID(),
+              text: String(args['text']),
+              ...(args['replyToId'] ? { replyToId: String(args['replyToId']) } : {}),
+            });
             return { result: { id: (sent as unknown as Record<string, unknown>)['id'] }, targetId: conversationId };
           }),
       },

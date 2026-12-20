@@ -270,6 +270,24 @@ blocked. `notificationText()` shows the lines only with message previews on; wit
 On Android the folded notification shows one line, the newest (`LpMessagingService.newestLine`),
 and the opened one all of them in order; the stack's summary lists each chat's newest line.
 
+## Replies (LP-488, owner 2026-12-20)
+
+A message may answer another of the same conversation: `messages.replyToId`, sent as `replyToId`
+with a text or photo message (`POST …/messages`). The server checks it is in that conversation
+(400 `REPLY_GONE` otherwise) and stores the id only; each read adds `replyTo` (`ChatReplyQuote`):
+the original's start as `messagePreview()` writes it, whether the reader wrote it (`mine`), and in
+a group who did (`name`). It is read again every time, so an unsent original reads "Message
+unsent" (`unsent`) and shows nothing of it; one gone altogether has no quote; an unsent reply shows
+none.
+
+In the app a reply starts from the long-press menu's **Reply** or by **swiping a message to the
+right** (`useRevealTimes`, which already took the swipe left for the times: the same non-passive
+`touchmove` at mount decides the direction; past 56 px letting go answers, with a tick, and the row
+follows the finger with an arrow fading in, transformed only while dragged). "Replying to Beka"
+sits over the composer with ✕ and the keyboard comes up; the sent bubble carries the quote above
+it, and tapping the quote scrolls to the original and lights it. The page assistant's
+`reply_in_conversation` takes `replyToId` too.
+
 ## Long press, reactions and times (LP-264, owner 2026-12-07)
 
 Like Instagram's chat:

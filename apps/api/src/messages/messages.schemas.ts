@@ -77,6 +77,8 @@ export class Message {
   @Prop({ type: Object }) event?: { type: 'created' | 'added' | 'removed' | 'left' | 'renamed' | 'joined'; targetIds?: string[]; title?: string };
   @Prop({ maxlength: 2000 }) text?: string;
   @Prop() postId?: string;
+  /** LP-488: the message of the same conversation this one answers. */
+  @Prop() replyToId?: string;
   /** LP-84: the uploads, checked by `MediaService.reserve()` and claimed as `msg:<id>`. */
   @Prop({ type: [Object], default: undefined }) media?: AttachedMedia[];
   @Prop() unsentAt?: Date;

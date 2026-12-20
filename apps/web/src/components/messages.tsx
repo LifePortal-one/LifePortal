@@ -14,13 +14,14 @@ import {
   useRef,
   useState,
 } from 'react';
-import { ArrowLeft, Bell, BellOff, ChevronDown, Forward, ImagePlus, MessageCircle, Send, Trophy, Users, X } from 'lucide-react';
+import { ArrowLeft, Bell, BellOff, ChevronDown, Forward, ImagePlus, MessageCircle, Reply, Send, Trophy, Users, X } from 'lucide-react';
 import {
   MAX_MESSAGE_LENGTH,
   MAX_MESSAGE_MEDIA,
   MAX_VIDEO_SECONDS,
   MEDIA_LIMITS,
   type ChatMessage,
+  type ChatReplyQuote,
   type PostMedia,
   type ConversationView,
   type FoodPost,
@@ -32,7 +33,7 @@ import {
   type SyncResult,
   DEFAULT_QUICK_REACTION,
 } from '@life-portal/shared-types';
-import { seenLabel, timeSeparators } from '@life-portal/shared-domain';
+import { messagePreview, seenLabel, timeSeparators } from '@life-portal/shared-domain';
 import { api, ApiError } from '../lib/api';
 import { prepareImage, prepareVideo, uploadMedia, type PreparedMedia } from '../lib/media';
 import { keptCopyNow, loadKeptCopy, revalidate, useApi } from '../lib/hooks';
@@ -361,6 +362,8 @@ interface Pending {
   requestId: string;
   /** `media` (LP-84): prepared on the phone; `uploaded` keeps the ids so a retry does not upload again. */
   body: { text: string } | { postId: string } | { media: PreparedMedia[]; text?: string; uploaded?: string[] };
+  /** LP-488: the message it answers. */
+  replyToId?: string;
   status: 'sending' | 'failed';
   error?: string;
   createdAt: string;
@@ -471,7 +474,15 @@ export function Conversation({ id }: { id: string }) {
   const closeActions = useCallback(() => setActions(null), []);
   const { user } = useAuth();
   const myId = actingPageId() ?? user?.id;
-  useRevealTimes(frameList, !!view.data && messages !== null);
+  // LP-488: the message being answered, from its menu or by swiping it to the right.
+  const [replying, setReplying] = useState<ChatMessage | null>(null);
+  const shownMessages = useRef(messages);
+  shownMessages.current = messages;
+  const replyTo = useCallback((messageId: string) => {
+    const found = shownMessages.current?.find((each) => each.id === messageId);
+    if (found && found.kind !== 'unsent' && found.kind !== 'event') setReplying(found);
+  }, []);
+  useRevealTimes(frameList, !!view.data && messages !== null, canSend ? replyTo : undefined);
   // LP-264: your reaction, shown at once and corrected by the server's answer.
   const react = (messageId: string, emoji: string | null) => {
     setMessages((current) => (current ?? []).map((m) => (m.id === messageId && myId ? withMyReaction(m, myId, emoji) : m)));
@@ -645,7 +656,7 @@ export function Conversation({ id }: { id: string }) {
           }
           body = { mediaIds: uploaded, ...(media.text ? { text: media.text } : {}) };
         }
-        const stored = await api.post<ChatMessage>(`/messages/conversations/${id}/messages`, { requestId: item.requestId, ...body });
+        const stored = await api.post<ChatMessage>(`/messages/conversations/${id}/messages`, { requestId: item.requestId, ...body, ...(item.replyToId ? { replyToId: item.replyToId } : {}) });
         setMessages((current) => mergeMessages(current ?? [], [stored]));
         setPending((list) =>
           list.filter((p) => p.requestId !== item.requestId),
@@ -833,6 +844,8 @@ export function Conversation({ id }: { id: string }) {
             <Bubble
               message={message}
               onActions={message.kind !== 'unsent' ? (rect) => setActions({ message, rect }) : undefined}
+              replyable={canSend && message.kind !== 'unsent'}
+              quoteName={(quote) => (quote.mine ? 'You' : quote.name ?? other.displayName)}
               people={people}
               onRemoveReaction={() => react(message.id, null)}
               onDouble={canSend && message.kind !== 'unsent' ? () => react(message.id, message.myReaction === quickReaction ? null : quickReaction) : undefined}
@@ -874,17 +887,29 @@ export function Conversation({ id }: { id: string }) {
       {error && <ErrorNote message={error} />}
       <div className={clsx('-mx-4 shrink-0 border-t border-border bg-surface px-4 pt-3', frame.keyboard ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
         {canSend ? (
-          <AttachingComposer
-            onTyping={() => typingIn(id)}
-            onSend={(text, media) =>
-              void send({
-                requestId: crypto.randomUUID(),
-                body: media.length ? { media, ...(text ? { text } : {}) } : { text },
-                status: 'sending',
-                createdAt: new Date().toISOString(),
-              })
-            }
-          />
+          <>
+            {replying && (
+              <ReplyingTo
+                name={replying.mine ? 'yourself' : replying.sender?.displayName ?? other.displayName}
+                text={messagePreview({ kind: replying.kind === 'post' || replying.kind === 'media' ? replying.kind : 'text', text: replying.text, unsent: false, fromMe: false })}
+                onCancel={() => setReplying(null)}
+              />
+            )}
+            <AttachingComposer
+              focusKey={replying?.id}
+              onTyping={() => typingIn(id)}
+              onSend={(text, media) => {
+                void send({
+                  requestId: crypto.randomUUID(),
+                  body: media.length ? { media, ...(text ? { text } : {}) } : { text },
+                  ...(replying ? { replyToId: replying.id } : {}),
+                  status: 'sending',
+                  createdAt: new Date().toISOString(),
+                });
+                setReplying(null);
+              }}
+            />
+          </>
         ) : (
           <p className="py-2 text-center text-sm text-ink-muted">
             {actingPageId()
@@ -939,6 +964,7 @@ export function Conversation({ id }: { id: string }) {
           onReact={canSend ? (emoji) => react(actions.message.id, emoji) : undefined}
           onForward={() => setForwarding(actions.message.id)}
           onUnsend={actions.message.mine ? () => setUnsendId(actions.message.id) : undefined}
+          onReply={canSend && actions.message.kind !== 'unsent' ? () => setReplying(actions.message) : undefined}
         />
       )}
       <Modal
@@ -1043,6 +1069,8 @@ function PostCard({ post, mine }: { post: SharedPostCard; mine: boolean }) {
 function Bubble({
   message,
   onActions,
+  replyable = false,
+  quoteName,
   people,
   onRemoveReaction,
   onDouble,
@@ -1050,6 +1078,10 @@ function Bubble({
 }: {
   message: ChatMessage;
   onActions?: (rect: DOMRect) => void;
+  /** LP-488: swiping it to the right answers it. */
+  replyable?: boolean;
+  /** LP-488: who wrote the message this one answers, as the reader says it. */
+  quoteName: (quote: ChatReplyQuote) => string;
   people: (userId: string) => string;
   onRemoveReaction: () => void;
   onDouble?: () => void;
@@ -1060,7 +1092,17 @@ function Bubble({
   // LP-266: something shared (a photo, a video, a post) can be sent on at once, as in Instagram.
   const shared = (message.kind === 'media' && !!message.media?.length) || (message.kind === 'post' && !!message.post && !('unavailable' in message.post));
   return (
-    <div className={clsx('reveal-row relative flex flex-col', mine ? 'items-end' : 'items-start')}>
+    <div
+      className={clsx('reveal-row relative flex flex-col', mine ? 'items-end' : 'items-start')}
+      data-message-row={message.id}
+      {...(replyable ? { 'data-reply-id': message.id } : {})}
+    >
+      {replyable && (
+        <span aria-hidden className="reply-hint absolute -left-9 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-full bg-surface-raised text-ink-muted">
+          <Reply size={15} />
+        </span>
+      )}
+      {message.replyTo && <ReplyQuote quote={message.replyTo} name={quoteName(message.replyTo)} mine={mine} />}
       <div
         className={clsx('flex w-full touch-manipulation items-center gap-2', mine ? 'justify-end' : 'justify-start')}
         {...(onActions ? press : {})}
@@ -1127,8 +1169,11 @@ export function Composer({
   disabled = false,
   canSendEmpty = false,
   onTyping,
+  focusKey,
 }: {
   onSend: (text: string) => void;
+  /** LP-488: a new value takes the focus (a reply was chosen), so the keyboard comes up. */
+  focusKey?: string | null;
   /** Called as the person types (live "typing…"; throttled by the caller). */
   onTyping?: () => void;
   /** A draft to start from (LP-61: "Ask in chat" from the meal guess). */
@@ -1141,6 +1186,9 @@ export function Composer({
 }) {
   const [text, setText] = useState(initial);
   const area = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    if (focusKey) area.current?.focus();
+  }, [focusKey]);
   const tapStart = useRef<{ x: number; y: number } | null>(null);
   const trimmed = text.trim();
   const submit = () => {
@@ -1302,7 +1350,7 @@ async function videoDuration(file: File): Promise<number> {
  * The composer with a button for photos and short videos (LP-84). Photos are re-drawn on the
  * phone like a post's (which drops their location); a video may be up to 30 seconds and 60 MB.
  */
-function AttachingComposer({ onSend, onTyping }: { onSend: (text: string, media: PreparedMedia[]) => void; onTyping?: () => void }) {
+function AttachingComposer({ onSend, onTyping, focusKey }: { onSend: (text: string, media: PreparedMedia[]) => void; onTyping?: () => void; focusKey?: string | null }) {
   const [media, setMedia] = useState<PreparedMedia[]>([]);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -1381,6 +1429,7 @@ function AttachingComposer({ onSend, onTyping }: { onSend: (text: string, media:
           <Composer
             canSendEmpty={media.length > 0}
             disabled={busy}
+            focusKey={focusKey}
             onTyping={onTyping}
             onSend={(text) => {
               onSend(text, media);
@@ -1475,5 +1524,50 @@ function ChatPresence({ conversationId, userId }: { conversationId: string; user
     <span role="status" className={clsx('block truncate text-xs', typing ? 'text-accent' : 'text-ink-muted')}>
       {typing ? 'typing…' : 'Online'}
     </span>
+  );
+}
+
+/**
+ * LP-488: above a reply, the message it answers: who and the start of it. Tapping it brings the
+ * original into view, when it is loaded, and lights it for a moment.
+ */
+function ReplyQuote({ quote, name, mine }: { quote: ChatReplyQuote; name: string; mine: boolean }) {
+  const show = () => {
+    const row = document.querySelector<HTMLElement>(`[data-message-row="${quote.id}"]`);
+    if (!row) return;
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    row.classList.add('reply-flash');
+    window.setTimeout(() => row.classList.remove('reply-flash'), 1200);
+  };
+  return (
+    <button
+      type="button"
+      data-no-double-tap
+      onClick={show}
+      className={clsx(
+        'mb-0.5 flex max-w-[72%] flex-col rounded-xl border-l-[3px] border-accent-solid bg-surface-raised/70 px-2.5 py-1 text-left text-xs',
+        mine ? 'mr-1' : 'ml-1',
+      )}
+      aria-label={`Reply to ${name}: ${quote.text}`}
+    >
+      <span className="font-semibold text-accent">{name}</span>
+      <span className={clsx('line-clamp-2 break-words text-ink-muted', quote.unsent && 'italic')}>{quote.text}</span>
+    </button>
+  );
+}
+
+/** LP-488: over the composer while a reply is being written: what it answers, and ✕. */
+function ReplyingTo({ name, text, onCancel }: { name: string; text: string; onCancel: () => void }) {
+  return (
+    <div className="mb-2 flex items-center gap-2 rounded-xl border-l-[3px] border-accent-solid bg-surface-raised px-3 py-1.5" role="status">
+      <Reply size={16} className="shrink-0 text-accent" aria-hidden />
+      <div className="min-w-0 flex-1 text-xs">
+        <p className="font-semibold text-accent">Replying to {name}</p>
+        <p className="truncate text-ink-muted">{text}</p>
+      </div>
+      <button type="button" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-ink-muted hover:text-ink" aria-label="Cancel reply" onClick={onCancel}>
+        <X size={16} />
+      </button>
+    </div>
   );
 }

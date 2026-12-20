@@ -70,7 +70,21 @@ export interface ChatMessage {
    */
   reactions?: MessageReaction[];
   myReaction?: string;
+  /** LP-488: the message this one answers, as it stands now. */
+  replyTo?: ChatReplyQuote;
   createdAt: string;
+}
+
+/**
+ * LP-488: the start of the message a reply answers, read again each time: an unsent original says
+ * so. `name` only in a group (in a direct chat the reader knows who); `mine` when the reader wrote it.
+ */
+export interface ChatReplyQuote {
+  id: string;
+  mine: boolean;
+  name?: string;
+  text: string;
+  unsent?: true;
 }
 
 /** LP-264: one emoji on a message and who gave it. */

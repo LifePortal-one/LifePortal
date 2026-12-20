@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { Copy, Forward, Plus, Undo2 } from 'lucide-react';
+import { Copy, Forward, Plus, Reply, Undo2 } from 'lucide-react';
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { MORE_REACTIONS, QUICK_REACTIONS, type ChatMessage, type ChatPerson } from '@life-portal/shared-types';
@@ -114,6 +114,7 @@ export function MessageActions({
   onReact,
   onForward,
   onUnsend,
+  onReply,
 }: {
   message: ChatMessage;
   rect: DOMRect;
@@ -122,6 +123,8 @@ export function MessageActions({
   onReact?: (emoji: string | null) => void;
   onForward?: () => void;
   onUnsend?: () => void;
+  /** LP-488: answer this message. */
+  onReply?: () => void;
 }) {
   const [more, setMore] = useState(false);
   const [shown, setShown] = useState(false);
@@ -192,6 +195,16 @@ export function MessageActions({
         style={{ ...side, ...(below ? { top: rect.bottom + 10 } : { bottom: Math.max(12, viewport - rect.top + (onReact ? 72 : 10)) }) }}
       >
         <p className="px-5 pb-1 pt-3 text-xs text-ink-faint">{time}</p>
+        {onReply && (
+          <MenuRow
+            icon={<Reply size={20} />}
+            label="Reply"
+            onClick={() => {
+              onClose();
+              onReply();
+            }}
+          />
+        )}
         {copyable && (
           <MenuRow
             icon={<Copy size={20} />}
@@ -311,13 +324,28 @@ export const REVEAL_PX = 64;
  * vertical own the gesture; the listener is non-passive from the list's mount (`ready`: the chat
  * draws a placeholder first), as touch gestures here must be.
  */
-export function useRevealTimes(list: RefObject<HTMLElement | null>, ready: boolean) {
+/** LP-488: how far a message is swiped to the right to answer it (CSS px). */
+export const REPLY_PX = 56;
+
+export function useRevealTimes(list: RefObject<HTMLElement | null>, ready: boolean, onReply?: (messageId: string) => void) {
+  const replyRef = useRef(onReply);
+  replyRef.current = onReply;
   useEffect(() => {
     const el = list.current;
     if (!el) return;
     let start: { x: number; y: number } | null = null;
-    let axis: 'x' | 'y' | null = null;
+    let axis: 'x' | 'y' | 'reply' | null = null;
     let rest: number | undefined;
+    // LP-488: a message swiped to the right is answered: it follows the finger, and past
+    // `REPLY_PX` letting go starts a reply to it.
+    let row: HTMLElement | null = null;
+    let pulled = 0;
+    const setRow = (px: number, animate: boolean) => {
+      if (!row) return;
+      row.style.setProperty('--reply', `${px}px`);
+      row.style.setProperty('--reply-p', String(Math.min(1, px / REPLY_PX)));
+      row.dataset.replying = animate ? 'settle' : 'drag';
+    };
     const set = (px: number, animate: boolean) => {
       el.style.setProperty('--reveal', `${px}px`);
       el.dataset.revealing = animate ? 'settle' : 'drag';
@@ -335,7 +363,19 @@ export function useRevealTimes(list: RefObject<HTMLElement | null>, ready: boole
       const dy = touch.clientY - start.y;
       if (!axis) {
         if (Math.abs(dx) < PRESS_SLOP && Math.abs(dy) < PRESS_SLOP) return;
-        axis = dx < 0 && Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
+        const sideways = Math.abs(dx) > Math.abs(dy) * 1.2;
+        row = dx > 0 && sideways && replyRef.current ? (event.target as HTMLElement).closest<HTMLElement>('[data-reply-id]') : null;
+        axis = dx < 0 && sideways ? 'x' : row ? 'reply' : 'y';
+        pulled = 0;
+      }
+      if (axis === 'reply') {
+        if (event.cancelable) event.preventDefault();
+        const pull = Math.max(0, dx - PRESS_SLOP);
+        const shown = pull <= REPLY_PX ? pull : REPLY_PX + (pull - REPLY_PX) * 0.25;
+        if (pulled < REPLY_PX && pull >= REPLY_PX) haptic('select');
+        pulled = pull;
+        setRow(shown, false);
+        return;
       }
       if (axis !== 'x') return;
       if (event.cancelable) event.preventDefault();
@@ -344,6 +384,17 @@ export function useRevealTimes(list: RefObject<HTMLElement | null>, ready: boole
       set(pull <= REVEAL_PX ? pull : REVEAL_PX + (pull - REVEAL_PX) * 0.2, false);
     };
     const onEnd = () => {
+      if (axis === 'reply' && row) {
+        const done = row;
+        if (pulled >= REPLY_PX && done.dataset.replyId) replyRef.current?.(done.dataset.replyId);
+        setRow(0, true);
+        window.setTimeout(() => {
+          delete done.dataset.replying;
+          done.style.removeProperty('--reply');
+          done.style.removeProperty('--reply-p');
+        }, 220);
+        row = null;
+      }
       if (axis === 'x') {
         set(0, true);
         // At rest nothing is transformed: a transformed row would trap a fixed layer inside it.

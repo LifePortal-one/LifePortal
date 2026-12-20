@@ -1543,6 +1543,32 @@ html[data-nav='none']::view-transition-new(*) {
   transition: transform 250ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
+/* LP-488: a message swiped to the right to answer it follows the finger; the reply arrow fades in
+   beside it. Nothing stays transformed at rest (the hook removes the attribute). */
+.reveal-row[data-replying] {
+  transform: translateX(var(--reply, 0px));
+}
+.reveal-row[data-replying='settle'] {
+  transition: transform 200ms ease-out;
+}
+.reveal-row .reply-hint {
+  opacity: var(--reply-p, 0);
+}
+/* LP-488: the message a tapped quote points to lights up for a moment. */
+.reply-flash {
+  animation: reply-flash 1.2s ease-out;
+  border-radius: 1rem;
+}
+@keyframes reply-flash {
+  0%,
+  40% {
+    background-color: rgb(var(--accent-solid) / 0.18);
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
 /*
  * LP-265: at desktop width (a browser, never the apps) Home's widgets are a grid, three to a row,
  * instead of a strip to swipe: there is room to see them all.

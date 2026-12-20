@@ -148,6 +148,30 @@ describe('sending', () => {
     );
   });
 
+  it('LP-488: a reply answers a message of the same chat, quoted as it stands now', async () => {
+    const f = fixture();
+    const original = 'a'.repeat(24);
+    await expect(f.service.send('ana', CONV, { requestId: request, text: 'yes', replyToId: original })).rejects.toMatchObject({ response: { code: 'REPLY_GONE' } });
+    expect(f.messages.exists).toHaveBeenCalledWith({ _id: original, conversationId: CONV });
+
+    (f.messages.exists as jest.Mock).mockResolvedValue({ _id: original });
+    let stored: Record<string, unknown> | null = null;
+    const first = { senderId: 'ben', kind: 'text', text: 'Leg day tomorrow?' };
+    const chain = (row: unknown) => ({ select: () => chain(row), lean: async () => row });
+    (f.messages.findOne as jest.Mock).mockImplementation((filter: Record<string, unknown>) => (filter['_id'] === original ? chain(first) : chain(stored)));
+    (f.messages.updateOne as jest.Mock).mockImplementation(async (_filter: unknown, update: { $setOnInsert: Record<string, unknown> }) => {
+      stored = { _id: 'm'.repeat(24), ...update.$setOnInsert };
+      return { upsertedCount: 1, matchedCount: 0 };
+    });
+    const reply = await f.service.send('ana', CONV, { requestId: request, text: 'yes', replyToId: original });
+    expect(stored).toMatchObject({ replyToId: original });
+    expect(reply.replyTo).toEqual({ id: original, mine: false, text: 'Leg day tomorrow?' });
+    // Unsent since: the quote says so, and shows nothing of it.
+    Object.assign(first, { unsentAt: NOW, text: undefined });
+    const again = await f.service.send('ana', CONV, { requestId: request, text: 'yes', replyToId: original });
+    expect(again.replyTo).toEqual({ id: original, mine: false, text: 'Message unsent', unsent: true });
+  });
+
   it('returns the original on a retry and never notifies twice', async () => {
     const f = fixture();
     f.setStored({

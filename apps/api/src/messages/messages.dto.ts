@@ -33,6 +33,8 @@ export class SendMessageDto {
   postId?: string;
   @IsOptional() @IsArray() @ArrayMinSize(1) @ArrayMaxSize(MAX_MESSAGE_MEDIA) @IsMongoId({ each: true })
   mediaIds?: string[];
+  /** LP-488: the message of this conversation it answers. */
+  @IsOptional() @IsMongoId() replyToId?: string;
 }
 
 export class SyncDto {
