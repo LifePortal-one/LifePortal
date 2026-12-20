@@ -17,6 +17,8 @@ User-visible changes. Newest first.
 - A food, meal or plan you send someone in a chat now opens as what it is, something sent to them
   privately: it says so at the top, and has no like, comment or share buttons, so nobody takes it
   for a public post. The sender can send it again (LP-478).
+- Its note at the top now says who can really open it, as the Share sheet does: the people it was
+  sent to, or anyone signed in who has its link (LP-481).
 
 ## 2026-12-20: Shop links that used to say "could not be read"
 

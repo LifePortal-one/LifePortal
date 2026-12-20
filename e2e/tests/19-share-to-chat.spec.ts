@@ -45,7 +45,7 @@ test('a plan sent from the Share sheet arrives whole in the chat', async ({ page
 
   // LP-478: opened, it is what was sent in a message: said so, with no like, comment or share.
   await page.getByRole('link', { name: 'Open post →' }).click();
-  await expect(page.getByText('Ana sent you this privately in a message.', { exact: false })).toBeVisible();
+  await expect(page.getByText('Ana sent this privately. It is not on any wall or feed', { exact: false })).toBeVisible();
   await expect(page.getByRole('button', { name: /^(Like|Unlike|Share)/ })).toHaveCount(0);
   await expect(page.getByRole('button', { name: /comment/i })).toHaveCount(0);
   await snap(page, '19-sent-post');
@@ -54,7 +54,7 @@ test('a plan sent from the Share sheet arrives whole in the chat', async ({ page
   // LP-462: the author's Send again opens the Share sheet on <body>, over the floating tab bar, with real logos.
   await signIn(page, ana);
   await page.goto(sentPost);
-  await expect(page.getByText('You sent this privately in a message.', { exact: false })).toBeVisible();
+  await expect(page.getByText('You sent this privately. It is not on any wall or feed', { exact: false })).toBeVisible();
   await page.getByRole('button', { name: 'Send again' }).click();
   const postSheet = page.getByRole('dialog', { name: /^Share/ });
   const whatsapp = postSheet.getByRole('button', { name: 'WhatsApp' });

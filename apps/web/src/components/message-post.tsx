@@ -10,7 +10,9 @@ import { PostShareSheet } from './post-share-sheet';
 /**
  * LP-478: a link-only post is what someone sent in a message (`share-item.tsx`), and it opens as
  * that: this line on top, the content, and none of a post's like, comment, repost or share (the
- * server refuses them too). Without it people took it for a public post.
+ * server refuses them too). Without it people took it for a public post. LP-481: the line says what
+ * `readable()` allows (anyone signed in with the link, as the Share sheet says), and not "in a
+ * message", since the viewer may have been given the link elsewhere.
  */
 export function SentInMessageNote({ post }: { post: FoodPost }) {
   return (
@@ -18,8 +20,8 @@ export function SentInMessageNote({ post }: { post: FoodPost }) {
       <Lock size={14} className="mt-px shrink-0" aria-hidden="true" />
       <span>
         {post.isOwner
-          ? 'You sent this privately in a message. Only the people you sent it to can open it.'
-          : `${post.author.displayName} sent you this privately in a message. Only the people it was sent to can open it.`}
+          ? 'You sent this privately. It is not on any wall or feed: only the people you sent it to, or anyone signed in who has its link, can open it.'
+          : `${post.author.displayName} sent this privately. It is not on any wall or feed: only the people ${post.author.displayName} sent it to, or anyone signed in who has its link, can open it.`}
       </span>
     </p>
   );
