@@ -311,8 +311,10 @@ Just send it" choice.
 
 **Shown as what was sent, not as a post** (LP-478, owner 2026-12-20). Opened, a link-only post
 looked public (like, comment, share), so it now opens as an attachment from a message
-(`components/message-post.tsx`): a lock line on top ("Ana sent you this privately in a message.
-Only the people it was sent to can open it." / "You sent this privately…"), the content, and in
+(`components/message-post.tsx`): a lock line on top ("Ana sent this privately. It is not on any wall or
+feed: only the people Ana sent it to, or anyone signed in who has its link, can open it." / "You
+sent this privately…"; LP-481 made it match the Share sheet and `readable()`, and dropped "in a
+message", as the link may have come from elsewhere), the content, and in
 place of the like, comment and share bar only Save foods for a reader and **Send again** (the share
 sheet, no repost) for the author. The server agrees: `setLike`, `add` (comments) and
 `setCommentLike` answer 400 `MESSAGE_POST` for a post with a `linkKey` (taking a like back still
