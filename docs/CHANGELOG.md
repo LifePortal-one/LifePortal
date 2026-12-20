@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-20: Add a wish from Home
+
+- The Wishlist card on Home has a plus, like Food's: it opens "Add a wish" right there, so a
+  link or an idea goes on the list without opening the Wishlist first (LP-487).
+
 ## 2026-12-20: The coach's answer no longer goes missing
 
 - When the coach offered to make a card ("want me to swap it?"), the app sometimes showed only its

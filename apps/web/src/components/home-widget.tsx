@@ -324,7 +324,7 @@ export function HomeWidget({
               className={clsx(hue.tile, hue.hover)}
               onPress={onQuickAction}
             >
-              {card.quickAction?.kind === 'log-food' || !card.quickAction ? (
+              {card.quickAction?.kind === 'log-food' || card.quickAction?.kind === 'add-wish' || !card.quickAction ? (
                 <Plus size={19} aria-hidden />
               ) : (
                 <Play size={17} aria-hidden />

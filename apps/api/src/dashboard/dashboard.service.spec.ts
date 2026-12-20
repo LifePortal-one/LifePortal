@@ -136,6 +136,17 @@ describe('selected dashboard', () => {
   });
 });
 
+describe('Wishlist card (LP-487)', () => {
+  it('carries one quick action: Add a wish', () => {
+    const card = (
+      fixture([]).service as unknown as {
+        wishlistCard(wishlist: unknown): { quickAction?: unknown };
+      }
+    ).wishlistCard({ openCount: 2, reservedCount: 1, giftedCount: 0, currency: 'GEL' });
+    expect(card.quickAction).toEqual({ kind: 'add-wish', label: 'Add a wish' });
+  });
+});
+
 describe('Debts card (LP-298)', () => {
   const card = (loans: Record<string, unknown>) =>
     (

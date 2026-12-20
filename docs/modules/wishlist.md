@@ -197,6 +197,8 @@ Product's offer, microdata (`itemprop="price"` on any element, as eBay writes it
 ## Cross-links
 
 - **→ Home**: `DashboardService.wishlistCard()` (open, reserved, received), the person's own counts.
+  Its one quick action is `add-wish` (LP-487): the plus opens the same "Add a wish" form on Home,
+  with the list's audience from `/portal`; saving refreshes `/wishlist` and `/dashboard`.
 - **→ Portal** (`SharedWidgetsService`): a Wishlist widget with counts of **only the wishes that viewer
   may see**. `DashboardService.portalCards()` leaves Wishlist out, because Home's card counts private
   wishes. Opening it shows `PersonWishlistView`, where friends reserve.
