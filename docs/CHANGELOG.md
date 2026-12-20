@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-20: The coach's answer no longer goes missing
+
+- When the coach offered to make a card ("want me to swap it?"), the app sometimes showed only its
+  "no card was made yet" note and dropped the answer itself. The answer now always stays (LP-486).
+
 ## 2026-12-20: Food in a chat takes less room
 
 - A food diary, meal or food sent in a chat is compact: the four rings sit in one row and the
