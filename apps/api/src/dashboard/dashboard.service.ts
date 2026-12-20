@@ -634,6 +634,8 @@ export class DashboardService {
         { label: 'Reserved', value: String(wishlist.reservedCount), raw: wishlist.reservedCount },
         { label: 'Received', value: String(wishlist.giftedCount), raw: wishlist.giftedCount },
       ],
+      // LP-487: a wish occurs to you anywhere, like a meal; adding one should not start with a navigation.
+      quickAction: { kind: 'add-wish', label: 'Add a wish' },
       order: 35,
     };
   }

@@ -318,13 +318,13 @@ export function HomeWidget({
         <div className="flex shrink-0 items-center gap-1">
           {readOnly && audience && <span className="shrink-0 text-[10px] text-ink-faint">{audience}</span>}
           {readOnly && aside}
-          {!readOnly && onQuickAction && (
+          {!readOnly && !state.editing && onQuickAction && (
             <QuickActionButton
               label={card.quickAction?.label ?? 'Log food'}
               className={clsx(hue.tile, hue.hover)}
               onPress={onQuickAction}
             >
-              {card.quickAction?.kind === 'log-food' || !card.quickAction ? (
+              {card.quickAction?.kind === 'log-food' || card.quickAction?.kind === 'add-wish' || !card.quickAction ? (
                 <Plus size={19} aria-hidden />
               ) : (
                 <Play size={17} aria-hidden />

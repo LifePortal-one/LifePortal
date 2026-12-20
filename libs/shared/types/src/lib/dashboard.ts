@@ -65,8 +65,11 @@ export interface WidgetStat {
  * component, so the card stays declarative.
  */
 export interface WidgetQuickAction {
-  /** `start-workout` starts one, `resume-workout` opens the one in progress. */
-  kind: 'log-food' | 'start-workout' | 'resume-workout';
+  /**
+   * `start-workout` starts one, `resume-workout` opens the one in progress, `add-wish` opens
+   * "Add a wish" (LP-487).
+   */
+  kind: 'log-food' | 'start-workout' | 'resume-workout' | 'add-wish';
   label: string;
   /**
    * `start-workout` only: the plan workout to start (issue #7). Without it, an empty workout. The

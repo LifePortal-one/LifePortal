@@ -1018,9 +1018,12 @@ function EditPost({ post, onClose }: { post: FoodPost; onClose: () => void }) {
           />
         </label>
       )}
-      <p className="text-xs text-ink-muted">
-        {post.training ? 'What was shared stays as posted.' : 'Food facts stay as posted.'} Previously imported copies won’t change.
-      </p>
+      {/* LP-485: only a post with something frozen at posting (food or training) has copies to keep. */}
+      {(post.training || post.kind) && (
+        <p className="text-xs text-ink-muted">
+          {post.training ? 'What was shared stays as posted.' : 'Food facts stay as posted.'} Previously imported copies won’t change.
+        </p>
+      )}
     </Modal>
   );
 }

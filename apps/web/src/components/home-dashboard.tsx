@@ -24,6 +24,7 @@ import {
 import { HomeWidget } from './home-widget';
 import { WidgetCarousel } from './widget-carousel';
 import { LogFoodModal } from './log-food-modal';
+import { WishForm } from './wishlist';
 import { PostsList } from './posts';
 import { HomeFeed } from './home-feed';
 import { PortalWallpaperLayer } from './portal-wallpaper';
@@ -41,7 +42,7 @@ import {
   Spinner,
 } from './ui';
 import { api } from '../lib/api';
-import { RECOVERS, revalidate, useApi } from '../lib/hooks';
+import { RECOVERS, revalidate, useApi, useDefaultCurrency } from '../lib/hooks';
 import { LoadProblem, LoadProblemBar } from './load-problem';
 import { loadErrorKind } from '../lib/load-error';
 import { mealContextNow, pastDayLabel, useToday } from '../lib/local-day';
@@ -71,6 +72,9 @@ export function Dashboard() {
   const data = dashboardCopy.data;
   // The day and meal by the person's clock at the tap: the cards may be a copy from yesterday.
   const [logging, setLogging] = useState<{ day: string; slot: MealSlot } | null>(null);
+  // LP-487: the Wishlist card's plus opens "Add a wish" here, as Food's opens logging.
+  const [wishing, setWishing] = useState(false);
+  const currency = useDefaultCurrency();
   const today = useToday();
   const router = useRouter();
   // Play starts the plan's next workout the card names (issue #7), or an empty one.
@@ -248,7 +252,9 @@ export function Dashboard() {
                     ? () => startWorkout(card.quickAction?.plan)
                     : card.quickAction?.kind === 'resume-workout'
                       ? () => router.push('/training')
-                      : undefined
+                      : card.quickAction?.kind === 'add-wish'
+                        ? () => setWishing(true)
+                        : undefined
               }
             />
           )}
@@ -437,6 +443,12 @@ export function Dashboard() {
           slot={logging.slot}
         />
       )}
+      <WishForm
+        open={wishing}
+        onClose={() => setWishing(false)}
+        initial={{ title: '', url: '', notes: '', currency, audience: null }}
+        listAudience={portal.data?.moduleVisibility.wishlist ?? 'private'}
+      />
       </div>
     </div>
   );

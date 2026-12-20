@@ -7,10 +7,19 @@ User-visible changes. Newest first.
 - Answer a message in a chat: swipe it to the right, or long-press it and tap Reply. Your message
   shows what it answers above it, and tapping that takes you to the original (LP-488).
 
+## 2026-12-20: Add a wish from Home
+
+- The Wishlist card on Home has a plus, like Food's: it opens "Add a wish" right there, so a
+  link or an idea goes on the list without opening the Wishlist first (LP-487).
+
 ## 2026-12-20: The coach's answer no longer goes missing
 
 - When the coach offered to make a card ("want me to swap it?"), the app sometimes showed only its
   "no card was made yet" note and dropped the answer itself. The answer now always stays (LP-486).
+
+## 2026-12-20: Editing a text or photo post
+
+- Editing a post with no food or training no longer says its food facts stay as posted (LP-485).
 
 ## 2026-12-20: Food in a chat takes less room
 
