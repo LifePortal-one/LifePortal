@@ -130,7 +130,7 @@ export function MealDragArea({ onDrop, children, className }: { onDrop: (entry: 
       const touch = event.touches[0];
       if (touch) follow(touch.clientX, touch.clientY);
     };
-    // LP-479: a selection iOS starts anyway (its own long press) is dropped while a food is carried.
+    // LP-471: a selection iOS starts anyway (its own long press) is dropped while a food is carried.
     const onSelect = () => {
       if (drag.current || pending.current) window.getSelection()?.removeAllRanges();
     };
