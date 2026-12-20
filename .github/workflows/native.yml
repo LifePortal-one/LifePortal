@@ -136,7 +136,9 @@ jobs:
           LP_UPLOAD_KEY_PASSWORD: ${{ secrets.ANDROID_UPLOAD_KEY_PASSWORD }}
       - run: rm -f "$RUNNER_TEMP/upload.jks"
         if: always()
+      # LP-489: a spare copy; a full artifact storage must never stop the release reaching Google Play.
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: LifePortal-android-${{ env.LP_APP_VERSION }}-build-${{ github.run_number }}
           path: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
