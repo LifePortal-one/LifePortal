@@ -8,6 +8,16 @@ User-visible changes. Newest first.
   privately: it says so at the top, and has no like, comment or share buttons, so nobody takes it
   for a public post. The sender can send it again (LP-478).
 
+## 2026-12-20: Shop links that used to say "could not be read"
+
+- In the app, a shop link our server can't open (Zoommer, and other shops that let only local
+  visitors in) is read on your phone instead, with its name, price and picture (LP-479).
+- The name now comes from the shop's own product name, not its sales headline ("Apple AirPods Pro 3"
+  instead of "AirPods Pro 3 - Buy at the Best Price in Georgia"). Sale prices, eBay and Amazon pages
+  are read too.
+- A shop that lets no app read its pages (Alta) still gets a name, guessed from the link, and the form
+  says to add the price and a photo yourself.
+
 ## 2026-12-19: The Training widget says what's next on the day
 
 - The small Training widget on iPhone keeps showing your latest record after a workout, and on the

@@ -16,12 +16,13 @@ import type {
   WishView,
 } from '@life-portal/shared-types';
 import { LET_GO_DAYS_BEFORE } from '@life-portal/shared-types';
-import { addDays, firstLink, formatCents, formatDay } from '@life-portal/shared-domain';
+import { addDays, firstLink, formatCents, formatDay, titleFromLink } from '@life-portal/shared-domain';
 import { api } from '../lib/api';
 import { revalidate, useApi } from '../lib/hooks';
 import { todayLocal } from '../lib/local-day';
 import { publicOrigin } from '../lib/native-build';
 import { mealPhotoBase64 } from '../lib/media';
+import { pictureOnDevice, readLinkOnDevice } from '../lib/device-link';
 import { shareLink } from '../lib/share';
 import { useSocialApi } from '../lib/social-hooks';
 import { EmptyState, ErrorNote, Field, Input, Modal, MoneyInput, Spinner, Textarea } from './ui';
@@ -350,20 +351,42 @@ export function WishForm({
     setReading(true);
     setLinkNote(null);
     try {
-      const page = await api.post<WishLinkPreview>('/wishlist/link', { url: link });
+      let page: WishLinkPreview | null = null;
+      let refused: string | null = null;
+      try {
+        page = await api.post<WishLinkPreview>('/wishlist/link', { url: link });
+      } catch (caught) {
+        refused = caught instanceof Error ? caught.message : 'That page could not be read.';
+      }
+      // LP-479: a shop that turns our server away usually lets the phone in (native apps only).
+      if (!page || (page.priceCents === undefined && !page.imageUrl)) {
+        const local = await readLinkOnDevice(link);
+        if (local && (local.title || local.priceCents !== undefined || local.imageUrl)) page = { ...page, ...local, title: local.title ?? page?.title };
+      }
+      const title = page?.title ?? titleFromLink(link);
       setDraft((now) => ({
         ...now,
         url: now.url && firstLink(now.url) !== link ? now.url : link,
-        title: now.title || page.title || '',
-        ...(now.priceCents === undefined && page.priceCents !== undefined && page.currency ? { priceCents: page.priceCents, currency: page.currency } : {}),
+        title: now.title || title || '',
+        ...(now.priceCents === undefined && page?.priceCents !== undefined && page.currency ? { priceCents: page.priceCents, currency: page.currency } : {}),
       }));
-      if (page.imageUrl && page.imagePreview) {
+      if (page?.imageUrl && page.imagePreview) {
         const found = { url: page.imageUrl, preview: page.imagePreview };
         setShop(found);
         // A wish without a picture takes the shop's; one that has a picture keeps it unless asked.
         if (!wish?.image) setPicture((now) => now ?? { kind: 'shop', ...found });
+      } else if (page?.imageUrl && !wish?.image) {
+        // Our server could not fetch it (or never saw the page): the phone's copy is uploaded as a photo.
+        const blob = await pictureOnDevice(page.imageUrl);
+        if (blob) setPicture((now) => now ?? { kind: 'file', blob, preview: URL.createObjectURL(blob) });
       }
-      if (!page.title && page.priceCents === undefined) setLinkNote('Nothing could be read from that page: fill it in yourself.');
+      if (!page?.title && page?.priceCents === undefined) {
+        setLinkNote(
+          title
+            ? `${refused ? 'That shop doesn’t let apps read its pages' : 'Nothing could be read from that page'}: the name is a guess from the link. Add the price and a photo yourself.`
+            : (refused ?? 'Nothing could be read from that page: fill it in yourself.'),
+        );
+      }
     } catch (caught) {
       setLinkNote(caught instanceof Error ? caught.message : 'That page could not be read.');
     } finally {

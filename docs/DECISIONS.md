@@ -5074,3 +5074,14 @@ it was 92 ms per query, and a page makes dozens of queries.
 - **The wisher sees a reservation's day, not who** (owner, 2026-12-16). Knowing a gift is coming by
   a date lets the wisher wait rather than buy it, and it says nothing about who; the giver is
   revealed only by the rules above.
+
+## 2026-12-20: Reading a shop on the phone when it turns our server away (LP-479)
+
+- **The phone reads the page only after our server failed.** It keeps the promise that the shop
+  usually sees our server, not the person, and the phone is used only where the shop would let the
+  person in anyway (their own network, the page they just opened). The page is read on the device
+  with the same pure function; nothing extra goes to our API, and the picture becomes a photo of
+  one's own, so the existing upload path (re-drawn, `cleanJpeg()`) still decides what is stored.
+- **Cloudflare's challenge is never worked around**, on the server or on the phone (no hidden web
+  view, no faked browser). Alta answers every reader but a full browser with it, so its links get a
+  name guessed from the address and an honest note.

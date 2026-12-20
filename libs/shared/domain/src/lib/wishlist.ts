@@ -270,19 +270,33 @@ function jsonLdProduct(html: string): { name?: string; price?: string | number; 
 
 /**
  * What a shop's page says about itself: its title, the shop's name, the price and the address of
- * its picture, from Open Graph tags, a schema.org Product, or the `<title>`. A price is kept only
- * in a currency the app supports. Only text comes out of this; the picture is fetched (and copied)
- * by the server only when the wish is saved (LP-468).
+ * its picture, from a schema.org Product, Open Graph tags, microdata, Amazon's own markup, or the
+ * `<title>`. The Product's name comes before `og:title`, which shops fill with sales talk ("AirPods
+ * Pro 3 - Buy at the Best Price in Georgia", LP-479). A price is kept only in a currency the app
+ * supports, and a sale price before the regular one. Only text comes out of this; the picture is
+ * fetched (and copied) only when the wish is saved (LP-468).
  */
 export function readWishLink(html: string, url: string): WishLinkPreview {
   const head = html.slice(0, 600_000);
   const product = jsonLdProduct(head);
   const titleTag = /<title\b[^>]*>([\s\S]*?)<\/title>/i.exec(head)?.[1];
-  const title = (meta(head, ['og:title', 'twitter:title']) ?? product?.name ?? (titleTag ? decode(titleTag) : undefined))?.slice(0, 160);
+  const amazonTitle = /<span\b[^>]*\bid\s*=\s*["']productTitle["'][^>]*>([\s\S]*?)<\/span>/i.exec(head)?.[1];
+  const title = (product?.name || amazonTitle && decode(amazonTitle) || meta(head, ['og:title', 'twitter:title']) || (titleTag ? decode(titleTag) : undefined))?.slice(0, 160);
   const siteName = meta(head, ['og:site_name', 'application-name'])?.slice(0, 60);
-  const currency = currencyOf(meta(head, ['product:price:currency', 'og:price:currency', 'pricecurrency']) ?? product?.currency);
-  const priceCents = parsePriceCents(meta(head, ['product:price:amount', 'og:price:amount', 'price']) ?? product?.price);
-  const imageUrl = pictureAddress(meta(head, ['og:image:secure_url', 'og:image', 'og:image:url', 'twitter:image', 'twitter:image:src']) ?? product?.image, url);
+  const amazonPrice = /<span\b[^>]*\bclass\s*=\s*["'][^"']*\ba-offscreen\b[^"']*["'][^>]*>([^<]{1,30})<\/span>/i.exec(head)?.[1];
+  const written = amazonPrice ? decode(amazonPrice) : undefined;
+  const currency = currencyOf(
+    meta(head, ['product:sale_price:currency', 'product:price:currency', 'og:price:currency', 'pricecurrency']) ?? product?.currency ?? attribute(head, 'priceCurrency') ?? currencySign(written),
+  );
+  const priceCents = parsePriceCents(
+    meta(head, ['product:sale_price:amount']) ?? meta(head, ['product:price:amount', 'og:price:amount', 'price']) ?? product?.price ?? attribute(head, 'price') ?? written,
+  );
+  const amazonImage = /<img\b[^>]*\bid\s*=\s*["']landingImage["'][^>]*>/i.exec(head)?.[0];
+  const amazonSrc = amazonImage && (/\bdata-old-hires\s*=\s*["']([^"']+)["']/i.exec(amazonImage)?.[1] || /\bsrc\s*=\s*["'](https?:[^"']+)["']/i.exec(amazonImage)?.[1]);
+  const imageUrl = pictureAddress(
+    meta(head, ['og:image:secure_url', 'og:image', 'og:image:url', 'twitter:image', 'twitter:image:src']) ?? product?.image ?? (amazonSrc ? decode(amazonSrc) : undefined) ?? attribute(head, 'image'),
+    url,
+  );
   return {
     url,
     ...(title ? { title } : {}),
@@ -290,6 +304,59 @@ export function readWishLink(html: string, url: string): WishLinkPreview {
     ...(siteName ? { siteName } : {}),
     ...(currency && priceCents !== undefined ? { priceCents, currency } : {}),
   };
+}
+
+/** Microdata outside `<meta>`: `content` (or `src`) of the first element with `itemprop="name"`. */
+function attribute(html: string, itemprop: string): string | undefined {
+  const tag = new RegExp(`<[a-z]+\\b[^>]*\\bitemprop\\s*=\\s*["']${itemprop}["'][^>]*>`, 'i').exec(html)?.[0];
+  const value = tag && (/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag) ?? /\bsrc\s*=\s*(?:"([^"]*)"|'([^']*)')/i.exec(tag));
+  const text = value ? decode(value[1] ?? value[2] ?? '') : '';
+  return text || undefined;
+}
+
+/** The currency a written price shows by its sign ("$29.99", "₾ 629"). */
+function currencySign(text: string | undefined): string | undefined {
+  if (!text) return undefined;
+  if (text.includes('₾') || /\bGEL\b|ლ/.test(text)) return 'GEL';
+  if (text.includes('€')) return 'EUR';
+  if (/^\s*(US)?\$/.test(text)) return 'USD';
+  return undefined;
+}
+
+/**
+ * A name guessed from the link itself, for a page that cannot be read (LP-479): the address's
+ * last words ("…/apple-airpods-pro-3-p45903" → "Apple Airpods Pro 3"), or on Amazon the words
+ * before `/dp/`. Shop ids at the end are dropped; undefined when no part reads as words.
+ */
+export function titleFromLink(raw: string): string | undefined {
+  let url: URL;
+  try {
+    url = new URL(raw);
+  } catch {
+    return undefined;
+  }
+  const parts = url.pathname.split('/').filter(Boolean).map((part) => {
+    try {
+      return decodeURIComponent(part);
+    } catch {
+      return part;
+    }
+  });
+  const dp = parts.findIndex((part) => part === 'dp' || part === 'gp');
+  const candidates = dp > 0 ? [parts[dp - 1]] : [...parts].reverse();
+  for (const part of candidates) {
+    const words = part
+      .replace(/\.(html?|php|aspx?)$/i, '')
+      .replace(/[-_](?:p|i|id|prod|item)?\d{4,}$/i, '')
+      .split(/[-_+\s]+/)
+      .filter(Boolean);
+    if (words.length < 2 || !words.some((word) => /\p{L}{2,}/u.test(word))) continue;
+    const name = words
+      .map((word) => (/\d/.test(word) && /\p{L}/u.test(word) && word.length >= 4 ? word.toUpperCase() : word.charAt(0).toUpperCase() + word.slice(1)))
+      .join(' ');
+    return name.slice(0, 160);
+  }
+  return undefined;
 }
 
 /** A picture address from a page, made absolute against the page; only http(s). */
