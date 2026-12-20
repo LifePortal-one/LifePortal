@@ -211,6 +211,8 @@ export class TrainingPlan {
   @Prop() userId?: string;
   @Prop({ required: true, trim: true, maxlength: 80 }) name!: string;
   @Prop({ trim: true, maxlength: 1000 }) description?: string;
+  /** LP-480: ISO weekdays (1 Monday … 7 Sunday) it is trained on; absent: no fixed days. */
+  @Prop({ type: [Number], default: undefined }) trainingDays?: number[];
   @Prop({ type: [PlanWorkoutSchema], default: [] }) workouts!: PlanWorkoutDoc[];
   @Prop() seedKey?: string;
   @Prop() seedVersion?: number;

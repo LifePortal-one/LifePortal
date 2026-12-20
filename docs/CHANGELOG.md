@@ -2,6 +2,16 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-20: Training days for a plan
+
+- A training plan can have training days now: pick them as M T W T F S S when making or editing it.
+  The workouts still go in order on those days, and a missed day waits for the next training day.
+  A plan without days works as before: the next workout whenever you go (LP-480).
+- Home's Training card and the small widget follow it: with training days, the next workout shows
+  on a training day you haven't trained yet and your record on other days; without days, your
+  record shows only on the day of a workout and the next workout every other day. The widget's part
+  for days off needs the next app update.
+
 ## 2026-12-20: Something sent in a message opens as a message
 
 - A food, meal or plan you send someone in a chat now opens as what it is, something sent to them

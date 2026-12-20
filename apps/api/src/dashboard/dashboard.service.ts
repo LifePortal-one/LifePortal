@@ -176,7 +176,7 @@ export class DashboardService {
     if (nutrition) cards.push(this.nutritionCard(nutrition));
     if (training) {
       // LP-477: the day the next workout is likely, for the card's third line (own Home only).
-      const due = training.nextPlanWorkout ? nextWorkoutDue(await this.training.workoutDays(userId, today), today) : undefined;
+      const due = training.nextPlanWorkout ? nextWorkoutDue(await this.training.workoutDays(userId, today), today, training.nextPlanWorkout.trainingDays) : undefined;
       cards.push(this.trainingCard(training, { today, due }));
     }
     if (wishlist) cards.push(this.wishlistCard(wishlist));

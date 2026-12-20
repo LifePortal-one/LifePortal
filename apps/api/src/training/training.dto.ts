@@ -246,6 +246,8 @@ export class PlanWorkoutDto {
 export class ReplacePlanDto {
   @IsString() @MaxLength(PLAN_LIMITS.name) name!: string;
   @IsOptional() @IsString() @MaxLength(PLAN_LIMITS.description) description?: string;
+  /** LP-480: ISO weekdays, 1 Monday … 7 Sunday. */
+  @IsOptional() @IsArray() @ArrayMaxSize(7) @IsInt({ each: true }) @Min(1, { each: true }) @Max(7, { each: true }) trainingDays?: number[];
   @IsArray() @ArrayMaxSize(PLAN_LIMITS.workouts)
   @ValidateNested({ each: true }) @Type(() => PlanWorkoutDto)
   workouts!: PlanWorkoutDto[];

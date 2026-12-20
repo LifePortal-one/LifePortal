@@ -571,6 +571,12 @@ export class PageAssistantService {
       durationSeconds: z.number().int().min(0).max(86_400).optional(),
       distanceMeters: z.number().int().min(0).max(1_000_000).optional(),
     });
+    // LP-480: a plan's training days, ISO weekdays; the workouts rotate on them.
+    const trainingDays = z
+      .array(z.number().int().min(1).max(7))
+      .max(7)
+      .optional()
+      .describe('Optional training weekdays, 1 = Monday … 7 = Sunday (e.g. [1, 3, 5]). The workouts keep rotating in order on those days; leave out for a plan done whenever the person goes.');
     const workouts = z
       .array(
         z.object({
@@ -1034,13 +1040,14 @@ export class PageAssistantService {
         name: 'create_page_plan',
         description:
           'Create a training plan in a page’s library: one or more workouts, each a list of exercises with planned sets. Weights are in grams (60 kg = 60000).',
-        shape: { pageId, name: z.string().min(1).max(80), description: z.string().max(500).optional(), workouts, requestId },
+        shape: { pageId, name: z.string().min(1).max(80), description: z.string().max(500).optional(), trainingDays, workouts, requestId },
         run: (personId, args) =>
           this.counted(personId, args, 'library', 'create_page_plan', async (page) => {
             const created = await this.plans.create(page, {
               requestId: (args['requestId'] as string | undefined) ?? randomUUID(),
               name: String(args['name']),
               ...(args['description'] ? { description: String(args['description']) } : {}),
+              ...(args['trainingDays'] ? { trainingDays: args['trainingDays'] as number[] } : {}),
               workouts: args['workouts'] as never,
             });
             return { result: { id: created.id, name: created.name }, targetId: created.id };
@@ -1049,12 +1056,13 @@ export class PageAssistantService {
       {
         name: 'update_page_plan',
         description: 'Replace a training plan in a page’s library: send it whole, as for create_page_plan. Read it first with get_page_plan.',
-        shape: { pageId, planId: id, name: z.string().min(1).max(80), description: z.string().max(500).optional(), workouts },
+        shape: { pageId, planId: id, name: z.string().min(1).max(80), description: z.string().max(500).optional(), trainingDays, workouts },
         run: (personId, args) =>
           this.counted(personId, args, 'library', 'update_page_plan', async (page) => {
             const updated = await this.plans.replace(page, String(args['planId']), {
               name: String(args['name']),
               ...(args['description'] ? { description: String(args['description']) } : {}),
+              ...(args['trainingDays'] ? { trainingDays: args['trainingDays'] as number[] } : {}),
               workouts: args['workouts'] as never,
             });
             return { result: { id: updated.id, name: updated.name }, targetId: updated.id };

@@ -7,12 +7,12 @@ The phone's home-screen and lock-screen widgets, laid out like the app's Home ca
   and one-tap **quick-log** buttons for the foods most logged at the current meal.
 - **Training**: with no workout open, Home's Training card (`trainingCard()` in
   `dashboard.service.ts`, sent as `training.card`: "this week", workouts and time, then the newest
-  record or the last workout; the medium size has all three and the next workout. LP-476: the
-  small size puts "<workout> next up" in place of the record line from `training.next.due` on, the
-  day the next workout is likely: the last day trained plus the usual gap between the latest
-  workout days (`nextWorkoutDue()`, the median, breaks over 14 days left out, 1 to 7 days; two after
-  a first workout). Plans have no schedule, so it is a guess from the person's rhythm. Before that
-  day, and with no `due` (an older server), the record line stays) and **Start** (opens the app,
+  record or the last workout; the medium size has all three and the next workout. LP-476, LP-480:
+  the small size puts "<workout> next up" in place of the record line from `training.next.due` on
+  (`nextWorkoutDue()`: the day after the last workout, or with the plan's training days the next of
+  them, see `docs/modules/training.md` "Training days"). With `training.next.trainingDays` it shows
+  it on those weekdays only, so days drawn after the snapshot (the rollover) stay right; app 1.1.3
+  has only the `due` part. With no `due` (an older server) the record line stays) and **Start** (opens the app,
   which builds the workout's sets and starts it, then the widget takes over). While a workout is
   open: the exercise and the workout's time on one line, the set, two steppers (− weight + and
   − reps +, 36 pt keys) for the next set (2.5 kg / 5 lb), and **Set done**; while resting, a bar

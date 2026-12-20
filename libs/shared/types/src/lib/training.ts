@@ -296,6 +296,8 @@ export interface NextPlanWorkout {
   planName: string;
   planWorkoutId: string;
   workoutName: string;
+  /** LP-480: the plan's training days, when it has them. */
+  trainingDays?: TrainingDays;
 }
 
 export interface ExerciseHistory {
@@ -579,9 +581,17 @@ export interface PlanWorkoutInput {
   exercises: PlanExerciseInput[];
 }
 
+/**
+ * LP-480: the weekdays a plan is trained on, ISO numbers (1 Monday … 7 Sunday), sorted. Absent: no
+ * fixed days, the next workout whenever the person goes. The workouts rotate either way.
+ */
+export type TrainingDays = number[];
+
 export interface PlanInput {
   name: string;
   description?: string;
+  /** LP-480: empty or absent clears them. */
+  trainingDays?: TrainingDays;
   workouts: PlanWorkoutInput[];
 }
 
@@ -595,6 +605,7 @@ export interface PlanListItem {
   /** The last day any of its workouts was done (US3). */
   lastDoneDay?: string;
   nextWorkout?: { id: string; name: string };
+  trainingDays?: TrainingDays;
 }
 
 export interface PlanExerciseDetail {
@@ -641,6 +652,7 @@ export interface PlanDetail {
   copiedFrom?: { planId: string; name: string };
   /** Spec 036: the whole plan was copied from someone's post. */
   sharedBy?: { label: string; postId?: string; authorId?: string };
+  trainingDays?: TrainingDays;
   workouts: PlanWorkoutDetail[];
 }
 

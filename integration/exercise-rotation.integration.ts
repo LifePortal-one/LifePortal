@@ -155,11 +155,14 @@ describe('spec 056: exercise rotation', () => {
     const created = await call('create_page_plan', {
       pageId,
       name: 'Coach PPL',
+      // LP-480: training days, sorted and once each when stored.
+      trainingDays: [5, 1, 3],
       workouts: [{ name: 'Push', exercises: [{ exerciseId: bench, targets: [{ type: 'working', reps: 8 }], alternatives: [{ exerciseId: press }], rotation: 'pick' }] }],
     });
     expect(created.status).toBeLessThan(300);
     const stored = await api.db.collection('training_plans').findOne({ userId: pageId, name: 'Coach PPL' });
     expect(stored?.['workouts'][0].exercises[0]).toMatchObject({ exerciseId: bench, alternatives: [{ exerciseId: press }], rotation: 'pick' });
+    expect(stored?.['trainingDays']).toEqual([1, 3, 5]);
     // The same rules as the editor: an option appears once in a slot.
     const doubled = await call('create_page_plan', {
       pageId,

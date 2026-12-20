@@ -177,6 +177,15 @@ describe('PlansService: own plans', () => {
     expect(replaced.description).toBeUndefined();
   });
 
+  it('LP-480: keeps training days sorted and once each, and removes them when cleared', async () => {
+    const f = fixture();
+    const created = await f.service.create(ME, { requestId: randomUUID(), ...f.input(), trainingDays: [5, 1, 3, 3] });
+    expect(created.trainingDays).toEqual([1, 3, 5]);
+    expect((await f.service.list(ME)).own[0].trainingDays).toEqual([1, 3, 5]);
+    const replaced = await f.service.replace(ME, created.id, { name: 'P', workouts: [] });
+    expect(replaced.trainingDays).toBeUndefined();
+  });
+
   it('never changes or deletes a shared plan or someone else’s', async () => {
     const f = fixture();
     const theirs = await f.service.create(OTHER, { requestId: randomUUID(), name: 'Theirs', workouts: [] });
@@ -227,6 +236,13 @@ describe('PlansService: progress', () => {
     f.sessions.docs.push({ _id, userId, day, status, startedAt: new Date(T), plan: { planId, planWorkoutId, planName: 'x', workoutName: 'y' } });
     return _id;
   };
+
+  it('LP-480: passes the plan’s training days on with its next workout', async () => {
+    const f = fixture();
+    const created = await f.service.create(ME, { requestId: randomUUID(), ...f.input(), trainingDays: [1, 3, 5] });
+    session(f, created.id, created.workouts[0].id, '2026-11-10');
+    expect((await f.service.nextUp(ME, '2026-11-12'))?.trainingDays).toEqual([1, 3, 5]);
+  });
 
   it('shows the first workout as next before any session', async () => {
     const f = fixture();

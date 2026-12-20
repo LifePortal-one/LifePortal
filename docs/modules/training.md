@@ -50,7 +50,7 @@ re-fills its weights from grams so a kg number is never sent as lb.
 | `exercises` | The catalogue. Shared rows have no `userId` and are written only by the seeder, except a rename by the developer (`renamedAt`, LP-270); private rows have one. One catalogue for everyone instead of a copy per account. |
 | `training_machines` | **Legacy (#14), read-only.** Specific machines people added before #14. Nothing creates, edits or lists them; rows are kept because past `workout_exercises.machineId` point at them. |
 | `training_profiles` | One row per user: `weightUnit`, `defaultRestSeconds`. Upserted on first read, seeding only fields the caller did not send. |
-| `training_plans` | Workout plans (spec 023). An exercise may carry `superset` (spec 025). One document per plan with `workouts[] → exercises[] → targets[]` embedded, because a plan is read and saved whole. Shared (ready-made) plans have no `userId`, a `seedKey` and `seedVersion`, and are written only by `PlanSeeder`; own plans have a `userId`. Workout and exercise `id`s are stable strings (seed keys like `push-pull-legs:push` for shared plans) because sessions point at them. `archived` marks a shared plan dropped from the seed file. A workout (day) has `revision?` (issue #15), bumped whenever its exercises change; absent reads as 0. |
+| `training_plans` | Workout plans (spec 023). An exercise may carry `superset` (spec 025). One document per plan with `workouts[] → exercises[] → targets[]` embedded, because a plan is read and saved whole. Shared (ready-made) plans have no `userId`, a `seedKey` and `seedVersion`, and are written only by `PlanSeeder`; own plans have a `userId`. Workout and exercise `id`s are stable strings (seed keys like `push-pull-legs:push` for shared plans) because sessions point at them. `archived` marks a shared plan dropped from the seed file. A workout (day) has `revision?` (issue #15), bumped whenever its exercises change; absent reads as 0. `trainingDays?` (LP-480): ISO weekdays it is trained on (1 Monday … 7 Sunday), sorted, once each; absent means no fixed days. |
 | `workout_sessions` | One workout: `day`, `status`, `startedAt`, `endedAt?`, `notes?`, `requestId`, and `plan? {planId, planWorkoutId, planName, workoutName, revision?}` when started from a plan (frozen; `revision` is the day's at start, issue #15). Issue #15: `removedPlanExerciseIds?` (plan exercises removed during the workout on purpose) and `planUpdate? {requestId, planId, planWorkoutId, copied, at}` (written once, when the workout updated its plan day). |
 | `workout_exercises` | An exercise within a session, in `order`, with a frozen `snapshot`; from a plan also `planned {planExerciseId, restSeconds?, note?, targets}` (frozen) and `skipped?`. Spec 025: `restSeconds?` (this workout's choice, 0–900) and `superset?` (copied from the plan, then editable). |
 | `workout_sets` | **The event row.** One performed set. Everything about progress derives from these. |
@@ -215,6 +215,26 @@ editor with unsaved changes (back, Cancel, reloading, or another Training sectio
 confirmed Cancel never asks twice.
 The plan view lists a slot's options under it (`PlanOptions`) with "Next" from `nextOption` on
 `lastDoneExerciseId`, or "You choose each time" for pick slots.
+
+
+### Training days (LP-480, owner 2026-12-20)
+
+A plan may have **training days** (`trainingDays`, ISO weekdays, chosen as M T W T F S S chips in
+the plan editor, shown on its card and header as "Mon, Wed, Fri"). They do not tie a workout to a
+day: the workouts keep **rotating in order** (`planProgress`), and a missed training day waits for
+the next one, so nothing is skipped. A plan without them is done whenever the person goes. They
+travel with the next workout (`NextPlanWorkout.trainingDays`) and decide when Home's card and the
+small widget show it in place of the record, `nextWorkoutDue(workoutDays, today, trainingDays)`
+(shown when `today >= due`):
+
+- **No training days**: the day after the last workout. The record shows only on the day it was set;
+  every other day shows the next workout.
+- **Training days**: the first of them after the last workout and not before today. A training day
+  not trained yet shows the next workout; a day off, or the day of a workout, shows the record.
+
+The page assistant's `create_page_plan` / `update_page_plan` take `trainingDays`. Copying a plan
+(ready-made, from a post) does not bring days: the person picks their own. This replaced LP-476's
+guess from the person's rhythm.
 
 ## Exercise rotation (spec 056)
 
@@ -1301,10 +1321,10 @@ weeks with this app beside those from the previous app. The streak is on **Home'
 "Day streak" is the second figure and the week's time moves into the subtitle, "this week · 1 h
 30 min"; the phone widgets show the same card), on a portal's copy of that card, on a visitor's
 Training widget and folder ("12 days trained, 5 weeks in a row") and on Training's own hero.
-On the person's own Home (LP-477), from the day the next workout is likely (`nextWorkoutDue()`, the
-widget's rule, LP-476 in `docs/modules/widgets.md`) the card's third line is the plan's next workout
-("Upper A", "Next up · Upper / lower") in place of the record or the last workout, unless a workout
-is open. A portal's copy and the widgets' card never get it.
+On the person's own Home (LP-477), from the next workout's day (`nextWorkoutDue()`, the widget's
+rule, see "Training days" under Plans) the card's third line is the plan's next workout ("Upper A",
+"Next up · Upper / lower") in place of the record or the last workout, unless a workout is open. A
+portal's copy and the widgets' card never get it.
 
 **History pages end on a whole month (LP-274).** `GET /training/sessions` returns 20 workouts and
 then the rest of the oldest one's month (at most 200 more), so the calendar view never shows a

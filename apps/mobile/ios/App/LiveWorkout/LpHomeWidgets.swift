@@ -567,10 +567,25 @@ private struct NextWorkout: View {
     /// The diary day the entry is drawn for.
     var today: String?
 
-    /// LP-476: the plan's next workout once its day has come; before, the record line stays.
+    /// LP-476, LP-480: the plan's next workout once its day has come; before, the record line stays.
+    /// A plan with training days shows it on those days only, also on days drawn after the snapshot.
     private var dueNext: LpWidgetSnapshot.Next? {
         guard let next = training.next, let due = next.due, let today, today >= due else { return nil }
+        if let days = next.trainingDays, !days.isEmpty, let weekday = isoWeekday(today), !days.contains(weekday) { return nil }
         return next
+    }
+
+    /// 1 Monday … 7 Sunday, of a `yyyy-MM-dd` diary day.
+    private func isoWeekday(_ day: String) -> Int? {
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(identifier: "UTC")
+        formatter.dateFormat = "yyyy-MM-dd"
+        guard let date = formatter.date(from: day) else { return nil }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC") ?? .current
+        return (calendar.component(.weekday, from: date) + 5) % 7 + 1
     }
 
     var body: some View {

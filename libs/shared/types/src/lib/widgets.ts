@@ -35,10 +35,11 @@ export interface WidgetSnapshot {
     /** A workout is open now. */
     inProgress: boolean;
     /**
-     * `due` (LP-476): the day the next workout is likely, from the person's own rhythm
-     * (`nextWorkoutDue`); the small widget shows it from that day on, the record line before.
+     * `due` (LP-476, LP-480): the day from which the next workout is shown in place of the record
+     * (`nextWorkoutDue`). `trainingDays`: the plan's weekdays, so a widget drawing later days without
+     * a new snapshot shows it on training days only.
      */
-    next?: { planId: string; planWorkoutId: string; planName: string; workoutName: string; due?: string };
+    next?: { planId: string; planWorkoutId: string; planName: string; workoutName: string; due?: string; trainingDays?: number[] };
     /** Home's Training card as the app draws it: "this week", its figures and the record line. */
     card: { subtitle?: string; stats: { label: string; value: string; tone?: string }[] };
   };

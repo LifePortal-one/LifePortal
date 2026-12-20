@@ -151,7 +151,13 @@ export class PlansService {
   async nextUp(userId: string, today: string): Promise<NextPlanWorkout | undefined> {
     const [plan] = await this.suggested(userId, today);
     if (!plan?.nextWorkout) return undefined;
-    return { planId: plan.id, planName: plan.name, planWorkoutId: plan.nextWorkout.id, workoutName: plan.nextWorkout.name };
+    return {
+      planId: plan.id,
+      planName: plan.name,
+      planWorkoutId: plan.nextWorkout.id,
+      workoutName: plan.nextWorkout.name,
+      ...(plan.trainingDays?.length ? { trainingDays: [...plan.trainingDays] } : {}),
+    };
   }
 
   /** Shared rows, or rows owned by this user. Nothing else is ever readable. */
@@ -198,6 +204,7 @@ export class PlansService {
       archived: row.archived,
       ...(row.copiedFrom ? { copiedFrom: { planId: row.copiedFrom.planId, name: row.copiedFrom.name } } : {}),
       ...(row.sharedBy ? { sharedBy: sharedBy(row.sharedBy) } : {}),
+      ...(row.trainingDays?.length ? { trainingDays: [...row.trainingDays] } : {}),
       workouts: row.workouts.map((workout) => ({
         id: workout.id,
         revision: workout.revision ?? 0,
@@ -281,11 +288,22 @@ export class PlansService {
       if (sent !== undefined && sent < revision) throw planChanged(stored.name);
       return { ...workout, revision: revision + 1 };
     });
+    // An optional field left out of the save is removed, not kept.
+    const unset = {
+      ...(clean.description === undefined ? { description: 1 } : {}),
+      ...(clean.trainingDays === undefined ? { trainingDays: 1 } : {}),
+    };
     await this.plans.updateOne(
       { _id: row._id, userId },
-      clean.description === undefined
-        ? { $set: { name: clean.name, workouts }, $unset: { description: 1 } }
-        : { $set: { ...clean, workouts } },
+      {
+        $set: {
+          name: clean.name,
+          workouts,
+          ...(clean.description !== undefined ? { description: clean.description } : {}),
+          ...(clean.trainingDays !== undefined ? { trainingDays: clean.trainingDays } : {}),
+        },
+        ...(Object.keys(unset).length ? { $unset: unset } : {}),
+      },
       { runValidators: true },
     );
     return this.detail(userId, id);
@@ -482,6 +500,7 @@ export class PlansService {
       .select('measure')
       .lean<{ _id: unknown; measure: string }[]>();
     const measures = new Map(rows.map((row) => [String(row._id), row.measure as Measure]));
+    const days = [...new Set(input.trainingDays ?? [])].filter((day) => Number.isInteger(day) && day >= 1 && day <= 7).sort((a, b) => a - b);
     const plan: PlanInput = {
       name: input.name.trim(),
       description: input.description?.trim() || undefined,
@@ -518,6 +537,7 @@ export class PlansService {
     return {
       name: plan.name,
       description: plan.description,
+      trainingDays: days.length ? days : undefined,
       workouts: plan.workouts.map((workout) => ({
         id: resolve(workout.id, knownWorkouts),
         name: workout.name,
@@ -624,5 +644,6 @@ function toListItem(row: PlanRow): PlanListItem {
     isOwn: Boolean(row.userId),
     workoutCount: row.workouts.length,
     exerciseCount: row.workouts.reduce((total, workout) => total + workout.exercises.length, 0),
+    ...(row.trainingDays?.length ? { trainingDays: [...row.trainingDays] } : {}),
   };
 }

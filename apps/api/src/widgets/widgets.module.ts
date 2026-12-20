@@ -72,12 +72,12 @@ export class WidgetsService {
       this.trainingPortal.weekStreak(userId, today),
       this.trainingSummary.workoutDays(userId, today),
     ]);
-    const due = nextWorkoutDue(days, today);
+    const due = nextWorkoutDue(days, today, summary.nextPlanWorkout?.trainingDays);
     return {
       workoutsThisWeek: summary.workoutsThisWeek,
       streakWeeks,
       inProgress: Boolean(summary.openSessionId),
-      ...(summary.nextPlanWorkout ? { next: { ...summary.nextPlanWorkout, ...(due ? { due } : {}) } } : {}),
+      ...(summary.nextPlanWorkout ? { next: { ...summary.nextPlanWorkout, due } } : {}),
       card: (({ subtitle, stats }) => ({ ...(subtitle ? { subtitle } : {}), stats: stats.map(({ label, value, tone }) => ({ label, value, ...(tone ? { tone } : {}) })) }))(trainingCard(summary)),
     };
   }

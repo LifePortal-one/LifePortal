@@ -94,8 +94,21 @@ interface DraftWorkout {
 interface Draft {
   name: string;
   description: string;
+  /** LP-480: ISO weekdays, 1 Monday … 7 Sunday; empty: no fixed days. */
+  trainingDays: number[];
   workouts: DraftWorkout[];
 }
+
+/** LP-480: the week from Monday, as the chips show it. */
+const WEEKDAYS = [
+  { day: 1, short: 'M', name: 'Monday' },
+  { day: 2, short: 'T', name: 'Tuesday' },
+  { day: 3, short: 'W', name: 'Wednesday' },
+  { day: 4, short: 'T', name: 'Thursday' },
+  { day: 5, short: 'F', name: 'Friday' },
+  { day: 6, short: 'S', name: 'Saturday' },
+  { day: 7, short: 'S', name: 'Sunday' },
+];
 
 const key = () => crypto.randomUUID();
 
@@ -116,6 +129,7 @@ function fromPlan(plan: PlanDetail, unit: WeightUnit): Draft {
   return {
     name: plan.name,
     description: plan.description ?? '',
+    trainingDays: plan.trainingDays ?? [],
     workouts: plan.workouts.map((workout) => ({
       key: key(),
       id: workout.id,
@@ -194,6 +208,7 @@ function toInput(draft: Draft, unit: WeightUnit): PlanInput {
   return {
     name: draft.name.trim(),
     ...(draft.description.trim() ? { description: draft.description.trim() } : {}),
+    ...(draft.trainingDays.length ? { trainingDays: [...draft.trainingDays].sort((a, b) => a - b) } : {}),
     workouts: draft.workouts.map((workout) => ({
       ...(workout.id ? { id: workout.id } : {}),
       ...(workout.id && workout.revision !== undefined ? { revision: workout.revision } : {}),
@@ -299,7 +314,7 @@ export function PlanEditor({
 }) {
   const unit = useWeightUnit();
   const [draft, setDraft] = useState<Draft>(() =>
-    plan ? fromPlan(plan, unit) : { name: '', description: '', workouts: [{ key: key(), name: 'Workout A', exercises: [] }] },
+    plan ? fromPlan(plan, unit) : { name: '', description: '', trainingDays: [], workouts: [{ key: key(), name: 'Workout A', exercises: [] }] },
   );
   // LP-178: what was loaded, to tell whether anything would be lost by leaving.
   const [loaded] = useState(() => JSON.stringify(toInput(draft, unit)));
@@ -482,6 +497,38 @@ export function PlanEditor({
               onChange={(event) => update((d) => ({ ...d, description: event.target.value }))}
             />
           </label>
+          {/* LP-480: optional training days; the workouts keep rotating in order on them. */}
+          <fieldset>
+            <legend className="label">Training days (optional)</legend>
+            <div className="flex gap-1.5">
+              {WEEKDAYS.map(({ day, short, name }) => {
+                const on = draft.trainingDays.includes(day);
+                return (
+                  <button
+                    key={day}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={name}
+                    title={name}
+                    className={clsx(
+                      'flex h-10 flex-1 items-center justify-center rounded-xl border text-sm font-semibold transition active:scale-95',
+                      on ? 'border-accent-solid bg-accent-solid text-on-accent' : 'border-border bg-surface text-ink-muted hover:text-ink',
+                    )}
+                    onClick={() =>
+                      update((d) => ({ ...d, trainingDays: on ? d.trainingDays.filter((each) => each !== day) : [...d.trainingDays, day] }))
+                    }
+                  >
+                    {short}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-1.5 text-xs text-ink-faint">
+              {draft.trainingDays.length
+                ? 'The workouts go in order on these days. Miss one and it waits for the next training day.'
+                : 'No set days: the next workout is ready whenever you go.'}
+            </p>
+          </fieldset>
           {actions('top')}
         </div>
       </Panel>

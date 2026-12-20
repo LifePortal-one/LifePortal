@@ -816,26 +816,28 @@ export function mergeExternalWorkouts<
   return { attached, standalone };
 }
 
-/** LP-476: the usual gap between workouts is looked for in this many of the latest. */
-const RHYTHM_WORKOUTS = 9;
-/** A gap longer than this is a break, not the rhythm. */
-const RHYTHM_MAX_GAP = 14;
-
 /**
- * LP-476: the day the next workout is likely, from the person's own rhythm: the last day trained
- * plus the usual gap (the median between the latest days trained, breaks left out), 1 to 7 days.
- * Plans have no schedule, so this is an estimate. Undefined when nothing was trained yet; with one
- * day trained, two days after it.
+ * LP-476, LP-480: the day from which the plan's next workout is shown in place of the record (Home's
+ * card, the small widget): shown when `today >= due`. With no training days, the day after the last
+ * workout (or today, before any): the record only on the day it was set. With training days (ISO
+ * weekdays, 1 Monday … 7 Sunday), the first of them after the last workout and not before today, so
+ * a training day not yet trained shows it, a day off does not, and a missed day carries over to the
+ * next training day (the workouts rotate, nothing is skipped).
  */
-export function nextWorkoutDue(workoutDays: readonly string[], today: string): string | undefined {
-  const days = [...new Set(workoutDays.filter((day) => day <= today))].sort().slice(-RHYTHM_WORKOUTS);
-  const last = days[days.length - 1];
-  if (!last) return undefined;
-  const gaps = days
-    .slice(1)
-    .map((day, index) => diffDays(days[index], day))
-    .filter((gap) => gap <= RHYTHM_MAX_GAP)
-    .sort((a, b) => a - b);
-  const usual = gaps.length ? gaps[Math.floor((gaps.length - 1) / 2)] : 2;
-  return addDays(last, Math.min(7, Math.max(1, usual)));
+export function nextWorkoutDue(workoutDays: readonly string[], today: string, trainingDays?: readonly number[]): string {
+  const last = workoutDays.filter((day) => day <= today).sort().pop();
+  const after = last ? addDays(last, 1) : today;
+  const days = (trainingDays ?? []).filter((day) => day >= 1 && day <= 7);
+  if (!days.length) return after;
+  const from = after > today ? after : today;
+  for (let ahead = 0; ahead < 7; ahead += 1) {
+    const day = addDays(from, ahead);
+    if (days.includes(isoWeekday(day))) return day;
+  }
+  return from;
+}
+
+/** 1 Monday … 7 Sunday. */
+function isoWeekday(day: string): number {
+  return ((weekdayOf(day) + 6) % 7) + 1;
 }
