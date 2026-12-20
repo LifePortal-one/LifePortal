@@ -474,8 +474,9 @@ change.
 
 `.github/workflows/native.yml` builds the bundle into `www` first, and runs when `apps/mobile/**`,
 the bundle script or `next.config.js` changes, or by hand (Actions → native →
-Run workflow): Android `assembleDebug` on Linux, uploading `LifePortal-android-debug` (an APK that
-installs on any Android phone with "install unknown apps" allowed), and an unsigned iOS simulator
+Run workflow): Android `assembleDebug` and an unsigned `assembleRelease` on Linux, keeping neither
+(LP-489: the account has 500 MB of artifact storage in all; a test APK is built by hand with
+`./gradlew assembleDebug` when one is wanted), and an unsigned iOS simulator
 build on macOS (to catch a broken project; macOS minutes cost ten times Linux ones). The Android
 `versionCode` is `LP_BUILD_NUMBER` (the run number); `versionName` is `LP_APP_VERSION`.
 
@@ -495,10 +496,10 @@ and stored it as repository secrets: `ANDROID_UPLOAD_KEYSTORE` (the file, base64
 **A store release** is the `android-release` job, started by hand (Actions → native → Run
 workflow, optionally with a version like `1.2.0`; empty takes the last `android-v*` tag and adds 1
 to its last number) or by pushing a tag `android-v<x.y.z>`. It builds `bundleRelease` signed with
-that key, keeps it as the artifact `LifePortal-android-<version>-build-<n>` (the build number is
+that key, keeps it 7 days as the artifact `LifePortal-android-<version>-build-<n>` (the build number is
 the run number), and, when run by hand, tags the commit `android-v<version>`. A tag made with the
 workflow's own token starts no run, so this cannot loop; a version whose tag exists is refused. The
-check builds (debug APK, iOS simulator) run only on pushes to `main` that change the native project.
+check builds (Android, iOS simulator) run only on pushes to `main` that change the native project.
 
 The job also puts the bundle on **Internal testing** (`apps/mobile/scripts/play-upload.mjs`, our
 own script against the Play Developer API). It signs in with **no key**: the Google Cloud project

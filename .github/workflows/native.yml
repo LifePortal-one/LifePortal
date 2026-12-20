@@ -1,7 +1,7 @@
 # LP-70 / LP-145: builds the native apps (apps/mobile, Capacitor) so a broken native project is
 # caught without a Mac at hand. Each carries the web app's bundle as of that commit (LP-130; later
-# changes reach installed apps as live updates). Android gives a debug APK as an artifact,
-# installable on a phone straight away; iOS builds for the simulator, unsigned. Store releases
+# changes reach installed apps as live updates). Android builds a debug and an unsigned release APK
+# and keeps neither (LP-489); iOS builds for the simulator, unsigned. Store releases
 # (LP-145): Android to Google Play internal testing, iOS to TestFlight. macOS minutes cost ten times
 # Linux ones, so the check builds run only when the native project changes; running the workflow by
 # hand is a store release (both platforms, or the one chosen).
@@ -61,15 +61,10 @@ jobs:
       - run: npx cap sync android
         working-directory: apps/mobile
       # LP-316: the release too (unsigned here), so an R8 failure shows before a store release.
+      # LP-489: nothing is kept: the account has 500 MB of artifact storage in all, and a test app
+      # for a phone is built by hand when one is wanted.
       - run: ./gradlew assembleDebug assembleRelease --no-daemon
         working-directory: apps/mobile/android
-      # LP-482: the account has 500 MB of artifact storage; a full one must not fail a good build.
-      - uses: actions/upload-artifact@v4
-        continue-on-error: true
-        with:
-          name: LifePortal-android-debug
-          path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 3
 
   # LP-145: a store release. Run by hand (Actions → native → Run workflow, optionally with a
   # version) or by pushing a tag android-v<x.y.z>: the signed bundle for Google Play, then the
@@ -145,7 +140,8 @@ jobs:
         with:
           name: LifePortal-android-${{ env.LP_APP_VERSION }}-build-${{ github.run_number }}
           path: apps/mobile/android/app/build/outputs/bundle/release/app-release.aab
-          retention-days: 30
+          # LP-489: a spare copy (it also goes to Google Play); the account has 500 MB in all.
+          retention-days: 7
       # Straight onto Internal testing. GitHub signs in to Google with no stored key (Workload
       # Identity Federation: Google trusts this repository's runs on main and android-v tags to act
       # as the play-publisher service account, for this run only). Without the two variables the
