@@ -470,10 +470,13 @@ card as `[new food card: …; added as own:<id>]`.
 ### A card that was promised (LP-104)
 
 An answer that tells the person about a card (`claimsCard()`: "card", "tap Log/Add", not "no
-card") when this turn made none is sent back once, in the same message, with a note from the
-app: call the tool now, or say no card was made; "OK" when it only meant earlier cards. If a card
-is made the first answer is kept; if not, the second (with "No card was made this time" when it
-still claims one). Both calls count as the message's tokens. Each turn logs the tool names it
+card", and LP-486: not in a question, since "Want me to make a card?" is an offer) when this turn
+made none is sent back once, in the same message, with a note from the app: call the tool now, or
+say no card was made; "OK" when it only meant earlier cards or only offered one. The first answer
+is always kept (`afterRepair()`): when no card came of it and the second said more than OK, the
+second is added under it (with "No card was made this time" when it still claims one). Before
+LP-486 the second replaced it, and an offer once left the person with only "No card was made yet",
+the suggestions they asked for gone. Both calls count as the message's tokens. Each turn logs the tool names it
 used and how many cards it made: never an input, a result or the person.
 
 ### A meal photo brought into the chat (LP-102)

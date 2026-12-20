@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-20: The coach's answer no longer goes missing
+
+- When the coach offered to make a card ("want me to swap it?"), the app sometimes showed only its
+  "no card was made yet" note and dropped the answer itself. The answer now always stays (LP-486).
+
 ## 2026-12-20: Editing a text or photo post
 
 - Editing a post with no food or training no longer says its food facts stay as posted (LP-485).
