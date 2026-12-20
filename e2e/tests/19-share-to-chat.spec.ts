@@ -55,6 +55,8 @@ test('a plan sent from the Share sheet arrives whole in the chat', async ({ page
   await signIn(page, ana);
   await page.goto(sentPost);
   await expect(page.getByText('You sent this privately in a message.', { exact: false })).toBeVisible();
+  // LP-483: nor an audience to change.
+  await expect(page.getByLabel('Change post audience')).toHaveCount(0);
   await page.getByRole('button', { name: 'Send again' }).click();
   const postSheet = page.getByRole('dialog', { name: /^Share/ });
   const whatsapp = postSheet.getByRole('button', { name: 'WhatsApp' });

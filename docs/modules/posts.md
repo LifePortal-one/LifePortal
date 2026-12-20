@@ -316,7 +316,9 @@ Only the people it was sent to can open it." / "You sent this privately…"), th
 place of the like, comment and share bar only Save foods for a reader and **Send again** (the share
 sheet, no repost) for the author. The server agrees: `setLike`, `add` (comments) and
 `setCommentLike` answer 400 `MESSAGE_POST` for a post with a `linkKey` (taking a like back still
-works); a repost was already refused for any private post. Replies belong in the chat.
+works); a repost was already refused for any private post. Replies belong in the chat. Nor has it an
+audience to change (LP-483): the header shows the audience as a plain icon to its author too, and
+Edit leaves the audience out (it stays private, with its key).
 
 ## Sharing outside the app (017)
 

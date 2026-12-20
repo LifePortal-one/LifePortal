@@ -17,6 +17,7 @@ User-visible changes. Newest first.
 - A food, meal or plan you send someone in a chat now opens as what it is, something sent to them
   privately: it says so at the top, and has no like, comment or share buttons, so nobody takes it
   for a public post. The sender can send it again (LP-478).
+- Something you sent in a message no longer offers to change who can see it (LP-483).
 
 ## 2026-12-20: Shop links that used to say "could not be read"
 

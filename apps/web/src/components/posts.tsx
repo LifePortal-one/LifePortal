@@ -658,10 +658,11 @@ export function PostCard({
                 </span>
               </>
             )}
+            {/* LP-483: something sent in a message has no audience to change: a plain icon. */}
             <PostAudienceControl
               id={post.id}
               audience={post.audience}
-              isOwner={post.isOwner}
+              isOwner={post.isOwner && !post.linkOnly}
               linkOnly={post.linkOnly}
             />
           </div>
@@ -959,16 +960,19 @@ function EditPost({ post, onClose }: { post: FoodPost; onClose: () => void }) {
           onChange={(e) => setCaption(e.target.value)}
         />
       </Field>
-      <Field label="Post audience">
-        <Select
-          value={audience}
-          onChange={(e) => setAudience(e.target.value as Audience)}
-        >
-          <option value="private">Only me</option>
-          <option value="friends">Friends</option>
-          <option value="public">Everyone in {APP_NAME}</option>
-        </Select>
-      </Field>
+      {/* LP-483: sent in a message, it keeps going only to whom it was sent (private, with its key). */}
+      {!post.linkOnly && (
+        <Field label="Post audience">
+          <Select
+            value={audience}
+            onChange={(e) => setAudience(e.target.value as Audience)}
+          >
+            <option value="private">Only me</option>
+            <option value="friends">Friends</option>
+            <option value="public">Everyone in {APP_NAME}</option>
+          </Select>
+        </Field>
+      )}
       {post.training && (
         <label className="flex min-h-11 cursor-pointer items-center gap-3">
           <span className="min-w-0 flex-1">
