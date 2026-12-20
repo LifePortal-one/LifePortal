@@ -63,11 +63,13 @@ jobs:
       # LP-316: the release too (unsigned here), so an R8 failure shows before a store release.
       - run: ./gradlew assembleDebug assembleRelease --no-daemon
         working-directory: apps/mobile/android
+      # LP-482: the account has 500 MB of artifact storage; a full one must not fail a good build.
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: LifePortal-android-debug
           path: apps/mobile/android/app/build/outputs/apk/debug/app-debug.apk
-          retention-days: 14
+          retention-days: 3
 
   # LP-145: a store release. Run by hand (Actions → native → Run workflow, optionally with a
   # version) or by pushing a tag android-v<x.y.z>: the signed bundle for Google Play, then the
