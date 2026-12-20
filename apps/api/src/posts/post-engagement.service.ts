@@ -314,6 +314,7 @@ export class PostEngagementService implements OnModuleInit {
 
   async setLike(userId: string, postId: string, liked: boolean) {
     const post = await this.posts.assertReadable(userId, postId);
+    if (liked) refuseOnMessagePost(post);
     if (liked) {
       try {
         const result = await this.likes.updateOne(
@@ -457,6 +458,7 @@ export class PostEngagementService implements OnModuleInit {
   }
   async add(userId: string, postId: string, text: string, requestId: string, id?: string, parentId?: string, options: { byHand?: boolean } = {}) {
     const post = await this.posts.assertReadable(userId, postId);
+    refuseOnMessagePost(post);
     const isOwner = post.ownerId === userId;
     // A reply answers a comment on this post that is still there. Answering a reply lands under
     // the same top-level comment: one level, never a tree.
@@ -549,6 +551,7 @@ export class PostEngagementService implements OnModuleInit {
    */
   async setCommentLike(userId: string, postId: string, commentId: string, liked: boolean): Promise<{ likeCount: number; liked: boolean }> {
     const post = await this.posts.assertReadable(userId, postId);
+    if (liked) refuseOnMessagePost(post);
     const gone = () => new NotFoundException({ code: 'COMMENT_GONE', message: 'That comment is no longer there.' });
     const comment = isValidObjectId(commentId) ? await this.comments.findOne({ _id: commentId, postId, deleted: false }).lean() : null;
     if (!comment) {
@@ -624,4 +627,12 @@ export class PostEngagementService implements OnModuleInit {
       if (parent) void this.notifications.retract({ type: 'commentReply', recipientId: parent.userId, actorId: row.userId, targetId: postId, commentId });
     }
   }
+}
+
+/**
+ * LP-478: a link-only post is what someone sent in a message, shown as that: it takes no likes or
+ * comments (a repost is already refused, being private). Taking one back still works.
+ */
+function refuseOnMessagePost(post: { linkOnly: boolean }): void {
+  if (post.linkOnly) throw new BadRequestException({ code: 'MESSAGE_POST', message: 'This was sent in a message: reply in the chat instead.' });
 }

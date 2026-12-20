@@ -309,6 +309,15 @@ reuses it for everyone after; **Post** opens the new post page for the wall inst
 post does not open a share sheet afterwards. The composer no longer has the "Post on my wall /
 Just send it" choice.
 
+**Shown as what was sent, not as a post** (LP-478, owner 2026-12-20). Opened, a link-only post
+looked public (like, comment, share), so it now opens as an attachment from a message
+(`components/message-post.tsx`): a lock line on top ("Ana sent you this privately in a message.
+Only the people it was sent to can open it." / "You sent this privately…"), the content, and in
+place of the like, comment and share bar only Save foods for a reader and **Send again** (the share
+sheet, no repost) for the author. The server agrees: `setLike`, `add` (comments) and
+`setCommentLike` answer 400 `MESSAGE_POST` for a post with a `linkKey` (taking a like back still
+works); a repost was already refused for any private post. Replies belong in the chat.
+
 ## Sharing outside the app (017)
 
 **Story image.** `apps/web/src/lib/share-image.ts` draws a 1080×1920 PNG in the browser: brand, a card with the first photo, author, title, and the macro rings with grams and shares. Nothing is uploaded or stored. The sheet renders it as soon as it opens, so `navigator.share({files})` runs inside the tap (iOS refuses a share started after an `await` that outlived the gesture); where files cannot be shared it downloads. The photo is loaded with `fetch(url, {mode: 'cors', cache: 'no-store'})` and `createImageBitmap`, **not** an `<img>`: the post already showed that URL without CORS, and the browser's cached copy taints the canvas. A tainted canvas is redrawn without the photo.

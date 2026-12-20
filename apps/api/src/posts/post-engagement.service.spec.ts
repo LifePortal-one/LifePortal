@@ -38,7 +38,7 @@ function fixture() {
     exists: jest.fn(async (..._args: unknown[]): Promise<unknown> => null),
   };
   const posts = {
-    assertReadable: jest.fn(async () => ({ id: 'post', ownerId: 'owner', title: 'Lunch' })),
+    assertReadable: jest.fn(async () => ({ id: 'post', ownerId: 'owner', title: 'Lunch', linkOnly: false })),
     repostsOf: jest.fn(() => ({ coll: 'food_posts', match: {} })),
   };
   const social = {
@@ -96,6 +96,17 @@ it('checks current post access before every engagement read or write', async () 
   expect(f.likes.aggregate).not.toHaveBeenCalled();
   expect(f.likes.updateOne).not.toHaveBeenCalled();
   expect(f.comments.updateOne).not.toHaveBeenCalled();
+});
+it('LP-478: a post sent in a message takes no like or comment, and a like can still be taken back', async () => {
+  const f = fixture();
+  f.posts.assertReadable.mockResolvedValue({ id: 'post', ownerId: 'owner', title: 'Lunch', linkOnly: true });
+  await expect(f.service.setLike('reader', 'post', true)).rejects.toMatchObject({ response: { code: 'MESSAGE_POST' } });
+  await expect(f.service.add('reader', 'post', 'Hello', 'request')).rejects.toMatchObject({ response: { code: 'MESSAGE_POST' } });
+  await expect(f.service.setCommentLike('reader', 'post', 'a'.repeat(24), true)).rejects.toMatchObject({ response: { code: 'MESSAGE_POST' } });
+  expect(f.likes.updateOne).not.toHaveBeenCalled();
+  expect(f.comments.updateOne).not.toHaveBeenCalled();
+  await f.service.setLike('reader', 'post', false);
+  expect(f.likes.deleteOne).toHaveBeenCalled();
 });
 it('uses idempotent likes and enforces uniqueness in the database', async () => {
   const f = fixture();

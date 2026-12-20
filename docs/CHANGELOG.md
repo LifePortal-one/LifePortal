@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-20: Something sent in a message opens as a message
+
+- A food, meal or plan you send someone in a chat now opens as what it is, something sent to them
+  privately: it says so at the top, and has no like, comment or share buttons, so nobody takes it
+  for a public post. The sender can send it again (LP-478).
+
 ## 2026-12-19: The Training widget says what's next on the day
 
 - The small Training widget on iPhone keeps showing your latest record after a workout, and on the

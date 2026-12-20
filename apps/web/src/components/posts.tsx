@@ -45,6 +45,7 @@ import {
   PostOptions,
   PostRelativeTime,
 } from './post-header-controls';
+import { SentInMessageFooter, SentInMessageNote } from './message-post';
 import { PostEngagement } from './post-engagement';
 import { bringEngagement } from '../lib/engagement';
 import { PostMediaCarousel } from './post-media';
@@ -595,6 +596,8 @@ export function PostCard({
   // words and the comments on the right (global.css, "post-detail-split").
   const split = detail && !hasFood && post.media.length > 0;
   const PreviewIcon = presentation.icon;
+  // LP-478: sent in a message (a link-only post): shown as that, with no like, comment or share.
+  const sentInMessage = !!post.linkOnly && !embedded;
   return (
     <PostMetricsContext.Provider value={recordMetric}>
     <article
@@ -605,6 +608,7 @@ export function PostCard({
           : `portal-post card overflow-hidden p-4 sm:p-5 ${detail ? `rounded-none border-0 bg-transparent sm:rounded-2xl sm:border sm:bg-surface-raised ${split ? 'post-detail-split' : 'desk:mx-auto desk:max-w-2xl'}` : 'rounded-none border-0 sm:rounded-2xl sm:border'}`
       }
     >
+      {sentInMessage && <SentInMessageNote post={post} />}
       {post.pinned && onProfile && (
         <p className="-mt-1 mb-3 flex items-center gap-1.5 text-xs font-medium text-ink-muted">
           <Pin size={14} aria-hidden="true" />
@@ -883,6 +887,8 @@ export function PostCard({
             Open post →
           </Link>
         </div>
+      ) : sentInMessage ? (
+        <SentInMessageFooter post={post} openShare={openShare} onSaveFoods={hasFood && post.itemCount > 0 && !post.isOwner ? () => setImporting(true) : undefined} />
       ) : (
         <PostEngagement
           commentsOpen={detail && isDesktop()}

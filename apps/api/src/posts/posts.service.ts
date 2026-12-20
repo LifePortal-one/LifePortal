@@ -523,9 +523,10 @@ export class PostsService {
    * LP-156: refuses exactly as opening the post would, without building it. Answers what a like,
    * a comment or a list of likers needs to know about the post (LP-373).
    */
-  async assertReadable(viewerId: string, id: string): Promise<{ id: string; ownerId: string; title: string }> {
+  /** `linkOnly` (LP-478): sent in a message, so it takes no likes or comments. */
+  async assertReadable(viewerId: string, id: string): Promise<{ id: string; ownerId: string; title: string; linkOnly: boolean }> {
     const { row } = await this.read(viewerId, id);
-    return { id: String(row._id), ownerId: row.userId, title: row.title || row.publication?.label || '' };
+    return { id: String(row._id), ownerId: row.userId, title: row.title || row.publication?.label || '', linkOnly: !!row.linkKey };
   }
   private async read(viewerId: string, id: string) {
     await this.requireEnabled(viewerId);
