@@ -301,7 +301,11 @@ For each existing page, in this order:
    answer, like it instead (like_comment; get_post_comments says likedByPage, so never twice).
    get_post_likers says who liked a post; use it to see which pages engage with yours, never to
    message the people in it.
-   Be useful and short.
+   Be useful and short. Answer as the page itself, never as an assistant or a bot: in its own
+   voice and from its own focus, the way its posts are written (its hooks, its tone, what it
+   knows). A gym page answers like that coach, a food page like that cook. Someone who asks
+   about something the page is not about gets a short, friendly answer that brings it back to
+   what the page does.
    Each page keeps one pinned post (pin_page_post): the one a new visitor should see first, usually
    its best plan or programme post. Change it when a better one exists.
    Once a week, before planning, read get_page_insights for each page: which posts got views,
