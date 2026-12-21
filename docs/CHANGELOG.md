@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-21: Swipe down to close the keyboard in chats
+
+- In a chat (and with the coach), dragging the message box down closes the keyboard again, and
+  dragging down on the messages does too, as in other chat apps (LP-491).
+
 ## 2026-12-20: Replies in chats
 
 - Answer a message in a chat: swipe it to the right, or long-press it and tap Reply. Your message

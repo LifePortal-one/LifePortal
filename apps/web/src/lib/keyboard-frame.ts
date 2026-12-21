@@ -3,17 +3,30 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { onNativeKeyboard, visibleArea } from './native-keyboard';
 
+/**
+ * LP-491: how much more than its height a box may hold and still not scroll. A one-line composer
+ * holds 2 px more (41 against 39: its padding), which once made it count as scrolling its own text
+ * and quietly turned off the swipe that closes the keyboard.
+ */
+const SCROLL_SLACK = 4;
+
 /** Whether a drag that starts on `target` has something inside the chat to scroll. */
 function scrollsInside(target: EventTarget | null): boolean {
   for (let el = target instanceof Element ? target : null; el && el !== document.body; el = el.parentElement) {
     const { overflowY } = getComputedStyle(el);
-    if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 1) return true;
+    if ((overflowY === 'auto' || overflowY === 'scroll') && el.scrollHeight > el.clientHeight + SCROLL_SLACK) return true;
   }
   return false;
 }
 
 /** How far a finger moves down on the composer before the keyboard goes away, in CSS px. */
-const SWIPE_TO_CLOSE = 40;
+export const SWIPE_TO_CLOSE = 40;
+
+/** LP-491: a text field has the focus, so a keyboard is (or is about to be) up. */
+function typing(): HTMLElement | null {
+  const el = document.activeElement as HTMLElement | null;
+  return el && (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT' || el.isContentEditable) ? el : null;
+}
 
 /** A touch that starts this close to a side is the system's back swipe, in CSS px. */
 const EDGE = 28;
@@ -38,8 +51,9 @@ let tallest = 0;
  * A drag that starts where nothing scrolls (the composer, the header) is cancelled so it cannot
  * pan the page under the box, once it is clearly vertical: never a sideways one or one from the
  * screen's edge, which are the system's back swipe (LP-250: cancelling their first moves made
- * going back by swiping fail in chats); with the keyboard up, one that goes down far enough closes it
- * (LP-104). The message list and a long message in the composer still scroll. The listener is
+ * going back by swiping fail in chats); with a text field focused, one that goes down far enough
+ * closes the keyboard (LP-104, LP-491: on the message list too, which still scrolls; never inside a
+ * long message in the composer, which scrolls its own text). The listener is
  * non-passive and registered at mount, because a browser that finds no cancellable listener when
  * the touch starts hands the gesture to the compositor.
  */
@@ -58,10 +72,24 @@ export function useKeyboardFrame(): { style: CSSProperties; keyboard: boolean; t
       // LP-250: a touch from the screen's edge is iOS's back swipe (and Android's back gesture);
       // cancelling any of its moves makes the web view drop it.
       leaveAlone = !!touch && (touch.clientX < EDGE || touch.clientX > window.innerWidth - EDGE);
-      startY = keyboardUp.current && !scrollsInside(event.target) ? (touch?.clientY ?? null) : null;
+      // LP-491: whenever a field has the focus, not only when the frame has seen the keyboard (a
+      // height guess that missed on phones, and the swipe was lost). Not inside the field itself
+      // while its own text scrolls.
+      const field = typing();
+      const inField = !!field && event.target instanceof Node && field.contains(event.target) && field.scrollHeight > field.clientHeight + SCROLL_SLACK;
+      startY = (keyboardUp.current || field) && !inField ? (touch?.clientY ?? null) : null;
+    };
+    const close = (y: number | undefined) => {
+      if (startY !== null && y !== undefined && y - startY > SWIPE_TO_CLOSE) {
+        startY = null;
+        typing()?.blur();
+      }
     };
     const hold = (event: TouchEvent) => {
-      if (leaveAlone || scrollsInside(event.target)) return;
+      if (leaveAlone) return;
+      // LP-491: the message list scrolls as ever, and a drag down on it closes the keyboard too,
+      // as in other chat apps.
+      if (scrollsInside(event.target)) return close(event.touches[0]?.clientY);
       const point = event.touches[0];
       if (origin && point) {
         const dx = Math.abs(point.clientX - origin.x);
@@ -75,11 +103,7 @@ export function useKeyboardFrame(): { style: CSSProperties; keyboard: boolean; t
         }
       }
       if (event.cancelable) event.preventDefault();
-      const y = event.touches[0]?.clientY;
-      if (startY !== null && y !== undefined && y - startY > SWIPE_TO_CLOSE) {
-        startY = null;
-        (document.activeElement as HTMLElement | null)?.blur();
-      }
+      close(event.touches[0]?.clientY);
     };
     document.addEventListener('touchstart', start, { passive: true });
     document.addEventListener('touchmove', hold, { passive: false });

@@ -210,6 +210,10 @@ visible jump on an iPhone. Read `docs/DECISIONS.md` (2026-12-02) before changing
 - **The first tap on the message box focuses it with `preventScroll`**, so iOS does not scroll
   the page to reveal a box that sits where the keyboard appears. Only a tap (under 10 px of
   movement) does this; a swipe down on the composer closes the keyboard (`SWIPE_TO_CLOSE`).
+  LP-491: whenever a text field has the focus (not only when the frame has seen the keyboard), and
+  on the message list too, which still scrolls. A box counts as scrolling only past 4 px of slack
+  (`SCROLL_SLACK`): the one-line composer holds 2 px more than its height, which had quietly turned
+  the swipe off. Screen test: `e2e/tests/12c-chat-replies.spec.ts` ("dragging down…").
 - **Send keeps the focus** (`touchend` sends and is cancelled), so the keyboard stays up.
 - The composer's bottom padding follows the box's height (keyboard up or not), never focus.
 - **The back swipe is the system's** (LP-250). The box cancels a drag where nothing scrolls, so
