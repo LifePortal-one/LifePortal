@@ -1003,7 +1003,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
                   ))}
                 </ul>
                 <p className="mt-1 text-xs text-ink-muted">
-                  {attachments.length > 1 ? `Go with your next message; count as ${attachments.length} of your photos.` : 'Goes with your next message; counts as one of your photos.'}
+                  {attachments.length > 1 ? `They go with your next message and count as ${attachments.length} of your photos.` : 'It goes with your next message and counts as one of your photos.'}
                 </p>
               </div>
             )}
