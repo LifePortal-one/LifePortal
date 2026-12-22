@@ -175,7 +175,9 @@ jobs:
 
   ios:
     if: github.event_name == 'push' && github.ref_type == 'branch'
-    runs-on: macos-latest
+    # LP-493: Xcode 27 (the iOS 27 SDK Apple requires from April 2027) is on its own image;
+    # macos-latest stops at Xcode 26.6.
+    runs-on: xcode-27
     timeout-minutes: 40
     env:
       NX_NO_CLOUD: 'true'
@@ -206,7 +208,9 @@ jobs:
   # APP_STORE_CONNECT_PRIVATE_KEY (docs/modules/native.md).
   ios-release:
     if: (github.event_name == 'workflow_dispatch' && inputs.platform != 'android') || startsWith(github.ref, 'refs/tags/ios-v')
-    runs-on: macos-latest
+    # LP-493: Xcode 27 (the iOS 27 SDK Apple requires from April 2027) is on its own image;
+    # macos-latest stops at Xcode 26.6.
+    runs-on: xcode-27
     timeout-minutes: 60
     permissions:
       # To push the release tag.
