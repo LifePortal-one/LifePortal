@@ -31,3 +31,14 @@ export function isLight(hexColour: string): boolean {
   });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179;
 }
+
+/**
+ * LP-497: hides the native app's status bar (a photo shown alone) or shows it again. Nothing in a
+ * browser. Never throws.
+ */
+export function setNativeStatusBarHidden(hidden: boolean): void {
+  if (!nativePlatform()) return;
+  void import('@capacitor/status-bar')
+    .then(({ StatusBar, Animation }) => (hidden ? StatusBar.hide({ animation: Animation.Fade }) : StatusBar.show({ animation: Animation.Fade })))
+    .catch(() => undefined);
+}

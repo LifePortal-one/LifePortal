@@ -65,6 +65,8 @@ test('a photo with a caption goes into a chat and shows in the bubble', async ({
   expect([Math.round(frame.width), Math.round(frame.height)]).toEqual([screen.width, screen.height]);
   await expect(viewer.getByRole('button', { name: 'Forward' })).toBeVisible();
   await expect(viewer.getByRole('textbox', { name: 'Reply to yourself' })).toBeVisible();
+  // LP-497: it grew out of the bubble's photo and has come to rest at its own size.
+  await expect.poll(() => viewer.locator('img').evaluate((el) => (el as HTMLElement).style.scale)).toBe('1');
   await snap(page, '10-message-photo-viewer');
   // LP-496: a tap shows the photo alone, another brings everything back.
   const photo = viewer.locator('img');

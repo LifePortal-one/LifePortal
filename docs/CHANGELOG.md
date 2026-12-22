@@ -9,6 +9,8 @@ User-visible changes. Newest first.
   there (LP-495).
 - Tap the photo to see it alone, tap again for the buttons; pinch to zoom in, and drag to look
   around (LP-496).
+- The photo grows out of the chat when you open it and shrinks back when you close it, grows smoothly
+  when shown alone, and in the app the status bar hides with the buttons (LP-497).
 
 ## 2026-12-21: Swipe down to close the keyboard in chats
 

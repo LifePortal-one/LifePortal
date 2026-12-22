@@ -184,6 +184,11 @@ portalled to `<body>`, its drag listener is non-passive and attached at mount, a
 chat's `useKeyboardFrame()` so the reply box rides the keyboard. LP-496: a tap shows the photo alone
 (no bar, dots or reply box) and another brings them back, at its whole size; two fingers zoom it up to
 4× and show it alone, one finger then moves it, and pinching back to its size puts it in the middle.
+LP-497: it opens by growing out of the photo tapped in the chat and closes by shrinking back into it
+(CSS `translate`/`scale` on the image, apart from the zoom's `transform`; 280 ms) while the background
+and the bars fade; between the two views the bars fade and the photo's area takes their room back
+(animated padding), so it grows and shrinks instead of jumping; shown alone, the native app's status
+bar hides too (`setNativeStatusBarHidden`, back when the bars return or the viewer closes).
 
 ## Forwarding and sending a scan (LP-85)
 
