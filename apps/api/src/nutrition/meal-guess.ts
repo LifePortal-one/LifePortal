@@ -237,6 +237,9 @@ function withCandidates(prompt: string, lines: string[]): string {
 
 const LABEL_BASIS = 'Read by AI from the label in your photo. Check it against the pack before saving.';
 
+/** LP-492: Claude 5.6's stop when structured output never matched the schema (not yet in the SDK's types). */
+const SCHEMA_FAILED = 'schema_enforcement_failed';
+
 /** The answer's shape, the same for both providers (strict JSON schema). */
 const ANSWER_SCHEMA = {
   type: 'object',
@@ -375,34 +378,43 @@ export class AnthropicGuesser implements MealGuesser {
     this.client ??= new (anthropicSdk())({ ...(this.config.anthropicApiKey ? { apiKey: this.config.anthropicApiKey } : {}), timeout: 60_000, maxRetries: 1 });
     const started = Date.now();
     try {
-      const response = await this.client.messages.create({
-        model: model.id,
-        max_tokens: 4000,
-        // Low effort: naming foods and estimating amounts gains little from long reasoning.
-        output_config: { effort: task.effort ?? 'low', format: { type: 'json_schema', schema: task.schema } },
-        system: task.system,
-        messages: [
-          {
-            role: 'user',
-            content: [
-              ...photos.map((data) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data } })),
-              { type: 'text', text: task.prompt },
-            ],
-          },
-        ],
-      });
-      const cacheRead = response.usage.cache_read_input_tokens ?? 0;
-      const cacheWrite = response.usage.cache_creation_input_tokens ?? 0;
-      const usage = {
-        inputTokens: response.usage.input_tokens + cacheRead + cacheWrite,
-        outputTokens: response.usage.output_tokens,
+      // LP-492: on the 5.6 models an answer that never matched the schema stops with
+      // `schema_enforcement_failed` (its JSON may be cut off): discarded and asked once more.
+      // What a discarded attempt cost still counts.
+      const spent = { inputTokens: 0, outputTokens: 0, costMicros: 0 };
+      for (let attempt = 0; ; attempt += 1) {
+        const response = await this.client.messages.create({
+          model: model.id,
+          // Thinking is always on with the 5.x models and counts here: room for it and a long list.
+          max_tokens: 8000,
+          // Low effort: naming foods and estimating amounts gains little from long reasoning.
+          output_config: { effort: task.effort ?? 'low', format: { type: 'json_schema', schema: task.schema } },
+          system: task.system,
+          messages: [
+            {
+              role: 'user',
+              content: [
+                ...photos.map((data) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data } })),
+                { type: 'text', text: task.prompt },
+              ],
+            },
+          ],
+        });
+        const cacheRead = response.usage.cache_read_input_tokens ?? 0;
+        const cacheWrite = response.usage.cache_creation_input_tokens ?? 0;
+        spent.inputTokens += response.usage.input_tokens + cacheRead + cacheWrite;
+        spent.outputTokens += response.usage.output_tokens;
         // LP-126: cached input priced as cached.
-        costMicros: aiCallCostMicros(model, { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens, cacheReadTokens: cacheRead, cacheWriteTokens: cacheWrite }),
-        ms: Date.now() - started,
-      };
-      if (response.stop_reason === 'refusal') return { json: null, refused: true, usage };
-      const text = response.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
-      return { json: parseJson(text), refused: false, usage };
+        spent.costMicros += aiCallCostMicros(model, { inputTokens: response.usage.input_tokens, outputTokens: response.usage.output_tokens, cacheReadTokens: cacheRead, cacheWriteTokens: cacheWrite });
+        const usage = { ...spent, ms: Date.now() - started };
+        if (response.stop_reason === 'refusal') return { json: null, refused: true, usage };
+        if ((response.stop_reason as string) === SCHEMA_FAILED) {
+          if (attempt < 1) continue;
+          return { json: null, refused: false, usage };
+        }
+        const text = response.content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('');
+        return { json: parseJson(text), refused: false, usage };
+      }
     } catch (error) {
       if (error instanceof anthropicSdk().RateLimitError) throw new Error('Anthropic is rate-limiting us. Try again in a minute.');
       if (error instanceof anthropicSdk().AuthenticationError) throw new Error('Anthropic refused the credentials. Check ANTHROPIC_API_KEY, or the federation rule and IDs, on Render.');

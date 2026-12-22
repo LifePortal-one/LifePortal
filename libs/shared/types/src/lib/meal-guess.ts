@@ -49,6 +49,10 @@ export const CACHE_PRICES_CHECKED_ON = '2026-12-02';
  */
 export const MEAL_GUESS_MODELS: readonly MealGuessModel[] = [
   { id: 'claude-haiku-5-5', provider: 'anthropic', label: 'Claude Haiku 5.5', inputPerMillion: 0.1, outputPerMillion: 0.5, unsureBelow: 0.5 },
+  // LP-492: the 5.6 models (same prices as 5.5) are the defaults; the 5.5 ones stay listed, so a
+  // setting or a comparison that names one still works.
+  { id: 'claude-sonnet-5-6', provider: 'anthropic', label: 'Claude Sonnet 5.6', inputPerMillion: 2, outputPerMillion: 10, unsureBelow: 0.5 },
+  { id: 'claude-opus-5-6', provider: 'anthropic', label: 'Claude Opus 5.6', inputPerMillion: 4, outputPerMillion: 20, unsureBelow: 0.5 },
   { id: 'claude-sonnet-5-5', provider: 'anthropic', label: 'Claude Sonnet 5.5', inputPerMillion: 2, outputPerMillion: 10, unsureBelow: 0.5 },
   { id: 'claude-opus-5-5', provider: 'anthropic', label: 'Claude Opus 5.5', inputPerMillion: 4, outputPerMillion: 20, unsureBelow: 0.5 },
   { id: 'gpt-6-luna', provider: 'openai', label: 'GPT-6 Luna', inputPerMillion: 0.1, outputPerMillion: 0.5, unsureBelow: 0.8 },

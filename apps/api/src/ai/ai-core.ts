@@ -193,7 +193,7 @@ const ASSISTANT_RESERVE_PLUS = 300;
 const ASSISTANT_RESERVE_BEFORE = 100;
 
 const PLUS: AiTierSettings = {
-  photoModel: 'claude-sonnet-5-5',
+  photoModel: 'claude-sonnet-5-6',
   photoFallbackModel: 'claude-haiku-5-5',
   chatModel: 'claude-haiku-5-5',
   chatFallbackModel: 'claude-haiku-5-5',
@@ -289,7 +289,27 @@ export const ASSISTANT_RESERVE_MIGRATION = 'lp336-assistant-reserve-300';
 /** Every one-time change to the stored settings. A save marks them all: none ever overrides a later save. */
 /** LP-336 follow-up: the trial's monthly amounts a quarter of Plus's, its daily stop half. */
 export const TRIAL_QUARTER_MIGRATION = 'lp336-trial-quarter';
-export const SETTINGS_MIGRATIONS = [PHOTO_LIMITS_MIGRATION, ASSISTANT_RESERVE_MIGRATION, TRIAL_QUARTER_MIGRATION];
+/** LP-492: saved model choices from Claude Sonnet 5.5 / Opus 5.5 to their 5.6 successors (same prices). */
+export const MODELS_56_MIGRATION = 'lp492-claude-5-6';
+export const SETTINGS_MIGRATIONS = [PHOTO_LIMITS_MIGRATION, ASSISTANT_RESERVE_MIGRATION, TRIAL_QUARTER_MIGRATION, MODELS_56_MIGRATION];
+
+/** LP-492: each model and the one that replaces it, for the stored settings. */
+export const MODEL_SUCCESSORS: Readonly<Record<string, string>> = {
+  'claude-sonnet-5-5': 'claude-sonnet-5-6',
+  'claude-opus-5-5': 'claude-opus-5-6',
+};
+
+/** LP-492: the stored model fields to move to a successor, as `$set` paths. Pure, for the test. */
+export function modelSuccessorUpdates(tiers: Partial<Record<string, Partial<Record<string, unknown>>>>): Record<string, string> {
+  const set: Record<string, string> = {};
+  for (const [tier, row] of Object.entries(tiers)) {
+    for (const key of ['photoModel', 'photoFallbackModel', 'chatModel', 'chatFallbackModel']) {
+      const now = row?.[key];
+      if (typeof now === 'string' && MODEL_SUCCESSORS[now]) set[`value.tiers.${tier}.${key}`] = MODEL_SUCCESSORS[now];
+    }
+  }
+  return set;
+}
 
 /** Plain-language differences between two settings, for the history. `null` reads as "no limit". */
 export function describeChange(before: AiSettings, after: AiSettings): string {
@@ -467,6 +487,28 @@ export class AiCoreService implements OnModuleInit {
     await this.migratePhotoLimits();
     await this.migrateAssistantReserve();
     await this.migrateTrialQuarter();
+    await this.migrateModels56();
+  }
+
+  /**
+   * LP-492, once: saved model choices on Claude Sonnet 5.5 or Opus 5.5 move to their 5.6 successors
+   * (same prices). Other choices stay; the row is marked so a later choice of a 5.5 model stands, and
+   * the history says what moved. Never throws.
+   */
+  private async migrateModels56(): Promise<void> {
+    try {
+      const row = await this.settingsRows.findOne({ key: 'main', migrations: { $ne: MODELS_56_MIGRATION } }).lean();
+      if (!row?.value?.tiers) return;
+      const set = modelSuccessorUpdates(row.value.tiers as never);
+      const done = await this.settingsRows.updateOne({ key: 'main', migrations: { $ne: MODELS_56_MIGRATION } }, { ...(Object.keys(set).length ? { $set: set } : {}), $addToSet: { migrations: MODELS_56_MIGRATION } });
+      if (!done.modifiedCount || !Object.keys(set).length) return;
+      this.cache = undefined;
+      const moved = Object.entries(set).map(([path, model]) => `${path.replace('value.tiers.', '')} → ${model}`).join(', ');
+      await this.log.create({ by: 'Update (LP-492)', summary: `Claude 5.6 models: ${moved}.`.slice(0, 2000) });
+      this.logger.log(`AI settings: moved to the Claude 5.6 models (LP-492): ${moved}.`);
+    } catch (error) {
+      this.logger.warn(`Could not move the AI settings to the 5.6 models: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   /**

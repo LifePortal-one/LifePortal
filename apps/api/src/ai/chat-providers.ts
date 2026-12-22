@@ -221,6 +221,7 @@ export class AnthropicChat implements ChatProvider {
     let container: string | undefined;
     const cited: { url?: string | null; title?: string | null }[] = [];
     const done = (text: string) => ({ text, usage, ...(searches ? { searches } : {}), ...(chatSources(cited) ? { sources: chatSources(cited) } : {}) });
+    let schemaRetried = false;
     try {
       for (let round = 0; ; round += 1) {
         const last = round >= CHAT_TOOL_ROUNDS;
@@ -253,6 +254,12 @@ export class AnthropicChat implements ChatProvider {
         usage.meteredTokens = meteredTokens(model, kinds);
         if (response.container?.id) container = response.container.id;
         if (response.stop_reason === 'refusal') return { text: '', usage, refused: true };
+        // LP-492: with a 5.6 model a strict tool call that never matched its schema stops here, half
+        // written: nothing of it runs and the same request goes again, once.
+        if ((response.stop_reason as string) === 'schema_enforcement_failed' && !schemaRetried) {
+          schemaRetried = true;
+          continue;
+        }
         for (const block of response.content) {
           if (block.type !== 'text') continue;
           for (const citation of block.citations ?? []) if (citation.type === 'web_search_result_location') cited.push(citation);

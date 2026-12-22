@@ -58,8 +58,9 @@ any other value alone (`migrateAssistantReserve()`); `lp336-trial-quarter` set t
 `photosHiddenPerDay` 50, each only where the stored value was still a previous default (150; 300 or
 100; 1,000,000; 100) or missing (`migrateTrialQuarter()`).
 
-Defaults (`defaultAiSettings()`): Plus = photos on Sonnet (or the model chosen in the old
-meal-guess switch, carried over once), fallback Haiku, chat Haiku; photos with no monthly or daily
+Defaults (`defaultAiSettings()`): Plus = photos on Sonnet (Claude Sonnet 5.6 since LP-492; or the
+model chosen in the old meal-guess switch, carried over once), fallback Haiku, chat Haiku (Claude
+Haiku 5.5, still the newest Haiku); photos with no monthly or daily
 limit (LP-336; was 150 a month and 30 a day), a hidden stop at 100 photos a day,
 30 follow-ups a day, 60 chat messages a day, 400 coach credits a month and an
 assistant reserve of 300 (LP-336; was 100), replies up to 700 tokens,
@@ -466,6 +467,19 @@ It makes an `AiFoodCard` (`kind: 'food'`, stored in the same `cards` array with 
 brand resolved by `BrandsService` as always; notes say "from a label" or "the AI's estimate"),
 then logs `log.amount` when there is one. A failure puts the card back. Later turns read the
 card as `[new food card: …; added as own:<id>]`.
+
+### The Claude 5.6 models (LP-492, owner 2026-12-22)
+
+Claude Sonnet 5.6 and Opus 5.6 replaced 5.5 at the same prices (`MEAL_GUESS_MODELS` lists both,
+so a setting or a comparison naming a 5.5 model still runs). `migrateModels56()` moved the saved
+settings once (`MODEL_SUCCESSORS`, `lp492-claude-5-6`, written in the history); a later choice of a
+5.5 model stands. What changed for the code: with structured output or a strict tool, an answer that
+never matched the schema now ends with `stop_reason: "schema_enforcement_failed"` (its JSON can be cut
+off). The photo call (`AnthropicGuesser.ask`) discards it and asks once more, counting both attempts'
+cost, then answers as an unreadable guess; the coach's loop runs none of its tool calls and resends
+the request once. Thinking is always on and counts toward `max_tokens`, so the photo call has 8,000.
+Effort is always sent (the 5.6 default is `medium`, ours `low`). The coach sends no thinking blocks
+back across turns (history is stored as text), so 5.6's stricter history check does not apply.
 
 ### A card that was promised (LP-104)
 

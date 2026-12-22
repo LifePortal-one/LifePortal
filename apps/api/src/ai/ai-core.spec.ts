@@ -1,4 +1,4 @@
-import { checkAiSettings, defaultAiSettings, describeChange } from './ai-core';
+import { checkAiSettings, defaultAiSettings, describeChange, modelSuccessorUpdates } from './ai-core';
 
 /** LP-336: Plus and the trial read meal photos with no monthly or daily limit; Free keeps its three. */
 describe('AI settings: photo allowances with no limit (LP-336)', () => {
@@ -74,5 +74,17 @@ describe('AI settings: photo allowances with no limit (LP-336)', () => {
     expect(summary).toContain('plus.photosPerMonth: no limit → 300');
     expect(summary).toContain('free.photosPerDay: 3 → no limit');
     expect(summary).toContain('photosPerHour: 10 → 12');
+  });
+});
+
+describe('LP-492: saved models move to their 5.6 successors', () => {
+  it('moves Sonnet 5.5 and Opus 5.5 in any field and tier, and leaves the rest', () => {
+    expect(
+      modelSuccessorUpdates({
+        plus: { photoModel: 'claude-sonnet-5-5', photoFallbackModel: 'claude-haiku-5-5', chatModel: 'claude-haiku-5-5', chatFallbackModel: 'claude-opus-5-5' },
+        free: { photoModel: 'gpt-6-luna', chatModel: 'claude-sonnet-5-6' },
+      }),
+    ).toEqual({ 'value.tiers.plus.photoModel': 'claude-sonnet-5-6', 'value.tiers.plus.chatFallbackModel': 'claude-opus-5-6' });
+    expect(defaultAiSettings().tiers.plus.photoModel).toBe('claude-sonnet-5-6');
   });
 });
