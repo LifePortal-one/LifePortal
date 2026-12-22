@@ -176,6 +176,10 @@ sent as recorded (transcoding waits for the video service, LP-41). Not sent to a
 checked by the photo check (a chat is private to two people). Inbox preview "Photo: caption",
 notification "sent you a photo".
 
+**Pasted** (LP-498, owner 2026-12-22): a picture pasted into the message box is attached like a
+picked one, in chats (where photos can be sent) and with the coach (one photo). `pastedImages()`
+leaves a paste that has both plain text and HTML as text: Word and Excel add a picture of the words.
+
 **Opened** (LP-495, owner 2026-12-22): a photo in a chat opens on the whole screen
 (`ChatPhotoViewer`), not in a dialog card: the theme's surface edge to edge, ✕ with who sent it and
 when, Forward, the message's other photos by swiping sideways (dots underneath), a swipe down to

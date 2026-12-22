@@ -983,7 +983,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
                 <ImagePlus size={20} />
               </button>
               <div className="min-w-0 flex-1">
-                <Composer key={composerDraft.key} onSend={(text) => send(text)} initial={composerDraft.text} placeholder="Ask the AI…" maxLength={AI_CHAT_MAX_LENGTH} disabled={!!pending} canSendEmpty={!!attachment} />
+                <Composer key={composerDraft.key} onSend={(text) => send(text)} initial={composerDraft.text} placeholder="Ask the AI…" maxLength={AI_CHAT_MAX_LENGTH} disabled={!!pending} canSendEmpty={!!attachment} onPasteImages={pending ? undefined : ([image]) => attachPhoto(image)} />
               </div>
             </div>
           </>

@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-22: Paste pictures into a chat
+
+- Copy a picture anywhere and paste it into a chat's message box: it is attached, ready to send. It
+  works with the coach too (LP-498).
+
 ## 2026-12-22: Photos in chats open full screen
 
 - A photo in a chat now opens on the whole screen, as in other chat apps: who sent it and when at

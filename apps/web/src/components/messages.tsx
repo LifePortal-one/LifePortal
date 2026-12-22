@@ -50,6 +50,7 @@ import { postTimeLabel } from '../lib/post-time';
 import { useSocialApi } from '../lib/social-hooks';
 import { actingPageId } from '../lib/identity';
 import { useAuth } from '../lib/auth-context';
+import { pastedImages } from '../lib/pasted-files';
 import { ChatPhotoViewer } from './chat-photo-viewer';
 import { MessageActions, REVEAL_PX, ReactionBadge, reactionPeople, useLongPress, useRevealTimes } from './message-actions';
 import { ByPersonMark, PageMark } from './identity-switcher';
@@ -1199,8 +1200,11 @@ export function Composer({
   canSendEmpty = false,
   onTyping,
   focusKey,
+  onPasteImages,
 }: {
   onSend: (text: string) => void;
+  /** LP-498: pictures pasted into the box, to attach; absent where none can be added now. */
+  onPasteImages?: (images: File[]) => void;
   /** LP-488: a new value takes the focus (a reply was chosen), so the keyboard comes up. */
   focusKey?: string | null;
   /** Called as the person types (live "typing…"; throttled by the caller). */
@@ -1279,6 +1283,12 @@ export function Composer({
           if (Math.abs(touch.clientX - start.x) > TAP_SLOP || Math.abs(touch.clientY - start.y) > TAP_SLOP) return;
           event.preventDefault();
           el.focus({ preventScroll: true });
+        }}
+        onPaste={(event) => {
+          const images = onPasteImages ? pastedImages(event.clipboardData) : [];
+          if (!images.length) return;
+          event.preventDefault();
+          onPasteImages?.(images);
         }}
         onKeyDown={(event) => {
           // Enter sends on a keyboard; Shift+Enter (and phones' return key) adds a line.
@@ -1374,6 +1384,7 @@ function AttachingComposer({ onSend, onTyping, focusKey }: { onSend: (text: stri
   // Uploads use the posts' feature switch: no button where photos cannot be sent.
   const canAttach = !!useApi<PortalState>('/portal').data?.access.postMedia;
   const pick = async (files: File[]) => {
+    if (media.length >= MAX_MESSAGE_MEDIA) return setProblem(`A message can have up to ${MAX_MESSAGE_MEDIA} photos and videos.`);
     setBusy(true);
     setProblem(null);
     const next: PreparedMedia[] = [];
@@ -1447,6 +1458,7 @@ function AttachingComposer({ onSend, onTyping, focusKey }: { onSend: (text: stri
             disabled={busy}
             focusKey={focusKey}
             onTyping={onTyping}
+            onPasteImages={canAttach && !busy ? (images) => void pick(images) : undefined}
             onSend={(text) => {
               onSend(text, media);
               setMedia([]);

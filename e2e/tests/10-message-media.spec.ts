@@ -43,6 +43,23 @@ test('a photo with a caption goes into a chat and shows in the bubble', async ({
 
   await signIn(page, ana);
   await page.goto(`/messages/${conversation}`);
+  // LP-498: a copied picture pasted into the box is attached; pasted words stay words.
+  const paste = (picture: boolean) =>
+    page.getByRole('textbox', { name: 'Message' }).evaluate(async (box, withPicture) => {
+      const data = new DataTransfer();
+      if (withPicture) {
+        const blob = await (await fetch('/meal-tests/banana-oatmeal.jpg')).blob();
+        data.items.add(new File([blob], 'image.jpg', { type: 'image/jpeg' }));
+      } else data.setData('text/plain', 'just words');
+      // `false`: the app took the paste.
+      return box.dispatchEvent(new ClipboardEvent('paste', { clipboardData: data, bubbles: true, cancelable: true }));
+    }, picture);
+  expect(await paste(false)).toBe(true);
+  await expect(page.getByRole('img', { name: 'Photo to send' })).toHaveCount(0);
+  expect(await paste(true)).toBe(false);
+  await expect(page.getByRole('img', { name: 'Photo to send' })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(page.getByRole('img', { name: 'Photo to send' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Add photos or a video' }).click();
   await page.locator('input[type="file"][accept="image/*,video/*"]').setInputFiles(join(__dirname, '../../apps/web/public/meal-tests/banana-oatmeal.jpg'));
   await expect(page.getByRole('img', { name: 'Photo to send' })).toBeVisible();
