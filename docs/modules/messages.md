@@ -176,6 +176,13 @@ sent as recorded (transcoding waits for the video service, LP-41). Not sent to a
 checked by the photo check (a chat is private to two people). Inbox preview "Photo: caption",
 notification "sent you a photo".
 
+**Opened** (LP-495, owner 2026-12-22): a photo in a chat opens on the whole screen
+(`ChatPhotoViewer`), not in a dialog card: the theme's surface edge to edge, ✕ with who sent it and
+when, Forward, the message's other photos by swiping sideways (dots underneath), a swipe down to
+close, and a reply box that answers that message (`replyToId`, quoted above the reply). It is
+portalled to `<body>`, its drag listener is non-passive and attached at mount, and it uses the
+chat's `useKeyboardFrame()` so the reply box rides the keyboard.
+
 ## Forwarding and sending a scan (LP-85)
 
 - `POST /messages/conversations/:id/messages/:messageId/forward { requestId, to }`: from a

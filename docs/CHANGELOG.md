@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-22: Photos in chats open full screen
+
+- A photo in a chat now opens on the whole screen, as in other chat apps: who sent it and when at
+  the top, Forward, swipe between its photos, swipe down to close, and a box to reply to it right
+  there (LP-495).
+
 ## 2026-12-21: Swipe down to close the keyboard in chats
 
 - In a chat (and with the coach), dragging the message box down closes the keyboard again, and

@@ -50,6 +50,7 @@ import { postTimeLabel } from '../lib/post-time';
 import { useSocialApi } from '../lib/social-hooks';
 import { actingPageId } from '../lib/identity';
 import { useAuth } from '../lib/auth-context';
+import { ChatPhotoViewer } from './chat-photo-viewer';
 import { MessageActions, REVEAL_PX, ReactionBadge, reactionPeople, useLongPress, useRevealTimes } from './message-actions';
 import { ByPersonMark, PageMark } from './identity-switcher';
 import { EmptyState, ErrorNote, Modal, Spinner } from './ui';
@@ -476,6 +477,8 @@ export function Conversation({ id }: { id: string }) {
   const myId = actingPageId() ?? user?.id;
   // LP-488: the message being answered, from its menu or by swiping it to the right.
   const [replying, setReplying] = useState<ChatMessage | null>(null);
+  // LP-495: a message's photos on the whole screen, from one of them.
+  const [viewing, setViewing] = useState<{ message: ChatMessage; index: number } | null>(null);
   const shownMessages = useRef(messages);
   shownMessages.current = messages;
   const replyTo = useCallback((messageId: string) => {
@@ -846,6 +849,7 @@ export function Conversation({ id }: { id: string }) {
               onActions={message.kind !== 'unsent' ? (rect) => setActions({ message, rect }) : undefined}
               replyable={canSend && message.kind !== 'unsent'}
               quoteName={(quote) => (quote.mine ? 'You' : quote.name ?? other.displayName)}
+              onOpenPhoto={(index) => setViewing({ message, index })}
               people={people}
               onRemoveReaction={() => react(message.id, null)}
               onDouble={canSend && message.kind !== 'unsent' ? () => react(message.id, message.myReaction === quickReaction ? null : quickReaction) : undefined}
@@ -955,6 +959,27 @@ export function Conversation({ id }: { id: string }) {
         onPick={(to) => api.post(`/messages/conversations/${id}/messages/${forwarding}/forward`, { requestId: crypto.randomUUID(), to })}
       />
 
+      {viewing && (
+        <ChatPhotoViewer
+          photos={(viewing.message.media ?? []).filter((item) => item.kind === 'image')}
+          start={viewing.index}
+          title={viewing.message.mine ? 'You' : viewing.message.sender?.displayName ?? other.displayName}
+          when={new Date(viewing.message.createdAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+          replyTo={viewing.message.mine ? 'yourself' : viewing.message.sender?.displayName ?? other.displayName}
+          onClose={() => setViewing(null)}
+          onForward={() => {
+            const id = viewing.message.id;
+            setViewing(null);
+            setForwarding(id);
+          }}
+          onReply={
+            canSend
+              ? (text) =>
+                  void send({ requestId: crypto.randomUUID(), body: { text }, replyToId: viewing.message.id, status: 'sending', createdAt: new Date().toISOString() })
+              : undefined
+          }
+        />
+      )}
       {actions && (
         <MessageActions
           message={actions.message}
@@ -1071,6 +1096,7 @@ function Bubble({
   onActions,
   replyable = false,
   quoteName,
+  onOpenPhoto,
   people,
   onRemoveReaction,
   onDouble,
@@ -1082,6 +1108,8 @@ function Bubble({
   replyable?: boolean;
   /** LP-488: who wrote the message this one answers, as the reader says it. */
   quoteName: (quote: ChatReplyQuote) => string;
+  /** LP-495: opens the full-screen viewer at one of its photos. */
+  onOpenPhoto?: (index: number) => void;
   people: (userId: string) => string;
   onRemoveReaction: () => void;
   onDouble?: () => void;
@@ -1107,7 +1135,7 @@ function Bubble({
         className={clsx('flex w-full touch-manipulation items-center gap-2', mine ? 'justify-end' : 'justify-start')}
         {...(onActions ? press : {})}
       >
-        <BubbleBody message={message} />
+        <BubbleBody message={message} onOpenPhoto={onOpenPhoto} />
         {shared && onForward && (
           <button
             type="button"
@@ -1134,12 +1162,12 @@ function Bubble({
 }
 
 /** What a message shows: its words, photo, shared post, or that it was unsent. */
-function BubbleBody({ message }: { message: ChatMessage }) {
+function BubbleBody({ message, onOpenPhoto }: { message: ChatMessage; onOpenPhoto?: (index: number) => void }) {
   const mine = message.mine;
   if (message.kind === 'unsent')
     return <span className="rounded-2xl border border-border px-3.5 py-2 text-sm italic text-ink-faint">Message unsent</span>;
   if (message.kind === 'post' && message.post) return <SharedPost post={message.post} mine={mine} />;
-  if (message.kind === 'media' && message.media) return <MediaBubble media={message.media} text={message.text} mine={mine} />;
+  if (message.kind === 'media' && message.media) return <MediaBubble media={message.media} text={message.text} mine={mine} onOpen={onOpenPhoto} />;
   return (
     <span
       className={clsx(
@@ -1288,9 +1316,9 @@ export function Composer({
  * LP-84: photos and short videos in a message, laid out like a post's (one large, or a grid of
  * up to four with "+n"), with the caption under them. A photo opens large; a video plays in place.
  */
-function MediaBubble({ media, text, mine }: { media: PostMedia[]; text?: string; mine: boolean }) {
-  const [open, setOpen] = useState<PostMedia | null>(null);
+function MediaBubble({ media, text, mine, onOpen }: { media: PostMedia[]; text?: string; mine: boolean; onOpen?: (index: number) => void }) {
   const shown = media.slice(0, 4);
+  const photos = media.filter((item) => item.kind === 'image');
   return (
     <div className={clsx('max-w-[78%] space-y-1', mine ? 'items-end' : 'items-start')}>
       <div className={clsx('grid gap-1 overflow-hidden rounded-2xl', shown.length > 1 ? 'grid-cols-2' : 'grid-cols-1')}>
@@ -1298,7 +1326,8 @@ function MediaBubble({ media, text, mine }: { media: PostMedia[]; text?: string;
           item.kind === 'video' ? (
             <video key={item.id} src={item.url} poster={item.posterUrl} controls playsInline preload="none" className="aspect-square w-full bg-ink/10 object-cover" />
           ) : (
-            <button key={item.id} type="button" className="relative" aria-label="Open the photo" onClick={() => setOpen(item)}>
+            // LP-495: opens the chat's full-screen viewer at this photo.
+            <button key={item.id} type="button" className="relative" aria-label="Open the photo" onClick={() => onOpen?.(Math.max(0, photos.findIndex((photo) => photo.id === item.id)))}>
               {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link. */}
               <img src={item.url} alt="" className={clsx('w-full object-cover', shown.length > 1 ? 'aspect-square' : 'max-h-80')} />
               {index === 3 && media.length > 4 && (
@@ -1311,20 +1340,6 @@ function MediaBubble({ media, text, mine }: { media: PostMedia[]; text?: string;
       {text && (
         <span className={clsx('block whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[15px]', mine ? 'rounded-br-md bg-info-solid text-white' : 'rounded-bl-md bg-surface-raised text-ink')}>{text}</span>
       )}
-      <Modal open={!!open} onClose={() => setOpen(null)} title="Photo">
-        {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link. */}
-        {open && <img src={open.url} alt="" className="w-full rounded-2xl" />}
-        {media.length > 1 && (
-          <div className="mt-2 flex gap-1 overflow-x-auto" data-no-tab-swipe>
-            {media.filter((item) => item.kind === 'image').map((item) => (
-              <button key={item.id} type="button" onClick={() => setOpen(item)} className={clsx('shrink-0 rounded-lg', item.id === open?.id && 'ring-2 ring-accent-solid')}>
-                {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link. */}
-                <img src={item.url} alt="" className="h-14 w-14 rounded-lg object-cover" />
-              </button>
-            ))}
-          </div>
-        )}
-      </Modal>
     </div>
   );
 }

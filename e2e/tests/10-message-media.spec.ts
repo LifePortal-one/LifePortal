@@ -56,6 +56,19 @@ test('a photo with a caption goes into a chat and shows in the bubble', async ({
   await snap(page, '10-message-photo-dark');
   await page.emulateMedia({ colorScheme: 'light' });
 
+  // LP-495: a tap opens it on the whole screen, not in a dialog card: close, forward and a reply box.
+  await page.getByRole('button', { name: 'Open the photo' }).last().click();
+  const viewer = page.getByRole('dialog', { name: 'Photo from You' });
+  await expect(viewer).toBeVisible();
+  const frame = (await viewer.boundingBox())!;
+  const screen = page.viewportSize()!;
+  expect([Math.round(frame.width), Math.round(frame.height)]).toEqual([screen.width, screen.height]);
+  await expect(viewer.getByRole('button', { name: 'Forward' })).toBeVisible();
+  await expect(viewer.getByRole('textbox', { name: 'Reply to yourself' })).toBeVisible();
+  await snap(page, '10-message-photo-viewer');
+  await viewer.getByRole('button', { name: 'Close' }).click();
+  await expect(viewer).toHaveCount(0);
+
   // LP-85: forward it to Cy from the message's menu (LP-264: a long press, here a right click).
   let forwarded: Record<string, unknown> | undefined;
   await page.route('**/api/messages/conversations/*/messages/*/forward', async (route) => {
