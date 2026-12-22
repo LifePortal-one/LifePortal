@@ -419,7 +419,7 @@ describe('the AI chat', () => {
     const sent = (await api.call<AiChatSendResult>(fay, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: '', photo: jpeg(), thumb: jpeg(256, 192) })).body;
     const mine = sent.messages[0];
     expect(mine).toMatchObject({ text: 'What do you think of this photo?', photo: { thumbUrl: `https://files.test/scans/${fay.id}/chat-${mine.id}-t.jpg?signed`, photoUrl: expect.stringContaining(`chat-${mine.id}.jpg`) } });
-    expect(turns.at(-1)!.history.at(-1)).toMatchObject({ role: 'user', text: 'What do you think of this photo?', image: expect.any(String) });
+    expect(turns.at(-1)!.history.at(-1)).toMatchObject({ role: 'user', text: 'What do you think of this photo?', images: [expect.any(String)] });
     expect([...files.keys()].sort()).toEqual([`scans/${fay.id}/chat-${mine.id}-t.jpg`, `scans/${fay.id}/chat-${mine.id}.jpg`]);
     await settle();
     expect((await api.call<MealGuessStatus>(fay, 'GET', `/nutrition/meal-guess?today=${TODAY}`)).body.remainingMonth).toBe(2);
@@ -432,7 +432,7 @@ describe('the AI chat', () => {
     };
     await api.call(fay, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'How many were there?' });
     const history = turns.at(-1)!.history;
-    expect(history.some((entry) => entry.image)).toBe(false);
+    expect(history.some((entry) => entry.images)).toBe(false);
     expect(history.find((entry) => entry.text.includes(`[photo ${mine.id} sent`))).toBeTruthy();
     expect(looked[0]).toBe('Nine khinkali.');
     await settle();
@@ -451,6 +451,55 @@ describe('the AI chat', () => {
     const refused = await api.call<{ code: string }>(fay, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'And this?', photo: jpeg() });
     expect(refused.status).toBe(403);
     expect(refused.body.code).toBe('AI_MONTH_LIMIT');
+  });
+  it('takes up to five photos in one message, each counted, kept and deleted (LP-499)', async () => {
+    const files = new Map<string, Uint8Array>();
+    const storage = api.app.get(StorageService);
+    Object.defineProperty(storage, 'configured', { get: () => true, configurable: true });
+    storage.write = async (key, _type, bytes) => void files.set(key, bytes);
+    storage.delete = async (key) => files.delete(key) || true;
+    storage.presignGet = async (key) => `https://files.test/${key}?signed`;
+    storage.read = async (key) => files.get(key) ?? null;
+    const guesser = api.app.get(MealGuessService).guesser('anthropic') as MealGuesser & { available: boolean };
+    Object.defineProperty(guesser, 'available', { value: true, configurable: true });
+    guesser.ask = async () => ({ json: { answer: 'The second one.' }, refused: false, usage: { inputTokens: 1600, outputTokens: 20, costMicros: 180, ms: 400 } });
+    const gia = await api.account('gia');
+    const view = (await api.call<AiChatView>(gia, 'GET', `/ai/chat?today=${TODAY}`)).body;
+    await api.call(gia, 'POST', '/ai/chat/consent', { provider: view.provider });
+    script = async () => 'Two plates.';
+    const one = { photo: jpeg(), thumb: jpeg(256, 192) };
+    const send = (count: number) => api.call<AiChatSendResult & { code?: string; message?: string }>(gia, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: '', photos: Array.from({ length: count }, () => one) });
+    expect((await send(6)).status).toBe(400);
+    // Free has three a month: four are refused as a whole, and say how many fit.
+    const tooMany = await send(4);
+    expect(tooMany.status).toBe(403);
+    expect(tooMany.body).toMatchObject({ code: 'AI_PHOTOS_LEFT', message: 'You have 3 photos left. Send that many or fewer.' });
+
+    const mine = (await send(2)).body.messages[0];
+    const base = `scans/${gia.id}/chat-${mine.id}`;
+    expect(mine.text).toBe('What do you think of these photos?');
+    expect(mine.photos?.map((each) => each.photoUrl)).toEqual([`https://files.test/${base}.jpg?signed`, `https://files.test/${base}-2.jpg?signed`]);
+    expect(turns.at(-1)!.history.at(-1)!.images).toHaveLength(2);
+    expect([...files.keys()].sort()).toEqual([`${base}-2-t.jpg`, `${base}-2.jpg`, `${base}-t.jpg`, `${base}.jpg`]);
+    await settle();
+    expect((await api.call<MealGuessStatus>(gia, 'GET', `/nutrition/meal-guess?today=${TODAY}`)).body.remainingMonth).toBe(1);
+
+    // Later turns name each; the second can be looked at again.
+    const looked: string[] = [];
+    script = async (execute) => {
+      looked.push(await execute('look_at_photo', { messageId: `${mine.id}:2`, question: 'Which?' }), await execute('look_at_photo', { messageId: `${mine.id}:3`, question: 'Which?' }));
+      return 'The second.';
+    };
+    await api.call(gia, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'Which had more?' });
+    expect(turns.at(-1)!.history.some((entry) => entry.text.includes(`photo ${mine.id}:1, photo ${mine.id}:2;`))).toBe(true);
+    expect(looked[0]).toBe('The second one.');
+    expect(looked[1]).toContain('no such photo');
+
+    // Past 90 days every file goes, and how many there were stays.
+    await api.app.get(AiChatService).expirePhotos('2027-03-28');
+    expect([...files.keys()].filter((key) => key.includes(gia.id))).toEqual([]);
+    const later = (await api.call<AiChatView>(gia, 'GET', `/ai/chat?today=${TODAY}`)).body.messages.find((message) => message.id === mine.id)!;
+    expect(later.photos).toEqual([{}, {}]);
   });
   it('saves a meal correction after the food card that logged that meal again (LP-308)', async () => {
     const fia = await api.account('fia');

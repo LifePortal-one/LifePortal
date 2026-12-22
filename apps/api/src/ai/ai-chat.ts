@@ -1,6 +1,7 @@
 import { BadRequestException, OnModuleInit, Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Inject, Injectable, Logger, NotFoundException, Optional, Param, Post, Put, Query, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { isValidObjectId, Types, type Model } from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import {
@@ -13,7 +14,9 @@ import {
   MEAL_GUESS_PROVIDERS,
   MEAL_SLOTS,
   SCAN_PHOTO_DAYS,
+  MAX_COACH_PHOTOS,
   type AiChatMessage,
+  type AiChatPhoto,
   type AiChatProgress,
   type AiChatSendResult,
   type AiChatView,
@@ -97,6 +100,15 @@ class AiLogCardRow {
 }
 
 /** One message of a person's AI conversation (owned; deleted with the account or on "Clear"). */
+/** A photo's file and its small copy; either may be missing when storing it failed. */
+interface StoredPhoto {
+  photo?: { key: string };
+  thumb?: { key: string };
+}
+/** Every stored file of a message's photos (LP-499). */
+const photoFiles = (row: StoredPhoto & { morePhotos?: StoredPhoto[] }): { key: string }[] =>
+  [row, ...(row.morePhotos ?? [])].flatMap((each) => [each.photo, each.thumb]).filter((file): file is { key: string } => !!file);
+
 @Schema({ collection: 'ai_chat_messages', timestamps: true, versionKey: false })
 export class AiChatMessageRow {
   @Prop({ required: true }) userId!: string;
@@ -113,6 +125,10 @@ export class AiChatMessageRow {
   /** LP-83: a photo the person sent, kept like a scan (90 days, private); `photoSent` outlives it. */
   @Prop({ type: Object }) photo?: { key: string };
   @Prop({ type: Object }) thumb?: { key: string };
+  /** LP-499: the photos after the first, when a message has several (same 90 days). */
+  @Prop({ type: [Object], default: undefined }) morePhotos?: StoredPhoto[];
+  /** LP-499: how many photos were sent (absent: one); outlives the files, like `photoSent`. */
+  @Prop({ type: Number }) photoCount?: number;
   @Prop() photoUntil?: string;
   @Prop() photoSent?: boolean;
   /** LP-102: a meal scan brought into the chat; its photo stays the scan's own. */
@@ -283,7 +299,7 @@ const NUTRITION_TOOLS: ChatTool[] = [
   },
   {
     name: 'look_at_photo',
-    description: 'Look again at a photo the person sent earlier in this conversation (its id is in "[photo <id> ...]") to answer one question. Costs the person one photo: only when your earlier reply does not answer it.',
+    description: 'Look again at a photo the person sent earlier in this conversation (its id is in "[photo <id> ...]"; one of several is "<id>:<number>") to answer one question. Costs the person one photo: only when your earlier reply does not answer it.',
     parameters: { type: 'object', properties: { messageId: { type: 'string' }, question: { type: 'string' } }, required: ['messageId', 'question'], additionalProperties: false },
   },
   {
@@ -455,7 +471,7 @@ export class AiChatService implements OnModuleInit {
     if ((await this.ai.tierOf(userId, today)) === 'free') {
       throw new ForbiddenException({ code: 'AI_NOT_IN_TIER', message: 'The weekly look-back is part of Plus.', tier: 'free' });
     }
-    return this.send(userId, today, '', undefined, undefined, { review: true });
+    return this.send(userId, today, '', [], { review: true });
   }
 
   /**
@@ -481,7 +497,7 @@ export class AiChatService implements OnModuleInit {
         if ((await this.ai.tierOf(row.userId, local.day)) === 'free') return;
         const claimed = await this.settings.updateOne({ userId: row.userId, reviewWeek: { $ne: local.day } }, { $set: { reviewWeek: local.day } });
         if (!claimed.modifiedCount) return;
-        const result = await this.send(row.userId, local.day, '', undefined, undefined, { review: true });
+        const result = await this.send(row.userId, local.day, '', [], { review: true });
         void this.notifications.remind({ type: 'coachReview', recipientId: row.userId, targetId: result.messages[1]?.id ?? '' });
         sent += 1;
       } catch (error) {
@@ -502,22 +518,25 @@ export class AiChatService implements OnModuleInit {
   }
 
   /** The person's message, the model's answer (with any cards it proposed), both stored. */
-  async send(userId: string, today: string, text: string, photoData?: string, thumbData?: string, options: { review?: boolean } = {}): Promise<AiChatSendResult> {
-    const photo = photoData ? cleanJpeg(new Uint8Array(Buffer.from(photoData.replace(/^data:image\/jpeg;base64,/, ''), 'base64'))) : null;
-    if (photoData && (!photo || photo.width < 64 || photo.height < 64 || photo.width > 4096 || photo.height > 4096)) {
-      throw new BadRequestException({ code: 'NOT_A_PHOTO', message: 'That is not a photo the AI can read.' });
-    }
+  async send(userId: string, today: string, text: string, sentPhotos: { photo: string; thumb?: string }[] = [], options: { review?: boolean } = {}): Promise<AiChatSendResult> {
+    const photos = sentPhotos.map(({ photo: data, thumb }) => {
+      const photo = cleanJpeg(new Uint8Array(Buffer.from(data.replace(/^data:image\/jpeg;base64,/, ''), 'base64')));
+      if (!photo || photo.width < 64 || photo.height < 64 || photo.width > 4096 || photo.height > 4096) {
+        throw new BadRequestException({ code: 'NOT_A_PHOTO', message: 'That is not a photo the AI can read.' });
+      }
+      return { bytes: photo.bytes, thumb };
+    });
     // LP-123: the look-back's request is the app's, written for the model; the chat shows a marker.
     // Spec 058: "@head" / "@assistant" first picks the coach for this message only.
     const mention = options.review ? { text } : coachMention(text);
-    const message = options.review ? REVIEW_PROMPT : mention.text.trim() || (photo ? 'What do you think of this photo?' : '');
+    const message = options.review ? REVIEW_PROMPT : mention.text.trim() || (photos.length ? `What do you think of ${photos.length > 1 ? 'these photos' : 'this photo'}?` : '');
     if (!message) throw new BadRequestException('Write a message first.');
     const consent = await this.settings.findOne({ userId }).lean();
     const free = (await this.ai.tierOf(userId, today)) === 'free';
     const asked = free ? undefined : (mention.coach ?? consent?.coach);
     const grant = await this.ai.grant(userId, today, 'chat', { coach: asked });
     // LP-83: a photo is one of the person's photos too, so its allowance is checked first.
-    if (photo) await this.ai.grant(userId, today, 'photo');
+    if (photos.length) await this.ai.grant(userId, today, 'photo', { photos: photos.length });
     const model = grant.model;
     const coach = grant.coach ?? 'head';
     // Asked for the head coach (by @head) while it rests: the assistant says so first (FR-008).
@@ -529,7 +548,7 @@ export class AiChatService implements OnModuleInit {
     const history = chatWindow(
       [
         ...earlier.reverse().map((row) => ({ role: row.role, text: this.historyText(row) })),
-        { role: 'user' as const, text: message, ...(photo ? { image: Buffer.from(photo.bytes).toString('base64') } : {}) },
+        { role: 'user' as const, text: message, ...(photos.length ? { images: photos.map((photo) => Buffer.from(photo.bytes).toString('base64')) } : {}) },
       ],
       WINDOW_CHARS,
       WINDOW_MESSAGES,
@@ -588,8 +607,10 @@ export class AiChatService implements OnModuleInit {
       this.progress.delete(userId);
     }
     void this.ai.record(userId, today, 'chat', model, result.usage, false, coach);
-    // The photo counts as one of the month's photos; its cost is already in the chat call's.
-    if (photo) void this.ai.record(userId, today, 'photo', model, { inputTokens: 0, outputTokens: 0, costMicros: 0 });
+    // Each photo counts as one of the month's photos; its cost is already in the chat call's.
+    void (async () => {
+      for (let each = 0; each < photos.length; each += 1) await this.ai.record(userId, today, 'photo', model, { inputTokens: 0, outputTokens: 0, costMicros: 0 });
+    })();
     // LP-82: messages that have left the window are folded into the summary. Not awaited.
     void this.summarize(userId, today, model);
     // An empty answer after tools is a turn that ran out of steps, not a blank model: say so plainly.
@@ -597,22 +618,23 @@ export class AiChatService implements OnModuleInit {
       ? 'I can’t help with that one.'
       : result.text || (cards.length ? 'Here it is: check it and tap the button.' : used.length ? 'That took me more steps than I get for one answer, so I stopped before finishing. Ask me again and I will go straight to it.' : 'Sorry, I lost my words there. Ask me again?');
     const mineId = new Types.ObjectId();
-    const files = photo ? await this.keepPhoto(userId, String(mineId), photo.bytes, thumbData) : {};
+    const [files = {}, ...more] = await Promise.all(photos.map((photo, index) => this.keepPhoto(userId, `${String(mineId)}${index ? `-${index + 1}` : ''}`, photo.bytes, photo.thumb)));
+    const kept = photoFiles({ ...files, morePhotos: more }).length > 0;
     const [mine, theirs] = await this.messages.create([
-      { _id: mineId, userId, role: 'user', text: options.review ? 'Weekly look-back' : (mention.coach && mention.text.trim() ? text.trim() : message).slice(0, AI_CHAT_MAX_LENGTH), ...(options.review ? { review: true } : {}), ...(photo ? { photoSent: true, ...files, ...(files.photo ? { photoUntil: addDays(today, SCAN_PHOTO_DAYS) } : {}) } : {}) },
+      { _id: mineId, userId, role: 'user', text: options.review ? 'Weekly look-back' : (mention.coach && mention.text.trim() ? text.trim() : message).slice(0, AI_CHAT_MAX_LENGTH), ...(options.review ? { review: true } : {}), ...(photos.length ? { photoSent: true, ...files, ...(more.length ? { morePhotos: more, photoCount: photos.length } : {}), ...(kept ? { photoUntil: addDays(today, SCAN_PHOTO_DAYS) } : {}) } : {}) },
       { userId, role: 'assistant', text: reply.slice(0, 8000), ...(cards.length ? { cards: cards.map(cardRow) } : {}), ...(grant.onStandard ? { onStandard: true } : {}), coach, ...(restingNote ? { headResting: restingNote } : {}), ...(result.sources && !result.refused ? { sources: result.sources } : {}) },
     ]);
     return { messages: [await this.withPhoto(mine.toObject()), this.serialize(theirs.toObject())] };
   }
 
   /** LP-83: the photo and its small copy in the person's private storage. Never throws. */
-  private async keepPhoto(userId: string, messageId: string, bytes: Uint8Array, thumbData?: string): Promise<{ photo?: { key: string }; thumb?: { key: string } }> {
+  private async keepPhoto(userId: string, name: string, bytes: Uint8Array, thumbData?: string): Promise<StoredPhoto> {
     if (!this.storage.configured) return {};
-    const files: { photo?: { key: string }; thumb?: { key: string } } = {};
+    const files: StoredPhoto = {};
     const thumb = thumbData ? cleanJpeg(new Uint8Array(Buffer.from(thumbData, 'base64'))) : null;
     for (const [field, data, suffix] of [['photo', bytes, ''], ['thumb', thumb?.bytes, '-t']] as const) {
       if (!data) continue;
-      const key = `scans/${userId}/chat-${messageId}${suffix}.jpg`;
+      const key = `scans/${userId}/chat-${name}${suffix}.jpg`;
       try {
         await this.storage.write(key, 'image/jpeg', data);
         files[field] = { key };
@@ -624,7 +646,7 @@ export class AiChatService implements OnModuleInit {
   }
 
   /** A message with its photo's signed links, when it has one. */
-  private async withPhoto(row: Parameters<AiChatService['serialize']>[0] & { userId?: string; photo?: { key: string }; thumb?: { key: string }; photoSent?: boolean }): Promise<AiChatMessage> {
+  private async withPhoto(row: Parameters<AiChatService['serialize']>[0] & { userId?: string; photoSent?: boolean; morePhotos?: StoredPhoto[]; photoCount?: number } & StoredPhoto): Promise<AiChatMessage> {
     const base = this.serialize(row);
     // LP-102: a scan brought into the chat shows the scan's own photo, while the scan keeps it.
     if (row.scanId && row.role === 'user') {
@@ -633,8 +655,13 @@ export class AiChatService implements OnModuleInit {
     }
     if (!row.photoSent) return base;
     const sign = async (file?: { key: string }) => (file && this.storage.configured ? await this.storage.presignGet(file.key).catch(() => undefined) : undefined);
-    const [thumbUrl, photoUrl] = await Promise.all([sign(row.thumb), sign(row.photo)]);
-    return { ...base, photo: { ...(thumbUrl ? { thumbUrl } : {}), ...(photoUrl ? { photoUrl } : {}) } };
+    const shown = async (files: StoredPhoto): Promise<AiChatPhoto> => {
+      const [thumbUrl, photoUrl] = await Promise.all([sign(files.thumb), sign(files.photo)]);
+      return { ...(thumbUrl ? { thumbUrl } : {}), ...(photoUrl ? { photoUrl } : {}) };
+    };
+    // LP-499: past the 90 days the files are gone but not how many there were.
+    const all = await Promise.all(Array.from({ length: row.photoCount ?? 1 }, (_, index) => shown(index ? (row.morePhotos?.[index - 1] ?? {}) : row)));
+    return { ...base, photo: all[0], ...(all.length > 1 ? { photos: all } : {}) };
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_3AM, { name: 'expire-chat-photos' })
@@ -648,10 +675,10 @@ export class AiChatService implements OnModuleInit {
     const rows = await this.messages.find({ photoUntil: { $lt: today } }).limit(500).lean();
     let done = 0;
     for (const row of rows) {
-      const files = [row.photo, row.thumb].filter((file): file is { key: string } => !!file);
+      const files = photoFiles(row);
       const deleted = this.storage.configured ? (await Promise.all(files.map((file) => this.storage.delete(file.key)))).every(Boolean) : true;
       if (!deleted) continue;
-      await this.messages.updateOne({ _id: row._id }, { $unset: { photo: '', thumb: '', photoUntil: '' } });
+      await this.messages.updateOne({ _id: row._id }, { $unset: { photo: '', thumb: '', morePhotos: '', photoUntil: '' } });
       done += 1;
     }
     return done;
@@ -876,8 +903,8 @@ export class AiChatService implements OnModuleInit {
   /** "Clear the conversation": every message goes; remembered facts stay until deleted. */
   async clear(userId: string): Promise<void> {
     if (this.storage.configured) {
-      for (const row of await this.messages.find({ userId, $or: [{ photo: { $exists: true } }, { thumb: { $exists: true } }] }).lean()) {
-        for (const file of [row.photo, row.thumb]) if (file) await this.storage.delete(file.key);
+      for (const row of await this.messages.find({ userId, $or: [{ photo: { $exists: true } }, { thumb: { $exists: true } }, { morePhotos: { $exists: true } }] }).lean()) {
+        for (const file of photoFiles(row)) await this.storage.delete(file.key);
       }
     }
     await this.messages.deleteMany({ userId });
@@ -904,7 +931,7 @@ export class AiChatService implements OnModuleInit {
   }
 
   /** Earlier messages as the model reads them: a card becomes a line saying what happened to it. */
-  private historyText(row: { _id?: unknown; role?: string; text: string; cards?: AiLogCardRow[]; photoSent?: boolean; scanId?: string; review?: boolean }): string {
+  private historyText(row: { _id?: unknown; role?: string; text: string; cards?: AiLogCardRow[]; photoSent?: boolean; photoCount?: number; scanId?: string; review?: boolean }): string {
     // LP-123: the look-back's request, as the model needs to know what it answered.
     if (row.review) return '[the app asked for the weekly look-back]';
     const cards = (row.cards ?? []).map((card) =>
@@ -919,7 +946,10 @@ export class AiChatService implements OnModuleInit {
     // LP-102: a scan brought in; the next message lists what was seen (items numbered from 0 in that order).
     if (row.scanId && row.role === 'user') cards.push(`[the photo of scan ${row.scanId}; refs "scan:${row.scanId}:<item number>" work in propose_log; look_at_scan can look at it]`);
     // LP-83: an earlier photo is a placeholder; the reply after it says what was in it.
-    const photo = row.photoSent ? [`[photo ${String(row._id)} sent with this message; your reply after it describes it; look_at_photo can look again]`] : [];
+    // LP-499: with several, `look_at_photo` takes "<id>:<number>".
+    const photo = (row.photoCount ?? 1) > 1
+      ? [`[${row.photoCount} photos sent with this message, in order: ${Array.from({ length: row.photoCount ?? 0 }, (_, index) => `photo ${String(row._id)}:${index + 1}`).join(', ')}; your reply after it describes them; look_at_photo can look at one again]`]
+      : row.photoSent ? [`[photo ${String(row._id)} sent with this message; your reply after it describes it; look_at_photo can look again]`] : [];
     return [row.text, ...photo, ...cards].join('\n');
   }
 
@@ -1033,10 +1063,12 @@ export class AiChatService implements OnModuleInit {
           return rows.length ? rows.map((row) => MealScansService.line(row)).join('\n') : 'No scans found.';
         }
         case 'look_at_photo': {
-          const id = typeof args['messageId'] === 'string' && isValidObjectId(args['messageId']) ? args['messageId'] : '';
-          const row = id ? await this.messages.findOne({ _id: id, userId }).lean() : null;
-          if (!row?.photo || !this.storage.configured) return 'That photo is not kept any more (photos are kept 90 days), or there is no such photo.';
-          const bytes = await this.storage.read(row.photo.key, 3_000_000).catch(() => null);
+          // "<message id>", or "<message id>:<number>" for one of several (LP-499), counted from 1.
+          const [id, number = '1'] = String(args['messageId'] ?? '').split(':');
+          const row = /^[0-9a-f]{24}$/.test(id) ? await this.messages.findOne({ _id: id, userId }).lean() : null;
+          const kept = number === '1' ? row?.photo : row?.morePhotos?.[Number(number) - 2]?.photo;
+          if (!kept || !this.storage.configured) return 'That photo is not kept any more (photos are kept 90 days), or there is no such photo.';
+          const bytes = await this.storage.read(kept.key, 3_000_000).catch(() => null);
           if (!bytes) return 'That photo could not be read.';
           const question = typeof args['question'] === 'string' && args['question'].trim() ? args['question'] : 'What is in this photo?';
           try {
@@ -1246,12 +1278,18 @@ export class AiChatService implements OnModuleInit {
 
 // ---------------------------------------------------------------- routes
 
+class AiChatPhotoDto {
+  @IsString() @MaxLength(1_800_000) photo!: string;
+  @IsOptional() @IsString() @MaxLength(200_000) thumb?: string;
+}
 class AiChatSendDto {
   /** May be empty when a photo is sent. */
   @IsString() @MaxLength(AI_CHAT_MAX_LENGTH) text!: string;
   /** LP-83: a JPEG re-drawn on the phone (1024 px, no location) and a 256 px copy for the bubble. */
   @IsOptional() @IsString() @MaxLength(1_800_000) photo?: string;
   @IsOptional() @IsString() @MaxLength(200_000) thumb?: string;
+  /** LP-499: up to five, in place of `photo` and `thumb` (still sent for a single one). */
+  @IsOptional() @IsArray() @ArrayMaxSize(MAX_COACH_PHOTOS) @ValidateNested({ each: true }) @Type(() => AiChatPhotoDto) photos?: AiChatPhotoDto[];
 }
 class AiChatReviewDto {
   @IsBoolean() on!: boolean;
@@ -1319,7 +1357,7 @@ export class AiChatController {
   @Post('messages')
   @HttpCode(200)
   send(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: AiChatSendDto) {
-    return this.chat.send(userId, today, dto.text, dto.photo, dto.thumb);
+    return this.chat.send(userId, today, dto.text, dto.photos ?? (dto.photo ? [{ photo: dto.photo, thumb: dto.thumb }] : []));
   }
 
   /** LP-102: bring a meal scan into the conversation (no AI call). */

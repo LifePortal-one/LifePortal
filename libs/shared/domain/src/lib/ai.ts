@@ -145,6 +145,12 @@ export function withinAllowance(used: number, limit: number | null): boolean {
   return limit === null || used < limit;
 }
 
+/** LP-499: how many more photos the month's and the day's allowances take; `null` is no limit. */
+export function photosLeft(usedMonth: number, perMonth: number | null, usedDay: number, perDay: number | null): number | null {
+  const left = [perMonth === null ? null : perMonth - usedMonth, perDay === null ? null : perDay - usedDay].filter((each): each is number => each !== null);
+  return left.length ? Math.max(0, Math.min(...left)) : null;
+}
+
 /**
  * LP-336 follow-up: the hidden daily stop. `photosToday` were read on the person's `today`; at
  * `perDay` the next waits for their next day, which `retryAt` names (YYYY-MM-DD: it starts at the

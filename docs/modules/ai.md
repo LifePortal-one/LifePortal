@@ -455,6 +455,15 @@ photo). Files at `scans/<user>/chat-<messageId>.jpg` and `-t.jpg`, `photoUntil` 
 `expire-chat-photos` deletes them daily (`photoSent` stays for the placeholder);
 `ai_chat_messages` is in `FILE_COLLECTIONS`; clearing the conversation deletes them first.
 
+**Several** (LP-499, owner 2026-12-22): up to five in one message (`MAX_COACH_PHOTOS`), as
+`photos: [{ photo, thumb? }]`; a single one is still sent as `photo`, `thumb`. Each counts as one of
+the person's photos, and all of them must fit the month's and the day's allowance (`photosLeft()`;
+403 `AI_PHOTOS_LEFT` says how many do). The first is stored in `photo`, `thumb` as before, the rest
+in `morePhotos` (files `chat-<messageId>-2.jpg`…), with `photoCount`, which outlives the files.
+Answers carry `photos` when there are several; later turns name each `photo <id>:<number>`, which
+`look_at_photo` takes. The API takes 2 MB a request, so the phone draws them all smaller (768, 640,
+512 px) when they would not fit (`lib/coach-photos.ts`). They open in the chats' full-screen viewer.
+
 ### New foods from the coach (LP-100)
 
 `propose_food { name, brand, unit, energyKcal, proteinG, carbG, fatG, sugarG, satFatG, fibreG,

@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-22: Several photos to the coach at once
+
+- Send the coach up to 5 photos in one message: pick, drop or paste them. Each counts as one of your
+  photos, and they open full screen like in other chats (LP-499).
+
 ## 2026-12-22: Paste pictures into a chat
 
 - Copy a picture anywhere and paste it into a chat's message box: it is attached, ready to send. It

@@ -10,6 +10,7 @@ import {
   AI_CHAT_MAX_LENGTH,
   AI_COACH_LABELS,
   AI_COACHES,
+  MAX_COACH_PHOTOS,
   type AiCoach,
   type AiChatMessage,
   type AiChatProgress,
@@ -33,7 +34,8 @@ import { actingPageId } from '../lib/identity';
 import { todayLocal } from '../lib/local-day';
 import { useLiveConnected, useLiveEvents } from '../lib/live';
 import { PROVIDER_NAME } from '../lib/meal-guess';
-import { mealPhotoBase64 } from '../lib/media';
+import { coachPhoto, photosToSend, type CoachPhoto } from '../lib/coach-photos';
+import { ChatPhotoViewer } from './chat-photo-viewer';
 import { ChooseChat, Composer, DESK_CHAT_FRAME } from './messages';
 import { useKeyboardFrame } from '../lib/keyboard-frame';
 import { NativeGlassButton } from './native-glass-button';
@@ -636,7 +638,9 @@ function CoachMenu({ coach, anchor, onClose, onPicked, onBuy }: { coach: AiChatV
 
 function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next: AiChatMessage) => void }) {
   const mine = message.role === 'user';
-  const [viewing, setViewing] = useState(false);
+  const [viewing, setViewing] = useState<{ index: number; from: DOMRect } | null>(null);
+  const photos = message.photos ?? (message.photo ? [message.photo] : []);
+  const thumbs = photos.flatMap((each, at) => (each.thumbUrl ? [{ id: String(at), thumbUrl: each.thumbUrl, url: each.photoUrl ?? each.thumbUrl }] : []));
   // LP-123: the app asked for the weekly look-back; the person did not write it.
   if (message.review) {
     return (
@@ -647,23 +651,38 @@ function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next
   }
   return (
     <div className={clsx('flex flex-col', mine ? 'items-end' : 'items-start')}>
-      {message.photo && (
-        message.photo.thumbUrl ? (
-          <button type="button" className="mb-1" aria-label="Open the photo" onClick={() => setViewing(true)}>
-            {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link. */}
-            <img src={message.photo.thumbUrl} alt="Your photo" className="h-40 w-40 rounded-2xl object-cover" />
-          </button>
+      {photos.length > 0 && (
+        thumbs.length ? (
+          <div className={clsx('mb-1 grid gap-1 overflow-hidden rounded-2xl', photos.length > 1 ? 'w-64 max-w-[85%] grid-cols-2' : 'grid-cols-1')}>
+            {thumbs.map((item, at) => (
+              <button
+                key={item.id}
+                type="button"
+                aria-label="Open the photo"
+                className={photos.length === 1 ? 'h-40 w-40' : thumbs.length % 2 === 1 && at === 0 ? 'col-span-2 aspect-[2/1]' : 'aspect-square'}
+                onClick={(event) => setViewing({ index: at, from: event.currentTarget.getBoundingClientRect() })}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link. */}
+                <img src={item.thumbUrl} alt="Your photo" className="h-full w-full object-cover" />
+              </button>
+            ))}
+          </div>
         ) : (
           <span className="mb-1 flex items-center gap-1 text-[11px] text-ink-faint">
-            <ImageOff size={12} aria-hidden /> Photo (kept 90 days)
+            <ImageOff size={12} aria-hidden /> {photos.length > 1 ? `${photos.length} photos` : 'Photo'} (kept 90 days)
           </span>
         )
       )}
-      {message.photo?.photoUrl && (
-        <Modal open={viewing} onClose={() => setViewing(false)} title="Your photo">
-          {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link. */}
-          <img src={message.photo.photoUrl} alt="Your photo" className="w-full rounded-2xl" />
-        </Modal>
+      {/* LP-499: opened like a photo in any chat, not in a dialog card. */}
+      {viewing && (
+        <ChatPhotoViewer
+          photos={thumbs.map(({ id, url }) => ({ id, url }))}
+          start={viewing.index}
+          origin={viewing.from}
+          title="You"
+          when={new Date(message.createdAt).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}
+          onClose={() => setViewing(null)}
+        />
       )}
       {!mine && message.coach && (
         <span className="mb-1 ml-0.5 flex items-center gap-1.5 text-[11px] font-medium text-ink-faint">
@@ -779,17 +798,21 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
   const [memoriesOpen, setMemoriesOpen] = useState(false);
   const [scansOpen, setScansOpen] = useState(false);
   // LP-83: a photo waiting to go with the next message (re-drawn on the phone: no location).
-  const [attachment, setAttachment] = useState<{ previewUrl: string; photo: string; thumb: string } | null>(null);
-  const attachPhoto = (file: File) => {
-    void Promise.all([mealPhotoBase64(file), mealPhotoBase64(file, 256)])
-      .then(([photo, thumb]) => setAttachment({ previewUrl: URL.createObjectURL(file), photo, thumb }))
-      .catch(() => setFailed({ text: '', error: 'That photo could not be opened.' }));
+  // LP-499: up to five, picked, dropped or pasted.
+  const [attachments, setAttachments] = useState<CoachPhoto[]>([]);
+  const [photoNote, setPhotoNote] = useState<string | null>(null);
+  const attachPhotos = async (files: File[]) => {
+    const room = MAX_COACH_PHOTOS - attachments.length;
+    setPhotoNote(files.length > room ? `A message can have up to ${MAX_COACH_PHOTOS} photos.` : null);
+    const made = await Promise.allSettled(files.slice(0, room).map(coachPhoto));
+    if (made.some((each) => each.status === 'rejected')) setPhotoNote(files.length > 1 ? 'Some photos could not be opened.' : 'That photo could not be opened.');
+    setAttachments((now) => [...now, ...made.flatMap((each) => (each.status === 'fulfilled' ? [each.value] : []))].slice(0, MAX_COACH_PHOTOS));
   };
   // LP-265: a photo dragged in from the computer goes with the next message, like a picked one.
   // Before the early returns below: hooks after them crash the page.
   const dropping = useFileDrop((files) => {
-    const photo = files.find((file) => file.type.startsWith('image/'));
-    if (photo) attachPhoto(photo);
+    const photos = files.filter((file) => file.type.startsWith('image/'));
+    if (photos.length) void attachPhotos(photos);
   }, !pending);
   const photoInput = useRef<HTMLInputElement>(null);
   // LP-61: a draft from a meal photo that was not kept as a scan.
@@ -842,20 +865,22 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
     const cached = view.data?.messages.some((each) => each.id === next.id) ?? false;
     void view.mutate((current) => current && { ...current, messages: withMessageReplaced(current.messages, next) }, { revalidate: !cached });
   };
-  const send = (text: string, withPhoto = attachment) => {
-    setPending(text || (withPhoto ? 'Photo' : ''));
+  const send = (text: string, withPhotos = attachments) => {
+    setPending(text || (withPhotos.length > 1 ? `${withPhotos.length} photos` : withPhotos.length ? 'Photo' : ''));
     setFailed(null);
-    setAttachment(null);
-    api
-      .post<AiChatSendResult>(`/ai/chat/messages?today=${todayLocal()}`, { text, ...(withPhoto ? { photo: withPhoto.photo, thumb: withPhoto.thumb } : {}) })
+    setAttachments([]);
+    setPhotoNote(null);
+    photosToSend(withPhotos)
+      // One goes the way it always did, so a server from before LP-499 takes it too.
+      .then((photos) => api.post<AiChatSendResult>(`/ai/chat/messages?today=${todayLocal()}`, { text, ...(photos.length === 1 ? photos[0] : photos.length ? { photos } : {}) }))
       .then((result) => {
         setMessages((list) => [...(list ?? []), ...result.messages]);
         void view.mutate();
       })
       .catch((caught: unknown) => {
         setFailed({ text, error: errorText(caught, 'The AI could not answer. Try again.') });
-        // The photo is offered again rather than lost.
-        if (withPhoto) setAttachment(withPhoto);
+        // The photos are offered again rather than lost.
+        if (withPhotos.length) setAttachments(withPhotos);
         if (caught instanceof ApiError && caught.status === 403) void view.mutate();
       })
       .finally(() => setPending(null));
@@ -956,34 +981,52 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
           <Consent provider={data.provider} onAgreed={() => void view.mutate()} />
         ) : (
           <>
-            {attachment && (
-              <div className="mb-2 flex items-center gap-2">
-                {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL. */}
-                <img src={attachment.previewUrl} alt="Photo to send" className="h-14 w-14 rounded-xl object-cover" />
-                <span className="flex-1 text-xs text-ink-muted">Goes with your next message; counts as one of your photos.</span>
-                <button type="button" className="btn-ghost px-2" aria-label="Remove the photo" onClick={() => setAttachment(null)}>
-                  <X size={16} />
-                </button>
+            {attachments.length > 0 && (
+              <div className="mb-2">
+                <ul className="flex gap-2 overflow-x-auto pt-1" aria-label="To send" data-no-tab-swipe>
+                  {attachments.map((item) => (
+                    <li key={item.id} className="relative shrink-0">
+                      {/* eslint-disable-next-line @next/next/no-img-element -- a local object URL. */}
+                      <img src={item.previewUrl} alt="Photo to send" className="h-14 w-14 rounded-xl object-cover" />
+                      <button
+                        type="button"
+                        aria-label="Remove the photo"
+                        className="absolute -right-1 -top-1 flex h-5 w-5 items-center justify-center rounded-full bg-surface text-ink shadow"
+                        onClick={() => {
+                          setAttachments((now) => now.filter((each) => each.id !== item.id));
+                          setPhotoNote(null);
+                        }}
+                      >
+                        <X size={12} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-1 text-xs text-ink-muted">
+                  {attachments.length > 1 ? `Go with your next message; count as ${attachments.length} of your photos.` : 'Goes with your next message; counts as one of your photos.'}
+                </p>
               </div>
             )}
-            {dropping && <DropOverlay label="Drop to add a photo" />}
+            {photoNote && <p role="status" className="mb-2 text-xs text-warning">{photoNote}</p>}
+            {dropping && <DropOverlay label="Drop to add photos" />}
             <div className="flex items-end gap-2">
               <input
                 ref={photoInput}
                 type="file"
                 accept="image/*"
+                multiple
                 className="hidden"
                 onChange={(event) => {
-                  const file = event.target.files?.[0];
+                  const files = [...(event.target.files ?? [])];
                   event.target.value = '';
-                  if (file) attachPhoto(file);
+                  if (files.length) void attachPhotos(files);
                 }}
               />
-              <button type="button" className="btn-ghost h-11 w-11 shrink-0 justify-center p-0" aria-label="Add a photo" disabled={!!pending} onClick={() => photoInput.current?.click()}>
+              <button type="button" className="btn-ghost h-11 w-11 shrink-0 justify-center p-0" aria-label="Add photos" disabled={!!pending || attachments.length >= MAX_COACH_PHOTOS} onClick={() => photoInput.current?.click()}>
                 <ImagePlus size={20} />
               </button>
               <div className="min-w-0 flex-1">
-                <Composer key={composerDraft.key} onSend={(text) => send(text)} initial={composerDraft.text} placeholder="Ask the AI…" maxLength={AI_CHAT_MAX_LENGTH} disabled={!!pending} canSendEmpty={!!attachment} onPasteImages={pending ? undefined : ([image]) => attachPhoto(image)} />
+                <Composer key={composerDraft.key} onSend={(text) => send(text)} initial={composerDraft.text} placeholder="Ask the AI…" maxLength={AI_CHAT_MAX_LENGTH} disabled={!!pending} canSendEmpty={attachments.length > 0} onPasteImages={pending ? undefined : (images) => void attachPhotos(images)} />
               </div>
             </div>
           </>

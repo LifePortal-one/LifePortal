@@ -40,7 +40,7 @@ export function ChatPhotoViewer({
   onReply,
   replyTo,
 }: {
-  photos: PostMedia[];
+  photos: Pick<PostMedia, 'id' | 'url'>[];
   start: number;
   /** LP-497: where the tapped photo was in the chat: the photo grows out of it and shrinks back. */
   origin?: DOMRect;
@@ -51,8 +51,8 @@ export function ChatPhotoViewer({
   onForward?: () => void;
   /** Sends a reply to the message; absent where the person cannot write. */
   onReply?: (text: string) => void;
-  /** Whom the reply box says it answers. */
-  replyTo: string;
+  /** Whom the reply box says it answers; with `onReply`. */
+  replyTo?: string;
 }) {
   const [index, setIndex] = useState(Math.min(Math.max(0, start), Math.max(0, photos.length - 1)));
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);

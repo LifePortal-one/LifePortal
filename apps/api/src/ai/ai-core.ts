@@ -26,7 +26,7 @@ import {
   type MealGuessProvider,
   type MyPlan,
 } from '@life-portal/shared-types';
-import { addDays, coachCredits, creditLotExpiry, currentPlus, effectiveTier, flaggedPhotoDays, plusGrants, netRevenueCents, nextMonthStart, offerTrialNow, photoDayStop, photoRate, trialEnd, usageWarning, withinAllowance, type CoachCredits, type EntitlementFacts, type UsageWarning } from '@life-portal/shared-domain';
+import { addDays, coachCredits, creditLotExpiry, currentPlus, effectiveTier, flaggedPhotoDays, plusGrants, netRevenueCents, nextMonthStart, offerTrialNow, photoDayStop, photoRate, trialEnd, usageWarning, photosLeft, withinAllowance, type CoachCredits, type EntitlementFacts, type UsageWarning } from '@life-portal/shared-domain';
 import { AccessService } from '../access/access.module';
 import { copyOf, forgetRequest, perRequest, perRequestAlways } from '../common/request-memo';
 import { AsPerson } from '../auth/acting';
@@ -927,7 +927,7 @@ export class AiCoreService implements OnModuleInit {
    * past a monthly or daily allowance; past the money budget (or with the first choice's provider
    * off or over its cap) it grants the fallback model instead of refusing.
    */
-  async grant(userId: string, today: string, feature: AiFeature, options: { coach?: 'head' | 'assistant' } = {}): Promise<AiGrant> {
+  async grant(userId: string, today: string, feature: AiFeature, options: { coach?: 'head' | 'assistant'; photos?: number } = {}): Promise<AiGrant> {
     const [settings, tier, row, day, spend] = await Promise.all([
       this.settings(),
       this.tierOf(userId, today),
@@ -974,6 +974,9 @@ export class AiCoreService implements OnModuleInit {
         throw limit('AI_MONTH_LIMIT', free ? `That is this month’s free photos. They come back on ${nextMonthStart(today)}, or try Plus for more.` : `This month’s photos are used up. They come back on ${nextMonthStart(today)}.`);
       }
       if (!withinAllowance(day?.photos ?? 0, tierSettings.photosPerDay)) throw limit('AI_DAY_LIMIT', 'That is today’s photos. Search for the rest; it resets tomorrow.');
+      // LP-499: several photos in one message: all of them must fit, or the person is told how many do.
+      const left = photosLeft(row?.photos ?? 0, tierSettings.photosPerMonth, day?.photos ?? 0, tierSettings.photosPerDay);
+      if (left !== null && (options.photos ?? 1) > left) throw limit('AI_PHOTOS_LEFT', `You have ${left} ${left === 1 ? 'photo' : 'photos'} left. Send that many or fewer.`);
     }
     if (PHOTO_FEATURES.includes(feature)) {
       // LP-336 follow-up: the hidden daily stop, counted from the photos read on the person's day.

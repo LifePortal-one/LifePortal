@@ -28,8 +28,8 @@ export interface ChatTurn {
   system: string;
   /** This person's context for this turn: today, targets, memories. */
   context: string;
-  /** `image` (LP-83): a JPEG, base64, sent with that one message only. */
-  history: { role: 'user' | 'assistant'; text: string; image?: string }[];
+  /** `images` (LP-83; several since LP-499): JPEGs, base64, sent with that one message only. */
+  history: { role: 'user' | 'assistant'; text: string; images?: string[] }[];
   tools: ChatTool[];
   maxReplyTokens: number;
   /** The tier's chat effort (spec 053). */
@@ -208,8 +208,8 @@ export class AnthropicChat implements ChatProvider {
     // Run by Anthropic, not by `execute`; capped per turn.
     if (turn.webSearches) tools.push({ type: 'web_search_20260318', name: 'web_search', max_uses: turn.webSearches });
     const messages: Anthropic.MessageParam[] = turn.history.map((entry) =>
-      entry.image && entry.role === 'user'
-        ? { role: 'user', content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: entry.image } }, { type: 'text', text: entry.text }] }
+      entry.images?.length && entry.role === 'user'
+        ? { role: 'user', content: [...entry.images.map((data) => ({ type: 'image' as const, source: { type: 'base64' as const, media_type: 'image/jpeg' as const, data } })), { type: 'text', text: entry.text }] }
         : { role: entry.role, content: entry.text },
     );
     const usage = { inputTokens: 0, outputTokens: 0, costMicros: 0, meteredTokens: 0 };
@@ -317,8 +317,8 @@ export class OpenAiChat implements ChatProvider {
     const input: unknown[] = [
       { role: 'developer', content: turn.context },
       ...turn.history.map((entry) =>
-        entry.image && entry.role === 'user'
-          ? { role: 'user', content: [{ type: 'input_text', text: entry.text }, { type: 'input_image', image_url: `data:image/jpeg;base64,${entry.image}`, detail: 'auto' }] }
+        entry.images?.length && entry.role === 'user'
+          ? { role: 'user', content: [{ type: 'input_text', text: entry.text }, ...entry.images.map((data) => ({ type: 'input_image', image_url: `data:image/jpeg;base64,${data}`, detail: 'auto' }))] }
           : { role: entry.role, content: entry.text },
       ),
     ];

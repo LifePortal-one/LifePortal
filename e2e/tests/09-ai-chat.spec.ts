@@ -32,6 +32,15 @@ test('the AI coach asks first, answers, and logs a proposed food only on a tap',
   });
   await page.route('**/api/ai/chat/messages?*', async (route) => {
     const body = route.request().postDataJSON();
+    if (body.photos) {
+      expect(body.photos).toEqual(Array.from({ length: 3 }, () => ({ photo: expect.any(String), thumb: expect.any(String) })));
+      const photo = { thumbUrl: '/meal-tests/banana-oatmeal.jpg', photoUrl: '/meal-tests/banana-oatmeal.jpg' };
+      const both = [
+        { id: '6b00000000000000000000a2', role: 'user', text: 'What do you think of these photos?', photo, photos: [photo, photo, photo], createdAt: new Date().toISOString() },
+        { id: '6b00000000000000000000a3', role: 'assistant', text: 'Three bowls of oatmeal.', createdAt: new Date().toISOString() },
+      ];
+      return route.fulfill({ status: 201, json: { messages: both } });
+    }
     if (body.photo) {
       // LP-83: a photo goes as a re-drawn JPEG with a small copy, even with no text.
       expect(body).toMatchObject({ text: '', photo: expect.any(String), thumb: expect.any(String) });
@@ -90,13 +99,32 @@ test('the AI coach asks first, answers, and logs a proposed food only on a tap',
   expect(entries).toEqual([expect.objectContaining({ amount: 60, facts: expect.objectContaining({ name: food.name }) })]);
 
   // LP-83: a photo with no words; it shows in the bubble.
-  await page.getByRole('button', { name: 'Add a photo' }).click();
+  await page.getByRole('button', { name: 'Add photos' }).click();
   await page.locator('input[type="file"][accept="image/*"]').last().setInputFiles(join(__dirname, '../../apps/web/public/meal-tests/banana-oatmeal.jpg'));
   await expect(page.getByRole('img', { name: 'Photo to send' })).toBeVisible();
   await page.getByRole('button', { name: 'Send' }).click();
   await expect(page.getByText('Oatmeal with berries, about 300 g.')).toBeVisible();
   await expect(page.getByRole('img', { name: 'Your photo' })).toBeVisible();
   await snap(page, '09-ai-photo');
+
+  // LP-499: up to five in one message; a sixth is left out, and says so.
+  const oatmeal = join(__dirname, '../../apps/web/public/meal-tests/banana-oatmeal.jpg');
+  await page.locator('input[type="file"][accept="image/*"]').last().setInputFiles(Array.from({ length: 6 }, () => oatmeal));
+  await expect(page.getByRole('img', { name: 'Photo to send' })).toHaveCount(5);
+  await expect(page.getByText('A message can have up to 5 photos.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add photos' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Remove the photo' }).first().click();
+  await page.getByRole('button', { name: 'Remove the photo' }).first().click();
+  await snap(page, '09-ai-photos-to-send');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Three bowls of oatmeal.')).toBeVisible();
+  await expect(page.getByRole('img', { name: 'Your photo' })).toHaveCount(4);
+  await snap(page, '09-ai-photos');
+  await page.getByRole('button', { name: 'Open the photo' }).last().click();
+  const viewer = page.getByRole('dialog', { name: 'Photo from You' });
+  await expect(viewer.getByText('3 of 3')).toBeVisible();
+  await viewer.getByRole('button', { name: 'Close' }).click();
+  await expect(viewer).toHaveCount(0);
 
   // LP-81: the scans are a tap away; a scan opens to what the AI saw. (The list is stubbed: the test server keeps no photos.)
   await page.route('**/api/nutrition/meal-scans*', async (route) => {

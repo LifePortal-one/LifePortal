@@ -260,6 +260,13 @@ export type AiCard =
 /** The cards kept as one `payload` in a message row (every field but id, kind and status). */
 export const AI_PAYLOAD_CARD_KINDS = ['programme', 'recipe', 'weighIn', 'targets', 'exercise', 'foodEdit', 'entryEdit', 'profile'] as const;
 
+/** LP-499: how many photos one message to the coach takes; each is one of the person's photos. */
+export const MAX_COACH_PHOTOS = 5;
+export interface AiChatPhoto {
+  thumbUrl?: string;
+  photoUrl?: string;
+}
+
 export interface AiChatMessage {
   id: Id;
   role: 'user' | 'assistant';
@@ -272,7 +279,9 @@ export interface AiChatMessage {
   /** Spec 058: the person asked for the head coach while it was resting; back on this day (YYYY-MM-DD), when known. */
   headResting?: { until?: string };
   /** LP-83: a photo the person sent; links are signed and absent once its 90 days are over. */
-  photo?: { thumbUrl?: string; photoUrl?: string };
+  photo?: AiChatPhoto;
+  /** LP-499: every photo of a message that has several, the first (`photo`) included. */
+  photos?: AiChatPhoto[];
   /** LP-102: the meal scan this message brought into the chat. */
   scanId?: Id;
   /** LP-123: the app's request for the weekly look-back, shown as a marker, not a bubble. */
