@@ -66,6 +66,29 @@ test('a photo with a caption goes into a chat and shows in the bubble', async ({
   await expect(viewer.getByRole('button', { name: 'Forward' })).toBeVisible();
   await expect(viewer.getByRole('textbox', { name: 'Reply to yourself' })).toBeVisible();
   await snap(page, '10-message-photo-viewer');
+  // LP-496: a tap shows the photo alone, another brings everything back.
+  const photo = viewer.locator('img');
+  await photo.click();
+  await expect(viewer.getByRole('button', { name: 'Close' })).toHaveCount(0);
+  await photo.click();
+  await expect(viewer.getByRole('button', { name: 'Close' })).toBeVisible();
+  // Two fingers apart: zoomed, and alone.
+  const box = (await photo.boundingBox())!;
+  const [midX, midY] = [box.x + box.width / 2, box.y + box.height / 2];
+  const cdp = await page.context().newCDPSession(page);
+  const fingers = (spread: number) => [{ x: midX - spread, y: midY, id: 1 }, { x: midX + spread, y: midY, id: 2 }];
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: fingers(30) });
+  for (let step = 1; step <= 6; step += 1) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: fingers(30 + step * 20) });
+    await page.waitForTimeout(16);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect(viewer.getByRole('button', { name: 'Close' })).toHaveCount(0);
+  expect(await photo.evaluate((el) => (el as HTMLElement).style.transform)).toMatch(/scale\((?!1\))/);
+  await snap(page, '10-message-photo-zoomed');
+  // A tap brings the controls back at its whole size.
+  await photo.click();
+  await expect(viewer.getByRole('button', { name: 'Close' })).toBeVisible();
   await viewer.getByRole('button', { name: 'Close' }).click();
   await expect(viewer).toHaveCount(0);
 

@@ -7,6 +7,8 @@ User-visible changes. Newest first.
 - A photo in a chat now opens on the whole screen, as in other chat apps: who sent it and when at
   the top, Forward, swipe between its photos, swipe down to close, and a box to reply to it right
   there (LP-495).
+- Tap the photo to see it alone, tap again for the buttons; pinch to zoom in, and drag to look
+  around (LP-496).
 
 ## 2026-12-21: Swipe down to close the keyboard in chats
 

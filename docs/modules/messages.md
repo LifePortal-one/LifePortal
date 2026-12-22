@@ -181,7 +181,9 @@ notification "sent you a photo".
 when, Forward, the message's other photos by swiping sideways (dots underneath), a swipe down to
 close, and a reply box that answers that message (`replyToId`, quoted above the reply). It is
 portalled to `<body>`, its drag listener is non-passive and attached at mount, and it uses the
-chat's `useKeyboardFrame()` so the reply box rides the keyboard.
+chat's `useKeyboardFrame()` so the reply box rides the keyboard. LP-496: a tap shows the photo alone
+(no bar, dots or reply box) and another brings them back, at its whole size; two fingers zoom it up to
+4× and show it alone, one finger then moves it, and pinching back to its size puts it in the middle.
 
 ## Forwarding and sending a scan (LP-85)
 
