@@ -265,6 +265,14 @@ jobs:
           if [ -z "$KEY" ] || [ -z "$KEY_ID" ] || [ -z "$ISSUER" ]; then echo "::error::APP_STORE_CONNECT_PRIVATE_KEY, _KEY_ID and _ISSUER_ID must be set (docs/modules/native.md)"; exit 1; fi
           printf '%s\n' "$KEY" > "$RUNNER_TEMP/AuthKey.p8"
           echo "LP_ASC_AUTH=-allowProvisioningUpdates -authenticationKeyPath $RUNNER_TEMP/AuthKey.p8 -authenticationKeyID $KEY_ID -authenticationKeyIssuerID $ISSUER" >> "$GITHUB_ENV"
+      # LP-494: each fresh Mac makes Xcode create an Apple Development certificate through the API,
+      # and Apple's limit stopped 1.1.6 ("maximum number of certificates"). The ones earlier runs made
+      # ("Created via API") go first; one made by hand is never touched. Never fails the run.
+      - name: Revoke earlier runs' signing certificates
+        env:
+          KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISSUER: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+        run: node apps/mobile/scripts/asc-revoke-ci-certificates.mjs "$RUNNER_TEMP/AuthKey.p8" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Archive (signed)
         working-directory: apps/mobile/ios/App
         run: >-

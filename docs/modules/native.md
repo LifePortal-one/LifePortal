@@ -534,8 +534,12 @@ run number and the tag is left alone, for a submission still waiting for review 
 be replaced (LP-437: 1.1.0's built-in screens called the deleted `onrender.com` address).
 `ITSAppUsesNonExemptEncryption` is false (HTTPS only), so builds skip the export-compliance
 question. Each CI machine is new, so Xcode may make itself a development certificate per run for
-the archive step; if Certificates, Identifiers & Profiles fills up with "Created via API" ones,
-revoke the old ones (installed apps are not affected). The concurrency group includes the event,
+the archive step. LP-494: once Apple's limit was reached the archive failed ("maximum number of
+certificates"), so the release now revokes the earlier runs' "Created via API" development
+certificates first (`apps/mobile/scripts/asc-revoke-ci-certificates.mjs`, with the same API key;
+a certificate made by hand is never touched, installed apps are not affected, and a failure there
+only prints a line). If it cannot (the key's role may not allow it), revoke them by hand in
+Certificates, Identifiers & Profiles. The concurrency group includes the event,
 so a push to `main` never cancels a release running from `main`.
 
 Still to come: automatic Play production promotion, crash reports on iOS.
