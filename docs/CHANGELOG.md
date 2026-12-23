@@ -9,6 +9,8 @@ User-visible changes. Newest first.
   already have is never replaced (LP-505).
 - Progress photos are one grid like the iPhone's photo library: edge to edge, with the date floating at
   the top as you scroll (LP-506, LP-507).
+- The button under the grid that shows more of your kept photos now reads "Load more photos", so it is
+  not mistaken for "Add older photos" (LP-508).
 - Compare starts from your very first photo of an angle, however many you have.
 
 ## 2026-12-23: Progress photos you can really compare

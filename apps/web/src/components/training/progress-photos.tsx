@@ -167,7 +167,7 @@ export function ProgressPhotos() {
           <ProgressGrid photos={photos} onOpen={setOpen} />
           {nextCursor && (
             <button type="button" className="btn-ghost w-full" disabled={loadingOlder} onClick={loadOlder}>
-              {loadingOlder ? 'Loading…' : 'Older photos'}
+              {loadingOlder ? 'Loading…' : 'Load more photos'}
             </button>
           )}
         </div>
