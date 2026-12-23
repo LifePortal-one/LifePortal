@@ -89,3 +89,34 @@ test('without Plus, older photos need only a date', async ({ page }) => {
   await expect(dialog.getByText('1 photo added.')).toBeVisible();
   expect(sent[0]).not.toHaveProperty('angle');
 });
+
+test('many photos are one grid, with the day of those on top floating over it', async ({ page }) => {
+  await signIn(page, await account('Ana'));
+  const picture = (await shot('a.jpg', '#a08070')).buffer;
+  const day = (index: number) => new Date(Date.UTC(2026, 11, 20 - index * 7)).toISOString().slice(0, 10);
+  const photos = Array.from({ length: 60 }, (_, index) => ({ id: String(index).padStart(24, '0'), day: day(index), width: 900, height: 1200, thumbUrl: `/test-photo/${index}.jpg`, createdAt: '2026-12-20T00:00:00.000Z' }));
+  await answer(page, { photos }, () => false);
+  await page.route(/\/test-photo\//, (route) => route.fulfill({ contentType: 'image/jpeg', body: picture }));
+  await page.goto('/training/progress');
+  const tiles = page.getByRole('list', { name: 'Photos' }).getByRole('button');
+  await expect(tiles).toHaveCount(60);
+  // Edge to edge and square.
+  const [first, third] = [await tiles.nth(0).boundingBox(), await tiles.nth(2).boundingBox()];
+  expect(first?.x).toBeCloseTo(0, 0);
+  expect((third?.x ?? 0) + (third?.width ?? 0)).toBeCloseTo(page.viewportSize()?.width ?? 0, 0);
+  expect(first?.height).toBeCloseTo(first?.width ?? 0, 0);
+  const label = page.getByTestId('grid-day');
+  await expect(label).toHaveText('6 Dec – 20 Dec 2026');
+  // It covers no photo until the page scrolls.
+  const under = await label.boundingBox();
+  expect((under?.y ?? 0) + (under?.height ?? 0)).toBeLessThanOrEqual(first?.y ?? 0);
+  // Row 11 (photos 31 to 33) under the label.
+  const at = await label.evaluate((element) => element.getBoundingClientRect().top);
+  await tiles.nth(30).evaluate((element) => element.scrollIntoView({ block: 'start' }));
+  await page.mouse.wheel(0, 20);
+  await expect(label).toHaveText('10 May – 24 May 2026');
+  expect(await label.evaluate((element) => element.getBoundingClientRect().top)).toBeLessThan(at);
+  await snap(page, '30-progress-grid');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '30-progress-grid-dark');
+});

@@ -7,7 +7,8 @@ User-visible changes. Newest first.
 - **Add older photos**: choose up to 100 at once from your library. Each one's date is read from the
   photo; you check the dates (and, in Plus, the angles) in one list and add them together. A photo you
   already have is never replaced (LP-505).
-- Progress photos are one grid, three across, with the date on each photo (LP-506).
+- Progress photos are one grid like the iPhone's photo library: edge to edge, with the date floating at
+  the top as you scroll (LP-506, LP-507).
 - Compare starts from your very first photo of an angle, however many you have.
 
 ## 2026-12-23: Progress photos you can really compare
