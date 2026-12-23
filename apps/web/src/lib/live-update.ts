@@ -4,6 +4,7 @@ import { SITE_URL } from './native-build';
 import { nativePluginAvailable } from './native';
 import { NativeChrome } from './native-chrome';
 import { tokens } from './api';
+import { signInUnderway } from './native-auth';
 
 /**
  * LP-130: the native app's copy of the web app is replaced whole, in the background. The website's
@@ -69,7 +70,7 @@ export async function startLiveUpdates(): Promise<void> {
   if (nativePluginAvailable('NativeChrome')) {
     try {
       const [{ id: builtIn }, { bundleId: running }] = await Promise.all([NativeChrome.builtInBundle(), LiveUpdate.getCurrentBundle()]);
-      if (builtInIsNewer(builtIn, running)) {
+      if (builtInIsNewer(builtIn, running) && !signInUnderway()) {
         await LiveUpdate.reset();
         await LiveUpdate.reload();
         return;
@@ -97,7 +98,7 @@ export async function startLiveUpdates(): Promise<void> {
       await LiveUpdate.setNextBundle({ bundleId: latest.id });
       // LP-315: signed out there is nothing to lose, so the new copy goes in at once. A fresh
       // install otherwise signed up on its store release's screens, which the server can outgrow.
-      if (applyNowAllowed({ signedIn: tokens.present, path: window.location.pathname, typing: typing() })) await LiveUpdate.reload();
+      if (applyNow()) await LiveUpdate.reload();
     } catch {
       // No connection, or a bad download: the app keeps the copy it has and tries again later.
     }
@@ -112,8 +113,7 @@ export async function startLiveUpdates(): Promise<void> {
     const away = hiddenAt === null ? 0 : Date.now() - hiddenAt;
     hiddenAt = null;
     void (async () => {
-      const signedOut = applyNowAllowed({ signedIn: tokens.present, path: window.location.pathname, typing: typing() });
-      if ((away >= APPLY_AFTER_AWAY_MS && !typing()) || signedOut) {
+      if ((away >= APPLY_AFTER_AWAY_MS && !typing() && !signInUnderway()) || applyNow()) {
         const next = await LiveUpdate.getNextBundle().catch(() => ({ bundleId: null }));
         if (next.bundleId) {
           await LiveUpdate.reload();
@@ -127,12 +127,14 @@ export async function startLiveUpdates(): Promise<void> {
 
 /**
  * LP-315: whether a downloaded copy may be applied right away: nobody signed in, not typing, and
- * not in the middle of a sign-in hand-off (`/auth/…` holds a one-time ticket in memory). Pure, for
- * the test.
+ * not in the middle of a sign-in: its sheet is open over this page and answers to it (LP-510), or the
+ * hand-off page (`/auth/…`) holds a one-time ticket in memory. Pure, for the test.
  */
-export function applyNowAllowed(state: { signedIn: boolean; path: string; typing: boolean }): boolean {
-  return !state.signedIn && !state.typing && !state.path.startsWith('/auth/');
+export function applyNowAllowed(state: { signedIn: boolean; path: string; typing: boolean; signingIn: boolean }): boolean {
+  return !state.signedIn && !state.signingIn && !state.typing && !state.path.startsWith('/auth/');
 }
+
+const applyNow = () => applyNowAllowed({ signedIn: tokens.present, path: window.location.pathname, typing: typing(), signingIn: signInUnderway() });
 
 function typing(): boolean {
   const el = document.activeElement as HTMLElement | null;

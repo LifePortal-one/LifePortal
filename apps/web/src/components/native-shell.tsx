@@ -6,6 +6,8 @@ import { useEffect } from 'react';
 import { onNativePushTap } from '../lib/native-push';
 import { usePathname, useRouter } from 'next/navigation';
 import { inAppPath } from '../lib/app-links';
+import { googleBinding } from '../lib/google-signin';
+import { orphanedReturnPath } from '../lib/native-auth';
 import { nativePlatform } from '../lib/native';
 import { NATIVE_BUILD, SITE_URL } from '../lib/native-build';
 import { startLiveUpdates } from '../lib/live-update';
@@ -28,6 +30,11 @@ export function NativeShell() {
   useEffect(() => {
     if (!nativePlatform()) return;
     const open = (address: string | undefined) => {
+      const signIn = orphanedReturnPath(address, googleBinding());
+      if (signIn) {
+        window.location.assign(signIn);
+        return;
+      }
       const path = address ? inAppPath(address, SITE_URL) : null;
       if (path) openWidgetPath(router, path);
     };

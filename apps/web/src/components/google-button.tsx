@@ -3,6 +3,8 @@
 import { holdArrival } from './visit-counter';
 import { holdTrybeVid } from '../lib/trybe';
 import { useState } from 'react';
+import { useLeaving } from '../lib/leaving';
+import { wasCancelled } from '../lib/native-auth';
 import { startGoogle, type GoogleStart } from '../lib/google-signin';
 
 /** Google's four-colour "G", as its brand guidelines ask for on a sign-in button. */
@@ -22,22 +24,30 @@ export function GoogleMark() {
  * web app has no popups, and the binding secret is kept before leaving.
  */
 export function GoogleButton({ label = 'Continue with Google', options }: { label?: string; options?: GoogleStart }) {
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useLeaving();
+  const [failed, setFailed] = useState(false);
   return (
-    <button
-      type="button"
-      className="btn-ghost w-full gap-2 text-ink"
-      disabled={pending}
-      onClick={() => {
-        setPending(true);
-        holdArrival();
-        holdTrybeVid();
-        void startGoogle(options).catch(() => setPending(false));
-      }}
-    >
-      <GoogleMark />
-      {pending ? 'Opening Google…' : label}
-    </button>
+    <div className="space-y-1">
+      <button
+        type="button"
+        className="btn-ghost w-full gap-2 text-ink"
+        disabled={pending}
+        onClick={() => {
+          setPending(true);
+          setFailed(false);
+          holdArrival();
+          holdTrybeVid();
+          void startGoogle(options).catch((error: unknown) => {
+            setPending(false);
+            if (!wasCancelled(error)) setFailed(true);
+          });
+        }}
+      >
+        <GoogleMark />
+        {pending ? 'Opening Google…' : label}
+      </button>
+      {failed && <p role="alert" className="text-xs text-danger">Google sign-in did not work. Try again.</p>}
+    </div>
   );
 }
 

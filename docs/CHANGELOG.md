@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-23: Google and Apple sign-in always finish or say why
+
+- In the app, signing in could end with nothing at all: an update restarted the page behind Google's
+  sheet and its answer was lost. Updates now wait for the sign-in (LP-510).
+- "Continue with Google" says when it did not work, and can be pressed again after going back.
+
 ## 2026-12-23: Videos in chats
 
 - Attaching a video to a chat no longer waits for ever: it shows that it is being prepared, can be taken

@@ -386,6 +386,14 @@ own plugin, registered in `MainViewController`), on Android a Custom Tab (`@capa
 website. Another app claiming the same address gets a code it cannot use. An older app build
 without the plugins hides the button (`nativeAuthAvailable()`).
 
+The answer comes back to the page that opened the sheet, so that page must not restart meanwhile
+(LP-510): `duringSignIn()` marks a sign-in as underway and `live-update.ts` applies no new copy until it
+ends. If Android ended the app while the browser was open, the answer arrives with nobody waiting;
+`NativeShell` then opens the return page itself (`orphanedReturnPath()`), only while this device keeps
+the binding secret. The return address carries `?at=<time>`, so "Try again" on `/auth/google` loads it
+anew. A failure shows a message under the button; closing the sheet shows none. `adopt()` waits for the
+token vault to open, which would otherwise wipe a session stored before it.
+
 ## Sign in with Apple (LP-139)
 
 App Store rule 4.8: an app offering Google must offer Apple. Same rules as Google, through the same

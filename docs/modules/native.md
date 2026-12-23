@@ -85,7 +85,7 @@ The app's pages are on the phone; only data comes over the network.
   the one running and that this native build can run (`minNativeBuild`, from
   `apps/mobile/min-native-build.json`, against the store build number) is downloaded, checked
   against its SHA-256 and set for the next start. It is applied at the next start, or on returning
-  after 30 minutes away when nothing is being typed; while nobody is signed in, at once (LP-315:
+  after 30 minutes away when nothing is being typed; while nobody is signed in, at once unless a sign-in sheet is open (LP-510; LP-315:
   `applyNowAllowed()`, not while typing or on `/auth/…`), so a fresh install never signs up on its
   store release's older screens. Raise `minNativeBuild` in the change that makes
   the web need something new from the native layer.

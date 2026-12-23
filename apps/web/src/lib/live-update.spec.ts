@@ -42,11 +42,14 @@ describe('builtInIsNewer', () => {
 // LP-315: a fresh install signed up on its store release's old screens until it had been away 30 minutes.
 describe('applyNowAllowed', () => {
   it('applies a new copy at once on a sign-in screen', () => {
-    expect(applyNowAllowed({ signedIn: false, path: '/login', typing: false })).toBe(true);
+    expect(applyNowAllowed({ signedIn: false, path: '/login', typing: false, signingIn: false })).toBe(true);
   });
   it('waits while someone is signed in, typing, or in a sign-in hand-off', () => {
-    expect(applyNowAllowed({ signedIn: true, path: '/', typing: false })).toBe(false);
-    expect(applyNowAllowed({ signedIn: false, path: '/login', typing: true })).toBe(false);
-    expect(applyNowAllowed({ signedIn: false, path: '/auth/google', typing: false })).toBe(false);
+    expect(applyNowAllowed({ signedIn: true, path: '/', typing: false, signingIn: false })).toBe(false);
+    expect(applyNowAllowed({ signedIn: false, path: '/login', typing: true, signingIn: false })).toBe(false);
+    expect(applyNowAllowed({ signedIn: false, path: '/auth/google', typing: false, signingIn: false })).toBe(false);
+  });
+  it('waits while the Google or Apple sheet is open over the sign-in page (LP-510)', () => {
+    expect(applyNowAllowed({ signedIn: false, path: '/login', typing: false, signingIn: true })).toBe(false);
   });
 });

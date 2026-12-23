@@ -4,7 +4,8 @@ import { holdArrival } from './visit-counter';
 import { holdTrybeVid } from '../lib/trybe';
 import { useState } from 'react';
 import { startApple } from '../lib/apple-signin';
-import { AuthCancelled } from '../lib/native-auth';
+import { useLeaving } from '../lib/leaving';
+import { wasCancelled } from '../lib/native-auth';
 
 /** Apple's logo, as its guidelines ask for on the button, in the button's own text colour. */
 function AppleMark() {
@@ -20,7 +21,7 @@ function AppleMark() {
  * white on dark, as Apple's guidelines draw it; theme roles keep it in step with the theme.
  */
 export function AppleButton({ label = 'Continue with Apple', returnTo }: { label?: string; returnTo?: string }) {
-  const [pending, setPending] = useState(false);
+  const [pending, setPending] = useLeaving();
   const [failed, setFailed] = useState(false);
   return (
     <div className="space-y-1">
@@ -35,14 +36,14 @@ export function AppleButton({ label = 'Continue with Apple', returnTo }: { label
           holdTrybeVid();
           void startApple(returnTo ? { returnTo } : {}).catch((error: unknown) => {
             setPending(false);
-            if (!(error instanceof AuthCancelled) && (error as { code?: string }).code !== 'cancelled') setFailed(true);
+            if (!wasCancelled(error)) setFailed(true);
           });
         }}
       >
         <AppleMark />
         {pending ? 'Opening Apple…' : label}
       </button>
-      {failed && <p className="text-xs text-danger">Apple sign-in did not work. Try again.</p>}
+      {failed && <p role="alert" className="text-xs text-danger">Apple sign-in did not work. Try again.</p>}
     </div>
   );
 }

@@ -2,7 +2,7 @@
 
 import { API_URL, request } from './api';
 import { nativePlatform } from './native';
-import { inAppReturnPath, LpAuth, openAuthSession } from './native-auth';
+import { duringSignIn, inAppReturnPath, LpAuth, openAuthSession } from './native-auth';
 import { newBinding } from './google-signin';
 import { trybeStartParams } from './trybe';
 
@@ -15,7 +15,11 @@ import { trybeStartParams } from './trybe';
  * - Android app: Apple's web page in a Custom Tab, back through the app's address.
  * - Website: a full-page trip to Apple's page.
  */
-export async function startApple(options: { returnTo?: string } = {}): Promise<void> {
+export function startApple(options: { returnTo?: string } = {}): Promise<void> {
+  return duringSignIn(() => start(options));
+}
+
+async function start(options: { returnTo?: string }): Promise<void> {
   const binding = await newBinding();
   const platform = nativePlatform();
   if (platform === 'ios') {
@@ -26,7 +30,7 @@ export async function startApple(options: { returnTo?: string } = {}): Promise<v
     });
     const answer = await LpAuth.signInWithApple({ nonce });
     const { code } = await request<{ code: string }>('/auth/apple/native', { method: 'POST', body: { nonce, ...answer }, anonymous: true });
-    window.location.assign(`/auth/google#code=${encodeURIComponent(code)}`);
+    window.location.assign(inAppReturnPath(`#code=${encodeURIComponent(code)}`));
     return;
   }
   const query = new URLSearchParams({ binding });

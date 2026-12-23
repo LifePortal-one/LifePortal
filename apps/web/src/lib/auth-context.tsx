@@ -162,6 +162,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const adopt = useCallback(
     async (session: AuthSession, to = '/') => {
+      // LP-510: a session stored while the native vault is still opening would be wiped by it.
+      await openVault();
       tokens.set(session);
       rememberUser(session.user);
       openShellAgain();

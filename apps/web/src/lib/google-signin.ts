@@ -2,7 +2,7 @@ import { APP_NAME } from './brand';
 import type { GoogleErrorCode } from '@life-portal/shared-types';
 import { API_URL } from './api';
 import { isNativeApp } from './native';
-import { inAppReturnPath, openAuthSession } from './native-auth';
+import { duringSignIn, inAppReturnPath, openAuthSession } from './native-auth';
 import { trybeStartParams } from './trybe';
 
 /**
@@ -64,7 +64,7 @@ export async function startGoogle(options: GoogleStart = {}): Promise<void> {
     window.location.assign(await googleStartUrl(options));
     return;
   }
-  const returned = await openAuthSession(await googleStartUrl(options, window.localStorage, true));
+  const returned = await duringSignIn(async () => openAuthSession(await googleStartUrl(options, window.localStorage, true)));
   window.location.assign(inAppReturnPath(returned));
 }
 

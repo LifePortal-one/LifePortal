@@ -66,7 +66,7 @@ export default function GoogleReturnPage() {
     }
     forgetGoogleBinding();
     forgetHeldTrybeVid();
-    if (result.kind === 'session') void adopt(result.session, safeReturnPath(result.returnTo));
+    if (result.kind === 'session') adopt(result.session, safeReturnPath(result.returnTo)).catch(() => setState({ kind: 'error', code: 'failed' }));
     else if (result.kind === 'linked') router.replace(safeReturnPath(result.returnTo));
     else setState({ kind: 'error', code: result.code });
   }
