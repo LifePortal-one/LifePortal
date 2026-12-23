@@ -19,7 +19,7 @@ import { ProgressSlots, progressSlots, useProgressConsent } from './progress-slo
 
 /**
  * Spec 055: progress photos. Today's slots (one in Free; the angles in use in Plus), then every
- * photo by day, newest first. A photo opens full size, and swiping goes through the others in the
+ * photo in one grid, newest first, its day on it (LP-506). A photo opens full size, and swiping goes through the others in the
  * same view (one angle at a time in Plus, so the same pose is compared). Nothing is required.
  */
 export function ProgressPhotos() {
@@ -36,7 +36,14 @@ export function ProgressPhotos() {
   const consent = useProgressConsent(() => void view.mutate());
 
   const data = view.data;
-  const photos = useMemo(() => [...(data?.photos ?? []), ...(older?.photos ?? [])], [data, older]);
+  // Newest day first; a day's angles in the list's order, so front, side and back line up in the grid.
+  const photos = useMemo(
+    () =>
+      [...(data?.photos ?? []), ...(older?.photos ?? [])].sort((a, b) =>
+        a.day !== b.day ? (a.day < b.day ? 1 : -1) : (a.angle ? PROGRESS_ANGLES.indexOf(a.angle) : -1) - (b.angle ? PROGRESS_ANGLES.indexOf(b.angle) : -1),
+      ),
+    [data, older],
+  );
   const nextCursor = older ? older.nextCursor : data?.nextCursor;
   const slots = progressSlots(data);
   const todays = useMemo(() => Object.fromEntries(photos.filter((photo) => photo.day === today && photo.thumbUrl).map((photo) => [photo.angle ?? 'single', { previewUrl: photo.thumbUrl! }])), [photos, today]);
@@ -65,7 +72,8 @@ export function ProgressPhotos() {
       .then((page) => setOlder((now) => ({ photos: [...(now?.photos ?? []), ...page.photos], nextCursor: page.nextCursor })))
       .finally(() => setLoadingOlder(false));
   };
-  const days = [...new Set(photos.map((photo) => photo.day))];
+  // The angle is written on a photo only where it tells photos apart.
+  const mixed = new Set(photos.map((photo) => photo.angle)).size > 1;
   // LP-501: the angle on screen, or with all of them shown the first in use that has two photos.
   const several = (each?: ProgressAngle) => photos.filter((photo) => photo.angle === each).length > 1;
   const filmAngle = angle !== 'all' ? (several(angle) ? { angle } : null) : (data.angles.filter(several).map((each) => ({ angle: each }))[0] ?? (several() ? {} : null));
@@ -157,33 +165,25 @@ export function ProgressPhotos() {
         <p className="py-8 text-center text-sm text-ink-muted">No progress photos yet. Add one above, or when you finish a workout.</p>
       ) : (
         <div className="space-y-4">
-          {days.map((day) => (
-            <section key={day} aria-label={formatDay(day)}>
-              <h3 className="mb-1.5 px-1 text-xs font-semibold text-ink-muted">{formatDay(day)}</h3>
-              <ul className="grid grid-cols-3 gap-1.5">
-                {photos.map((photo, index) =>
-                  photo.day !== day ? null : (
-                    <li key={photo.id}>
-                      <button
-                        type="button"
-                        className="relative block aspect-[3/4] w-full overflow-hidden rounded-xl bg-surface-raised"
-                        aria-label={`${photo.angle ? PROGRESS_ANGLE_INFO[photo.angle].label : 'Progress photo'}, ${formatDay(day)}`}
-                        onClick={() => setOpen(index)}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link. */}
-                        {photo.thumbUrl && <img src={photo.thumbUrl} alt="" className="h-full w-full object-cover" />}
-                        {photo.angle && (
-                          <span className="absolute inset-x-0 bottom-0 truncate bg-surface/75 px-1.5 py-0.5 text-[10px] font-medium text-ink backdrop-blur-sm">
-                            {PROGRESS_ANGLE_INFO[photo.angle].label}
-                          </span>
-                        )}
-                      </button>
-                    </li>
-                  ),
-                )}
-              </ul>
-            </section>
-          ))}
+          <ul className="grid grid-cols-3 gap-1.5" aria-label="Photos">
+            {photos.map((photo, index) => (
+              <li key={photo.id}>
+                <button
+                  type="button"
+                  className="relative block aspect-[3/4] w-full overflow-hidden rounded-xl bg-surface-raised"
+                  aria-label={`${photo.angle ? PROGRESS_ANGLE_INFO[photo.angle].label : 'Progress photo'}, ${formatDay(photo.day)}`}
+                  onClick={() => setOpen(index)}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link. */}
+                  {photo.thumbUrl && <img src={photo.thumbUrl} alt="" loading="lazy" className="h-full w-full object-cover" />}
+                  <span className="absolute inset-x-0 bottom-0 bg-surface/85 px-1.5 py-0.5 text-center text-[11px] font-medium leading-tight text-ink">
+                    {formatDay(photo.day)}
+                    {mixed && photo.angle && <span className="block truncate text-[10px] font-normal text-ink-muted">{PROGRESS_ANGLE_INFO[photo.angle].label}</span>}
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
           {nextCursor && (
             <button type="button" className="btn-ghost w-full" disabled={loadingOlder} onClick={loadOlder}>
               {loadingOlder ? 'Loading…' : 'Older photos'}

@@ -100,11 +100,18 @@ test('Enhance lines two photos up, and a timelapse keeps to real days', async ({
   await answerPhotos(page);
   await signIn(page, ana);
   await page.goto('/training/progress');
+  // LP-506: one grid, so photos of different days share a row.
+  const tiles = page.getByRole('list', { name: 'Photos' }).getByRole('button');
+  await expect(tiles).toHaveCount(3);
+  expect(new Set(await tiles.evaluateAll((all) => all.map((each) => Math.round(each.getBoundingClientRect().top)))).size).toBe(1);
+  await tiles.first().scrollIntoViewIfNeeded();
+  await snap(page, '29-progress-grid');
 
   await page.getByRole('button', { name: /^Front, relaxed, .*Dec/ }).last().click();
   await page.getByRole('button', { name: 'Compare', exact: true }).click();
   const [before, after] = [/Oct/, /Dec/];
   const dialog = page.getByRole('dialog', { name: /^Compare/ });
+  await expect(dialog.getByRole('img')).toHaveCount(2);
   const names = await dialog.getByRole('img').evaluateAll((images) => images.map((image) => image.getAttribute('alt') ?? ''));
   const [first, second] = [names.find((name) => before.test(name)) as string, names.find((name) => after.test(name)) as string];
   const [loose, still] = [await figure(page, first), await figure(page, second)];

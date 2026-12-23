@@ -1251,7 +1251,7 @@ angles[]}`), both owned, the photos in `FILE_COLLECTIONS`.
   read; `no-store`. Closed to pages. Never on a portal, in a post or sent anywhere.
 - **Web**: the finish sheet's "Progress photos" slots (uploaded by the recap with the workout's
   day and id, `lib/after-finish.ts`); `/training/progress` (from History): today's slots, angles
-  (Plus), the assign question, a grid by day, and a full-size viewer that swipes through what is
+  (Plus), the assign question, one continuous grid newest first with the day on each photo (and the angle when several are shown, LP-506), and a full-size viewer that swipes through what is
   shown (one angle at a time in Plus). The first tap on a slot asks for consent; the picker opens
   on the next tap (iOS blocks a picker opened after a dialog).
 - **Camera with a guide (Plus, LP-118)**: every slot on Plus opens `ProgressCamera`; the single
