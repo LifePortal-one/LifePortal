@@ -265,6 +265,8 @@ Neither file carries a `"//"` comment key: Vercel validates `vercel.json` agains
 
 ## 2026-08-18 · Node is pinned to 22 LTS for deploys
 
+(Superseded 2026-12-23, LP-503: now 26. The rule about where to pin still holds.)
+
 `.node-version` and `package.json` `engines` both pin Node 22.
 
 **Why:** Render defaults to the newest Node when nothing pins it, and picked 24.14.1. Node 24
@@ -5117,3 +5119,18 @@ check only has to compile, and `macos-latest` (Xcode 26.6) starts in seconds. So
 refuses still shows first at a release, and nothing may use an iOS 27 API without moving the check back.
 A release cancelled this way uploaded nothing: start it again. Put the check back on Xcode 27 when
 `macos-latest` has it.
+
+## 2026-12-23: Node 26 LTS everywhere, and the Atlas hold on 22 is lifted (LP-503)
+
+`.node-version` (CI, Render) is 26.15.1 and `engines` (Vercel, which picks the newest 26) is `>=26 <27`.
+
+- **The reason for staying on 22 is gone.** The pin of 2026-08-18 blamed OpenSSL 3.5 for a failed TLS
+  handshake with Atlas. Checked before lifting it: Node 26.15.1 (OpenSSL 3.5.10) completes a TLS 1.3
+  handshake with every host of the cluster, the same as Node 22. If an SSL alert 80 ever returns, check
+  the Atlas access list first: Atlas also answers an address that is not allowed with that alert.
+- **`lib` is `es2022` in `tsconfig.base.json`.** The code already used `Array.at()`; it compiled only because
+  the old `@types/node` pulled those types in. `@types/node` now matches the Node we run.
+- **GitHub's own actions moved to versions that run on Node 24** (checkout 7, setup-node 7, upload-artifact 7,
+  setup-java 6, google auth 3), since GitHub is removing Node 20. That is the actions' own runtime, separate
+  from the Node our code runs on.
+- **To go back**: `.node-version` and `engines` to 22, together.

@@ -32,8 +32,8 @@ jobs:
       E2E_MONGODB_URI: mongodb://127.0.0.1:27017
       NEXT_PUBLIC_API_URL: http://localhost:3333/api
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .node-version
           cache: npm
@@ -51,7 +51,7 @@ jobs:
       - run: npm run test:e2e
       # LP-475, LP-482: a full artifact quota must not turn a passing run red. Each upload is about
       # 30 MB, on every push, and the account has 500 MB of artifact storage in all.
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         continue-on-error: true
         with:

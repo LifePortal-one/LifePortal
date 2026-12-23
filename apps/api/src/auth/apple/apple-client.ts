@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, randomBytes, sign, verify, type JsonWebKey } from 'node:crypto';
+import { createCipheriv, createDecipheriv, createHash, createPrivateKey, createPublicKey, randomBytes, sign, verify, type webcrypto } from 'node:crypto';
 import type { AppleConfig } from '../../config/configuration';
 
 /**
@@ -31,19 +31,19 @@ export interface AppleClaims {
 }
 
 type Fetch = typeof fetch;
-let keyCache: { at: number; keys: (JsonWebKey & { kid?: string })[] } | null = null;
+let keyCache: { at: number; keys: (webcrypto.JsonWebKey & { kid?: string })[] } | null = null;
 
 const b64url = (input: Buffer | string) => Buffer.from(input).toString('base64url');
 const sha256hex = (value: string) => createHash('sha256').update(value).digest('hex');
 
-async function appleKeys(fetchImpl: Fetch, kid: string): Promise<JsonWebKey | undefined> {
+async function appleKeys(fetchImpl: Fetch, kid: string): Promise<webcrypto.JsonWebKey | undefined> {
   const fresh = keyCache && Date.now() - keyCache.at < 60 * 60_000;
   let key = fresh ? keyCache?.keys.find((k) => k.kid === kid) : undefined;
   if (key) return key;
   // An unknown key id refetches once: Apple rotates its keys.
   const response = await fetchImpl(KEYS_URL);
   if (!response.ok) throw new AppleTokenError(`Apple's keys answered ${response.status}.`);
-  const body = (await response.json()) as { keys?: (JsonWebKey & { kid?: string })[] };
+  const body = (await response.json()) as { keys?: (webcrypto.JsonWebKey & { kid?: string })[] };
   keyCache = { at: Date.now(), keys: body.keys ?? [] };
   key = keyCache.keys.find((k) => k.kid === kid);
   return key;

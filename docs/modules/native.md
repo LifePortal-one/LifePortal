@@ -8,7 +8,7 @@ glass chrome, wallpaper, links), health and training, offline, then widgets and 
 
 ## Opening the projects
 
-On a fresh checkout (Node 22, `npm ci` first), the native projects lack what Capacitor generates
+On a fresh checkout (Node 26, `npm ci` first), the native projects lack what Capacitor generates
 and git ignores (the bundled web app, `android/capacitor-cordova-android-plugins`, the copied
 config), and Android Studio fails with "Could not read script … cordova.variables.gradle". Run:
 
@@ -23,9 +23,8 @@ pulling changes to the web app or the native plugins.
 - **`apps/mobile`** is an Nx project (`project.json`, so the Capacitor CLI accepts the monorepo)
   holding `capacitor.config.ts`, the generated `android/` and `ios/` projects, `www/` and
   `assets/`. Run the CLI from that folder: `npx cap sync` after changing the config or a plugin.
-- **Capacitor 8.3.7**, not 9: 9.0.0 came out on 2026-11-30, its CLI needs Node 24 (this repo is
-  pinned to 22 for Atlas, see `package.json`) and plugins (RevenueCat, health) have not caught up.
-  Upgrade once they have. iOS uses Swift Package Manager (`ios/App/CapApp-SPM`), no CocoaPods.
+- **Capacitor 8.3.7**, not 9: 9.0.0 came out on 2026-11-30, and plugins (RevenueCat, health)
+  have not caught up. Upgrade once they have (its CLI needs Node 24 or newer, which we have since LP-503). iOS uses Swift Package Manager (`ios/App/CapApp-SPM`), no CocoaPods.
 - **iOS starts with a window scene** (`SceneDelegate.swift`, `UIApplicationSceneManifest` in
   `Info.plist`): Apple's current SDK refuses to launch an app without the scene life cycle, which
   Capacitor 8's template predates ("UIScene life cycle is required", first run on an iPhone,

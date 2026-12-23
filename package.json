@@ -26,7 +26,7 @@
   "private": true,
   "// engines": "Pinned to 22 LTS and duplicated in .node-version. Node 24 ships OpenSSL 3.5, whose stricter default security level makes the TLS handshake against a MongoDB Atlas shared-tier cluster fail with `tlsv1 alert internal error` (SSL alert 80). Render defaults to the newest Node when nothing pins it.",
   "engines": {
-    "node": ">=22 <23"
+    "node": ">=26 <27"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.0",
@@ -55,7 +55,7 @@
     "@testing-library/react": "16.3.0",
     "@types/bcryptjs": "^2.4.6",
     "@types/jest": "^30.0.0",
-    "@types/node": "20.19.9",
+    "@types/node": "26.6.12",
     "@types/passport-jwt": "^4.0.1",
     "@types/passport-local": "^1.0.38",
     "@types/react": "^19.0.0",
