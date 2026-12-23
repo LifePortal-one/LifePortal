@@ -230,36 +230,76 @@ export async function captureFrame(video: HTMLVideoElement, mirror: boolean) {
   };
 }
 
+/** How long the phone gets to open a video, and then to show its first frame, before it is given up. */
+const VIDEO_OPEN_MS = 15_000;
+
+/** Resolves once `ready` says so; rejects when the video fails, is cancelled or takes too long. */
+function untilVideo(video: HTMLVideoElement, ready: () => boolean, signal?: AbortSignal): Promise<void> {
+  const started = Date.now();
+  return new Promise((resolve, reject) => {
+    const look = () => {
+      if (signal?.aborted) reject(new DOMException('Cancelled.', 'AbortError'));
+      else if (video.error) reject(new Error('That video could not be read.'));
+      else if (ready()) resolve();
+      else if (Date.now() - started > VIDEO_OPEN_MS) reject(new Error('This phone could not open that video. Try again, or choose another one.'));
+      else setTimeout(look, 50);
+    };
+    look();
+  });
+}
+
 /**
  * A recorded clip with its still. The duration comes from the recorder's own clock: a WebM
  * from MediaRecorder reports `Infinity` until it has been played to the end.
+ *
+ * LP-509: iOS may read only a video's length until something plays it, so `loadeddata` never came and
+ * this waited for ever. The video is on the page (unseen), is told to play, silently, when no frame
+ * comes by itself, and every wait has an end.
  */
-export async function prepareVideo(blob: Blob, durationMs: number): Promise<PreparedMedia> {
+export async function prepareVideo(blob: Blob, durationMs: number, signal?: AbortSignal): Promise<PreparedMedia> {
   const url = URL.createObjectURL(blob);
   const video = document.createElement('video');
   video.muted = true;
+  video.setAttribute('muted', '');
   video.playsInline = true;
   video.preload = 'auto';
-  video.src = url;
-  await new Promise<void>((resolve, reject) => {
-    video.onloadeddata = () => resolve();
-    video.onerror = () => reject(new Error('Could not read the video.'));
-  });
-  await new Promise<void>((resolve) => {
-    video.onseeked = () => resolve();
-    video.currentTime = Math.min(0.1, durationMs / 2000);
-    setTimeout(resolve, 1500);
-  });
-  const poster = await drawJpeg(video, video.videoWidth, video.videoHeight, 1080);
-  return {
-    kind: 'video',
-    blob,
-    width: video.videoWidth || poster.width,
-    height: video.videoHeight || poster.height,
-    durationMs: Math.round(durationMs),
-    poster: poster.blob,
-    previewUrl: url,
-  };
+  video.setAttribute('aria-hidden', 'true');
+  video.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;opacity:0;pointer-events:none';
+  document.body.append(video);
+  try {
+    video.src = url;
+    video.load();
+    await untilVideo(video, () => video.readyState >= HTMLMediaElement.HAVE_METADATA, signal);
+    if (video.readyState < HTMLMediaElement.HAVE_CURRENT_DATA) {
+      // Refused in Low Power Mode, perhaps; the wait below then ends it.
+      void video.play().catch(() => undefined);
+      await untilVideo(video, () => video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA, signal);
+      video.pause();
+    }
+    await new Promise<void>((resolve) => {
+      video.onseeked = () => resolve();
+      video.currentTime = Math.min(0.1, durationMs / 2000);
+      setTimeout(resolve, 1500);
+    });
+    const poster = await drawJpeg(video, video.videoWidth, video.videoHeight, 1080);
+    if (signal?.aborted) throw new DOMException('Cancelled.', 'AbortError');
+    return {
+      kind: 'video',
+      blob,
+      width: video.videoWidth || poster.width,
+      height: video.videoHeight || poster.height,
+      durationMs: Math.round(durationMs),
+      poster: poster.blob,
+      previewUrl: url,
+    };
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  } finally {
+    video.remove();
+    video.removeAttribute('src');
+    video.load();
+  }
 }
 
 /**
@@ -267,15 +307,15 @@ export async function prepareVideo(blob: Blob, durationMs: number): Promise<Prep
  * at most `MAX_VIDEO_SECONDS` long and `MEDIA_LIMITS.video.maxBytes`, in a type the posts accept.
  * Its length is read here, on the device, before anything is uploaded; the server checks again.
  */
-export async function prepareLibraryVideo(file: Blob): Promise<PreparedMedia> {
+export async function prepareLibraryVideo(file: Blob, signal?: AbortSignal): Promise<PreparedMedia> {
   const type = file.type.split(';')[0] || 'video/mp4';
-  if (!(MEDIA_LIMITS.video.types as readonly string[]).includes(type)) throw new Error('That video’s format can’t be posted. Try an MP4 or a video from the camera.');
+  if (!(MEDIA_LIMITS.video.types as readonly string[]).includes(type)) throw new Error('That video’s format can’t be used. Try an MP4 or a video from the camera.');
   if (file.size > MEDIA_LIMITS.video.maxBytes) throw new Error(`That video is too large (over ${Math.round(MEDIA_LIMITS.video.maxBytes / 1024 / 1024)} MB). Choose a shorter one.`);
   const seconds = await videoSeconds(file);
   if (!Number.isFinite(seconds) || seconds <= 0) throw new Error('That video could not be read.');
   if (seconds > MAX_VIDEO_SECONDS + 0.5) throw new Error(`Videos can be up to ${MAX_VIDEO_SECONDS} seconds; that one is ${Math.round(seconds)}.`);
   // Never the place it was filmed (photos lose theirs by being re-drawn; see video-metadata.ts).
-  return prepareVideo(await videoWithoutLocation(file), Math.min(seconds, MAX_VIDEO_SECONDS) * 1000);
+  return prepareVideo(await videoWithoutLocation(file), Math.min(seconds, MAX_VIDEO_SECONDS) * 1000, signal);
 }
 
 /** A video's length in seconds, from its metadata. */
@@ -298,6 +338,7 @@ function videoSeconds(blob: Blob): Promise<number> {
     video.onerror = () => done(Number.NaN);
     setTimeout(() => done(Number.NaN), 10_000);
     video.src = url;
+    video.load();
   });
 }
 

@@ -176,6 +176,13 @@ sent as recorded (transcoding waits for the video service, LP-41). Not sent to a
 checked by the photo check (a chat is private to two people). Inbox preview "Photo: caption",
 notification "sent you a photo".
 
+**Videos** (LP-509, owner 2026-12-23) are prepared by the posts' `prepareLibraryVideo()`, which also takes
+out the place it was filmed; before, a chat's video kept it. Every file has its tile at once, with a
+spinner until it is ready, and ✕ takes it out at any time. `prepareVideo()` plays the video silently when
+iOS gives no frame by itself, and gives up with a message after 15 s a step. While it goes up the
+message shows the percentage, a bar and "Cancel sending"; cancelled files are cleared by the hourly
+clean-up.
+
 **Pasted** (LP-498, owner 2026-12-22): a picture pasted into the message box is attached like a
 picked one, in chats (where photos can be sent) and with the coach (one photo). `pastedImages()`
 leaves a paste that has both plain text and HTML as text: Word and Excel add a picture of the words.

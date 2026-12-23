@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-23: Videos in chats
+
+- Attaching a video to a chat no longer waits for ever: it shows that it is being prepared, can be taken
+  out at any time, and says so if the phone cannot open it. Sending shows how much has gone up, with a
+  way to cancel (LP-509).
+- The place a video was filmed is now removed from videos sent in chats, as it already was in posts.
+
 ## 2026-12-23: Bring in your older progress photos
 
 - **Add older photos**: choose up to 100 at once from your library. Each one's date is read from the

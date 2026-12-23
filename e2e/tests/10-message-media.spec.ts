@@ -123,3 +123,93 @@ test('a photo with a caption goes into a chat and shows in the bubble', async ({
   await expect(page.getByText('Sent to Cy.')).toBeVisible();
   expect(forwarded).toMatchObject({ to: withCy, requestId: expect.any(String) });
 });
+
+/**
+ * LP-509: a video in a chat. iOS reads only a video's length until something plays it; this browser is
+ * made to do the same, which used to leave the chat waiting for ever with its buttons locked.
+ */
+test('a video can be taken out while it is prepared, attaches, and shows its upload', async ({ page }) => {
+  const ana = await account('Ana');
+  const beka = await account('Beka');
+  await call(ana, 'GET', '/social/me');
+  await call(beka, 'GET', '/social/me');
+  await call(ana, 'PUT', `/social/connections/${beka.id}`, { action: 'request' });
+  await call(beka, 'PUT', `/social/connections/${ana.id}`, { action: 'accept' });
+  const { id: conversation } = await call<{ id: string }>(ana, 'POST', '/messages/conversations', { userId: beka.id });
+  await page.addInitScript(() => {
+    const flags = window as unknown as { refusePlay: boolean };
+    flags.refusePlay = true;
+    const played = new WeakSet<HTMLMediaElement>();
+    const proto = HTMLMediaElement.prototype;
+    const ready = Object.getOwnPropertyDescriptor(proto, 'readyState')!.get!;
+    const play = proto.play;
+    Object.defineProperty(proto, 'readyState', { get() { const now = ready.call(this) as number; return played.has(this) ? now : Math.min(now, 1); } });
+    proto.play = function (this: HTMLMediaElement) {
+      if (flags.refusePlay) return Promise.reject(new DOMException('Not now', 'NotAllowedError'));
+      played.add(this);
+      return play.call(this);
+    };
+    document.addEventListener('loadeddata', (event) => event.stopImmediatePropagation(), true);
+  });
+  await page.route('**/api/portal', async (route) => {
+    const response = await route.fetch();
+    const body = await response.json();
+    await route.fulfill({ response, json: { ...body, access: { ...body.access, postMedia: true } } });
+  });
+  let asked: Record<string, unknown> | undefined;
+  const target = (name: string, type: string) => ({ url: `https://upload.test/${name}`, headers: { 'content-type': type } });
+  await page.route('**/api/media', async (route) => {
+    asked = route.request().postDataJSON();
+    await route.fulfill({ status: 201, json: { id: '6b0000000000000000000020', upload: target('video', 'video/webm'), poster: target('poster', 'image/jpeg') } });
+  });
+  let letGo: () => void = () => undefined;
+  let held = new Promise<void>((resolve) => (letGo = resolve));
+  await page.route('https://upload.test/**', async (route) => {
+    if (route.request().url().endsWith('video')) await held;
+    await route.fulfill({ status: 200 }).catch(() => undefined);
+  });
+  let sent = 0;
+  await page.route(`**/api/messages/conversations/${conversation}/messages`, async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    sent += 1;
+    const body = route.request().postDataJSON();
+    await route.fulfill({ status: 201, json: { id: '6b0000000000000000000021', requestId: body.requestId, mine: true, kind: 'media', text: 'Watch this', createdAt: new Date().toISOString(), media: [{ id: '6b0000000000000000000020', kind: 'video', width: 320, height: 240, url: '/none.webm' }] } });
+  });
+
+  await signIn(page, ana);
+  await page.goto(`/messages/${conversation}`);
+  const picker = page.locator('input[type="file"][accept="image/*,video/*"]');
+  const clip = join(__dirname, '../fixtures/short.webm');
+  const send = page.getByRole('button', { name: 'Send', exact: true });
+
+  // It never opens: that shows, and it can be taken out, which frees everything.
+  await picker.setInputFiles(clip);
+  await expect(page.getByText('Preparing the video…')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Add photos or a video' })).toBeEnabled();
+  await page.getByRole('textbox', { name: 'Message' }).fill('Watch this');
+  await expect(send).toBeDisabled();
+  await snap(page, '10-message-video-preparing');
+  await page.getByRole('button', { name: 'Remove', exact: true }).click();
+  await expect(page.getByText('Preparing the video…')).toHaveCount(0);
+  await expect(send).toBeEnabled();
+
+  // The phone shows a frame once it is played: attached.
+  await page.evaluate(() => ((window as unknown as { refusePlay: boolean }).refusePlay = false));
+  await picker.setInputFiles(clip);
+  await expect(page.getByLabel('Video to send')).toBeVisible();
+  await send.click();
+  await expect(page.getByRole('progressbar', { name: 'Uploading' })).toBeVisible();
+  await snap(page, '10-message-video-uploading');
+  await page.getByRole('button', { name: 'Cancel sending' }).click();
+  await expect(page.getByRole('progressbar', { name: 'Uploading' })).toHaveCount(0);
+  expect(sent).toBe(0);
+  letGo();
+  held = Promise.resolve();
+
+  await picker.setInputFiles(clip);
+  await expect(page.getByLabel('Video to send')).toBeVisible();
+  await send.click();
+  await expect.poll(() => sent).toBe(1);
+  await expect(page.getByRole('progressbar', { name: 'Uploading' })).toHaveCount(0);
+  expect(asked).toMatchObject({ kind: 'video', contentType: 'video/webm', width: 320, height: 240, poster: { bytes: expect.any(Number) } });
+});
