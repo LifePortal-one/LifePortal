@@ -38,6 +38,29 @@ struct LpPoseMatcher {
         return (ys.max() ?? 0) - (ys.min() ?? 0)
     }
 
+    // The sums are plain typed steps (LP-502): written as one long expression, Swift gives up on
+    // working out their types and the release build fails.
+    private static func middle(_ points: [LpPosePoint]) -> LpPosePoint {
+        var sum = LpPosePoint(x: 0, y: 0)
+        for point in points {
+            sum.x += point.x
+            sum.y += point.y
+        }
+        let count = Double(points.count)
+        return LpPosePoint(x: sum.x / count, y: sum.y / count)
+    }
+
+    /// How far the points lie from their middle, as a root mean square.
+    private static func spread(_ points: [LpPosePoint], around middle: LpPosePoint) -> Double {
+        var sum = 0.0
+        for point in points {
+            let dx: Double = point.x - middle.x
+            let dy: Double = point.y - middle.y
+            sum += dx * dx + dy * dy
+        }
+        return (sum / Double(points.count)).squareRoot()
+    }
+
     mutating func reset() { since = nil }
 
     /// One look at the live picture. `at` is any steady clock, in seconds.
@@ -49,17 +72,13 @@ struct LpPoseMatcher {
         // another pose, not another distance.
         let trunk = names.filter { !$0.hasSuffix("Wrist") && !$0.hasSuffix("Elbow") }
         guard trunk.count >= 3 else { return no("Make sure all of you shows") }
-        let from = trunk.map { guide[$0]! }
-        let to = trunk.map { now[$0]! }
+        let from: [LpPosePoint] = trunk.map { guide[$0]! }
+        let to: [LpPosePoint] = trunk.map { now[$0]! }
         let length = LpPoseMatcher.tall(from)
         guard length > 0.15 else { return no("Make sure all of you shows") }
-        let count = Double(trunk.count)
-        let a = LpPosePoint(x: from.map { $0.x }.reduce(0, +) / count, y: from.map { $0.y }.reduce(0, +) / count)
-        let b = LpPosePoint(x: to.map { $0.x }.reduce(0, +) / count, y: to.map { $0.y }.reduce(0, +) / count)
-        let size = { (points: [LpPosePoint], middle: LpPosePoint) -> Double in
-            (points.map { pow($0.x - middle.x, 2) + pow($0.y - middle.y, 2) }.reduce(0, +) / count).squareRoot()
-        }
-        let scale = size(to, b) / size(from, a)
+        let a = LpPoseMatcher.middle(from)
+        let b = LpPoseMatcher.middle(to)
+        let scale: Double = LpPoseMatcher.spread(to, around: b) / LpPoseMatcher.spread(from, around: a)
         // Once holding, a little more is forgiven, so it does not flicker at the edge.
         let slack = since == nil ? 1.0 : 1.4
         if scale > 1 + 0.07 * slack { return no("Step back a little") }
@@ -68,11 +87,27 @@ struct LpPoseMatcher {
         let dy = (b.y - a.y) / length
         if abs(dx) > 0.05 * slack { return no(sideways(dx)) }
         if abs(dy) > 0.05 * slack { return no(dy > 0 ? "Tilt the phone down a little" : "Tilt the phone up a little") }
-        let worst = names.map { hypot((now[$0]!.x - b.x) / scale - (guide[$0]!.x - a.x), (now[$0]!.y - b.y) / scale - (guide[$0]!.y - a.y)) }.max() ?? 1
+        var worst = 0.0
+        for name in names {
+            let live = now[name]!
+            let old = guide[name]!
+            let offX: Double = (live.x - b.x) / scale - (old.x - a.x)
+            let offY: Double = (live.y - b.y) / scale - (old.y - a.y)
+            worst = max(worst, hypot(offX, offY))
+        }
         if worst > length * 0.09 * slack { return no("Match the pose in your last photo") }
 
-        let still = names.allSatisfy { anchor[$0] != nil } &&
-            names.map { hypot(now[$0]!.x - anchor[$0]!.x, now[$0]!.y - anchor[$0]!.y) }.reduce(0, +) / Double(names.count) < length * 0.02
+        var still = true
+        var moved = 0.0
+        for name in names {
+            guard let before = anchor[name] else {
+                still = false
+                break
+            }
+            let live = now[name]!
+            moved += hypot(live.x - before.x, live.y - before.y)
+        }
+        if moved / Double(names.count) >= length * 0.02 { still = false }
         guard let start = since, still else {
             since = at
             anchor = now
