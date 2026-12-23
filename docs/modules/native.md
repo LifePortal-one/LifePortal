@@ -488,9 +488,11 @@ the bundle script or `next.config.js` changes, or by hand (Actions â†’ native â†
 Run workflow): Android `assembleDebug` and an unsigned `assembleRelease` on Linux, keeping neither
 (LP-489: the account has 500 MB of artifact storage in all; a test APK is built by hand with
 `./gradlew assembleDebug` when one is wanted), and an unsigned iOS simulator
-build on macOS (to catch a broken project; macOS minutes cost ten times Linux ones). Both iOS jobs
-run on GitHub's `xcode-27` image (LP-493): `macos-latest` stops at Xcode 26.6, and from April 2027
-App Store Connect takes only builds made with the iOS 27 SDK (ITMS-90725 warned on 1.1.5). The Android
+build on macOS (to catch a broken project; macOS minutes cost ten times Linux ones). The
+iOS release runs on GitHub's `xcode-27` image (LP-493): `macos-latest` stops at Xcode 26.6, and from
+April 2027 App Store Connect takes only builds made with the iOS 27 SDK (ITMS-90725 warned on 1.1.5).
+The check on each push runs on `macos-latest` (LP-504), because GitHub is short of `xcode-27` Macs and
+cancels a job that gets none in about 15 minutes; a release cancelled so is just started again. The Android
 `versionCode` is `LP_BUILD_NUMBER` (the run number); `versionName` is `LP_APP_VERSION`.
 
 **R8 (LP-316).** The release is shrunk and obfuscated (`minifyEnabled true`,

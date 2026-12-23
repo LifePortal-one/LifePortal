@@ -175,9 +175,9 @@ jobs:
 
   ios:
     if: github.event_name == 'push' && github.ref_type == 'branch'
-    # LP-493: Xcode 27 (the iOS 27 SDK Apple requires from April 2027) is on its own image;
-    # macos-latest stops at Xcode 26.6.
-    runs-on: xcode-27
+    # LP-504: not xcode-27 like the release. GitHub has few of those Macs and cancels a job that gets
+    # none in 15 minutes, so a compile error went unseen until the 1.1.7 release (LP-502).
+    runs-on: macos-latest
     timeout-minutes: 40
     env:
       NX_NO_CLOUD: 'true'

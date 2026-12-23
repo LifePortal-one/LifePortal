@@ -5108,3 +5108,12 @@ it was 92 ms per query, and a page makes dozens of queries.
 
 The owner wants no other branches: no `claude/<name>` copies and no pull requests for our own work.
 `CLAUDE.md` says so for every session. (The note of 2026-12-02 describes how it was before.)
+
+## 2026-12-23: The iOS push check runs on `macos-latest`, releases on `xcode-27` (LP-504)
+
+GitHub has few `xcode-27` Macs: a job that gets none in about 15 minutes is cancelled ("not acquired by
+Runner"). That happened to both push checks of the day, so a Swift error reached the 1.1.7 release. The
+check only has to compile, and `macos-latest` (Xcode 26.6) starts in seconds. Something only Xcode 27
+refuses still shows first at a release, and nothing may use an iOS 27 API without moving the check back.
+A release cancelled this way uploaded nothing: start it again. Put the check back on Xcode 27 when
+`macos-latest` has it.
