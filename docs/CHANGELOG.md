@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-23: Bring in your older progress photos
+
+- **Add older photos**: choose up to 100 at once from your library. Each one's date is read from the
+  photo; you check the dates (and, in Plus, the angles) in one list and add them together. A photo you
+  already have is never replaced (LP-505).
+- Compare starts from your very first photo of an angle, however many you have.
+
 ## 2026-12-23: Progress photos you can really compare
 
 - **Enhance**, one switch when comparing two progress photos: it turns, scales and moves them so you

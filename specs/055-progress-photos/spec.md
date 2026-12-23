@@ -34,6 +34,9 @@ never in a post. Separate from a workout's photo (LP-116), which is a memory of 
    paced by real days. An automatic shutter in the apps. Backgrounds: as taken unless chosen. Sharing
    cards are **not** built: these are often naked photos; decide later.
 
+11. **Older photos (owner, 2026-12-23, LP-505).** Many people have photos from before the app. They are
+   chosen together, dated from the files, checked by the person, and never replace a photo already here.
+
 ## Step 1 (this change)
 
 Storage and API, consent, the finish sheet slots, the Progress photos screen (grid by date,

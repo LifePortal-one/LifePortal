@@ -157,3 +157,25 @@ it('keeps how the phone was held and the joints found, for the owner alone', asy
   expect((await api.call(me, 'PUT', path, { pose: [] })).status).toBe(204);
   expect((await api.call<ProgressPhoto>(me, 'GET', `/training/progress/photos/${photo.id}`)).body.pose).toEqual([]);
 });
+
+/** LP-505: photos from before the app. Old days added today are still found, and nothing is replaced. */
+it('adds older photos without replacing one, and pages by day whatever the order they came in', async () => {
+  const me = await api.account();
+  await api.call(me, 'POST', '/training/progress/consent');
+  const put = (day: string, more: object = {}) => api.call<ProgressPhoto & { code?: string }>(me, 'PUT', `/training/progress/photos?today=${TODAY}`, { day, photo: jpeg(), ...more });
+  const day = (index: number) => new Date(Date.UTC(2026, 7, 1 + index)).toISOString().slice(0, 10);
+  // The newest days first in, the oldest last: the opposite of taking them.
+  for (let index = 64; index >= 0; index--) expect((await put(day(index), { keepExisting: true })).status).toBe(200);
+  const page = async (before = '') => (await api.call<ProgressPhotosView>(me, 'GET', `/training/progress?today=${TODAY}${before && `&before=${before}`}`)).body;
+  const first = await page();
+  const second = await page(first.nextCursor);
+  expect(second.nextCursor).toBeUndefined();
+  expect([...first.photos, ...second.photos].map((photo) => photo.day)).toEqual(Array.from({ length: 65 }, (_, index) => day(64 - index)));
+
+  const files = keysOf(me.id);
+  const refused = await put(day(3), { keepExisting: true });
+  expect([refused.status, refused.body.code]).toEqual([409, 'SLOT_TAKEN']);
+  expect(keysOf(me.id)).toEqual(files);
+  expect((await put(day(3))).status).toBe(200);
+  expect(keysOf(me.id)).toHaveLength(65);
+});

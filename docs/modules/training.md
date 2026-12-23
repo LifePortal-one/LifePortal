@@ -1239,7 +1239,14 @@ angles[]}`), both owned, the photos in `FILE_COLLECTIONS`.
 - **Moving to Plus**: photos with no angle are counted (`unassigned`) and the screen asks which
   angle they were: `POST …/assign {angle}` gives them all that angle; `PATCH …/photos/:id
   {angle}` moves one (the slot it moves into keeps one photo).
-- **Reads**: `GET /training/progress?angle=&before=` (60 a page, newest day first, small links
+- **Older photos (LP-505)**: `ProgressImport` takes up to 100 files at once. `shared-domain/photo-date`
+  reads each one's day on the device: the camera's EXIF date is trusted; the file's name, EXIF's changed
+  date and the file's own date are guesses and marked; a file dated today says nothing, so the person is
+  asked. Each is sent as its own `PUT …/photos` with `keepExisting: true`: a taken slot is then 409
+  `SLOT_TAKEN` instead of replaced. Two in one batch for the same slot: only the first is sent. Free too
+  (no angles). The files are re-drawn first, so no EXIF (date, place) is sent.
+- **Reads**: `GET /training/progress?angle=&before=` (60 a page, newest day first; `before` is the
+  page's `nextCursor`, `<day>_<id>`: an id alone would skip old days added later; small links
   only; `summary=1` for the finish sheet: no photos), `GET …/photos/:id` (both links). Signed per
   read; `no-store`. Closed to pages. Never on a portal, in a post or sent anywhere.
 - **Web**: the finish sheet's "Progress photos" slots (uploaded by the recap with the workout's

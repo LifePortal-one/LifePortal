@@ -1,7 +1,7 @@
-import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Injectable, Logger, NotFoundException, Param, Patch, Post, Put, Query, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Body, ConflictException, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Injectable, Logger, NotFoundException, Param, Patch, Post, Put, Query, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, ArrayMinSize, Equals, IsArray, IsIn, IsMongoId, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, Equals, IsArray, IsBoolean, IsIn, IsMongoId, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { isValidObjectId, Types, type Model } from 'mongoose';
 import { DEFAULT_PROGRESS_ANGLES, PROGRESS_ANGLES, PROGRESS_ANGLES_MAX, PROGRESS_PHOTO_TRENDS, PROGRESS_POSE_POINTS, type ProgressAnalysis, type ProgressAnalysisAccess, type ProgressAngle, type ProgressPhoto, type ProgressPhotoCamera, type ProgressPhotosView, type ProgressPhotoTrend } from '@life-portal/shared-types';
 import { cleanJpeg } from '@life-portal/shared-domain';
@@ -189,7 +189,9 @@ export class ProgressPhotosService {
     const filter: Record<string, unknown> = { userId };
     if (options.angle === 'none') filter['angle'] = { $exists: false };
     else if (options.angle && (PROGRESS_ANGLES as readonly string[]).includes(options.angle)) filter['angle'] = options.angle;
-    if (options.before && isValidObjectId(options.before)) filter['_id'] = { $lt: new Types.ObjectId(options.before) };
+    // LP-505: after a day and an id, as sorted. An id alone would skip older photos added later.
+    const [day, last] = (options.before ?? '').split('_');
+    if (DAY.test(day) && isValidObjectId(last)) filter['$or'] = [{ day: { $lt: day } }, { day, _id: { $lt: new Types.ObjectId(last) } }];
     // `summary`: what the finish sheet needs (consent, Plus, angles), without the photos.
     const [rows, unassigned] = await Promise.all([
       options.summary === '1' ? Promise.resolve([] as Row[]) : this.photos.find(filter).sort({ day: -1, _id: -1 }).limit(PAGE + 1).lean<Row[]>(),
@@ -203,7 +205,7 @@ export class ProgressPhotosService {
       angles: settings?.anglesSetAt ? settings.angles : plus ? [...DEFAULT_PROGRESS_ANGLES] : [],
       unassigned,
       photos: await Promise.all(page.map((row) => this.serialize(row, options.full === '1'))),
-      ...(rows.length > PAGE ? { nextCursor: String(page[page.length - 1]._id) } : {}),
+      ...(rows.length > PAGE ? { nextCursor: `${page[page.length - 1].day}_${String(page[page.length - 1]._id)}` } : {}),
     };
   }
 
@@ -225,9 +227,10 @@ export class ProgressPhotosService {
 
   /**
    * Puts a photo in a day's slot: the free slot (no angle) or, in Plus, an angle's. A slot holds
-   * one photo; a new one replaces it and its files are deleted.
+   * one photo; a new one replaces it and its files are deleted. With `keepExisting` (photos brought in
+   * from the library, LP-505) a taken slot is refused instead.
    */
-  async put(userId: string, today: string, input: { day: string; angle?: ProgressAngle; sessionId?: string; photo: string; thumb?: string; camera?: ProgressPhotoCamera }): Promise<ProgressPhoto> {
+  async put(userId: string, today: string, input: { day: string; angle?: ProgressAngle; sessionId?: string; photo: string; thumb?: string; camera?: ProgressPhotoCamera; keepExisting?: boolean }): Promise<ProgressPhoto> {
     if (!this.storage.configured) throw new ServiceUnavailableException({ code: 'NO_STORAGE', message: 'Photos cannot be kept right now.' });
     const settings = await this.settings.findOne({ userId }).lean();
     if (!settings?.consentAt) throw new ForbiddenException({ code: 'CONSENT_REQUIRED', message: 'Agree to progress photos being kept first.' });
@@ -238,6 +241,8 @@ export class ProgressPhotosService {
       throw new BadRequestException({ code: 'NOT_A_PHOTO', message: 'That is not a photo that can be kept.' });
     }
     const thumb = input.thumb ? decode(input.thumb) : null;
+    const slot = { userId, day: input.day, ...(input.angle ? { angle: input.angle } : { angle: { $exists: false } }) };
+    if (input.keepExisting && (await this.photos.exists(slot))) throw new ConflictException({ code: 'SLOT_TAKEN', message: 'There is already a photo for that day.' });
     const id = new Types.ObjectId();
     const files: { photo: PhotoFile; thumb?: PhotoFile } = { photo: { key: `progress/${userId}/${String(id)}.jpg`, width: photo.width, height: photo.height } };
     await this.storage.write(files.photo.key, 'image/jpeg', photo.bytes);
@@ -245,7 +250,6 @@ export class ProgressPhotosService {
       files.thumb = { key: `progress/${userId}/${String(id)}-t.jpg`, width: thumb.width, height: thumb.height };
       await this.storage.write(files.thumb.key, 'image/jpeg', thumb.bytes);
     }
-    const slot = { userId, day: input.day, ...(input.angle ? { angle: input.angle } : { angle: { $exists: false } }) };
     const replaced = await this.photos.find(slot).lean<Row[]>();
     const row = await this.photos.create({
       _id: id,
@@ -390,6 +394,7 @@ class ProgressPutDto {
   @IsString() @MaxLength(1_800_000) photo!: string;
   @IsOptional() @IsString() @MaxLength(200_000) thumb?: string;
   @IsOptional() @ValidateNested() @Type(() => ProgressCameraDto) camera?: ProgressCameraDto;
+  @IsOptional() @IsBoolean() keepExisting?: boolean;
 }
 class ProgressAnglesDto {
   @IsArray() @ArrayMaxSize(PROGRESS_ANGLES_MAX) @IsIn(PROGRESS_ANGLES, { each: true }) angles!: ProgressAngle[];

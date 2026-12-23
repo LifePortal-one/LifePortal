@@ -5,12 +5,14 @@ import { useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Columns2, Film, Lightbulb, Lock, Settings2, Sparkles, Trash2 } from 'lucide-react';
 import { ProgressCompare } from './progress-compare';
 import { AnalysesList } from './progress-analysis';
+import { ProgressImport } from './progress-import';
 import { ProgressTimelapse } from './progress-timelapse';
 import { PROGRESS_ANGLES, PROGRESS_ANGLE_INFO, type ProgressAngle, type ProgressPhoto, type ProgressPhotosView } from '@life-portal/shared-types';
 import { formatDay } from '@life-portal/shared-domain';
 import { api } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { todayLocal } from '../../lib/local-day';
+import { everyPhoto } from '../../lib/photo-timelapse';
 import type { WorkoutPhotoDraft } from '../../lib/after-finish';
 import { ErrorNote, Modal, Select, Spinner } from '../ui';
 import { ProgressSlots, progressSlots, useProgressConsent } from './progress-slots';
@@ -107,6 +109,13 @@ export function ProgressPhotos() {
           </p>
         )}
         <Tip />
+        <ProgressImport
+          angles={data.plus ? data.angles : []}
+          {...(angle !== 'all' ? { angle } : {})}
+          consented={data.consented}
+          askConsent={consent.ask}
+          onAdded={() => void reload()}
+        />
       </section>
 
       {/* Moving to Plus: photos from the single slot are given the angle they were taken from. */}
@@ -340,8 +349,17 @@ function Viewer({
   const [busy, setBusy] = useState(false);
   // Plus: compare with another day of the same angle (the earliest, to start with).
   const sameAngle = photos.filter((each) => each.id !== photo.id && each.angle === photo.angle);
-  const [comparing, setComparing] = useState(false);
-  if (comparing && sameAngle.length) return <ProgressCompare photo={photo} others={sameAngle} onClose={() => setComparing(false)} />;
+  const [comparing, setComparing] = useState<ProgressPhoto[] | null>(null);
+  if (comparing) return <ProgressCompare photo={photo} others={comparing} onClose={() => setComparing(null)} />;
+  // LP-505: every photo of the angle, not only those the page has loaded, or "then" is not the first.
+  const compare = () => {
+    setBusy(true);
+    void everyPhoto(photo.angle, false)
+      .then((all) => all.filter((each) => each.id !== photo.id))
+      .catch(() => sameAngle)
+      .then((others) => setComparing(others.length ? others : sameAngle))
+      .finally(() => setBusy(false));
+  };
   // Newest first on the page, so "older" is the next index.
   const older = index < photos.length - 1 ? () => onIndex(index + 1) : undefined;
   const newer = index > 0 ? () => onIndex(index - 1) : undefined;
@@ -402,7 +420,7 @@ function Viewer({
           </Select>
         )}
         {plus && sameAngle.length > 0 && (
-          <button type="button" className="btn-ghost shrink-0" onClick={() => setComparing(true)}>
+          <button type="button" className="btn-ghost shrink-0" disabled={busy} onClick={compare}>
             <Columns2 size={15} aria-hidden /> Compare
           </button>
         )}

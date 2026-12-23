@@ -18,16 +18,20 @@ export interface TimelapseFilm {
   loose: number;
 }
 
-/** Every photo of an angle (or of the single slot), oldest first, with links to the full photos. */
-export async function timelapsePhotos(angle: ProgressAngle | undefined): Promise<ProgressPhoto[]> {
+/** Every photo of an angle (or of the single slot), oldest first; `full` with links to the full photos. */
+export async function everyPhoto(angle: ProgressAngle | undefined, full: boolean): Promise<ProgressPhoto[]> {
   const photos = new Map<string, ProgressPhoto>();
   let before: string | undefined;
   do {
-    const page: ProgressPhotosView = await api.get(`/training/progress?angle=${angle ?? 'none'}&today=${todayLocal()}&full=1${before ? `&before=${before}` : ''}`);
+    const page: ProgressPhotosView = await api.get(`/training/progress?angle=${angle ?? 'none'}&today=${todayLocal()}${full ? '&full=1' : ''}${before ? `&before=${before}` : ''}`);
     page.photos.forEach((photo) => photos.set(photo.id, photo));
     before = page.nextCursor;
   } while (before);
-  return [...photos.values()].filter((photo) => photo.photoUrl).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+  return [...photos.values()].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+}
+
+export async function timelapsePhotos(angle: ProgressAngle | undefined): Promise<ProgressPhoto[]> {
+  return (await everyPhoto(angle, true)).filter((photo) => photo.photoUrl);
 }
 
 /** Loads the frames, lined up on the newest photo when `enhance`. */

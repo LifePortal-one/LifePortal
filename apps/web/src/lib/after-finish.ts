@@ -7,7 +7,7 @@ import { mealPhotoBase64, prepareImage, uploadMedia } from './media';
 
 /** LP-116: the photo kept with a workout: 1600 px, re-drawn on the phone (no location). */
 export const WORKOUT_PHOTO_EDGE = 1600;
-const WORKOUT_THUMB_EDGE = 400;
+export const WORKOUT_THUMB_EDGE = 400;
 
 /** A photo chosen for a workout, ready to send: the two JPEGs and a preview. */
 export interface WorkoutPhotoDraft {
