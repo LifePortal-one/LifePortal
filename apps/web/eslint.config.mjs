@@ -7,7 +7,8 @@ export default [
   ...baseConfig,
   ...nx.configs['flat/react-typescript'],
   {
-    ignores: ['.next/**/*', '.next-native/**/*'],
+    // public/pose/vision-*: MediaPipe's own build, copied there by next.config.js.
+    ignores: ['.next/**/*', '.next-native/**/*', 'public/pose/vision-*'],
   },
   {
     // LP-364: SWR's own `mutate` is lost on a tab out of sight; `lib/mutate.ts` remembers it.

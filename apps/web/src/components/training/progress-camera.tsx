@@ -5,7 +5,7 @@ import clsx from 'clsx';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Images, RefreshCw, Timer, X } from 'lucide-react';
-import { PROGRESS_ANGLE_INFO, type ProgressAngle, type ProgressPhoto, type ProgressPhotosView } from '@life-portal/shared-types';
+import { PROGRESS_ANGLE_INFO, type ProgressAngle, type ProgressPhoto, type ProgressPhotoCamera, type ProgressPhotosView } from '@life-portal/shared-types';
 import { acquireCamera, releaseCamera } from '../../lib/camera-stream';
 import { useApi } from '../../lib/hooks';
 import { todayLocal } from '../../lib/local-day';
@@ -29,6 +29,18 @@ export const OUTLINE: Record<ProgressAngle, Outline> = {
   upper_close: 'upper',
 };
 
+const FACING: Record<Outline, 'front' | 'back' | 'side'> = {
+  front: 'front',
+  arms_up: 'front',
+  hands_head: 'front',
+  lower: 'front',
+  upper: 'front',
+  back: 'back',
+  arms_up_back: 'back',
+  lower_back: 'back',
+  side: 'side',
+};
+
 /** The single slot's name (no angles chosen): it is framed like the front. */
 const SINGLE_LABEL = 'Progress photo';
 
@@ -47,7 +59,8 @@ export function ProgressCamera({
 }: {
   /** The angle's slot; absent for the single "Progress photo" slot (no angles chosen). */
   angle?: ProgressAngle;
-  onCapture: (photo: Blob) => void;
+  /** `held`: how the phone was held (LP-501), from the app's own camera only. */
+  onCapture: (photo: Blob, held?: ProgressPhotoCamera) => void;
   /** The library instead: opened from this tap, so iOS allows it. */
   onLibrary: () => void;
   onClose: () => void;
@@ -62,7 +75,7 @@ export function ProgressCamera({
  * example outline drawn as an image). It shows itself over the app and answers with the photo,
  * taken or chosen from the library there, which goes on like a photo from the web camera.
  */
-function NativeProgressCamera({ angle, onCapture, onClose }: { angle?: ProgressAngle; onCapture: (photo: Blob) => void; onClose: () => void }) {
+function NativeProgressCamera({ angle, onCapture, onClose }: { angle?: ProgressAngle; onCapture: (photo: Blob, held?: ProgressPhotoCamera) => void; onClose: () => void }) {
   const last = useApi<ProgressPhotosView>(`/training/progress?angle=${angle ?? 'none'}&today=${todayLocal()}`);
   const lastId = last.data?.photos[0]?.id;
   const lastFull = useApi<ProgressPhoto>(lastId ? `/training/progress/photos/${lastId}` : null);
@@ -80,8 +93,11 @@ function NativeProgressCamera({ angle, onCapture, onClose }: { angle?: ProgressA
       ...(ghost ? { guideUrl: ghost } : { overlay: outlinePng(OUTLINE[angle ?? 'front']) }),
       facing: 'user',
       timer: 3,
+      // LP-501: takes the photo itself once the person stands as in the last one and holds still.
+      auto: !!ghost,
+      pose: FACING[OUTLINE[angle ?? 'front']],
       guideOpacity: 0.35,
-    }).then((photo) => (photo ? handlers.current.onCapture(photo) : handlers.current.onClose()));
+    }).then((taken) => (taken ? handlers.current.onCapture(taken.photo, taken.camera) : handlers.current.onClose()));
   }, [known, ghost, angle]);
   return null;
 }

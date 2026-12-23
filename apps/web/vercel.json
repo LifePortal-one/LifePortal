@@ -42,6 +42,14 @@
         "Cache-Control": "public, max-age=31536000, immutable"
       },
       "continue": true
+    },
+    {
+      "src": "^/pose/[^/]+$",
+      "headers": {
+        "Access-Control-Allow-Origin": "*",
+        "Cache-Control": "public, max-age=31536000, immutable"
+      },
+      "continue": true
     }
   ],
   "buildCommand": "node scripts/build-native-bundle.mjs && npx next build"

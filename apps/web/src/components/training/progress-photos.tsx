@@ -2,9 +2,10 @@
 
 import clsx from 'clsx';
 import { useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Columns2, Lightbulb, Lock, Settings2, Sparkles, Trash2 } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Columns2, Film, Lightbulb, Lock, Settings2, Sparkles, Trash2 } from 'lucide-react';
 import { ProgressCompare } from './progress-compare';
 import { AnalysesList } from './progress-analysis';
+import { ProgressTimelapse } from './progress-timelapse';
 import { PROGRESS_ANGLES, PROGRESS_ANGLE_INFO, type ProgressAngle, type ProgressPhoto, type ProgressPhotosView } from '@life-portal/shared-types';
 import { formatDay } from '@life-portal/shared-domain';
 import { api } from '../../lib/api';
@@ -27,6 +28,7 @@ export function ProgressPhotos() {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [open, setOpen] = useState<number | null>(null);
   const [choosing, setChoosing] = useState(false);
+  const [film, setFilm] = useState<{ angle?: ProgressAngle } | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const consent = useProgressConsent(() => void view.mutate());
@@ -48,7 +50,7 @@ export function ProgressPhotos() {
     setSaving(slot.key);
     setError(null);
     void api
-      .put(`/training/progress/photos?today=${today}`, { day: today, ...(slot.angle ? { angle: slot.angle } : {}), photo: draft.photo, thumb: draft.thumb })
+      .put(`/training/progress/photos?today=${today}`, { day: today, ...(slot.angle ? { angle: slot.angle } : {}), photo: draft.photo, thumb: draft.thumb, ...(draft.camera ? { camera: draft.camera } : {}) })
       .then(reload)
       .catch((caught: unknown) => setError(caught instanceof Error ? caught.message : 'The photo could not be kept.'))
       .finally(() => setSaving(null));
@@ -62,6 +64,9 @@ export function ProgressPhotos() {
       .finally(() => setLoadingOlder(false));
   };
   const days = [...new Set(photos.map((photo) => photo.day))];
+  // LP-501: the angle on screen, or with all of them shown the first in use that has two photos.
+  const several = (each?: ProgressAngle) => photos.filter((photo) => photo.angle === each).length > 1;
+  const filmAngle = angle !== 'all' ? (several(angle) ? { angle } : null) : (data.angles.filter(several).map((each) => ({ angle: each }))[0] ?? (several() ? {} : null));
 
   return (
     <div className="mx-auto max-w-2xl space-y-5 px-4 pb-10 pt-2">
@@ -131,6 +136,12 @@ export function ProgressPhotos() {
         </div>
       )}
 
+      {data.plus && filmAngle && (
+        <button type="button" className="btn-ghost w-full justify-center border border-border" onClick={() => setFilm(filmAngle)}>
+          <Film size={16} aria-hidden /> Play timelapse{'angle' in filmAngle && filmAngle.angle ? ` · ${PROGRESS_ANGLE_INFO[filmAngle.angle].label}` : ''}
+        </button>
+      )}
+
       {data.plus && <AnalysesList />}
 
       {photos.length === 0 ? (
@@ -186,6 +197,7 @@ export function ProgressPhotos() {
           }}
         />
       )}
+      {film && <ProgressTimelapse {...film} onClose={() => setFilm(null)} />}
       {choosing && <AnglesChooser current={data.angles} onClose={() => setChoosing(false)} onSaved={() => void reload()} />}
       {consent.dialog}
     </div>

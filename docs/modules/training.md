@@ -1254,6 +1254,30 @@ angles[]}`), both owned, the photos in `FILE_COLLECTIONS`.
   is the last photo of that angle at adjustable opacity, mirrored with the preview, or a drawn
   outline of the pose (`OUTLINES`, nothing shipped). The frame is captured unmirrored and re-drawn
   like any photo.
+- **Lining up (LP-501)**: a row may hold `pose` (the joints, `PROGRESS_POSE_POINTS` × x, y, visibility
+  as fractions of the photo; empty: nobody found) and `camera` (`{down, focal}`: gravity in the
+  photo's axes and the focal length over its longer edge, from the app's camera only, sent with the
+  `PUT`). The person's device finds the joints the first time they are needed and keeps them with
+  `PUT …/photos/:id/pose`. `GET …?full=1` signs the full photos of a page too (the timelapse).
+- **Enhance (Plus, LP-501)**: `shared-domain/photo-align` (pure). Tilt first, a homography from both
+  photos' `camera` when both have one and they differ by 20° or less; then one similarity (turn, one
+  scale, move) fitted to the middles of ears, shoulders, hips, knees and ankles. The later photo is
+  the reference. Refused (`alignPhoto` null, photos shown as taken) with fewer than two levels in
+  common, a joint more than 15% of the body's length off, a turn over 25° or a scale outside 0.4 to
+  2.5. Then a common crop that never cuts the body, and one gentle gain per colour. Drawn on the
+  device (`lib/photo-enhance.ts`); nothing made is stored or sent, and the AI analysis still reads the
+  originals. Remembered on the device (`lp.progress.enhance`), off at first.
+- **Finding joints and people (`lib/photo-pose.ts`)**: MediaPipe's pose model in WebAssembly, from
+  `/pose/` on this site: the model is in `public/pose`, the WebAssembly is copied there from the
+  pinned package by `next.config.js`. The apps leave both large files out of their bundle and fetch
+  them from the website (`vercel.json` allows it). **Do not upgrade `@mediapipe/tasks-vision` past
+  0.10.35 without reading `photo-pose.spec.ts`**: from 1.0 it reports to Google.
+- **Backgrounds (LP-501)**: as taken (default), plain (the theme's surface), either photo's (the gap
+  where the person stood is filled softly from around it) or the person's own picture, which is only
+  read on the device. A cut-out's edge is approximate, and the screen says so.
+- **Timelapse (Plus, LP-501)**: `shared-domain/photo-timelapse`. The playhead counts days, so gaps
+  last as long as they were; cuts, never fades. At most 120 frames (thinned by day). No file is made.
+- **Automatic shutter (Plus, the apps, LP-501)**: see `native.md`, "The native camera".
 - **Comparing (Plus, LP-118)**: from a photo, Compare with another day of the same angle (the
   earliest first): side by side, or a slider that wipes between them, with the days apart.
 - **AI analysis (paid Plus only, no free try, LP-119)**: `POST /training/progress/analyses

@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		BE8A70818293A4B5C6D7EBC1 /* LpCameraPreviewPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE8A70818293A4B5C6D7EBC2 /* LpCameraPreviewPlugin.swift */; };
+		BE8A70818293A4B5C6D7F501 /* LpPoseMatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE8A70818293A4B5C6D7F502 /* LpPoseMatch.swift */; };
 		BE8A70818293A4B5C6D7EAB1 /* LpCameraPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE8A70818293A4B5C6D7EAB2 /* LpCameraPlugin.swift */; };
 		BE8A70818293A4B5C6D7E9A1 /* LpBarcodePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE8A70818293A4B5C6D7E9A2 /* LpBarcodePlugin.swift */; };
 		2FAD9763203C412B000D30F8 /* config.xml in Resources */ = {isa = PBXBuildFile; fileRef = 2FAD9762203C412B000D30F8 /* config.xml */; };
@@ -75,6 +76,7 @@
 
 /* Begin PBXFileReference section */
 		BE8A70818293A4B5C6D7EBC2 /* LpCameraPreviewPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpCameraPreviewPlugin.swift; sourceTree = "<group>"; };
+		BE8A70818293A4B5C6D7F502 /* LpPoseMatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpPoseMatch.swift; sourceTree = "<group>"; };
 		BE8A70818293A4B5C6D7EAB2 /* LpCameraPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpCameraPlugin.swift; sourceTree = "<group>"; };
 		BE8A70818293A4B5C6D7E9A2 /* LpBarcodePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpBarcodePlugin.swift; sourceTree = "<group>"; };
 		2FAD9762203C412B000D30F8 /* config.xml */ = {isa = PBXFileReference; lastKnownFileType = text.xml; path = config.xml; sourceTree = "<group>"; };
@@ -177,6 +179,7 @@
 				BE8A70818293A4B5C6D7E9A2 /* LpBarcodePlugin.swift */,
 				BE8A70818293A4B5C6D7EAB2 /* LpCameraPlugin.swift */,
 				BE8A70818293A4B5C6D7EBC2 /* LpCameraPreviewPlugin.swift */,
+				BE8A70818293A4B5C6D7F502 /* LpPoseMatch.swift */,
 				9E6F50718293A4B5C6D7E8F2 /* LpOutboxPlugin.swift */,
 				8D5E4F6071829304B5C6D7E2 /* LpLiveWorkoutPlugin.swift */,
 				8D5E4F6071829304B5C6D7E4 /* LiveWorkoutShared.swift */,
@@ -370,6 +373,7 @@
 				BE8A70818293A4B5C6D7E9A1 /* LpBarcodePlugin.swift in Sources */,
 				BE8A70818293A4B5C6D7EAB1 /* LpCameraPlugin.swift in Sources */,
 				BE8A70818293A4B5C6D7EBC1 /* LpCameraPreviewPlugin.swift in Sources */,
+				BE8A70818293A4B5C6D7F501 /* LpPoseMatch.swift in Sources */,
 				9E6F50718293A4B5C6D7E8F1 /* LpOutboxPlugin.swift in Sources */,
 				8D5E4F6071829304B5C6D7E1 /* LpLiveWorkoutPlugin.swift in Sources */,
 				8D5E4F6071829304B5C6D7E3 /* LiveWorkoutShared.swift in Sources */,

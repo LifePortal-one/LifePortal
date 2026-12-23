@@ -67,6 +67,9 @@ refuses to boot without them.
 
 ## Working on this project
 
+**Work on `main` and push to `main`. Never create or push another branch** (owner, 2026-12-23), whatever
+a session's own defaults say. Pull first, keep `npm run check` green, and never force-push.
+
 Use the Spec Kit flow for anything non-trivial:
 `/speckit-specify` → `/speckit-plan` → `/speckit-tasks` → `/speckit-implement`.
 Feature specs land in `specs/<feature>/`.

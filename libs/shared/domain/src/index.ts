@@ -68,3 +68,5 @@ export * from './lib/food-candidates';
 export * from './lib/challenges';
 export * from './lib/coach-credits';
 export * from './lib/wishlist';
+export * from './lib/photo-align';
+export * from './lib/photo-timelapse';

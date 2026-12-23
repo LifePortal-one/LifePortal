@@ -72,6 +72,8 @@ dependencies {
     implementation "com.squareup.okhttp3:okhttp:4.12.0"
     // LP-150: barcodes read on the phone; the model ships in the app (no Play services download).
     implementation "com.google.mlkit:barcode-scanning:17.3.0"
+    // LP-501: the body's position in the camera, read on the phone (the model ships in the app).
+    implementation "com.google.mlkit:pose-detection:18.0.0-beta5"
     // LP-179: the native progress-photo camera.
     implementation "androidx.camera:camera-core:1.4.2"
     implementation "androidx.camera:camera-camera2:1.4.2"

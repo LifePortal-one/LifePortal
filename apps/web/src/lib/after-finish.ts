@@ -1,6 +1,6 @@
 'use client';
 
-import type { Audience, ProgressAngle, TrainingPostPreview, TrainingPostSelection, WorkoutPhoto } from '@life-portal/shared-types';
+import type { Audience, ProgressAngle, ProgressPhotoCamera, TrainingPostPreview, TrainingPostSelection, WorkoutPhoto } from '@life-portal/shared-types';
 import { api } from './api';
 import { revalidate } from './hooks';
 import { mealPhotoBase64, prepareImage, uploadMedia } from './media';
@@ -15,6 +15,8 @@ export interface WorkoutPhotoDraft {
   photo: string;
   thumb: string;
   previewUrl: string;
+  /** LP-501: how the phone was held, for a progress photo taken with the app's camera. */
+  camera?: ProgressPhotoCamera;
 }
 
 export async function workoutPhotoDraft(file: Blob): Promise<WorkoutPhotoDraft> {
@@ -72,6 +74,7 @@ export async function runAfterFinish(
           sessionId,
           photo: item.draft.photo,
           thumb: item.draft.thumb,
+          ...(item.draft.camera ? { camera: item.draft.camera } : {}),
         });
       }
       report('progress', 'done');

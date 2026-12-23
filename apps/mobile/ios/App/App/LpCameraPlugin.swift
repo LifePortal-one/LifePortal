@@ -1,9 +1,11 @@
 import AVFoundation
 import AVKit
 import Capacitor
+import CoreMotion
 import PhotosUI
 import UIKit
 import UniformTypeIdentifiers
+import Vision
 
 /// LP-179: the progress-photo camera, native. The web camera grabbed a frame from a video stream
 /// (about video quality, no focus or exposure for a still); this takes a real photo with the
@@ -12,7 +14,12 @@ import UniformTypeIdentifiers
 /// while its own capture session runs). The web still decides what shows: the angle's name and
 /// hint, the last photo as a guide or the example outline, and the timer.
 ///
-/// `capture(options)` resolves with `{result: "photo", dataUrl}` (a JPEG, at most 2400 px on its
+/// LP-501: with a last photo to match, the timer starts on Auto: the camera reads the body's position
+/// a few times a second (Vision, on the phone), says what to change, and takes three photos once the
+/// person stands the same way and holds still, keeping the sharpest. How the phone was held goes back
+/// with the photo as `camera`, so two photos can be lined up later.
+///
+/// `capture(options)` resolves with `{result: "photo", dataUrl, camera?}` (a JPEG, at most 2400 px on its
 /// long edge, never mirrored), `{result: "cancel"}` or `{result: "denied"}`. A photo chosen from
 /// the library in the camera comes back the same way. Registered by
 /// `MainViewController.capacitorDidLoad()`.
@@ -58,7 +65,9 @@ public class LpCameraPlugin: CAPPlugin, CAPBridgedPlugin {
             overlay: call.getString("overlay"),
             front: (call.getString("facing") ?? "user") == "user",
             timer: call.getInt("timer") ?? 3,
-            guideOpacity: CGFloat(call.getFloat("guideOpacity") ?? 0.35)
+            guideOpacity: CGFloat(call.getFloat("guideOpacity") ?? 0.35),
+            auto: call.getBool("auto") ?? false,
+            pose: call.getString("pose") ?? "front"
         )
         AVCaptureDevice.requestAccess(for: .video) { granted in
             DispatchQueue.main.async {
@@ -82,12 +91,19 @@ struct LpCameraOptions {
     var front: Bool
     var timer: Int
     var guideOpacity: CGFloat
+    /// LP-501: offer Auto, when the last photo shows enough of the body.
+    var auto: Bool
+    /// Which way the person faces: "front", "back" or "side".
+    var pose: String
 }
+
+/// The timer's Auto, beside its seconds (0: off).
+private let autoTimer = -1
 
 /// Longest edge of the photo handed back: plenty for a progress photo, small enough for the bridge.
 private let maxEdge: CGFloat = 2400
 
-final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDelegate, PHPickerViewControllerDelegate {
+final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDelegate, AVCaptureVideoDataOutputSampleBufferDelegate, PHPickerViewControllerDelegate {
     private var options: LpCameraOptions
     private let completion: ([String: Any]) -> Void
     private var finished = false
@@ -107,6 +123,22 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
     private let timerButton = UIButton(type: .system)
     private let slider = UISlider()
     private var counting: Timer?
+
+    // LP-501: Auto. `matcher`, `stage` and `lastLook` belong to `poseQueue`; the rest to the main thread.
+    private let videoOutput = AVCaptureVideoDataOutput()
+    private let poseQueue = DispatchQueue(label: "one.lifeportal.camera.pose")
+    private var matcher: LpPoseMatcher?
+    private var stage = CGSize.zero
+    private var lastLook: TimeInterval = 0
+    private var guideImage: CGImage?
+    private var canAuto = false
+    private var timerTouched = false
+    private var taking = false
+    private var burstLeft = 0
+    private var best: (image: UIImage, sharpness: Double)?
+    private let adviceLabel = UILabel()
+    private let motion = CMMotionManager()
+    private var held: [String: Any]?
     private var startZoom: CGFloat = 1
 
     init(options: LpCameraOptions, completion: @escaping ([String: Any]) -> Void) {
@@ -122,6 +154,7 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
     override var supportedInterfaceOrientations: UIInterfaceOrientationMask { UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait }
     /// LP-209: how the picture is turned to match the screen; read on the main thread.
     private var rotation: CGFloat = 90
+    private var measured = CGSize.zero
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -129,6 +162,10 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
         layout()
         loadGuide()
         sessionQueue.async { self.configure(front: self.options.front) }
+        if motion.isDeviceMotionAvailable {
+            motion.deviceMotionUpdateInterval = 0.05
+            motion.startDeviceMotionUpdates()
+        }
         // The volume buttons and the Camera Control take the photo while this camera runs.
         if #available(iOS 17.2, *) {
             let interaction = AVCaptureEventInteraction { [weak self] event in
@@ -143,14 +180,29 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
         preview.frame = previewView.bounds
         let angle = LpCameraRotation.angle(in: view)
         LpCameraRotation.apply(angle, to: preview.connection)
+        if previewView.bounds.size != measured {
+            measured = previewView.bounds.size
+            prepareMatcher()
+        }
         guard angle != rotation else { return }
         rotation = angle
-        sessionQueue.async { LpCameraRotation.apply(angle, to: self.photoOutput.connection(with: .video)) }
+        sessionQueue.async {
+            LpCameraRotation.apply(angle, to: self.photoOutput.connection(with: .video))
+            LpCameraRotation.apply(angle, to: self.videoOutput.connection(with: .video))
+        }
+    }
+
+    override func viewDidAppear(_ animated: Bool) {
+        super.viewDidAppear(animated)
+        // Nobody touches the phone while they stand in front of it.
+        UIApplication.shared.isIdleTimerDisabled = true
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         counting?.invalidate()
+        UIApplication.shared.isIdleTimerDisabled = false
+        motion.stopDeviceMotionUpdates()
         sessionQueue.async { if self.session.isRunning { self.session.stopRunning() } }
     }
 
@@ -170,7 +222,13 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
             session.addOutput(photoOutput)
             photoOutput.maxPhotoQualityPrioritization = .quality
         }
-        if let connection = photoOutput.connection(with: .video) {
+        if options.auto, !session.outputs.contains(videoOutput), session.canAddOutput(videoOutput) {
+            videoOutput.alwaysDiscardsLateVideoFrames = true
+            videoOutput.setSampleBufferDelegate(self, queue: poseQueue)
+            session.addOutput(videoOutput)
+        }
+        for output in [photoOutput, videoOutput] as [AVCaptureOutput] {
+            guard let connection = output.connection(with: .video) else { continue }
             // The camera's own picture, as the person is seen by others: never mirrored.
             if connection.isVideoMirroringSupported {
                 connection.automaticallyAdjustsVideoMirroring = false
@@ -188,6 +246,7 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
 
     @objc private func flip() {
         options.front.toggle()
+        poseQueue.async { self.matcher?.reset() }
         let front = options.front
         sessionQueue.async { self.configure(front: front) }
     }
@@ -222,9 +281,11 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
     // MARK: Taking the photo
 
     @objc private func shoot() {
-        guard counting == nil, !finished else { return }
-        if options.timer <= 0 { return take() }
-        var left = options.timer
+        guard counting == nil, !finished, !taking else { return }
+        if options.timer == 0 { return take() }
+        // On Auto the button is for when the pose is not found: three seconds to step back.
+        var left = options.timer == autoTimer ? 3 : options.timer
+        adviceLabel.isHidden = true
         countLabel.text = "\(left)"
         countLabel.isHidden = false
         shutter.isEnabled = false
@@ -242,24 +303,55 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
         }
     }
 
-    private func take() {
+    /// `burst` photos one after another, of which the sharpest is kept.
+    private func take(burst: Int = 1) {
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
         shutter.isEnabled = false
+        taking = true
+        burstLeft = burst
+        best = nil
+        held = howHeld()
+        capture(quick: burst > 1)
+    }
+
+    private func capture(quick: Bool) {
         let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
-        settings.photoQualityPrioritization = .quality
+        settings.photoQualityPrioritization = quick ? .balanced : .quality
         sessionQueue.async { self.photoOutput.capturePhoto(with: settings, delegate: self) }
     }
 
+    /// LP-501: which way is down in the photo (x right, y down, z into the scene) and the lens's focal
+    /// length as a part of the photo's longer edge. An iPad may be held any way up, so it says nothing.
+    private func howHeld() -> [String: Any]? {
+        guard UIDevice.current.userInterfaceIdiom == .phone, let gravity = motion.deviceMotion?.gravity, let device = input?.device else { return nil }
+        let view = Double(device.activeFormat.videoFieldOfView) * .pi / 180
+        guard view > 0.2, view < 3 else { return nil }
+        let focal = 0.5 / tan(view / 2) * Double(device.videoZoomFactor)
+        // The front camera looks the other way: its right is the phone's left.
+        let down = options.front ? [-gravity.x, -gravity.y, gravity.z] : [gravity.x, -gravity.y, -gravity.z]
+        return ["down": down, "focal": focal]
+    }
+
     func photoOutput(_ output: AVCapturePhotoOutput, didFinishProcessingPhoto photo: AVCapturePhoto, error: Error?) {
-        guard error == nil, let data = photo.fileDataRepresentation(), let image = UIImage(data: data) else {
-            DispatchQueue.main.async { self.shutter.isEnabled = true }
-            return
+        let image = error == nil ? photo.fileDataRepresentation().flatMap { UIImage(data: $0) } : nil
+        let sharpness = image.map(LpSharpness.of) ?? 0
+        DispatchQueue.main.async {
+            if let image, self.best == nil || sharpness > self.best!.sharpness { self.best = (image, sharpness) }
+            self.burstLeft -= 1
+            if self.burstLeft > 0 { return self.capture(quick: true) }
+            guard let best = self.best else {
+                self.taking = false
+                self.shutter.isEnabled = true
+                return
+            }
+            self.best = nil
+            let held = self.held
+            self.sessionQueue.async { self.hand(best.image, held: held) }
         }
-        hand(image)
     }
 
     /// The photo as a JPEG data URL, upright, at most `maxEdge` on its long side.
-    private func hand(_ image: UIImage) {
+    private func hand(_ image: UIImage, held: [String: Any]? = nil) {
         let size = image.size
         let scale = min(1, maxEdge / max(size.width, size.height))
         let target = CGSize(width: (size.width * scale).rounded(), height: (size.height * scale).rounded())
@@ -267,7 +359,9 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
         format.scale = 1
         let drawn = UIGraphicsImageRenderer(size: target, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: target)) }
         guard let jpeg = drawn.jpegData(compressionQuality: 0.9) else { return }
-        finish(["result": "photo", "dataUrl": "data:image/jpeg;base64,\(jpeg.base64EncodedString())"])
+        var answer: [String: Any] = ["result": "photo", "dataUrl": "data:image/jpeg;base64,\(jpeg.base64EncodedString())"]
+        if let held { answer["camera"] = held }
+        finish(answer)
     }
 
     private func finish(_ result: [String: Any]) {
@@ -315,6 +409,8 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
             guard let data, let image = UIImage(data: data) else { return }
             DispatchQueue.main.async {
                 self?.guideView.image = image
+                self?.guideImage = image.cgImage
+                self?.prepareMatcher()
                 // The last photo is the guide; the example outline is only for a first photo.
                 self?.outlineView.isHidden = true
                 self?.hintLabel.text = "Line yourself up with your last photo."
@@ -326,13 +422,108 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
     @objc private func guideStrength() { guideView.alpha = CGFloat(slider.value) }
 
     @objc private func cycleTimer() {
-        options.timer = options.timer == 0 ? 3 : options.timer == 3 ? 10 : 0
+        timerTouched = true
+        switch options.timer {
+        case autoTimer: options.timer = 3
+        case 3: options.timer = 10
+        case 10: options.timer = 0
+        default: options.timer = canAuto ? autoTimer : 3
+        }
+        adviceLabel.isHidden = true
+        if counting == nil { countLabel.isHidden = true }
+        poseQueue.async { self.matcher?.reset() }
         updateTimerButton()
     }
 
+    // MARK: Auto (LP-501)
+
+    /// Finds the body in the last photo, where it lies on screen. Auto is offered only if it can.
+    private func prepareMatcher() {
+        guard options.auto, let guideImage, measured.width > 0, measured.height > 0 else { return }
+        let size = measured
+        let facing = options.pose
+        poseQueue.async {
+            self.stage = size
+            let points = LpCameraViewController.body(VNImageRequestHandler(cgImage: guideImage, orientation: .up), CGSize(width: guideImage.width, height: guideImage.height), size)
+            self.matcher = LpPoseMatcher(guide: points, facing: facing)
+            let found = self.matcher != nil
+            DispatchQueue.main.async {
+                self.canAuto = found
+                if found, !self.timerTouched, self.counting == nil { self.options.timer = autoTimer }
+                if !found, self.options.timer == autoTimer { self.options.timer = 3 }
+                self.updateTimerButton()
+            }
+        }
+    }
+
+    private static let joints: [(String, VNHumanBodyPoseObservation.JointName)] = [
+        ("nose", .nose),
+        ("leftShoulder", .leftShoulder), ("rightShoulder", .rightShoulder),
+        ("leftElbow", .leftElbow), ("rightElbow", .rightElbow),
+        ("leftWrist", .leftWrist), ("rightWrist", .rightWrist),
+        ("leftHip", .leftHip), ("rightHip", .rightHip),
+        ("leftKnee", .leftKnee), ("rightKnee", .rightKnee),
+        ("leftAnkle", .leftAnkle), ("rightAnkle", .rightAnkle),
+    ]
+
+    /// The joints of the biggest person in a picture that fills `stage`, in heights of the stage.
+    private static func body(_ handler: VNImageRequestHandler, _ picture: CGSize, _ stage: CGSize) -> [String: LpPosePoint] {
+        let request = VNDetectHumanBodyPoseRequest()
+        guard stage.height > 0, (try? handler.perform([request])) != nil else { return [:] }
+        let scale = max(stage.width / picture.width, stage.height / picture.height)
+        let people = (request.results ?? []).map { person -> [String: LpPosePoint] in
+            var points: [String: LpPosePoint] = [:]
+            for (name, joint) in joints {
+                guard let point = try? person.recognizedPoint(joint), point.confidence > 0.3 else { continue }
+                // Vision counts from the bottom left.
+                let x = (point.location.x - 0.5) * picture.width * scale + stage.width / 2
+                let y = (0.5 - point.location.y) * picture.height * scale + stage.height / 2
+                points[name] = LpPosePoint(x: Double(x / stage.height), y: Double(y / stage.height))
+            }
+            return points
+        }
+        let tall = { (points: [String: LpPosePoint]) -> Double in (points.values.map { $0.y }.max() ?? 0) - (points.values.map { $0.y }.min() ?? 0) }
+        return people.max { tall($0) < tall($1) } ?? [:]
+    }
+
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        let now = ProcessInfo.processInfo.systemUptime
+        guard now - lastLook > 0.15, matcher != nil, let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        lastLook = now
+        let size = CGSize(width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer))
+        let points = LpCameraViewController.body(VNImageRequestHandler(cvPixelBuffer: buffer, orientation: .up), size, stage)
+        guard let advice = matcher?.read(points, at: now) else { return }
+        DispatchQueue.main.async { self.follow(advice) }
+    }
+
+    private func follow(_ advice: LpPoseAdvice) {
+        // A look at the live picture while the library is open, or after a tap on the button, is not one to act on.
+        guard options.timer == autoTimer, counting == nil, !taking, !finished, presentedViewController == nil else {
+            poseQueue.async { self.matcher?.reset() }
+            return
+        }
+        hintLabel.isHidden = true
+        adviceLabel.isHidden = false
+        switch advice {
+        case .hint(let text):
+            countLabel.isHidden = true
+            adviceLabel.text = "  \(text)  "
+        case .hold(let left):
+            adviceLabel.text = "  Hold still  "
+            countLabel.text = "\(Int(left.rounded(.up)))"
+            countLabel.isHidden = false
+        case .shoot:
+            countLabel.isHidden = true
+            adviceLabel.isHidden = true
+            take(burst: 3)
+        }
+    }
+
     private func updateTimerButton() {
-        timerButton.setTitle(options.timer == 0 ? " Off" : " \(options.timer)s", for: .normal)
-        timerButton.accessibilityLabel = options.timer == 0 ? "Timer off" : "Timer \(options.timer) seconds"
+        let auto = options.timer == autoTimer
+        timerButton.setTitle(auto ? " Auto" : options.timer == 0 ? " Off" : " \(options.timer)s", for: .normal)
+        timerButton.accessibilityLabel = auto ? "Automatic: takes the photo when you match your last one" : options.timer == 0 ? "Timer off" : "Timer \(options.timer) seconds"
+        hintLabel.isHidden = false
     }
 
     // MARK: Layout
@@ -401,6 +592,18 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
         hintLabel.translatesAutoresizingMaskIntoConstraints = false
         previewView.addSubview(hintLabel)
 
+        // Read from two metres away, so large.
+        adviceLabel.isHidden = true
+        adviceLabel.textColor = .white
+        adviceLabel.font = .systemFont(ofSize: 26, weight: .bold)
+        adviceLabel.numberOfLines = 2
+        adviceLabel.textAlignment = .center
+        adviceLabel.backgroundColor = UIColor.black.withAlphaComponent(0.55)
+        adviceLabel.layer.cornerRadius = 14
+        adviceLabel.clipsToBounds = true
+        adviceLabel.translatesAutoresizingMaskIntoConstraints = false
+        previewView.addSubview(adviceLabel)
+
         countLabel.isHidden = true
         countLabel.textColor = .white
         countLabel.font = .systemFont(ofSize: 110, weight: .bold)
@@ -454,6 +657,10 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
             hintLabel.leadingAnchor.constraint(equalTo: previewView.leadingAnchor, constant: 16),
             hintLabel.trailingAnchor.constraint(equalTo: previewView.trailingAnchor, constant: -16),
             hintLabel.bottomAnchor.constraint(equalTo: previewView.bottomAnchor, constant: -12),
+            adviceLabel.topAnchor.constraint(equalTo: previewView.topAnchor, constant: 16),
+            adviceLabel.centerXAnchor.constraint(equalTo: previewView.centerXAnchor),
+            adviceLabel.widthAnchor.constraint(lessThanOrEqualTo: previewView.widthAnchor, constant: -32),
+            adviceLabel.heightAnchor.constraint(greaterThanOrEqualToConstant: 48),
             countLabel.centerXAnchor.constraint(equalTo: previewView.centerXAnchor),
             countLabel.centerYAnchor.constraint(equalTo: previewView.centerYAnchor),
             slider.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 24),
@@ -466,6 +673,34 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
             shutter.heightAnchor.constraint(equalToConstant: 68),
             timerButton.heightAnchor.constraint(equalToConstant: 44),
         ])
+    }
+}
+
+/// LP-501: how sharp a photo is, only to choose between photos of the same moment: how much
+/// neighbouring pixels differ in a small grey copy (the variance of its Laplacian).
+enum LpSharpness {
+    static func of(_ image: UIImage) -> Double {
+        let (width, height) = (480, 640)
+        var grey = [UInt8](repeating: 0, count: width * height)
+        let drawn = grey.withUnsafeMutableBytes { bytes -> Bool in
+            guard let context = CGContext(data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width, space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue), let picture = image.cgImage else { return false }
+            context.interpolationQuality = .medium
+            context.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        guard drawn else { return 0 }
+        var sum = 0.0
+        var squares = 0.0
+        for y in 1..<(height - 1) {
+            for x in 1..<(width - 1) {
+                let at = y * width + x
+                let value = Double(4 * Int(grey[at]) - Int(grey[at - 1]) - Int(grey[at + 1]) - Int(grey[at - width]) - Int(grey[at + width]))
+                sum += value
+                squares += value * value
+            }
+        }
+        let count = Double((width - 2) * (height - 2))
+        return squares / count - (sum / count) * (sum / count)
     }
 }
 

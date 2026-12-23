@@ -132,3 +132,28 @@ it('analyses two photos of one angle for paid Plus only, in words, and forgets i
   await api.call(me, 'DELETE', `/training/progress/photos/${a.id}`);
   expect((await api.call<ProgressAnalysis[]>(me, 'GET', '/training/progress/analyses')).body).toHaveLength(0);
 });
+
+/** LP-501: what lining photos up needs: how the phone was held, and the joints found on the device. */
+it('keeps how the phone was held and the joints found, for the owner alone', async () => {
+  const me = await api.account();
+  const other = await api.account('other');
+  await api.call(me, 'POST', '/training/progress/consent');
+  const camera = { down: [0.02, 0.99, 0.1], focal: 0.72 };
+  const put = (body: object) => api.call<ProgressPhoto>(me, 'PUT', `/training/progress/photos?today=${TODAY}`, { day: TODAY, photo: jpeg(), ...body });
+  expect((await put({ camera: { down: [0, 5, 0], focal: 0.7 } })).status).toBe(400);
+  expect((await put({ camera: { down: [0, 1], focal: 0.7 } })).status).toBe(400);
+  const photo = (await put({ camera })).body;
+  expect(photo.camera).toEqual(camera);
+  expect(photo).not.toHaveProperty('pose');
+
+  const pose = Array.from({ length: 33 }, (_, index) => index / 40);
+  const path = `/training/progress/photos/${photo.id}/pose`;
+  expect((await api.call(other, 'PUT', path, { pose })).status).toBe(404);
+  expect((await api.call(me, 'PUT', path, { pose: [0.5, 0.5] })).status).toBe(400);
+  expect((await api.call(me, 'PUT', path, { pose })).status).toBe(204);
+  const listed = (await api.call<ProgressPhotosView>(me, 'GET', `/training/progress?today=${TODAY}&full=1`)).body.photos[0];
+  expect(listed).toMatchObject({ pose, camera, photoUrl: expect.stringContaining('signed') });
+  // Nobody found is an answer too, so it is not looked for again.
+  expect((await api.call(me, 'PUT', path, { pose: [] })).status).toBe(204);
+  expect((await api.call<ProgressPhoto>(me, 'GET', `/training/progress/photos/${photo.id}`)).body.pose).toEqual([]);
+});

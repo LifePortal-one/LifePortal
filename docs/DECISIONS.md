@@ -5085,3 +5085,26 @@ it was 92 ms per query, and a page makes dozens of queries.
 - **Cloudflare's challenge is never worked around**, on the server or on the phone (no hidden web
   view, no faked browser). Alta answers every reader but a full browser with it, so its links get a
   name guessed from the address and an honest note.
+
+## 2026-12-23: Progress photos are lined up, never generated (LP-501)
+
+- **No image model.** The first idea was to have one redraw a photo to look like the last. It redraws
+  the body too: it could take away real progress or invent it, in the one place that must be true. So
+  photos are only moved, turned, scaled and relit as a whole, on the person's device, at no cost.
+- **Tilt is corrected only from the phone's sensors.** Guessing it from the body would make legs longer
+  or a waist narrower. Older photos have no reading and get turn, scale and place alone. Scale comes from
+  the joints along the body's length, which do not move as a person gains or loses.
+- **When it cannot be done honestly it says so** and shows the photos as taken.
+- **The joints are stored, on the photo's row.** They are a measurement of the file, like its width, not a
+  projection; finding them takes a 13 MB download and a moment for each photo. They go with the photo.
+- **MediaPipe is pinned at 0.10.35**, the last checked version that reports nothing: from 1.0 the package
+  sends usage to `odml.pa.googleapis.com`. A test refuses a version that names Google's servers. ML Kit
+  (Android, already used for barcodes) may report how it runs, never pictures; the privacy page says so.
+  LEGAL_VERSION 2027-01-13.
+- **The background is left alone unless asked**: a bad edge at the waist looks like lost fat.
+- **A timelapse cuts, never fades** (a fade shows a body that never was) and makes no file to share.
+
+## 2026-12-23: Work goes straight to `main`
+
+The owner wants no other branches: no `claude/<name>` copies and no pull requests for our own work.
+`CLAUDE.md` says so for every session. (The note of 2026-12-02 describes how it was before.)

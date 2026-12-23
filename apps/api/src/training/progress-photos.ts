@@ -1,8 +1,9 @@
 import { BadRequestException, Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Injectable, Logger, NotFoundException, Param, Patch, Post, Put, Query, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
-import { ArrayMaxSize, Equals, IsArray, IsIn, IsMongoId, IsOptional, IsString, Matches, MaxLength } from 'class-validator';
+import { Type } from 'class-transformer';
+import { ArrayMaxSize, ArrayMinSize, Equals, IsArray, IsIn, IsMongoId, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { isValidObjectId, Types, type Model } from 'mongoose';
-import { DEFAULT_PROGRESS_ANGLES, PROGRESS_ANGLES, PROGRESS_ANGLES_MAX, PROGRESS_PHOTO_TRENDS, type ProgressAnalysis, type ProgressAnalysisAccess, type ProgressAngle, type ProgressPhoto, type ProgressPhotosView, type ProgressPhotoTrend } from '@life-portal/shared-types';
+import { DEFAULT_PROGRESS_ANGLES, PROGRESS_ANGLES, PROGRESS_ANGLES_MAX, PROGRESS_PHOTO_TRENDS, PROGRESS_POSE_POINTS, type ProgressAnalysis, type ProgressAnalysisAccess, type ProgressAngle, type ProgressPhoto, type ProgressPhotoCamera, type ProgressPhotosView, type ProgressPhotoTrend } from '@life-portal/shared-types';
 import { cleanJpeg } from '@life-portal/shared-domain';
 import { RequireModule } from '../access/access.module';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -25,6 +26,10 @@ export class ProgressPhotoRow {
   @Prop() sessionId?: string;
   @Prop({ type: Object, required: true }) photo!: PhotoFile;
   @Prop({ type: Object }) thumb?: PhotoFile;
+  /** LP-501: the joints the person's device found (`PROGRESS_POSE_POINTS`); empty: nobody found. */
+  @Prop({ type: [Number], default: undefined }) pose?: number[];
+  /** LP-501: how the phone was held. */
+  @Prop({ type: Object }) camera?: ProgressPhotoCamera;
   createdAt!: Date;
 }
 export const ProgressPhotoSchema = SchemaFactory.createForClass(ProgressPhotoRow);
@@ -93,6 +98,7 @@ const ANALYSIS_SCHEMA = {
 };
 
 const PAGE = 60;
+const POSE_LENGTH = PROGRESS_POSE_POINTS.length * 3;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 type Row = ProgressPhotoRow & { _id: Types.ObjectId };
 
@@ -178,7 +184,7 @@ export class ProgressPhotosService {
     return tier === 'plus' || tier === 'trial';
   }
 
-  async view(userId: string, today: string, options: { angle?: string; before?: string; summary?: string } = {}): Promise<ProgressPhotosView> {
+  async view(userId: string, today: string, options: { angle?: string; before?: string; summary?: string; full?: string } = {}): Promise<ProgressPhotosView> {
     const [settings, plus] = await Promise.all([this.settings.findOne({ userId }).lean(), this.isPlus(userId, today)]);
     const filter: Record<string, unknown> = { userId };
     if (options.angle === 'none') filter['angle'] = { $exists: false };
@@ -196,7 +202,7 @@ export class ProgressPhotosService {
       // Plus starts with front, side and back; once chosen (even none), the choice stands.
       angles: settings?.anglesSetAt ? settings.angles : plus ? [...DEFAULT_PROGRESS_ANGLES] : [],
       unassigned,
-      photos: await Promise.all(page.map((row) => this.serialize(row, false))),
+      photos: await Promise.all(page.map((row) => this.serialize(row, options.full === '1'))),
       ...(rows.length > PAGE ? { nextCursor: String(page[page.length - 1]._id) } : {}),
     };
   }
@@ -221,7 +227,7 @@ export class ProgressPhotosService {
    * Puts a photo in a day's slot: the free slot (no angle) or, in Plus, an angle's. A slot holds
    * one photo; a new one replaces it and its files are deleted.
    */
-  async put(userId: string, today: string, input: { day: string; angle?: ProgressAngle; sessionId?: string; photo: string; thumb?: string }): Promise<ProgressPhoto> {
+  async put(userId: string, today: string, input: { day: string; angle?: ProgressAngle; sessionId?: string; photo: string; thumb?: string; camera?: ProgressPhotoCamera }): Promise<ProgressPhoto> {
     if (!this.storage.configured) throw new ServiceUnavailableException({ code: 'NO_STORAGE', message: 'Photos cannot be kept right now.' });
     const settings = await this.settings.findOne({ userId }).lean();
     if (!settings?.consentAt) throw new ForbiddenException({ code: 'CONSENT_REQUIRED', message: 'Agree to progress photos being kept first.' });
@@ -247,10 +253,18 @@ export class ProgressPhotosService {
       day: input.day,
       ...(input.angle ? { angle: input.angle } : {}),
       ...(input.sessionId && isValidObjectId(input.sessionId) ? { sessionId: input.sessionId } : {}),
+      ...(input.camera ? { camera: { down: input.camera.down, focal: input.camera.focal } } : {}),
       ...files,
     });
     for (const old of replaced) await this.removeRow(old);
     return this.serialize(row.toObject() as Row, true);
+  }
+
+  /** LP-501: keeps the joints the person's device found, so they are looked for once. */
+  async setPose(userId: string, id: string, pose: number[]): Promise<void> {
+    if (pose.length !== 0 && pose.length !== POSE_LENGTH) throw new BadRequestException('Those are not the joints of one body.');
+    const row = await this.own(userId, id);
+    await this.photos.updateOne({ _id: row._id, userId }, { $set: { pose } });
   }
 
   /** Plus: gives a photo an angle (or, with `all`, every photo that has none). */
@@ -302,6 +316,8 @@ export class ProgressPhotosService {
       height: row.photo.height,
       ...(thumbUrl ? { thumbUrl } : {}),
       ...(photoUrl ? { photoUrl } : {}),
+      ...(row.pose ? { pose: row.pose } : {}),
+      ...(row.camera ? { camera: row.camera } : {}),
       createdAt: new Date(row.createdAt).toISOString(),
     };
   }
@@ -354,8 +370,18 @@ class ProgressQuery {
   @IsOptional() @IsString() angle?: string;
   @IsOptional() @IsString() before?: string;
   @IsOptional() @IsString() summary?: string;
+  /** LP-501: `1` signs the full photos too (the timelapse). */
+  @IsOptional() @IsString() full?: string;
   /** Read by `@Today()`. */
   @IsOptional() @IsString() today?: string;
+}
+class ProgressCameraDto implements ProgressPhotoCamera {
+  @IsArray() @ArrayMinSize(3) @ArrayMaxSize(3) @IsNumber({}, { each: true }) @Min(-1.01, { each: true }) @Max(1.01, { each: true }) down!: [number, number, number];
+  @IsNumber() @Min(0.2) @Max(10) focal!: number;
+}
+class ProgressPoseDto {
+  /** Joints may lie a little outside the photo. */
+  @IsArray() @ArrayMaxSize(POSE_LENGTH) @IsNumber({}, { each: true }) @Min(-3, { each: true }) @Max(4, { each: true }) pose!: number[];
 }
 class ProgressPutDto {
   @Matches(DAY) day!: string;
@@ -363,6 +389,7 @@ class ProgressPutDto {
   @IsOptional() @IsMongoId() sessionId?: string;
   @IsString() @MaxLength(1_800_000) photo!: string;
   @IsOptional() @IsString() @MaxLength(200_000) thumb?: string;
+  @IsOptional() @ValidateNested() @Type(() => ProgressCameraDto) camera?: ProgressCameraDto;
 }
 class ProgressAnglesDto {
   @IsArray() @ArrayMaxSize(PROGRESS_ANGLES_MAX) @IsIn(PROGRESS_ANGLES, { each: true }) angles!: ProgressAngle[];
@@ -423,6 +450,12 @@ export class ProgressPhotosController {
   async assignOne(@CurrentUser('userId') userId: string, @Today() today: string, @Param('id') id: string, @Body() dto: ProgressAssignDto) {
     await this.progress.assign(userId, today, dto.angle, id);
     return this.progress.one(userId, id);
+  }
+
+  @Put('photos/:id/pose')
+  @HttpCode(204)
+  async pose(@CurrentUser('userId') userId: string, @Param('id') id: string, @Body() dto: ProgressPoseDto) {
+    await this.progress.setPose(userId, id, dto.pose);
   }
 
   /** Paid Plus: may an analysis be asked for, and which company would see the photos. */

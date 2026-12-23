@@ -7,10 +7,13 @@ import { diffDays, formatDay } from '@life-portal/shared-domain';
 import { useApi } from '../../lib/hooks';
 import { Modal, Select } from '../ui';
 import { AnalyseButton } from './progress-analysis';
+import { chooseEnhance, enhanceChosen, type CompareBackground } from '../../lib/photo-enhance';
+import { EnhanceSwitch, useEnhancedPair } from './progress-enhance';
 
 /**
  * Spec 055, Plus: two photos of the same angle, side by side or one over the other with a slider
  * to wipe between them. The other photo starts as the earliest, so "then and now" is one tap.
+ * LP-501: Enhance lines the two up on the device; the analysis below still gets the originals.
  */
 export function ProgressCompare({ photo, others, onClose }: { photo: ProgressPhoto; others: ProgressPhoto[]; onClose: () => void }) {
   const sorted = [...others].sort((a, b) => (a.day < b.day ? -1 : 1));
@@ -21,8 +24,13 @@ export function ProgressCompare({ photo, others, onClose }: { photo: ProgressPho
   const [before, after] = other.day <= photo.day ? [other, photo] : [photo, other];
   const beforeFull = useApi<ProgressPhoto>(`/training/progress/photos/${before.id}`);
   const afterFull = useApi<ProgressPhoto>(`/training/progress/photos/${after.id}`);
-  const beforeSrc = beforeFull.data?.photoUrl ?? before.thumbUrl;
-  const afterSrc = afterFull.data?.photoUrl ?? after.thumbUrl;
+  const [enhance, setEnhance] = useState(enhanceChosen);
+  const [background, setBackground] = useState<CompareBackground>('original');
+  const [own, setOwn] = useState<Blob | null>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  const enhanced = useEnhancedPair(enhance, beforeFull.data, afterFull.data, background, own);
+  const beforeSrc = enhanced.pair?.beforeUrl ?? beforeFull.data?.photoUrl ?? before.thumbUrl;
+  const afterSrc = enhanced.pair?.afterUrl ?? afterFull.data?.photoUrl ?? after.thumbUrl;
   const box = useRef<HTMLDivElement>(null);
   const label = photo.angle ? PROGRESS_ANGLE_INFO[photo.angle].label : 'Progress photo';
   const gap = Math.abs(diffDays(before.day, after.day));
@@ -84,6 +92,56 @@ export function ProgressCompare({ photo, others, onClose }: { photo: ProgressPho
       <p className="mt-2 text-center text-xs text-ink-faint">
         {gap === 0 ? 'Same day' : `${gap} ${gap === 1 ? 'day' : 'days'} apart`}
       </p>
+      <EnhanceSwitch
+        className="mt-3"
+        checked={enhance}
+        onChange={(on) => {
+          chooseEnhance(on);
+          setEnhance(on);
+        }}
+      />
+      {enhance && (
+        <div className="mt-2 space-y-1">
+          <p className="text-xs text-ink-muted" role="status">
+            {enhanced.state === 'working' ? 'Lining them up… (the first time takes a little longer)' : enhanced.state === 'failed' ? enhanced.message : ''}
+          </p>
+          <Select
+            value={background}
+            aria-label="Background"
+            onChange={(event) => {
+              const next = event.target.value as CompareBackground;
+              if (next === 'own' && !own) picker.current?.click();
+              else setBackground(next);
+            }}
+          >
+            <option value="original">Background: as taken</option>
+            <option value="plain">Background: plain</option>
+            <option value="before">Background: from {formatDay(before.day)}</option>
+            <option value="after">Background: from {formatDay(after.day)}</option>
+            <option value="own">Background: my own picture</option>
+          </Select>
+          <input
+            ref={picker}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            aria-label="Your own background"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              event.target.value = '';
+              if (!file) return;
+              setOwn(file);
+              setBackground('own');
+            }}
+          />
+          {background === 'own' && (
+            <button type="button" className="btn-ghost px-2 text-xs" onClick={() => picker.current?.click()}>
+              Choose another picture
+            </button>
+          )}
+          {background !== 'original' && <p className="text-xs text-ink-faint">The edge of a cut-out is approximate. To judge your waist or arms, use the background as taken.</p>}
+        </div>
+      )}
       <AnalyseButton key={`${before.id}:${after.id}`} before={before} after={after} />
       {sorted.length > 1 && (
         <Select className="mt-2" value={otherId} onChange={(event) => setOtherId(event.target.value)} aria-label="Compare with">

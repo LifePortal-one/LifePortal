@@ -29,6 +29,11 @@ never in a post. Separate from a workout's photo (LP-116), which is a memory of 
 9. **Suggestion, not a rule:** a short tip on how often (every 2 to 4 weeks) and how (same light,
    place and distance); no reminders or schedules in this step.
 
+10. **Comparable photos (owner, 2026-12-23, LP-501).** One Enhance switch, no settings; originals always
+   kept. Whole-photo changes only: no generated image and no reshaping of a body, ever. A timelapse
+   paced by real days. An automatic shutter in the apps. Backgrounds: as taken unless chosen. Sharing
+   cards are **not** built: these are often naked photos; decide later.
+
 ## Step 1 (this change)
 
 Storage and API, consent, the finish sheet slots, the Progress photos screen (grid by date,

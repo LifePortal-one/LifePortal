@@ -166,11 +166,11 @@ export function ProgressSlots({
             input.current?.click();
             setCamera(null);
           }}
-          onCapture={(blob) => {
+          onCapture={(blob, held) => {
             const slot = camera;
             setCamera(null);
             void workoutPhotoDraft(blob)
-              .then((draft) => onPick(slot, draft))
+              .then((draft) => onPick(slot, { ...draft, ...(held ? { camera: held } : {}) }))
               .catch(() => setError('That photo could not be used.'));
           }}
         />

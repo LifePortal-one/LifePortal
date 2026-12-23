@@ -47,6 +47,8 @@ if (!existsSync(join(out, 'index.html'))) throw new Error('The native build wrot
 // Not part of the app: bundles published by earlier builds, the website's service worker (the app
 // has its own copy and must never register it) and the developer's meal-photo test set.
 for (const extra of ['app-bundles', 'sw.js', 'meal-tests']) rmSync(join(out, extra), { recursive: true, force: true });
+// LP-501: 20 MB the apps fetch from the website when first needed, not with every live update.
+for (const name of existsSync(join(out, 'pose')) ? readdirSync(join(out, 'pose')) : []) if (/\.(wasm|task)$/.test(name)) rmSync(join(out, 'pose', name));
 writeFileSync(join(out, 'lp-bundle.json'), JSON.stringify({ id, minNativeBuild }));
 
 if (toMobile) {

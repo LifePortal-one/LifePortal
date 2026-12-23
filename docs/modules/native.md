@@ -368,6 +368,17 @@ library with `LpCamera.pickPhotos` (PHPicker) instead of the web file input (LP-
 button's pressed glass on screen beside it. Photos come back as JPEG data URLs (≤ 2400 px) and go
 through `addFiles` like chosen files. Android keeps the file input, which opens its picker directly.
 
+**Automatic shutter (LP-501).** With `auto` and a last photo that shows enough of the body, the timer
+starts on Auto. The camera reads the body's joints about six times a second on the phone (Vision's
+`VNDetectHumanBodyPoseRequest`; ML Kit `pose-detection`) and compares them with the last photo's, read
+the same way, both as they lie on screen. `LpPoseMatch.swift` and `PoseMatch.kt` are the same rules and
+must change together: distance (7%), place (5% of the body's length), pose (9%), then three seconds
+without moving (2%), a little looser once holding. Then three photos, of which the sharpest is kept
+(variance of the Laplacian). The button and the 3 and 10 s timers still work; a close-up has too few
+joints and keeps the timer. `PoseMatchTest.kt` holds the rules. The answer also carries `camera`
+(gravity from CoreMotion / the gravity sensor, turned into the photo's axes, and the focal length); an
+older build ignores `auto` and sends no `camera`, so `minNativeBuild` is unchanged. An iPad sends none.
+
 ### The camera behind the page (LP-182)
 
 The food camera (and next the post camera) keeps its web screen but shows the phone's own camera:

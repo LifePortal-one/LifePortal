@@ -7,6 +7,7 @@ import type {
   ExerciseListItem,
   PlanDetail,
   PlannedExercise,
+  ProgressPhotoCamera,
   SessionDetail,
   SessionExercise,
   SessionListItem,
@@ -644,13 +645,13 @@ export const trainingWrites = {
   },
 
   /** LP-138: a progress photo for the workout's day, the same way. */
-  progressPhoto(sessionId: string, day: string, item: { angle?: string; photo: string; thumb: string }): Promise<void> {
+  progressPhoto(sessionId: string, day: string, item: { angle?: string; photo: string; thumb: string; camera?: ProgressPhotoCamera }): Promise<void> {
     return write(
       { op: 'progress.put', sessionId, day },
       {
         method: 'PUT',
         path: `/training/progress/photos?today=${day}`,
-        body: { day, ...(item.angle ? { angle: item.angle } : {}), sessionId, photo: item.photo, thumb: item.thumb },
+        body: { day, ...(item.angle ? { angle: item.angle } : {}), sessionId, photo: item.photo, thumb: item.thumb, ...(item.camera ? { camera: item.camera } : {}) },
       },
       'Progress photo',
     );

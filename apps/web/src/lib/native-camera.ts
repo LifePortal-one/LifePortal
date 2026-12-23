@@ -1,6 +1,7 @@
 'use client';
 
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import type { ProgressPhotoCamera } from '@life-portal/shared-types';
 import { nativePlatform, nativePluginAvailable } from './native';
 
 /**
@@ -17,8 +18,12 @@ interface LpCameraPlugin {
     overlay?: string;
     facing: 'user' | 'environment';
     timer: number;
+    /** LP-501: also take the photo by itself when the person matches the guide. Older builds ignore it. */
+    auto?: boolean;
+    /** Which way the person faces the camera, so "to your left" is right. */
+    pose?: 'front' | 'back' | 'side';
     guideOpacity: number;
-  }): Promise<{ result: 'photo' | 'cancel' | 'denied'; dataUrl?: string }>;
+  }): Promise<{ result: 'photo' | 'cancel' | 'denied'; dataUrl?: string; camera?: { down: number[]; focal: number } }>;
   pickPhotos(options: { limit: number; videos?: boolean }): Promise<{
     photos: string[];
     /** LP-181: in order; a video is a file the page reads through Capacitor's file address. */
@@ -28,10 +33,20 @@ interface LpCameraPlugin {
 
 const LpCamera = registerPlugin<LpCameraPlugin>('LpCamera');
 
-export async function openNativeCamera(options: Parameters<LpCameraPlugin['capture']>[0]): Promise<Blob | null> {
-  const answer = await LpCamera.capture(options).catch(() => ({ result: 'cancel' as const, dataUrl: undefined }));
+export async function openNativeCamera(options: Parameters<LpCameraPlugin['capture']>[0]): Promise<{ photo: Blob; camera?: ProgressPhotoCamera } | null> {
+  const answer = await LpCamera.capture(options).catch(() => ({ result: 'cancel' as const, dataUrl: undefined, camera: undefined }));
   if (answer.result !== 'photo' || !answer.dataUrl) return null;
-  return dataUrlToBlob(answer.dataUrl);
+  const camera = heldAs(answer.camera);
+  return { photo: dataUrlToBlob(answer.dataUrl), ...(camera ? { camera } : {}) };
+}
+
+/** Only what the server will take: a wrong reading must never cost the person their photo. */
+export function heldAs(camera: { down: number[]; focal: number } | undefined): ProgressPhotoCamera | undefined {
+  if (!camera || !Array.isArray(camera.down) || camera.down.length !== 3 || ![...camera.down, camera.focal].every(Number.isFinite)) return undefined;
+  const length = Math.hypot(...camera.down);
+  if (length < 0.9 || length > 1.1 || camera.focal < 0.2 || camera.focal > 10) return undefined;
+  const [x, y, z] = camera.down.map((value) => Math.round((value / length) * 10_000) / 10_000);
+  return { down: [x, y, z], focal: Math.round(camera.focal * 10_000) / 10_000 };
 }
 
 export function dataUrlToBlob(dataUrl: string): Blob {

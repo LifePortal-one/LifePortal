@@ -2,6 +2,18 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-23: Progress photos you can really compare
+
+- **Enhance**, one switch when comparing two progress photos: it turns, scales and moves them so you
+  stand in the same place, and evens out the light. Nothing is generated, your body is never reshaped
+  and your originals are untouched. It is done on your own device (LP-501).
+- **Timelapse** of an angle, paced by real days: a month without a photo stays on screen for a month's
+  worth, daily photos go by quickly. Play, pause, move through time, choose the speed.
+- **The background** when comparing: as taken, plain, from either photo, or a picture of your own.
+- **The camera takes the photo by itself** in the iPhone and Android apps, once you stand as in your
+  last photo and hold still. It says what to change, and keeps the sharpest of three. Needs the next
+  store update.
+
 ## 2026-12-22: Several photos to the coach at once
 
 - Send the coach up to 5 photos in one message: pick, drop or paste them. Each counts as one of your

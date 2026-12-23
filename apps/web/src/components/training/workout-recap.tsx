@@ -174,6 +174,7 @@ export function WorkoutRecapView({
             ...(item.angle ? { angle: item.angle } : {}),
             photo: item.draft.photo,
             thumb: item.draft.thumb,
+            ...(item.draft.camera ? { camera: item.draft.camera } : {}),
           });
       })()
         .then(() =>

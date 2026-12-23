@@ -73,3 +73,6 @@ tools/social-video/edit/
 tools/social-video/out/
 tools/social-video/music.mp3
 tools/social-video/shorts.json
+
+# LP-501: copied from the installed package by apps/web/next.config.js
+apps/web/public/pose/vision-*

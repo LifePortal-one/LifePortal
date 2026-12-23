@@ -1,6 +1,19 @@
 //@ts-check
 
+const fs = require('fs');
 const path = require('path');
+
+/**
+ * LP-501: the pose reader's WebAssembly, served by this site from the installed package (its version
+ * is in the name, and `lib/photo-pose.ts` asks for the same one). Copied here so that it need not be
+ * kept in the repository; the model beside it is.
+ */
+const vision = path.join(__dirname, '../../node_modules/@mediapipe/tasks-vision');
+const visionVersion = JSON.parse(fs.readFileSync(path.join(vision, 'package.json'), 'utf8')).version;
+for (const kind of ['js', 'wasm']) {
+  const copy = path.join(__dirname, `public/pose/vision-${visionVersion}.${kind}`);
+  if (!fs.existsSync(copy)) fs.copyFileSync(path.join(vision, `wasm/vision_wasm_internal.${kind}`), copy);
+}
 
 /**
  * LP-130: `LP_NATIVE_BUILD=1` builds the copy of the app the iPhone and Android apps carry

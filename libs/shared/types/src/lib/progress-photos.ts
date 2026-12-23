@@ -47,8 +47,12 @@ export interface ProgressPhoto {
   height: number;
   /** Signed, expiring. */
   thumbUrl?: string;
-  /** Only when one photo is read. */
+  /** When one photo is read, or a list asked for with `full=1`. */
   photoUrl?: string;
+  /** LP-501: the joints found in it (`PROGRESS_POSE_POINTS`); absent until looked for. */
+  pose?: number[];
+  /** LP-501: how the phone was held; absent for older photos, chosen ones and the web camera. */
+  camera?: ProgressPhotoCamera;
   createdAt: string;
 }
 
@@ -97,4 +101,32 @@ export interface ProgressAnalysisAccess {
   provider?: 'anthropic' | 'openai';
   /** Why not, in words, when unavailable. */
   message?: string;
+}
+
+/**
+ * LP-501: where the body's joints are in a progress photo, found on the person's own device, so two
+ * photos can be lined up. One `x, y, visibility` triple per name here, in this order; x and y are
+ * fractions of the photo's width and height. Empty: looked for, and nobody was found.
+ */
+export const PROGRESS_POSE_POINTS = [
+  'nose',
+  'leftEar',
+  'rightEar',
+  'leftShoulder',
+  'rightShoulder',
+  'leftHip',
+  'rightHip',
+  'leftKnee',
+  'rightKnee',
+  'leftAnkle',
+  'rightAnkle',
+] as const;
+export type ProgressPosePoint = (typeof PROGRESS_POSE_POINTS)[number];
+
+/** LP-501: how the phone was held for a photo taken in the app; what tilt is corrected from. */
+export interface ProgressPhotoCamera {
+  /** Which way is down, in the photo's own axes: x right, y down, z into the scene. Length 1. */
+  down: [number, number, number];
+  /** The lens's focal length as a fraction of the photo's longer edge. */
+  focal: number;
 }
