@@ -179,3 +179,15 @@ it('adds older photos without replacing one, and pages by day whatever the order
   expect((await put(day(3))).status).toBe(200);
   expect(keysOf(me.id)).toHaveLength(65);
 });
+
+/** LP-514: the rows went and the files stayed. */
+it('deletes the files with the account', async () => {
+  const me = await api.account('leaver');
+  await api.call(me, 'POST', '/training/progress/consent');
+  await api.call(me, 'PUT', `/training/progress/photos?today=${TODAY}`, { day: TODAY, photo: jpeg(), thumb: jpeg(150, 200) });
+  expect(keysOf(me.id)).toHaveLength(2);
+  // As someone who signed up with Google: the address confirms it, in place of a password.
+  await api.db.collection('users').updateOne({ email: me.email }, { $unset: { passwordHash: 1 } });
+  expect((await api.call(me, 'POST', '/account/delete', { confirmEmail: me.email })).status).toBe(200);
+  expect(keysOf(me.id)).toEqual([]);
+});

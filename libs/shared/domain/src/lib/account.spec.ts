@@ -24,6 +24,8 @@ describe('account export helpers', () => {
     expect(isStorageKey('media/u1/abc.exe')).toBe(false);
     // LP-468: a wish's picture goes with the account too.
     expect(isStorageKey('wishes/u1/w1-abc.jpg')).toBe(true);
+    // LP-514: progress photos stayed behind when an account was deleted.
+    expect(isStorageKey('progress/u1/64f0c1e2a3b4c5d6e7f80912-t.jpg')).toBe(true);
   });
 
   it('exports a record without credentials, hashes, link keys or storage locations', () => {

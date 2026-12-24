@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
+import { isStorageKey } from '@life-portal/shared-domain';
 import { ACCOUNT_PLAN, FILE_COLLECTIONS } from './account-plan';
 
 function sources(dir: string): string[] {
@@ -26,6 +27,18 @@ describe('the account plan', () => {
 
   it('lists nothing that no longer exists', () => {
     expect(Object.keys(ACCOUNT_PLAN).filter((name) => !declared.has(name)).sort()).toEqual([]);
+  });
+
+  it('knows every folder a person’s files are stored in, or deletion leaves them behind (LP-514)', () => {
+    const folders = new Set<string>();
+    for (const file of sources(join(__dirname, '..'))) {
+      for (const match of readFileSync(file, 'utf8').matchAll(/`([a-z-]+)\/\$\{[^`]*\.jpg`/g)) folders.add(match[1]);
+    }
+    // The catalogue's own pictures: nobody's.
+    folders.delete('world-foods');
+    expect([...folders]).toEqual(expect.arrayContaining(['progress', 'scans', 'wishes']));
+    // A new folder: add it to STORAGE_KEY in libs/shared/domain/src/lib/account.ts.
+    expect([...folders].filter((folder) => !isStorageKey(`${folder}/u1/a.jpg`))).toEqual([]);
   });
 
   it('only looks for files where the account is found by userId', () => {

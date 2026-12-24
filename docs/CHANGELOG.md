@@ -4,6 +4,8 @@ User-visible changes. Newest first.
 
 ## 2026-12-24: Home loads with an empty timezone
 
+- Deleting an account now also deletes its progress photo files from storage, and an export includes
+  them (LP-514).
 - If one card on Home cannot load, only that card says so, with **Try again**; the rest of Home shows as
   usual (LP-512).
 - Saving Food settings with the Timezone box empty no longer stops Home from loading: the box goes back
