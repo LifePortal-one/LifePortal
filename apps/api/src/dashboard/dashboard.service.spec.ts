@@ -178,13 +178,15 @@ describe('one card that fails (LP-512)', () => {
     const f = fixture(['nutrition', 'training']);
     f.access.forUser.mockResolvedValue({ access: { nutrition: true, training: true } });
     f.nutrition.summary.mockRejectedValue(new RangeError('Invalid time zone specified: '));
-    const home = await f.service.build('person', '2026-12-24');
+    // An id that cannot turn up in a checkout path: the recorded stack carries that path.
+    const userId = '5f3c9a1e7b2d4c6e8a0f1b3d';
+    const home = await f.service.build(userId, '2026-12-24');
     expect(home.cards.map((card) => [card.id, card.failed ?? false])).toEqual([['nutrition', true], ['training', false]]);
     expect(home.cards[0]).toMatchObject({ title: 'Food', href: '/nutrition', stats: [] });
     expect(home.summaries.nutrition).toBeUndefined();
     expect(f.errors.record).toHaveBeenCalledTimes(1);
     expect(f.errors.record.mock.calls[0][0]).toMatchObject({ name: 'RangeError', where: 'Home card: nutrition' });
-    expect(JSON.stringify(f.errors.record.mock.calls[0][0])).not.toContain('person');
+    expect(JSON.stringify(f.errors.record.mock.calls[0][0])).not.toContain(userId);
   });
 
   it('fails the money cards, not Home, when there are no exchange rates: never a sum of mixed currencies', async () => {

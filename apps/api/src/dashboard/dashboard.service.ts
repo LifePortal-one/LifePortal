@@ -144,6 +144,9 @@ export class DashboardService {
       fx: { displayCurrency: settings.displayCurrency as Currency, rates: {} },
     };
     const money = finance ? this.fx.displayFor(userId, today) : Promise.resolve(inOwnCurrency);
+    // Handled at once, so a rates read that fails before any card awaits it is never an
+    // unhandled rejection (which can end the process); each card still sees the failure.
+    money.catch(() => undefined);
 
     const cards: WidgetCard[] = [];
     /**
