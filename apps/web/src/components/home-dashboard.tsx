@@ -245,6 +245,7 @@ export function Dashboard() {
                 setSaveError(null);
                 setMenuCard(card);
               }}
+              onRetry={() => reload()}
               onQuickAction={
                 card.quickAction?.kind === 'log-food'
                   ? () => setLogging(mealContextNow())

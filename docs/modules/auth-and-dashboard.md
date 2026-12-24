@@ -512,6 +512,15 @@ Cards carry at most three `WidgetStat`s with pre-formatted `value` strings, an o
 `progress` ratio, an optional `alert` line, a `tone` and an `order`. `estimated: true` on a stat
 renders the `est` marker (principle VI).
 
+**One card failing never takes Home down (LP-512).** `build()` reads and draws each card on its own. A
+card that throws comes back with `failed: true`, no stats and its usual title and place; the web says
+"Food could not load." with **Try again**, and the summary is left out, so the net position is too. It
+answers 200, so the failure is written to the server log and the error log (`Home card: <module>`).
+Without exchange rates the cards that convert money fail rather than add currencies together. A failed
+card is never shown on a portal and never kept as the startup copy. Home as a whole still fails when
+the settings or the person's access cannot be read. The phone's widgets (`GET /widgets/today`) are
+unchanged: on a failure they keep their last numbers.
+
 Projects share one overview card. The developer-only EPAM board retains a separate card.
 
 Quick actions (`WidgetQuickAction.kind`): `log-food` (Food: opens the log modal),

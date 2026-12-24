@@ -22,10 +22,13 @@ export const STARTUP_FEED_POSTS = 8;
 export function keptDashboard(dashboard: DashboardResponse | null | undefined): DashboardResponse | undefined {
   if (!dashboard) return undefined;
   const allowed = (key: string) => (STARTUP_WIDGETS as readonly string[]).includes(key);
+  // LP-512: a card that could not load is not worth opening the app with.
+  const cards = dashboard.cards.filter((card) => allowed(card.key) && !card.failed);
+  if (!cards.length && dashboard.cards.some((card) => card.failed)) return undefined;
   return {
     generatedAt: dashboard.generatedAt,
     today: dashboard.today,
-    cards: dashboard.cards.filter((card) => allowed(card.key)),
+    cards,
     displayCurrency: dashboard.displayCurrency,
     summaries: {
       ...(dashboard.summaries.nutrition ? { nutrition: dashboard.summaries.nutrition } : {}),

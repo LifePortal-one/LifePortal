@@ -13,6 +13,7 @@ import { NutritionModule } from '../nutrition/nutrition.module';
 import { PersonalModule } from '../personal/personal.module';
 import { WishlistDataModule } from '../wishlist/wishlist.data';
 import { SettingsModule, SettingsService } from '../settings/settings.module';
+import { ErrorsModule } from '../errors/errors.module';
 import { FxModule } from '../fx/fx.module';
 import { SpendingModule } from '../spending/spending.module';
 import { StocksModule } from '../stocks/stocks.module';
@@ -124,6 +125,7 @@ export class DashboardController {
 
 @Module({
   imports: [
+    ErrorsModule,
     FxModule,
     SpendingModule,
     LoansModule,

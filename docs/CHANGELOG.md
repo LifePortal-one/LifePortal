@@ -4,6 +4,8 @@ User-visible changes. Newest first.
 
 ## 2026-12-24: Home loads with an empty timezone
 
+- If one card on Home cannot load, only that card says so, with **Try again**; the rest of Home shows as
+  usual (LP-512).
 - Saving Food settings with the Timezone box empty no longer stops Home from loading: the box goes back
   to your device's timezone (LP-511).
 

@@ -210,6 +210,7 @@ export function HomeWidget({
   state,
   onMenu,
   onQuickAction,
+  onRetry,
   readOnly = false,
   audience,
   aside,
@@ -221,6 +222,8 @@ export function HomeWidget({
   onMenu?: () => void;
   /** May return a promise: the button shows it is working until it settles. */
   onQuickAction?: () => void | Promise<unknown>;
+  /** LP-512: reads Home again, for a card whose numbers could not be worked out. */
+  onRetry?: () => void | Promise<unknown>;
   /**
    * Spec 046: on a portal. The same card, showing only: no links, no buttons. Whoever holds it
    * (the portal grid) opens it or arranges it.
@@ -305,7 +308,7 @@ export function HomeWidget({
             <Icon size={17} aria-hidden />
           </span>
           <span className="widget-title truncate">{card.title}</span>
-          {card.key === 'nutrition' && (
+          {card.key === 'nutrition' && !card.failed && (
             <span
               // "Today" goes when there is no room for it; another day never does.
               className={clsx('shrink-0 text-xs font-normal', pastDay ? 'text-ink-muted' : 'widget-today text-ink-faint')}
@@ -348,6 +351,7 @@ export function HomeWidget({
           )}
         </div>
       </div>
+      {card.failed ? <CardFailed title={card.title} onRetry={state.editing ? undefined : onRetry} /> : (
       <Link
         href={card.href}
         draggable={false}
@@ -417,6 +421,7 @@ export function HomeWidget({
           </>
         )}
       </Link>
+      )}
       {card.alert && !metrics && (
         <div className="mt-2 line-clamp-1 text-[11px] leading-tight text-ink-muted">
           {card.alert}
@@ -431,6 +436,30 @@ export function HomeWidget({
         </Link>
       )}
     </article>
+  );
+}
+
+/** LP-512: in place of the numbers of the one card that could not load; the others are as usual. */
+function CardFailed({ title, onRetry }: { title: string; onRetry?: () => void | Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div role="status" className="flex min-h-0 flex-1 flex-col items-center justify-center gap-1.5 text-center">
+      <p className="text-xs text-danger">{title} could not load.</p>
+      {onRetry && (
+        <button
+          type="button"
+          data-widget-action
+          className="widget-action min-h-8 rounded-lg px-3 text-xs font-medium text-accent hover:bg-surface disabled:opacity-60"
+          disabled={busy}
+          onClick={() => {
+            setBusy(true);
+            void Promise.resolve(onRetry()).catch(() => undefined).finally(() => setBusy(false));
+          }}
+        >
+          {busy ? 'Trying…' : 'Try again'}
+        </button>
+      )}
+    </div>
   );
 }
 

@@ -1,8 +1,9 @@
 import type { Currency, ModuleId } from '@life-portal/shared-types';
 import { AccessService } from '../access/access.module';
 import { selectedAvailableModules } from '@life-portal/shared-domain';
-import { Injectable, Optional } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import type {
+  BoardSummary,
   DashboardResponse,
   WidgetCard,
   WidgetStat,
@@ -25,6 +26,7 @@ import { ItemsService } from '../items/items.module';
 import { LoansService } from '../loans/loans.service';
 import { NutritionService } from '../nutrition/nutrition.service';
 import { PersonalService } from '../personal/personal.module';
+import { ErrorsService } from '../errors/errors.module';
 import { FxService } from '../fx/fx.module';
 import { SettingsService } from '../settings/settings.module';
 import { SpendingService } from '../spending/spending.service';
@@ -35,8 +37,29 @@ import { WishlistService } from '../wishlist/wishlist.data';
 /** Salary landing within this many days is worth a nudge on the dashboard. */
 const SALARY_SOON_DAYS = 5;
 
+type FailableCard = Extract<ModuleId, 'loans' | 'money' | 'items' | 'stocks' | 'projects' | 'epam' | 'personal' | 'nutrition' | 'training' | 'wishlist'>;
+
+/** What is fixed about each card: enough to draw it, where the person put it, without its numbers. */
+const CARD_FACE: Record<FailableCard, Pick<WidgetCard, 'key' | 'id' | 'title' | 'href' | 'icon' | 'accent' | 'order'>> = {
+  loans: { key: 'loans', id: 'loans', title: 'Debts', href: '/loans', icon: 'hand-coins', accent: 'rose', order: 1 },
+  money: { key: 'cashflow', id: 'cashflow', title: 'Money', href: '/cashflow', icon: 'wallet', accent: 'emerald', order: 2 },
+  items: { key: 'items', id: 'items', title: 'Items to sell', href: '/items', icon: 'tag', accent: 'amber', order: 3 },
+  stocks: { key: 'stocks', id: 'stocks', title: 'Stocks', href: '/stocks', icon: 'trending-up', accent: 'sky', order: 4 },
+  projects: { key: 'projects', id: 'projects', title: 'Projects', href: '/projects', icon: 'folder', accent: 'violet', order: 10 },
+  epam: { key: 'board', id: 'board:epam', title: 'EPAM', href: '/boards/epam', icon: 'users', accent: 'sky', order: 10 },
+  personal: { key: 'personal', id: 'personal', title: 'Personal life', href: '/personal', icon: 'heart', accent: 'fuchsia', order: 20 },
+  nutrition: { key: 'nutrition', id: 'nutrition', title: 'Food', href: '/nutrition', icon: 'utensils', accent: 'lime', order: 25 },
+  training: { key: 'training', id: 'training', title: 'Training', href: '/training', icon: 'dumbbell', accent: 'orange', order: 30 },
+  wishlist: { key: 'wishlist', id: 'wishlist', title: 'Wishlist', href: '/wishlist', icon: 'gift', accent: 'rose', order: 35 },
+};
+
+/** The subtitle is for app versions from before `failed`: they show it above no figures. */
+const failedCard = (module: FailableCard): WidgetCard => ({ ...CARD_FACE[module], tone: 'neutral', stats: [], subtitle: 'Could not load', failed: true });
+
 @Injectable()
 export class DashboardService {
+  private readonly logger = new Logger(DashboardService.name);
+
   constructor(
     private readonly access: AccessService,
     private readonly loans: LoansService,
@@ -51,6 +74,7 @@ export class DashboardService {
     private readonly spending: SpendingService,
     private readonly training: TrainingSummaryService,
     @Optional() private readonly wishlist?: WishlistService,
+    @Optional() private readonly errors?: ErrorsService,
   ) {}
 
   /**
@@ -94,7 +118,8 @@ export class DashboardService {
             openSessionId: undefined,
           });
       } else card = dashboard?.cards.find((row) => row.id === (cardId[module] ?? module));
-      if (!card) continue;
+      // A card that failed is left out: that it failed is nobody else's to know.
+      if (!card || card.failed) continue;
       const { quickAction: _action, alert: _alert, size: _size, ...shown } = card;
       out.set(module, shown);
     }
@@ -112,101 +137,91 @@ export class DashboardService {
     const finance = ['money', 'stocks', 'loans', 'items', 'personal'].some(
       (id) => selected.includes(id as ModuleId),
     );
-    const { currency, fx } = finance
-      ? await this.fx.displayFor(userId, today)
-      : {
-          currency: settings.displayCurrency as Currency,
-          fx: {
-            displayCurrency: settings.displayCurrency as Currency,
-            rates: {},
-          },
-        };
-    const [
-      loans,
-      cashflow,
-      items,
-      stocks,
-      allBoards,
-      personal,
-      nutrition,
-      spending,
-      training,
-      wishlist,
-    ] = await Promise.all([
-      has('loans') ? this.loans.summary(userId, today) : undefined,
-      has('money') ? this.cashflow.summary(userId, today) : undefined,
-      has('items') ? this.items.summary(userId, currency, fx) : undefined,
-      has('stocks')
-        ? this.stocks.summary(userId, today, {
-            taxRate: settings.capitalGainsTaxRate,
-            currency,
-            fx,
-          })
-        : undefined,
-      has('projects') || has('epam')
-        ? this.boards.summaries(userId, today)
-        : [],
-      has('personal')
-        ? this.personal.summary(userId, today, currency, fx)
-        : undefined,
-      has('nutrition') ? this.nutrition.summary(userId, today) : undefined,
-      has('money') ? this.spending.summary(userId, today) : undefined,
-      has('training') ? this.training.summary(userId, today) : undefined,
-      has('wishlist') && this.wishlist ? this.wishlist.summary(userId, today, fx) : undefined,
-    ]);
-    const boardSummaries = allBoards.filter((board) =>
-      board.key === 'epam' ? has('epam') : has('projects'),
-    );
+    // Read once, and awaited inside each card that converts money: without rates those cards fail.
+    // They are never drawn with sums that add dollars to lari.
+    const inOwnCurrency = {
+      currency: settings.displayCurrency as Currency,
+      fx: { displayCurrency: settings.displayCurrency as Currency, rates: {} },
+    };
+    const money = finance ? this.fx.displayFor(userId, today) : Promise.resolve(inOwnCurrency);
+
     const cards: WidgetCard[] = [];
-    if (loans) cards.push(this.loansCard(loans, currency));
-    if (cashflow && spending) {
-      const card = this.cashflowCard(cashflow, today, currency);
-      const daily = this.spendingCard(spending);
-      cards.push({
-        ...card,
-        title: 'Money',
-        subtitle: 'Balance, budget and spending',
-        stats: [card.stats[0], card.stats[1], daily.stats[0]],
-        alert: card.alert ?? daily.alert,
-      });
-    }
-    if (items) cards.push(this.itemsCard(items, currency));
-    if (stocks) cards.push(this.stocksCard(stocks, currency));
-    if (personal) cards.push(this.personalCard(personal, currency));
-    if (nutrition) cards.push(this.nutritionCard(nutrition));
-    if (training) {
-      // LP-477: the day the next workout is likely, for the card's third line (own Home only).
-      const due = training.nextPlanWorkout ? nextWorkoutDue(await this.training.workoutDays(userId, today), today, training.nextPlanWorkout.trainingDays) : undefined;
-      cards.push(this.trainingCard(training, { today, due }));
-    }
-    if (wishlist) cards.push(this.wishlistCard(wishlist));
-    if (has('projects')) {
-      const projects = boardSummaries.filter((board) => board.key !== 'epam');
-      cards.push({
-        key: 'projects',
-        id: 'projects',
-        title: 'Projects',
-        href: '/projects',
-        icon: 'folder',
-        accent: 'violet',
-        tone: 'neutral',
-        order: 10,
-        stats: [
-          { label: 'Projects', value: String(projects.length) },
-          {
-            label: 'Open tasks',
-            value: String(projects.reduce((n, p) => n + p.openTaskCount, 0)),
-          },
-          {
-            label: 'Overdue',
-            value: String(projects.reduce((n, p) => n + p.overdueTaskCount, 0)),
-          },
-        ],
-      });
-    }
-    boardSummaries
-      .filter((board) => board.key === 'epam')
-      .forEach((board) => cards.push(this.boardCard(board, 0)));
+    /**
+     * LP-512: one card, on its own. When its numbers cannot be read or drawn, the card says so and
+     * the others are not touched (an empty time zone in Food once took all of Home down). Such a
+     * failure answers 200, so it is logged and counted here, or nobody would hear of it.
+     */
+    const card = async <T>(module: FailableCard, read: () => Promise<T>, draw: (summary: T) => WidgetCard | Promise<WidgetCard>): Promise<T | undefined> => {
+      if (!has(module)) return undefined;
+      try {
+        const summary = await read();
+        cards.push(await draw(summary));
+        return summary;
+      } catch (error) {
+        this.report(module, error);
+        cards.push(failedCard(module));
+        return undefined;
+      }
+    };
+    // The two board cards share one read.
+    const boards = has('projects') || has('epam') ? this.boards.summaries(userId, today) : undefined;
+
+    const [loans, cashflow, items, stocks, projects, epam, personal, nutrition, training, wishlist] = await Promise.all([
+      card('loans', () => this.loans.summary(userId, today), async (loans) => this.loansCard(loans, (await money).currency)),
+      card(
+        'money',
+        () => Promise.all([this.cashflow.summary(userId, today), this.spending.summary(userId, today)]),
+        async ([cashflow, spending]) => {
+          const balance = this.cashflowCard(cashflow, today, (await money).currency);
+          const daily = this.spendingCard(spending);
+          return {
+            ...balance,
+            title: 'Money',
+            subtitle: 'Balance, budget and spending',
+            stats: [balance.stats[0], balance.stats[1], daily.stats[0]],
+            alert: balance.alert ?? daily.alert,
+          };
+        },
+      ).then((both) => both?.[0]),
+      card(
+        'items',
+        async () => {
+          const { currency, fx } = await money;
+          return this.items.summary(userId, currency, fx);
+        },
+        async (items) => this.itemsCard(items, (await money).currency),
+      ),
+      card(
+        'stocks',
+        async () => {
+          const { currency, fx } = await money;
+          return this.stocks.summary(userId, today, { taxRate: settings.capitalGainsTaxRate, currency, fx });
+        },
+        async (stocks) => this.stocksCard(stocks, (await money).currency),
+      ),
+      card('projects', async () => ((await boards) ?? []).filter((board) => board.key !== 'epam'), (projects) => this.projectsCard(projects)),
+      this.epamBoards(has('epam') ? boards : undefined, cards),
+      card(
+        'personal',
+        async () => {
+          const { currency, fx } = await money;
+          return this.personal.summary(userId, today, currency, fx);
+        },
+        async (personal) => this.personalCard(personal, (await money).currency),
+      ),
+      card('nutrition', () => this.nutrition.summary(userId, today), (nutrition) => this.nutritionCard(nutrition)),
+      card('training', () => this.training.summary(userId, today), async (training) => {
+        // LP-477: the day the next workout is likely, for the card's third line (own Home only).
+        const due = training.nextPlanWorkout ? nextWorkoutDue(await this.training.workoutDays(userId, today), today, training.nextPlanWorkout.trainingDays) : undefined;
+        return this.trainingCard(training, { today, due });
+      }),
+      this.wishlist
+        ? card('wishlist', async () => this.wishlist!.summary(userId, today, (await money).fx), (wishlist) => this.wishlistCard(wishlist))
+        : undefined,
+    ]);
+    const boardSummaries = [...(epam ?? []), ...(projects ?? [])];
+    // Each card carries its own currency; only the figure for all of it is left to label.
+    const { currency } = await money.catch(() => inOwnCurrency);
     const netPositionCents =
       cashflow && items && stocks && loans
         ? cashflow.currentBalanceCents +
@@ -242,7 +257,46 @@ export class DashboardService {
     };
   }
 
+  /** The developer's EPAM board has a card of its own, beside Projects. */
+  private async epamBoards(boards: Promise<BoardSummary[]> | undefined, cards: WidgetCard[]): Promise<BoardSummary[] | undefined> {
+    if (!boards) return undefined;
+    try {
+      const epam = (await boards).filter((board) => board.key === 'epam');
+      cards.push(...epam.map((board) => this.boardCard(board, 0)));
+      return epam;
+    } catch (error) {
+      this.report('epam', error);
+      cards.push(failedCard('epam'));
+      return undefined;
+    }
+  }
+
+  /** The error itself, never whose Home it was. */
+  private report(module: FailableCard, error: unknown): void {
+    const { name, message, stack } = error instanceof Error ? error : new Error(String(error));
+    this.logger.error(`Home's ${module} card failed: ${name}: ${message}`, stack);
+    this.errors?.record({ source: 'api', name, message, where: `Home card: ${module}`, status: 500, stack });
+  }
+
   // ---------------------------------------------------------------- cards
+
+  private projectsCard(projects: BoardSummary[]): WidgetCard {
+    return {
+      key: 'projects',
+      id: 'projects',
+      title: 'Projects',
+      href: '/projects',
+      icon: 'folder',
+      accent: 'violet',
+      tone: 'neutral',
+      order: 10,
+      stats: [
+        { label: 'Projects', value: String(projects.length) },
+        { label: 'Open tasks', value: String(projects.reduce((n, p) => n + p.openTaskCount, 0)) },
+        { label: 'Overdue', value: String(projects.reduce((n, p) => n + p.overdueTaskCount, 0)) },
+      ],
+    };
+  }
 
   private loansCard(
     loans: NonNullable<DashboardResponse['summaries']['loans']>,

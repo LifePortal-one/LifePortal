@@ -95,6 +95,8 @@ export interface WidgetCard {
   alert?: string;
   /** At most one. Present only where the widget earns it (see `WidgetQuickAction`). */
   quickAction?: WidgetQuickAction;
+  /** LP-512: its numbers could not be worked out this time. It has no stats; the other cards do. */
+  failed?: boolean;
   /** The width the person chose for this card on Home (`settings.widgetSizes`); `wide` if none. */
   size?: WidgetSize;
   /**

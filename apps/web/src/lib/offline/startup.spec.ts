@@ -19,6 +19,12 @@ describe('the startup copy (LP-147)', () => {
     expect(kept.attention).toEqual([]);
   });
 
+  it('keeps no card that could not load (LP-512)', () => {
+    const home = (cards: unknown[]) => ({ cards, summaries: {}, today: '2026-12-24' }) as unknown as DashboardResponse;
+    expect(keptDashboard(home([{ key: 'nutrition', failed: true }, { key: 'training' }]))?.cards.map((card) => card.key)).toEqual(['training']);
+    expect(keptDashboard(home([{ key: 'nutrition', failed: true }]))).toBeUndefined();
+  });
+
   it('keeps the first posts of a feed and no way to older ones', () => {
     const posts = Array.from({ length: 20 }, (_, index) => ({ id: String(index) }) as unknown as FoodPost);
     const kept = keptFeedPage({ posts, nextCursor: 'abc' })!;

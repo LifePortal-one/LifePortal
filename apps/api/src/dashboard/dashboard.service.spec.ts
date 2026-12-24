@@ -1,3 +1,4 @@
+import { Logger } from '@nestjs/common';
 import { DashboardService } from './dashboard.service';
 
 function fixture(selectedModules: string[]) {
@@ -36,6 +37,7 @@ function fixture(selectedModules: string[]) {
     forUser: jest.fn().mockResolvedValue({ access: { nutrition: true } }),
   };
   // Mocks intentionally cover service boundaries; no Mongo or finance call should run.
+  const errors = { record: jest.fn() };
   const service = new DashboardService(
     access as never,
     loans as never,
@@ -49,9 +51,12 @@ function fixture(selectedModules: string[]) {
     fx as never,
     spending as never,
     training as never,
+    undefined,
+    errors as never,
   );
   return {
     service,
+    errors,
     loans,
     money,
     items,
@@ -162,5 +167,50 @@ describe('Debts card (LP-298)', () => {
     expect(
       card({ totalRemainingCents: 5000, activeCount: 1, focus: { lender: 'Bank', remainingCents: 5000, progressRatio: 0 } }),
     ).toMatchObject({ value: 'No plan', tone: 'warn' });
+  });
+});
+
+describe('one card that fails (LP-512)', () => {
+  beforeEach(() => jest.spyOn(Logger.prototype, 'error').mockImplementation(() => undefined));
+  afterEach(() => jest.restoreAllMocks());
+
+  it('is marked, keeps its place and is reported, and the others show as usual', async () => {
+    const f = fixture(['nutrition', 'training']);
+    f.access.forUser.mockResolvedValue({ access: { nutrition: true, training: true } });
+    f.nutrition.summary.mockRejectedValue(new RangeError('Invalid time zone specified: '));
+    const home = await f.service.build('person', '2026-12-24');
+    expect(home.cards.map((card) => [card.id, card.failed ?? false])).toEqual([['nutrition', true], ['training', false]]);
+    expect(home.cards[0]).toMatchObject({ title: 'Food', href: '/nutrition', stats: [] });
+    expect(home.summaries.nutrition).toBeUndefined();
+    expect(f.errors.record).toHaveBeenCalledTimes(1);
+    expect(f.errors.record.mock.calls[0][0]).toMatchObject({ name: 'RangeError', where: 'Home card: nutrition' });
+    expect(JSON.stringify(f.errors.record.mock.calls[0][0])).not.toContain('person');
+  });
+
+  it('fails the money cards, not Home, when there are no exchange rates: never a sum of mixed currencies', async () => {
+    const f = fixture(['items', 'training']);
+    f.access.forUser.mockResolvedValue({ access: { items: true, training: true } });
+    f.fx.displayFor.mockRejectedValue(new Error('no rates'));
+    const home = await f.service.build('person', '2026-12-24');
+    expect(home.cards.map((card) => [card.id, card.failed ?? false])).toEqual([['items', true], ['training', false]]);
+    expect(f.items.summary).not.toHaveBeenCalled();
+    expect(home.netPositionCents).toBeUndefined();
+    expect(home.displayCurrency).toBe('GEL');
+  });
+
+  it('fails both board cards when the boards cannot be read', async () => {
+    const f = fixture(['projects', 'epam']);
+    f.access.forUser.mockResolvedValue({ access: { projects: true, epam: true } });
+    f.boards.summaries.mockRejectedValue(new Error('no boards'));
+    const cards = (await f.service.build('person', '2026-12-24')).cards;
+    expect(cards.map((card) => card.id).sort()).toEqual(['board:epam', 'projects']);
+    expect(cards.every((card) => card.failed)).toBe(true);
+  });
+
+  it('is left out of a portal other people look at', async () => {
+    const f = fixture(['projects']);
+    f.access.forUser.mockResolvedValue({ access: { projects: true } });
+    f.boards.summaries.mockRejectedValue(new Error('no boards'));
+    expect((await f.service.portalCards('person', '2026-12-24', ['projects'], { workouts: false, records: false })).size).toBe(0);
   });
 });
