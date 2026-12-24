@@ -135,6 +135,9 @@ def muscle(F,name,p,arm):
         c=F.sh+Vector((.022,0,.0)); r=1-ss(.062,.088,(p-c-Vector((.01,0,-.02))).length)
         return r*ss(F.sh.x-.045,F.sh.x-.02,p.x)*(1-ss(F.sh.y+.0,F.sh.y+.03,p.y) if name=='front_delts' else 1)
     if name=='chest':
+        if F.sh.z<1.36:   # the woman: the fan of the muscle from the breastbone and collarbone to the armpit, above the bust
+            k=F.sh.x; low=shz-.088+.050*min(1,max(0,p.x/k)); top=shz-.012+.012*min(1,p.x/k)
+            return .85*(1-ss(.45,.85,arm))*(1-ss(F.sh.y-.03,F.sh.y-.005,p.y))*ss(low-.022,low+.022,p.z)*(1-ss(top-.02,top+.008,p.z))*ss(.002,.014,p.x)
         k=F.sh.x; dx=(p.x-.40*k)/(.46*k); dz=(p.z-(shz-.088+.10*(p.x-.4*k)))/(.082 if p.z>shz-.088 else .078)
         rr=(abs(dx)**2.6+abs(dz)**2.4)**(1/2.5)
         return (1-ss(.45,.85,arm))*(1-ss(F.sh.y-.03,F.sh.y-.005,p.y))*(1-ss(.84,1.08,rr))*ss(.002,.012,p.x)

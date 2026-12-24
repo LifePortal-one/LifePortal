@@ -60,7 +60,7 @@ def level(F,z,toey,fp,extra):
         else: hi=b
     return p,b
 class PushUp:
-    name='Push-up'; prim=['chest','triceps']; sec=['front_delts','abs']; cam=dict(az=58,el=13,target=(0,.02,.30),dist=4.3); lift='up'; floor=-.012
+    name='Push-up'; prim=['chest','triceps']; sec=['front_delts','abs']; cam=dict(az=58,el=13,target=(0,.0,.30),dist=4.8); lift='up'; floor=-.012
     def setup(s,F): gear.mat_floor(); s.hand=None
     def arm(s,F): return dict(hd=Vector((.10,-1,0)),hl=X,elbow=Vector((.75,.75,.25)),curl=(-14,-6,-4),thumb=((.62,-.78,.05),(.72,-.68,.08),(.85,-.5,.05)),clav=(0,0),wrist=Vector((F.sh.x+.085,-.5,.034)))
     def pose(s,F,t):
@@ -71,7 +71,7 @@ class PushUp:
         v=F.elp-F.shp; s.check=dict(body_angle=b,elbow_deg=ang(F.shp,F.elp,F.wrp),shoulder_z_cm=100*F.shp.z,flare=math.degrees(math.atan2(v.x,v.y)),knee=ang(F.hipp,F.kneep,p['ankle'])); return D
     def gearpose(s,F,t): pass
 class Plank:
-    name='Plank'; prim=['abs','obliques']; sec=['front_delts','quads','glutes']; cam=dict(az=62,el=12,target=(0,.02,.26),dist=4.3); lift='hold'; floor=-.012
+    name='Plank'; prim=['abs','obliques']; sec=['front_delts','quads','glutes']; cam=dict(az=62,el=12,target=(0,.0,.26),dist=4.8); lift='hold'; floor=-.012
     def setup(s,F): gear.mat_floor()
     def pose(s,F,t):
         ez=.040; z=ez+F.ua*.999+.004*t; x=F.sh.x+.0
