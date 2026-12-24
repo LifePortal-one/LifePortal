@@ -1,0 +1,23 @@
+# Exercise demos: the render pipeline (LP-259, spec 064)
+
+Makes the looping exercise clips from code: no hand animation, no purchased assets. Nothing here
+runs in the app. Rendered files are never committed.
+
+- `build_human.py male|female` builds a clothed figure from MakeHuman's base mesh and saves a `.blend`.
+- `pose.py` is the solver (two-bone inverse kinematics, grip, spine) and the muscle map.
+- `gear.py` is the equipment, `exercises.py` one class per exercise, `timing.py` the tempo and the
+  muscle glow (strongest during the effort), `studio.py` camera, light and quality.
+- `render.py <sex> <exercise> check` renders stills from several angles and prints joint figures;
+  `render.py <sex> <exercise> frames 0:72:72 640 16` renders a clip's frames with transparency.
+
+```bash
+python3 -m venv venv && venv/bin/pip install bpy numpy          # tested with Blender 5.3.1, Python 3.13
+git clone --depth 1 https://github.com/makehumancommunity/mpfb2  # tested at 30c159e4
+mkdir -p ~/.config/blender/5.3/extensions/user_default && ln -s "$PWD/mpfb2/src/mpfb" ~/.config/blender/5.3/extensions/user_default/mpfb
+export DEMO_WORK=/some/folder/outside/the/repo
+```
+
+**Licences** (read at the source, 2026-12-24): MakeHuman's mesh, body shapes, rigs and weights are CC0
+(`LICENSE.md` section C in mpfb2), and it claims nothing over output (section D). Blender and the MPFB code
+are GPL: they are tools we run, not part of the app. Hair, clothes, shoes and equipment are made here by code.
+The faces are an even mix of MakeHuman's generic shapes, not a real person.
