@@ -93,6 +93,15 @@ export interface BugContext {
   standalone?: boolean;
 }
 
+/** LP-513: the screenshot someone chose to send with a report; `url` is a link that expires. */
+export interface ReportScreenshot {
+  url: string;
+  width: number;
+  height: number;
+}
+/** Longest screenshot a report takes, as base64 (the API's requests stop at 2 MB). */
+export const REPORT_SCREENSHOT_MAX_LENGTH = 1_600_000;
+
 export interface TeamTaskSummary {
   id: string;
   /** `LP-12`: what a commit message mentions to link itself. */
@@ -134,6 +143,7 @@ export interface TeamTask extends TeamTaskSummary {
   /** The tasks waiting for this one. */
   blocking: Pick<TeamTaskSummary, 'id' | 'ref' | 'title' | 'status'>[];
   context?: BugContext;
+  screenshot?: ReportScreenshot;
   commits: TeamTaskCommit[];
   comments: TeamTaskComment[];
 }
@@ -191,6 +201,7 @@ export interface FeedbackItem {
   kind: FeedbackKind;
   text: string;
   context?: BugContext;
+  screenshot?: ReportScreenshot;
   from: { userId: string; name?: string };
   createdAt: string;
   seenAt?: string;

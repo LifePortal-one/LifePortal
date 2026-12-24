@@ -79,8 +79,9 @@ export default function PrivacyPage() {
           Our error log and usage counters hold no person: a scrubbed error message, the kind of page, and a count.
           When you report a problem or send an idea (by shaking your phone or from Menu), we keep what you wrote with
           your account, and where you were: the screen (without the ids in its address), its size, the light or dark
-          theme, whether you used the installed app, and your browser. Only we read it, to fix and improve the app; it
-          is deleted with your account. You can turn the shake off in the report sheet.
+          theme, whether you used the installed app, and your browser. If you choose “Include screenshot”, we also keep a
+          picture of the screen behind the report, with whatever it shows; you see it before you send it, and it stays in
+          private storage. Only we read a report, to fix and improve the app; it is deleted with your account. You can turn the shake off in the report sheet.
           If you turn on “Let people find me”, your portal’s address (lifeportal.one/@your-username) also shows people
           without an account your name, photo, bio, wallpaper, what you made public and your two newest public posts; nothing
           else. A page’s portal is always open this way.

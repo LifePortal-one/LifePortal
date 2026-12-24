@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import type { FeedbackItem, PortalState } from '@life-portal/shared-types';
 import { AppShell, PageHeader } from '../../../components/app-shell';
+import { ReportScreenshotThumb } from '../../../components/report-screenshot';
 import { EmptyState, ErrorNote, Spinner } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { useAction, useApi } from '../../../lib/hooks';
@@ -70,6 +71,7 @@ function Inbox() {
                 {item.context?.path && <span>· {item.context.path}</span>}
               </div>
               <p className="mt-2 whitespace-pre-wrap break-words text-sm">{item.text}</p>
+              {item.screenshot && <ReportScreenshotThumb screenshot={item.screenshot} />}
               {item.context && (
                 <p className="mt-2 break-words text-[11px] text-ink-faint">
                   {[item.context.viewport, item.context.theme, item.context.standalone ? 'installed app' : undefined, item.context.userAgent].filter(Boolean).join(' · ')}

@@ -4,6 +4,8 @@ User-visible changes. Newest first.
 
 ## 2026-12-24: Home loads with an empty timezone
 
+- Report a problem has **Include screenshot**: it adds what is on the screen behind the report. You see it
+  before you send it (LP-513).
 - Deleting an account now also deletes its progress photo files from storage, and an export includes
   them (LP-514).
 - If one card on Home cannot load, only that card says so, with **Try again**; the rest of Home shows as

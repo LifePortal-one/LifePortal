@@ -28,6 +28,7 @@ import { IsBoolean, IsIn, IsOptional, IsString, Matches, MaxLength, MinLength, V
 import { Model, Types, isValidObjectId, type AnyBulkWriteOperation } from 'mongoose';
 import { z } from 'zod';
 import {
+  REPORT_SCREENSHOT_MAX_LENGTH,
   TEAM_AI_VERDICTS,
   TEAM_TASK_KINDS,
   TEAM_TASK_PRIORITIES,
@@ -54,6 +55,8 @@ import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
 import { CONFIG, type AppConfig } from '../config/configuration';
 import { SEED_EPICS, SEED_TESTS } from './team-seed';
 import { closesLoop } from './blocked-by';
+import { StorageService } from '../storage/storage.module';
+import { keepScreenshot, screenshotView, type StoredScreenshot } from './report-screenshot';
 
 /**
  * Spec 049: the team's board. Only the developer and accounts in the `team` group reach any of
@@ -92,6 +95,7 @@ export class TeamTaskRecord {
   /** The task this one waits for (status `blocked`); cleared when that one is done. */
   @Prop({ index: true }) blockedById?: string;
   @Prop({ type: Object }) context?: BugContext;
+  @Prop({ type: Object }) screenshot?: StoredScreenshot;
   @Prop({ required: true }) statusChangedAt!: Date;
   /** Its place in its column, set by dragging. Absent: not placed yet (newest at the top). */
   @Prop() rank?: number;
@@ -171,6 +175,10 @@ class TaskInputDto {
   @ValidateIf((_, value) => value !== null && value !== undefined) @Matches(/^[0-9a-f]{24}$/) blockedById?: string | null;
   @IsOptional() @ValidateNested() @Type(() => BugContextDto) context?: BugContextDto;
 }
+class BugDto extends TaskInputDto {
+  /** LP-513: a base64 JPEG of the screen, when the person chose to include it. */
+  @IsOptional() @IsString() @MaxLength(REPORT_SCREENSHOT_MAX_LENGTH) screenshot?: string;
+}
 class CommentDto {
   @IsString() @MinLength(1) @MaxLength(5000) text!: string;
 }
@@ -212,6 +220,7 @@ export class TeamService implements OnModuleInit {
     @InjectModel(TeamSettingsRecord.name) private readonly settings: Model<TeamSettingsRecord>,
     private readonly access: AccessService,
     @Inject(CONFIG) private readonly config: AppConfig,
+    private readonly storage: StorageService,
   ) {}
 
   /** The epics and the first test tasks, once, on an empty board. */
@@ -285,13 +294,14 @@ export class TeamService implements OnModuleInit {
     const row = await this.find(ref);
     const people = await this.access.teamPeople();
     const personOf = new Map(people.map((person) => [person.id, person]));
-    const [commits, comments, foundIn, bugs, blocker, blocking] = await Promise.all([
+    const [commits, comments, foundIn, bugs, blocker, blocking, screenshot] = await Promise.all([
       this.commits.find({ taskNumbers: row.number }).sort({ at: -1 }).limit(50).lean(),
       this.comments.find({ taskId: String(row._id) }).sort({ createdAt: 1 }).lean(),
       row.foundInId ? this.tasks.findById(row.foundInId).select('number title').lean() : null,
       this.tasks.find({ foundInId: String(row._id) }).select('number title status').lean(),
       row.blockedById ? this.tasks.findById(row.blockedById).select('number title status').lean() : null,
       this.tasks.find({ blockedById: String(row._id) }).select('number title status').sort({ number: 1 }).lean(),
+      screenshotView(this.storage, row.screenshot),
     ]);
     return {
       ...summaryView(row, personOf, commits[0], comments.length, blocker ?? undefined),
@@ -303,6 +313,7 @@ export class TeamService implements OnModuleInit {
       bugs: bugs.map((bug) => ({ id: String(bug._id), ref: `LP-${bug.number}`, title: bug.title, status: bug.status })),
       blocking: blocking.map((task) => ({ id: String(task._id), ref: `LP-${task.number}`, title: task.title, status: task.status })),
       ...(row.context ? { context: row.context } : {}),
+      ...(screenshot ? { screenshot } : {}),
       commits: commits.map(commitView),
       comments: comments.map((comment) => ({
         id: String(comment._id),
@@ -328,7 +339,7 @@ export class TeamService implements OnModuleInit {
 
   // ---- writes
 
-  async create(userId: string, input: TaskInputDto & { title: string }): Promise<TeamTask> {
+  async create(userId: string, input: TaskInputDto & { title: string }, screenshot?: StoredScreenshot): Promise<TeamTask> {
     await this.access.requireTeam(userId);
     await this.checkRefs(input);
     const row = await this.tasks.create({
@@ -345,6 +356,7 @@ export class TeamService implements OnModuleInit {
       ...(input.assigneeId ? { assigneeId: input.assigneeId } : {}),
       ...(input.foundInId ? { foundInId: input.foundInId } : {}),
       ...(input.context ? { context: input.context } : {}),
+      ...(screenshot ? { screenshot } : {}),
       reporterId: userId,
       statusChangedAt: new Date(),
     });
@@ -353,8 +365,10 @@ export class TeamService implements OnModuleInit {
   }
 
   /** A bug from anywhere in the app (the shake or Menu): to do, with where it was seen. */
-  reportBug(userId: string, input: TaskInputDto & { title: string }) {
-    return this.create(userId, { ...input, kind: 'bug', status: 'todo' });
+  async reportBug(userId: string, { screenshot, ...input }: BugDto & { title: string }) {
+    await this.access.requireTeam(userId);
+    const kept = screenshot ? await keepScreenshot(this.storage, userId, screenshot) : undefined;
+    return this.create(userId, { ...input, kind: 'bug', status: 'todo' }, kept);
   }
 
   async update(userId: string, ref: string, input: TaskInputDto): Promise<TeamTask> {
@@ -455,6 +469,7 @@ export class TeamService implements OnModuleInit {
     await this.tasks.updateMany({ foundInId: String(row._id) }, { $unset: { foundInId: 1 } });
     // Deleting what others waited for frees them, as finishing it would.
     await this.release(String(row._id));
+    if (row.screenshot) await this.storage.delete(row.screenshot.key);
     await this.tasks.deleteOne({ _id: row._id });
     return { deleted: true };
   }
@@ -761,7 +776,11 @@ export class TeamService implements OnModuleInit {
         name: 'get_team_task',
         description: 'One task from the team board, with its description, comments, linked bugs and the commits that name it (with CI and deploy state).',
         shape: { ref },
-        run: (personId, args) => this.task(personId, String(args['ref'])),
+        // The picture itself stays in the app: it can show a member's own records (LP-513).
+        run: async (personId, args) => {
+          const { screenshot, ...task } = await this.task(personId, String(args['ref']));
+          return { ...task, ...(screenshot ? { hasScreenshot: true } : {}) };
+        },
       },
       {
         name: 'create_team_task',
@@ -922,7 +941,7 @@ export class TeamController {
   @Post('tasks/:ref/comments') comment(@CurrentUser('userId') userId: string, @Param('ref') ref: string, @Body() dto: CommentDto) {
     return this.team.comment(userId, ref, dto.text);
   }
-  @Post('bugs') bug(@CurrentUser('userId') userId: string, @Body() dto: TaskInputDto) {
+  @Post('bugs') bug(@CurrentUser('userId') userId: string, @Body() dto: BugDto) {
     if (!dto.title) throw new BadRequestException('Say in a few words what went wrong.');
     return this.team.reportBug(userId, { ...dto, title: dto.title });
   }

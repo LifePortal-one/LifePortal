@@ -12,7 +12,7 @@ function fixture(disableSchedules = false) {
     updateOne: jest.fn(async () => ({})),
   };
   const none = {} as never;
-  const service = new TeamService(none, none, none, none, { bulkWrite } as never, settings as never, none, { disableSchedules } as never);
+  const service = new TeamService(none, none, none, none, { bulkWrite } as never, settings as never, none, { disableSchedules } as never, none);
   jest.spyOn(service as never as { open(value: string): string }, 'open').mockReturnValue('key');
   return { service, bulkWrite, settings };
 }

@@ -29,6 +29,7 @@ Numbers, themes and Team integrations stay the developer's.
   for it, directly or through a chain (A → B → C → A): the link is refused with a 400
   (`closesLoop()`, `team/blocked-by.ts`; LP-219), since neither could ever free the other.
 - `context` on a bug: path, viewport, theme, user agent, installed or not. Nothing from the account.
+- `screenshot` on a bug (LP-513): when the reporter included one. See `feedback.md`.
 - On an empty board the epics and 30 test tasks (`team/team-seed.ts`) are created, at boot and on
   the first board read (single-flight), as status `toTest`, kind `test`.
 

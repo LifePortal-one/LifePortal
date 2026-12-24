@@ -28,6 +28,7 @@ import { PageHeader } from '../../../components/page-header';
 import { ErrorNote, Field, Input, Modal, Select, Spinner, Textarea } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { revalidate, useAction, useApi } from '../../../lib/hooks';
+import { ReportScreenshotThumb } from '../../../components/report-screenshot';
 import { isTeam, openBugReport } from '../../../lib/team';
 import { useCardDrag, type DropTarget } from '../../../lib/board-drag';
 
@@ -418,6 +419,7 @@ function TaskSheet({ taskRef, board, onClose, onOpen }: { taskRef: string; board
             <Bug size={16} aria-hidden /> Report a bug found on this
           </button>
 
+          {data.screenshot && <ReportScreenshotThumb screenshot={data.screenshot} />}
           {data.context && (
             <section className="rounded-xl bg-ink/5 p-3 text-xs text-ink-muted">
               <h4 className="mb-1 font-semibold text-ink">Where it was seen</h4>

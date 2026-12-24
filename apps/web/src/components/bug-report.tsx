@@ -3,15 +3,17 @@
 import clsx from 'clsx';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
-import { Vibrate } from 'lucide-react';
+import { Camera, Vibrate, X } from 'lucide-react';
 import { FEEDBACK_MAX_LENGTH, type BugContext, type FeedbackKind } from '@life-portal/shared-types';
 import { api } from '../lib/api';
 import { revalidate, useAction } from '../lib/hooks';
 import { REPORT_BUG_EVENT, SHAKE_CHANGED_EVENT, allowShake, openBugReport, shakeAllowed, setShakeAllowed, type BugReportFrom } from '../lib/team';
 import { nativePluginAvailable } from '../lib/native';
 import { NativeChrome } from '../lib/native-chrome';
-import { Field, Input, Modal, Textarea } from './ui';
+import { ErrorNote, Field, Input, Modal, Textarea } from './ui';
 import { haptic } from '../lib/haptics';
+import { captureScreen } from '../lib/screen-shot';
+import { PhotoViewer } from './photo-viewer';
 
 type MotionPermission = { requestPermission?: () => Promise<'granted' | 'denied'> };
 
@@ -23,7 +25,7 @@ type MotionPermission = { requestPermission?: () => Promise<'granted' | 'denied'
  *
  * The team's reports land on the board as bugs, as before; everyone else's go to the developer's
  * feedback inbox (`/feedback`). Either carries where it was seen (the screen's path, size, theme
- * and browser), never anything else from the account.
+ * and browser) and, only when the person adds it (LP-513), a picture of the screen behind the sheet.
  */
 export function BugReporter({ enabled, team }: { enabled: boolean; team: boolean }) {
   const pathname = usePathname();
@@ -34,6 +36,10 @@ export function BugReporter({ enabled, team }: { enabled: boolean; team: boolean
   const [description, setDescription] = useState('');
   const [shaking, setShaking] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
+  const [shot, setShot] = useState<string | null>(null);
+  const [taking, setTaking] = useState(false);
+  const [shotError, setShotError] = useState<string | null>(null);
+  const [viewing, setViewing] = useState(false);
   const action = useAction();
   const where = useRef<string>('');
 
@@ -120,33 +126,55 @@ export function BugReporter({ enabled, team }: { enabled: boolean; team: boolean
     standalone: window.matchMedia('(display-mode: standalone)').matches,
   });
   const toBoard = team;
+
+  function close() {
+    setOpen(false);
+    setShot(null);
+    setShotError(null);
+  }
+
+  async function takeShot(button: HTMLElement) {
+    setTaking(true);
+    setShotError(null);
+    try {
+      // The button says it is working before the page is busy drawing itself.
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      setShot(await captureScreen(button.closest('[data-modal-scroll]')));
+    } catch {
+      setShotError('The screenshot could not be taken. You can still send the report.');
+    } finally {
+      setTaking(false);
+    }
+  }
   return (
     <Modal
       open={open}
-      onClose={() => setOpen(false)}
+      onClose={close}
       title={from.foundInRef ? `Bug found on ${from.foundInRef}` : toBoard ? 'Report a bug' : 'Report a problem'}
       submitLabel={sent ? 'Close' : 'Send'}
       hideCancel={Boolean(sent)}
-      pending={action.pending}
+      pending={action.pending || taking}
       error={action.error}
       onSubmit={() => {
-        if (sent) return setOpen(false);
+        if (sent) return close();
         void action.run(async () => {
           if (toBoard) {
             const made = await api.post<{ ref: string }>('/team/bugs', {
               title,
               description,
               context: context(),
+              ...(shot ? { screenshot: shot } : {}),
               ...(from.foundInId ? { foundInId: from.foundInId } : {}),
             });
             await revalidate('/team/board');
             setSent(made.ref);
           } else {
-            await api.post('/feedback', { kind, text: description, context: context() });
+            await api.post('/feedback', { kind, text: description, context: context(), ...(shot ? { screenshot: shot } : {}) });
             setSent('thanks');
           }
           setTitle('');
           setDescription('');
+          setShot(null);
         });
       }}
     >
@@ -190,6 +218,26 @@ export function BugReporter({ enabled, team }: { enabled: boolean; team: boolean
           >
             <Textarea rows={5} value={description} required={!toBoard} maxLength={FEEDBACK_MAX_LENGTH} onChange={(event) => setDescription(event.target.value)} />
           </Field>
+          {shot ? (
+            <div className="flex items-start gap-3 rounded-xl border border-border p-3">
+              <button type="button" className="shrink-0" onClick={() => setViewing(true)} aria-label="Look at the screenshot">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={shot} alt="Screenshot to send" className="max-h-40 max-w-[8rem] rounded-lg border border-border" />
+              </button>
+              <p className="min-w-0 flex-1 text-xs text-ink-muted">This is sent with your report. Tap it to check that you are fine with everything it shows.</p>
+              <button type="button" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-ink-muted hover:text-ink" onClick={() => setShot(null)} aria-label="Remove the screenshot">
+                <X size={18} aria-hidden />
+              </button>
+            </div>
+          ) : (
+            <button type="button" className="flex w-full items-center gap-3 rounded-xl border border-border px-3 py-2 text-left text-sm disabled:opacity-60" disabled={taking} onClick={(event) => void takeShot(event.currentTarget)}>
+              <Camera size={18} className="shrink-0 text-accent" aria-hidden />
+              <span className="flex-1">{taking ? 'Taking the screenshot…' : 'Include screenshot'}</span>
+              <span className="text-xs text-ink-muted">The screen behind this</span>
+            </button>
+          )}
+          {shotError && <ErrorNote message={shotError} />}
+          {viewing && shot && <PhotoViewer url={shot} alt="Screenshot to send" onClose={() => setViewing(false)} />}
           <button type="button" className="flex w-full items-center gap-3 rounded-xl border border-border px-3 py-2 text-left text-sm" onClick={() => void toggleShake()} aria-pressed={shaking}>
             <Vibrate size={18} className="shrink-0 text-accent" aria-hidden />
             <span className="flex-1">Shake the phone to report a problem</span>

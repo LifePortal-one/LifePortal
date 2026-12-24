@@ -218,6 +218,8 @@ export class AccountService {
     // 1. Files.
     const keys = new Set<string>();
     for (const collection of FILE_COLLECTIONS) storageKeysIn(await this.store.find(collection, { userId }), keys);
+    // LP-513: a screenshot this account sent is on the board's task, which stays.
+    storageKeysIn((await this.store.find('team_tasks', { 'screenshot.by': userId })).map((row) => row['screenshot']), keys);
     if (this.storage.configured) {
       const results = await Promise.all([...keys].map((key) => this.storage.delete(key)));
       if (results.includes(false)) {
@@ -268,6 +270,7 @@ export class AccountService {
     // Spec 049: the team's board keeps its tasks, without the account on them.
     await this.store.updateMany('team_tasks', { assigneeId: userId }, { $unset: { assigneeId: 1 } });
     await this.store.updateMany('team_tasks', { reporterId: userId }, { $unset: { reporterId: 1 } });
+    await this.store.updateMany('team_tasks', { 'screenshot.by': userId }, { $unset: { screenshot: 1 } });
     await this.store.deleteMany('team_task_comments', { authorId: userId });
     // Spec 045: invitations to or from the account, and those of a page being deleted.
     await this.store.deleteMany('page_invites', { $or: [{ personId: userId }, { invitedBy: userId }, { pageId: userId }] });

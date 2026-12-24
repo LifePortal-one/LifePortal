@@ -16,20 +16,30 @@ Anyone signed in can report a problem or send an idea from anywhere, and is told
 - **Menu → Report a problem**, for everyone.
 - **Home says so once** (`ReportTip`, dismissed for good on the device).
 
+**Include screenshot (LP-513)** adds the screen behind the sheet. `lib/screen-shot.ts` draws the page
+again from its elements (`html2canvas-pro`, loaded only on the tap), leaving the sheet out; stored
+photos in sight are read again with `fetchStoredFile()`. What the phone draws itself (the iPhone app's
+tab bar) is not in it. The person sees the picture before sending and can take it off.
+
 The sheet is `components/bug-report.tsx`. The team (developer and team cohort) keeps reporting
 straight onto the board (`POST /team/bugs`, spec 049); everyone else's report goes to the inbox.
 
 ## Collection `feedback` (owned; deleted with the account)
 
 `userId`, `kind` (`problem` | `idea`), `text` (up to 2,000), `context` (path with ids replaced by
-`:id` and no query string, viewport, theme, standalone, user agent), `createdAt`, `seenAt?`,
-`taskRef?`. Nothing else from the account.
+`:id` and no query string, viewport, theme, standalone, user agent), `screenshot?` (`key`, `width`,
+`height`, `by`), `createdAt`, `seenAt?`, `taskRef?`. Nothing else from the account.
+
+A screenshot (`team/report-screenshot.ts`) is a base64 JPEG in the request, re-checked with
+`cleanJpeg()` and kept in the private bucket under `reports/<userId>/`. Answers carry an expiring link,
+never the key. A task made from a report gets its own copy. Both are deleted with the sender's account,
+and a task's with the task. Assistants only see `hasScreenshot` on a task: it can show a member's records.
 
 ## API (`/api/feedback`, `@AsPerson`)
 
 | Route | Who | |
 | --- | --- | --- |
-| `POST /feedback {kind, text, context?}` | anyone signed in | 201 `{id}`; 400 for empty text; 429 `FEEDBACK_LIMIT` after 20 in 24 hours |
+| `POST /feedback {kind, text, context?, screenshot?}` | anyone signed in | 201 `{id}`; 400 for empty text or an unreadable screenshot; 503 `NO_STORAGE` when screenshots cannot be kept; 429 `FEEDBACK_LIMIT` after 20 in 24 hours |
 | `GET /feedback[?all=1]` | developer | Newest first, unseen only unless `all`; the sender's display name |
 | `GET /feedback/unseen` | developer | `{count}` |
 | `POST /feedback/:id/seen {seen}` | developer | File it, or mark it new again |
@@ -42,4 +52,4 @@ Menu → Report a problem (everyone); Menu → People and content → Feedback i
 
 ## Tests
 
-`integration/feedback.integration.ts`.
+`integration/feedback.integration.ts`, `e2e/tests/32-report-screenshot.spec.ts`.
