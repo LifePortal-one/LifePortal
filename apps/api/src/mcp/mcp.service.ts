@@ -1,4 +1,5 @@
 import { TeamService } from '../team/team.module';
+import { ExerciseDemoTools } from '../training/exercise-demos';
 import { AccessService } from '../access/access.module';
 import { Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -39,6 +40,7 @@ export class McpService {
     @Inject(CONFIG) private readonly config: AppConfig,
     private readonly pageAssistant: PageAssistantService,
     private readonly team: TeamService,
+    private readonly demos: ExerciseDemoTools,
   ) {}
 
   /** Generate a long-lived MCP token for AI assistants. */
@@ -374,6 +376,9 @@ export class McpService {
     // Spec 049: the team's board; each call checks the person is in the team.
     const forTeam = await this.team.call(userId, tool, args);
     if (forTeam) return forTeam;
+    // LP-259: also the team's; it checks that itself and takes no arguments.
+    const forDemos = this.demos.tools().find((each) => each.name === tool);
+    if (forDemos) return { result: await forDemos.run(userId) };
 
     await this.access.require(userId, 'nutrition');
     switch (tool) {

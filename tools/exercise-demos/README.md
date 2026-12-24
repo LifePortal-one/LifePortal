@@ -5,10 +5,16 @@ runs in the app. Rendered files are never committed.
 
 - `build_human.py male|female` builds a clothed figure from MakeHuman's base mesh and saves a `.blend`.
 - `pose.py` is the solver (two-bone inverse kinematics, grip, spine) and the muscle map.
-- `gear.py` is the equipment, `exercises.py` one class per exercise, `timing.py` the tempo and the
+- `gear.py` is the equipment, `kit.py` body positions and ways to hold a weight, `timing.py` the tempo and the
   muscle glow (strongest during the effort), `studio.py` camera, light and quality.
 - `render.py <sex> <exercise> check` renders stills from several angles and prints joint figures;
   `render.py <sex> <exercise> frames 0:72:72 640 16` renders a clip's frames with transparency.
+- `exercises.py` (the pilot), `free.py` (free weights) and `stations.py` (cables, machines, body weight) hold one
+  class per exercise, similar ones built on each other; `library.py` lists them all by catalogue seed key.
+- `sheet.py` draws many exercises on one sheet, to look at before rendering; `worker.sh` renders and encodes a
+  queue. Look at a sheet for both figures, and at the printed gaps (hand or foot not reaching) before queueing.
+- `upload.py <clips folder>` sends finished clips to the app's storage. It needs `DEMO_UPLOAD_KEY`, which the
+  assistant connector's `get_exercise_demo_upload_key` gives to the team for 12 hours. A clip is about 50 KB.
 
 ```bash
 python3 -m venv venv && venv/bin/pip install bpy numpy          # tested with Blender 5.3.1, Python 3.13

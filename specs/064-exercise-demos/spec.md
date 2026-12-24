@@ -1,6 +1,6 @@
 # Feature Specification: Exercise demos (LP-259)
 
-**Created**: 2026-12-24 · **Status**: Draft, pilot. Nothing is in the app until the owner approves the look and the form.
+**Created**: 2026-12-24 · **Status**: The six pilot exercises are approved for the app; the common 80 are being rendered.
 
 **Input** (owner, 2026-12-24): "inside about tab when I open workout info I should see animation of a guy or girl
 (we can have both and decide which to show based on user's gender) doing the workout". And, on the first figures:
@@ -11,16 +11,16 @@
 1. **See how it is done (P1).** Opening an exercise's About tab shows a short silent loop of a person doing it.
    With reduced motion on, a still instead. An exercise without a demo looks as it does today.
 2. **See what works (P1).** Main muscles glow red, helpers amber; the glow is strongest during the effort.
-3. **Choose the figure (P2).** Male or female, with a switch. Open question: what the first choice is. The only
-   stored `sex` is in the Food profile, given for calorie targets; ranks already declined to read it
-   (`docs/DECISIONS.md`, "An explicit standards choice").
+3. **Choose the figure (P2).** Man or woman, with a switch under the clip, kept on the device; the man at first. The
+   only stored `sex` is in the Food profile, given for calorie targets, and is not read for this.
 4. **Recognise it in a list (P2).** A still from the clip replaces the generic tile. To confirm with the owner.
 
 ## Pilot
 
 The owner approved the look and the squat on 2026-12-24 and asked for the camera and wrists to be fixed and
 the other five made: Dumbbell Biceps Curl, Push-up, Triceps Pushdown, Dip Machine, Plank. All six are built for
-both figures. The owner still approves their form before anything goes into the app.
+both figures. The owner approved all six for the app the same evening, with the highlight on the woman's chest moved
+up to the muscle, and asked for about 80 common exercises next. Going beyond those needs a sample shown first.
 
 Each pose prints figures (`render.py <sex> <exercise> check`) and is looked at from the side and up close. The
 rules the code holds: the squat's bar stays over the middle of the foot and the hips reach knee height; the elbow
@@ -37,5 +37,6 @@ at the elbow for any arm length.
 ## Still to answer
 
 Measured on the first squat clip (640 px, 3 s, 24 frames a second, H.264, no sound): 80 to 100 KB, one file per
-figure and per light or dark. Still open: how it plays on real iPhones and Android, storage and cost, offline use, total render time, and the
-comparison with buying a library. The plan and tasks follow the owner's verdict on the pilot.
+figure and per light or dark. Storage: about 0.2 MB an exercise, so under 0.2 GB for the whole catalogue. Render time: about seven minutes an
+exercise. Offline the clip is left out. Still open: how it plays on real iPhones and Android, and the comparison
+with buying a library for the exercises that do not fit a pattern.

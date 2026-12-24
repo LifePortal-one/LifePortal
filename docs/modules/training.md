@@ -499,6 +499,22 @@ query must appear in the row's `searchName`, which `/exercises/offline` includes
 aliases work offline too. A copy saved before that has no `searchName`, so its name is searched
 instead. The device copy holds only own, recent and planned exercises, not the whole catalogue.
 
+### How an exercise is done: demo clips (LP-259, spec 064)
+
+A shared row can have `demo.version`: its four clips (man and woman, each for light and dark) are in storage at
+`exercise-demos/<row id>/<version>/<figure>-<mode>.mp4`. `GET /training/exercises/:id` answers `demo` with four
+signed links, never the version or a key; lists do not carry it. Own exercises have none.
+
+The clips are made by `tools/exercise-demos` and sent by its `upload.py`: the connector's
+`get_exercise_demo_upload_key` (team only) gives a signed key for 12 hours, `POST /training/exercise-demos/links`
+answers four one-time upload links, and `POST /training/exercise-demos/finish` shows them once all four are
+stored, deleting the set they replace. Both routes are `@TokenAuth()`, with the key in `x-demo-upload-key`; team
+access is checked again on each. The seeder never touches `demo`.
+
+The About tab (`exercise-demo.tsx`) plays the clip for the theme on screen, silent and looping, with a Pause
+button. Man or Woman is kept in the browser (`lp.demo.figure`, man at first). With reduced motion it waits on its
+first frame. Offline, or when the clip cannot load, it is left out and the rest of the tab stays.
+
 ### Own exercises
 
 A person can create exercises (private rows in `exercises`). One may carry a photo, copied by `MediaService.copyForTraining`

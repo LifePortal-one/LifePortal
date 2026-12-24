@@ -74,6 +74,8 @@ export class Exercise {
   /** Shared rows: `fedb:<dataset id>`. */
   @Prop() seedKey?: string;
   @Prop() seedVersion?: number;
+  /** LP-259: set when a shared row's demo clips are in storage; the version is part of their keys. */
+  @Prop({ type: { version: String }, _id: false }) demo?: { version: string };
   /**
    * LP-270: set when the developer renamed a shared row from Menu → Exercise names. The seeder
    * then leaves its name, aliases and search text alone.

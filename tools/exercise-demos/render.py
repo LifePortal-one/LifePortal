@@ -2,10 +2,10 @@
 import bpy,sys,os,math,time,shutil
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
 S=os.environ.get('DEMO_WORK',os.getcwd())   # .blend files in, frames out
-sex,ex,mode=sys.argv[1:4]
+sex,ex,mode=sys.argv[1:4]; slug=ex.replace(':','__')
 bpy.ops.wm.open_mainfile(filepath=f'{S}/{sex}.blend')
-import studio,pose,exercises
-E=exercises.ALL[ex](); F=pose.Figure(bpy.data.objects['Rig']); E.setup(F); pose.paint(F,E.prim,E.sec); G=pose.glow_nodes()
+import studio,pose,library
+E=library.ALL[ex](); F=pose.Figure(bpy.data.objects['Rig']); E.setup(F); pose.paint(F,E.prim,E.sec); G=pose.glow_nodes()
 c=E.cam
 def at(t,glow):
     D=E.pose(F,t); F.apply(D); E.gearpose(F,t)
@@ -26,10 +26,10 @@ if mode=='check':
 else:
     a,b,n=[int(x) for x in sys.argv[4].split(':')]; res,spp=int(sys.argv[5]),int(sys.argv[6]); studio.setup(res,spp); ground(); studio.camera(**c)
     from timing import phase
-    os.makedirs(f'{S}/out/{sex}_{ex}',exist_ok=True); sc.render.threads_mode='FIXED'; sc.render.threads=2
+    os.makedirs(f'{S}/out/{sex}_{slug}',exist_ok=True); sc.render.threads_mode='FIXED'; sc.render.threads=2
     seen={}
     for i in range(a,b):
         t,g=phase(i/n,E.lift); k=(round(t,4),round(g,3))
-        if k in seen: shutil.copy(f'{S}/out/{sex}_{ex}/{seen[k]:03d}.png',f'{S}/out/{sex}_{ex}/{i:03d}.png'); continue
-        seen[k]=i; at(t,g); sc.render.filepath=f'{S}/out/{sex}_{ex}/{i:03d}.png'; t0=time.time(); bpy.ops.render.render(write_still=True)
+        if k in seen: shutil.copy(f'{S}/out/{sex}_{slug}/{seen[k]:03d}.png',f'{S}/out/{sex}_{slug}/{i:03d}.png'); continue
+        seen[k]=i; at(t,g); sc.render.filepath=f'{S}/out/{sex}_{slug}/{i:03d}.png'; t0=time.time(); bpy.ops.render.render(write_still=True)
         print('frame',i,round(time.time()-t0,2),flush=True)

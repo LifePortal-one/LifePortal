@@ -40,6 +40,7 @@ import { MessagesModule } from '../messages/messages.module';
 import { PostsModule } from '../posts/posts.module';
 import { SocialModule } from '../social/social.module';
 import { TrainingModule } from '../training/training.module';
+import { ExerciseDemoTools } from '../training/exercise-demos';
 import { TeamModule, TeamService } from '../team/team.module';
 import { type AssistantTool, AssistantSettings, AssistantSettingsSchema, PageScheduledAction, PageScheduledActionSchema, PageAssistantAction, PageAssistantActionSchema, PageAssistantService, parseCaps } from './page-assistant';
 import { PagesService } from '../pages/pages.module';
@@ -64,6 +65,7 @@ export class McpController {
     private readonly oauth: McpOAuthService,
     private readonly pageAssistant: PageAssistantService,
     private readonly team: TeamService,
+    private readonly demos: ExerciseDemoTools,
   ) {}
 
   /** Generate a long-lived MCP token for AI assistants. Requires normal JWT auth. */
@@ -154,7 +156,7 @@ export class McpController {
       },
       this.oauth.enabled ? this.oauth.metadataUrl : undefined,
       // Spec 049: the team's board, for an assistant working on the app (each tool checks the team).
-      (this.tools ??= [...this.pageAssistant.tools(), ...this.team.tools()]),
+      (this.tools ??= [...this.pageAssistant.tools(), ...this.team.tools(), ...this.demos.tools()]),
     );
   }
   private async verifyCredential(token: string | undefined): Promise<string> {

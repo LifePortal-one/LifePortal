@@ -134,7 +134,16 @@ export interface Exercise extends ExerciseListItem {
   /** Spec 036: an own exercise copied from someone's post, and from whom. */
   sharedBy?: { label: string; postId?: string; authorId?: string };
   image?: TrainingImage;
+  /** LP-259: signed links to the clips that show how it is done. Shared rows only. */
+  demo?: ExerciseDemo;
 }
+
+export const DEMO_FIGURES = ['male', 'female'] as const;
+export type DemoFigure = (typeof DEMO_FIGURES)[number];
+export const DEMO_MODES = ['light', 'dark'] as const;
+export type DemoMode = (typeof DEMO_MODES)[number];
+/** A silent loop per figure, once for light and once for dark mode. */
+export type ExerciseDemo = Record<DemoFigure, Record<DemoMode, string>>;
 
 export interface TrainingProfile {
   weightUnit: WeightUnit;

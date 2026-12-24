@@ -18,6 +18,7 @@ import {
 import { normaliseSearch, rankLoadNote } from '@life-portal/shared-domain';
 import { MediaService } from '../media/media.service';
 import { Exercise, TrainingPlan, WorkoutExercise, WorkoutSet } from './training.schemas';
+import { ExerciseDemosService } from './exercise-demos';
 import { alreadyAsked } from '../common/request-memo';
 import { visibleExercises, visiblePlansKey } from './workout-rows';
 
@@ -94,6 +95,7 @@ export class CatalogueService {
     @InjectModel(WorkoutSet.name) private readonly sets: Model<WorkoutSet>,
     private readonly media: MediaService,
     @Optional() @InjectModel(TrainingPlan.name) private readonly plans?: Model<TrainingPlan>,
+    @Optional() private readonly demos?: ExerciseDemosService,
   ) {}
 
   /** Shared rows, or rows owned by this user. Nothing else is ever readable. */
@@ -450,6 +452,7 @@ export class CatalogueService {
       attribution: row.seedKey ? { ...CATALOGUE_CREDIT } : undefined,
       ...(row.sharedBy ? { sharedBy: { label: row.sharedBy.label, ...(row.sharedBy.postId ? { postId: row.sharedBy.postId } : {}), ...(row.sharedBy.authorId ? { authorId: row.sharedBy.authorId } : {}) } } : {}),
       image: await signImage(this.media, row.image),
+      demo: await this.demos?.view(row),
     };
   }
 }

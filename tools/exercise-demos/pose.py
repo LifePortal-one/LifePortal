@@ -90,6 +90,10 @@ class Figure:
         M=Matrix.Diagonal((-1,1,1,1))
         for k,v in L.items(): D[k]=v; D[k[:-1]+'R']=M@v@M
         s.D=D; return D
+    def solve2(s,p,q):
+        """left side from p, right side from q (q is written as if it were a left side)"""
+        Dq=s.solve(q); r={k:v for k,v in Dq.items() if k.endswith('.R')}; s.other=dict(gripp=s.gripp.copy(),hipp=s.hipp,kneep=s.kneep,elp=s.elp,shp=s.shp,wrp=s.wrp,legres=s.legres,armres=s.armres,wristbend=s.wristbend,ax=(Dq['wrist.L'].to_3x3()@s.hl))
+        D=s.solve(p); D.update(r); s.D=D; return D
     def ik(s,a,b,l1,l2,pole):
         v=b-a; d=v.length; res=max(0,d-(l1+l2)*.9995); d=min(d,(l1+l2)*.9995); u=v.normalized()
         x=(l1*l1-l2*l2+d*d)/(2*d); y=math.sqrt(max(0,l1*l1-x*x)); p=(pole-u*pole.dot(u)).normalized()
@@ -148,6 +152,14 @@ def muscle(F,name,p,arm):
     if name=='obliques': return notarm*win(hz+.09-.5*max(0,.13-p.x),shz-.21+.6*max(0,p.x-.10),p.z,.03)*ss(.075,.095,p.x)*(1-ss(ym+.03,ym+.06,p.y))
     if name=='lower_back': return notarm*ss(ym+.03,ym+.05,p.y)*win(hz+.10,hz+.33,p.z,.03)*(1-ss(.0,.022,abs(p.x-.030)-.012*(1-ss(hz+.14,hz+.33,p.z))))
     if name=='traps': return notarm*ss(F.sh.y+.0,F.sh.y+.03,p.y)*win(shz-.16,shz+.09,p.z,.02)*(1-ss(.05,.1,p.x-.5*max(0,p.z-shz+.03)))
+    if name=='rear_delts':
+        c=F.sh+Vector((.012,.02,-.012)); r=1-ss(.055,.085,(p-c).length); return r*ss(F.sh.y-.005,F.sh.y+.02,p.y)
+    if name=='lats':   # wings: from under the armpit, narrowing to the waist
+        u=(p.z-(hz+.17))/(shz-.10-hz-.17); u=min(1.2,max(-.2,u)); inn=.030+.055*max(0,u-.55); return notarm*win(0,1,u,.09)*ss(inn,inn+.025,p.x)*ss(ym-.01-.02*u,ym+.03-.02*u,p.y)
+    if name=='mid_back': return notarm*ss(F.sh.y+.0,F.sh.y+.03,p.y)*win(shz-.19,shz-.02,p.z,.025)*(1-ss(.065,.105,p.x))*ss(.002,.010,p.x)
+    if name=='neck_traps': return notarm*win(shz+.005,shz+.10,p.z,.02)*ss(F.sh.y-.045,F.sh.y-.015,p.y)*(1-ss(.10,.15,p.x))
+    if name=='abductors':
+        t,f,q=limb(F.hip,F.knee,X); return notarm*ss(.45,.8,f)*win(-.10,.35,t,.08)
     raise KeyError(name)
 def paint(F,prim,sec):
     for o in bpy.data.objects:

@@ -40,3 +40,35 @@ def along(o,p,axis,up=Vector((0,0,1))):
     """put an object made along X at p, pointing along axis"""
     o.matrix_world=Matrix.Translation(p)@Vector(axis).to_track_quat('X','Z').to_matrix().to_4x4()
 def mat_floor(): return box((0,0,-.006),(.72,2.05,.012),mat('Mat',(.10,.16,.30),.8),None,.004)
+
+def shortbar(plate=.13):
+    e=empty('ShortBar'); cyl((-.62,0,0),(.62,0,0),.014,STEEL(),e)
+    for s in(1,-1):
+        cyl((s*.445,0,0),(s*.46,0,0),.030,STEEL(),e,.002); cyl((s*.465,0,0),(s*.52,0,0),plate,RUB(),e,.010,96); cyl((s*.521,0,0),(s*.524,0,0),plate*.5,ACC(),e); cyl((s*.535,0,0),(s*.555,0,0),.026,STEEL(),e,.002)
+    return e
+EZS=.36   # slope of the angled grip
+def ezbar(plate=.12):
+    """cambered bar; local Z is the side facing the palm"""
+    e=empty('EZ'); st=STEEL()
+    for s in(1,-1):
+        pts=[(0,0,0),(.045,0,0),(.085,0,-.018),(.185,0,.018),(.225,0,0),(.56,0,0)]
+        for a,b in zip(pts,pts[1:]): cyl((s*a[0],0,a[2]),(s*b[0],0,b[2]),.0135,st,e)
+        for a in pts[1:-1]:
+            bpy.ops.mesh.primitive_uv_sphere_add(radius=.0135,location=(s*a[0],0,a[2])); o=bpy.context.object; o.data.materials.append(st); o.parent=e
+        cyl((s*.385,0,0),(s*.40,0,0),.030,st,e,.002); cyl((s*.405,0,0),(s*.455,0,0),plate,RUB(),e,.010,96); cyl((s*.456,0,0),(s*.459,0,0),plate*.5,ACC(),e); cyl((s*.47,0,0),(s*.49,0,0),.026,st,e,.002)
+    return e
+def bench(base,R,n,up=.92,seat=0.,wide=.28,legs=True):
+    """pad for a lying figure. base: top of the pad under the hips; R: body rotation (local Z runs towards the head); n: pad normal"""
+    pad,fr,rb=PAD(),FRAME(),RUB(); u=R@Vector((0,0,1)); flat=abs(n.z)>.97 or n.y>0
+    lo=-.12 if flat else .03
+    c=base+u*((lo+up)/2)-n*.035; box(c,(wide,.07,up-lo),pad,None,.022,R)
+    if not flat: box(base+Vector((0,-.10,-.035)),(wide,.34,.07),pad,None,.022)
+    a=base+u*(up*.72)-n*.07; b=base+Vector((0,-.05,-.07))
+    for q in(a,b):
+        box((0,q.y,q.z/2),(.06,.06,q.z),fr); box((0,q.y,.025),(.46,.07,.05),fr)
+    box((0,(a.y+b.y)/2,.06),(.05,abs(a.y-b.y),.05),fr)
+    if not flat: stretch(rod(.022,fr),b,a)
+def stool(z,y,back=None):
+    """seat, with an upright back pad when back=(y,tilt,height)"""
+    pad,fr=PAD(),FRAME(); box((0,y-.02,z-.035),(.32,.38,.07),pad,None,.024); box((0,y,(z-.07)/2),(.07,.07,z-.07),fr); box((0,y-.12,.025),(.42,.07,.05),fr); box((0,y+.10,.025),(.05,.5,.05),fr); box((0,y+.34,.025),(.42,.07,.05),fr)
+    if back: by,t,h=back; R=Matrix.Rotation(math.radians(t),3,'X'); c=Vector((0,by+.035,z+.06+h/2)); box(c,(.29,.07,h),pad,None,.026,R); stretch(rod(.022,fr),(0,y+.10,z-.06),c+Vector((0,.05,0)))

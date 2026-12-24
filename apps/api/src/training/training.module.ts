@@ -1,4 +1,5 @@
 import { WorkoutImportController, WorkoutImportService } from './workout-import';
+import { DemoUploadGuard, DemoUploadKeys, ExerciseDemosController, ExerciseDemosService, ExerciseDemoTools } from './exercise-demos';
 import { CatalogueAdminController, CatalogueAdminService } from './catalogue-admin';
 import {
   BadRequestException,
@@ -524,8 +525,8 @@ export class TrainingController {
       { name: ExternalWorkoutRow.name, schema: ExternalWorkoutSchema },
     ]),
   ],
-  controllers: [TrainingController, WorkoutPhotosController, ProgressPhotosController, ExternalWorkoutsController, LiveWorkoutController, WorkoutImportController, CatalogueAdminController],
-  providers: [CatalogueSeeder, PlanSeeder, PlansService, PlanDayUpdateService, CatalogueService, ProgressService, TrainingProfileService, SessionsService, TrainingSummaryService, RestAlarmService, TrainingLevelService, TrainingRankService, TrainingRecapService, TrainingPublicationService, TrainingPortalService, WorkoutPhotosService, ProgressPhotosService, ExternalWorkoutsService, LiveWorkoutKeys, LiveWorkoutKeyGuard, WorkoutImportService, CatalogueAdminService],
-  exports: [TrainingPortalService, PlansService, CatalogueService, SessionsService, TrainingSummaryService, TrainingRankService, TrainingProfileService, TrainingPublicationService, ProgressService, TrainingLevelService],
+  controllers: [TrainingController, WorkoutPhotosController, ProgressPhotosController, ExternalWorkoutsController, LiveWorkoutController, WorkoutImportController, CatalogueAdminController, ExerciseDemosController],
+  providers: [CatalogueSeeder, PlanSeeder, PlansService, PlanDayUpdateService, CatalogueService, ProgressService, TrainingProfileService, SessionsService, TrainingSummaryService, RestAlarmService, TrainingLevelService, TrainingRankService, TrainingRecapService, TrainingPublicationService, TrainingPortalService, WorkoutPhotosService, ProgressPhotosService, ExternalWorkoutsService, LiveWorkoutKeys, LiveWorkoutKeyGuard, WorkoutImportService, CatalogueAdminService, ExerciseDemosService, ExerciseDemoTools, DemoUploadKeys, DemoUploadGuard],
+  exports: [ExerciseDemoTools, TrainingPortalService, PlansService, CatalogueService, SessionsService, TrainingSummaryService, TrainingRankService, TrainingProfileService, TrainingPublicationService, ProgressService, TrainingLevelService],
 })
 export class TrainingModule {}

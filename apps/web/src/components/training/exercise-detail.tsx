@@ -9,6 +9,7 @@ import { ErrorNote, Modal, Spinner } from '../ui';
 import { api, ApiError } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { MEASURE_LABELS, humanise, revalidateTraining } from '../../lib/training';
+import { ExerciseDemo } from './exercise-demo';
 import { ExerciseForm } from './exercise-form';
 import { lazyPart } from '../lazy-part';
 import { ShareTrainingLink } from './share-training';
@@ -95,6 +96,7 @@ export function ExerciseDetail({
             </div>
             {shown === 'about' && (
             <div className="space-y-3 text-sm" role="tabpanel">
+              {exercise.demo && <ExerciseDemo demo={exercise.demo} name={exercise.name} />}
               {exercise.image && (
                 <img src={exercise.image.url} alt="" className="max-h-64 w-full rounded-xl object-cover" />
               )}

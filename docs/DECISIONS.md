@@ -5134,3 +5134,17 @@ A release cancelled this way uploaded nothing: start it again. Put the check bac
   setup-java 6, google auth 3), since GitHub is removing Node 20. That is the actions' own runtime, separate
   from the Node our code runs on.
 - **To go back**: `.node-version` and `engines` to 22, together.
+
+## 2026-12-24: Exercise demos are our own renders, uploaded with a key that opens nothing else (LP-259)
+
+- **Made by code, from CC0 figures** (`tools/exercise-demos/`), so nothing is bought and no licence can be
+  withdrawn. The cost is render time: about seven minutes an exercise for both figures.
+- **Clips are in the private bucket and signed per read**, like photos, not in the repository or the web
+  bundle. Four files per exercise (each figure, light and dark), about 50 KB each.
+- **All four or none.** `finish` checks that the four are stored before an exercise shows any, so nobody
+  meets a missing figure. Each upload has its own version in its keys, so a phone never shows an old clip.
+- **The upload key is a signature, not a stored row**: 12 hours, two routes, team access checked on every
+  use. The storage keys stay on the server, and a session cannot upload.
+- **The figure is chosen on the screen and kept on the device.** The Food profile's `sex` was given for calorie
+  targets and is not read for this, as with rank standards.
+
