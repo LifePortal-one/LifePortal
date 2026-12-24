@@ -76,3 +76,6 @@ tools/social-video/shorts.json
 
 # LP-501: copied from the installed package by apps/web/next.config.js
 apps/web/public/pose/vision-*
+
+# Python
+__pycache__/

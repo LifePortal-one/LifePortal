@@ -18,9 +18,14 @@
 
 ## Pilot
 
-Barbell Back Squat first, both figures. After approval: Dumbbell Biceps Curl, Push-up, Triceps Pushdown, Dip
-Machine, Plank. Each is checked from several angles (feet, grip, joint angles, path of the weight), and doubts are
-said plainly.
+The owner approved the look and the squat on 2026-12-24 and asked for the camera and wrists to be fixed and
+the other five made: Dumbbell Biceps Curl, Push-up, Triceps Pushdown, Dip Machine, Plank. All six are built for
+both figures. The owner still approves their form before anything goes into the app.
+
+Each pose prints figures (`render.py <sex> <exercise> check`) and is looked at from the side and up close. The
+rules the code holds: the squat's bar stays over the middle of the foot and the hips reach knee height; the elbow
+does not move in the curl and the pushdown; the plank's elbow is under the shoulder; the dip goes from 84° to 166°
+at the elbow for any arm length.
 
 ## What is settled so far
 
@@ -31,5 +36,6 @@ said plainly.
 
 ## Still to answer
 
-File format on real iPhones and Android, size per clip, storage and cost, offline use, total render time, and the
+Measured on the first squat clip (640 px, 3 s, 24 frames a second, H.264, no sound): 80 to 100 KB, one file per
+figure and per light or dark. Still open: how it plays on real iPhones and Android, storage and cost, offline use, total render time, and the
 comparison with buying a library. The plan and tasks follow the owner's verdict on the pilot.

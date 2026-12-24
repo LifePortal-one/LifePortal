@@ -62,7 +62,7 @@ class Figure:
         d1=p['hd'].normalized(); 
         if 'hl' in p: l1=p['hl']; l1=(l1-d1*l1.dot(d1)).normalized(); n1=d1.cross(l1)*(1 if s.hd.cross(s.hl).dot(s.hn)>0 else -1)
         Rh_=Matrix((d1,l1,n1)).transposed()@Matrix((s.hd,s.hl,s.hn)).transposed().transposed()
-        g=s.grip(p.get('r',.014),p.get('along',.93),p.get('thick',.011)) if 'grip' in p else s.wr
+        hold=s.grip(p.get('r',.014),p.get('along',.84),p.get('thick',.013)); g=hold if 'grip' in p else s.wr
         G=p['grip'] if 'grip' in p else p['wrist']; Wp=G-Rh_@(g-s.wr); s.wrp=Wp
         e,res=s.ik(Sp,Wp,s.ua,s.fa,p['elbow']); s.armres=res; s.elp=e; s.shp=Sp
         if res>1e-4:   # out of reach: hand follows the arm
@@ -76,16 +76,17 @@ class Figure:
         Rf=swing(Rh_@b0,b1)@Rh_       # forearm turned with the hand
         s.twist=math.degrees((Rb.transposed()@Rf).to_quaternion().angle); s.wristbend=math.degrees((Rh_@b0).angle(b1))
         L['lowerarm01.L']=about(slerp(Rb,Rf,.3),s.el,e); L['lowerarm02.L']=about(slerp(Rb,Rf,.8),s.wr,Wp)
-        L['wrist.L']=about(Rh_,s.wr,Wp); s.gripp=L['wrist.L']@g
+        L['wrist.L']=about(Rh_,s.wr,Wp); s.gripp=L['wrist.L']@hold
         c=p.get('curl',(62,88,50)); ax=s.hd.cross(s.hn)   # rotating hd towards the palm
         for f in range(2,6):
             cur=L['wrist.L']; R=Matrix.Identity(3)
             for j,ang in enumerate(c):
                 b=f'finger{f}-{j+1}.L'; R=R@rot(ax,ang+(f-2)*2*(j==0)); cur=about(Rh_@R,s.h(b),cur@s.h(b)); L[b]=cur
-        tc=p.get('thumb',(38,30,45)); td=(s.t('finger1-1.L')-s.h('finger1-1.L')).normalized(); tax=td.cross(s.hn).normalized()
-        cur=L['wrist.L']; R=Matrix.Identity(3); fl=p.get('thumbax',.0)
-        for j,ang in enumerate(tc):
-            b=f'finger1-{j+1}.L'; axis=(tax if j==0 else (s.hd*-1*0+tax)).normalized(); R=R@rot(axis,ang); cur=about(Rh_@R,s.h(b),cur@s.h(b)); L[b]=cur
+        d_,l_,n_=s.hd,s.hl,s.hn; cur=L['wrist.L']; R=Matrix.Identity(3)
+        aims=p.get('thumb',((.62,-.42,.62),(.60,.10,.80),(.92,.38,-.05)))   # wraps over the bar: along d, l, n of the hand
+        for j,(x,y,z) in enumerate(aims or ()):
+            b=f'finger1-{j+1}.L'; r0=(s.t(b)-s.h(b)).normalized(); R=swing(R@r0,(d_*x+l_*y+n_*z).normalized())@R
+            cur=about(Rh_@R,s.h(b),cur@s.h(b)); L[b]=cur
         M=Matrix.Diagonal((-1,1,1,1))
         for k,v in L.items(): D[k]=v; D[k[:-1]+'R']=M@v@M
         s.D=D; return D
@@ -125,18 +126,23 @@ def muscle(F,name,p,arm):
         t,f,q=limb(F.knee,F.ankle,Y); return notarm*ss(-.1,.3,f)*win(.08,.6,t)
     if name=='glutes': dx=(p.x-.078)/.088; dz=(p.z-(hz+.005)+.25*(p.x-.078))/.098; return notarm*ss(ym+.005,ym+.035,p.y)*(1-ss(.82,1.08,math.hypot(dx,dz)))*ss(.003,.012,p.x)
     if name=='biceps':
-        t,f,q=limb(F.sh,F.el,F.wr-F.el); return isarm*ss(.0,.4,f)*win(.28,.95,t)
+        t,f,q=limb(F.sh,F.el,F.wr-F.el); return isarm*ss(-.05,.45,f)*(1-ss(.72,1.05,math.hypot((t-.60)/.42,.55*(1-f))))
     if name=='triceps':
         t,f,q=limb(F.sh,F.el,F.el-F.wr); return isarm*ss(-.1,.3,f)*win(.22,.93,t)
     if name=='forearms':
-        t,f,q=limb(F.el,F.wr,Z); return isarm*win(.08,.7,t)
+        t,f,q=limb(F.el,F.wr,Z); return isarm*ss(.0,.22,t)*(1-ss(.45,.85,t))
     if name in('front_delts','side_delts'):
         c=F.sh+Vector((.022,0,.0)); r=1-ss(.062,.088,(p-c-Vector((.01,0,-.02))).length)
         return r*ss(F.sh.x-.045,F.sh.x-.02,p.x)*(1-ss(F.sh.y+.0,F.sh.y+.03,p.y) if name=='front_delts' else 1)
     if name=='chest':
-        zc=shz-.085-.25*max(0,.07-p.x)*0; return (1-ss(.45,.8,arm))*(1-ss(F.sh.y-.03,F.sh.y-.005,p.y))*win(shz-.165,shz-.005+.0*p.x,p.z,.015)*ss(.004,.014,p.x)*(1-ss(F.sh.x+.01,F.sh.x+.035,p.x))
-    if name=='abs': return notarm*(1-ss(ym-.06,ym-.03,p.y))*win(hz+.045,shz-.19,p.z,.015)*(1-ss(.062,.08,p.x))
-    if name=='obliques': return notarm*win(hz+.09,shz-.21,p.z,.02)*ss(.075,.095,p.x)*(1-ss(ym+.03,ym+.06,p.y))
+        k=F.sh.x; dx=(p.x-.40*k)/(.46*k); dz=(p.z-(shz-.088+.10*(p.x-.4*k)))/(.082 if p.z>shz-.088 else .078)
+        rr=(abs(dx)**2.6+abs(dz)**2.4)**(1/2.5)
+        return (1-ss(.45,.85,arm))*(1-ss(F.sh.y-.03,F.sh.y-.005,p.y))*(1-ss(.84,1.08,rr))*ss(.002,.012,p.x)
+    if name=='abs':
+        z0,z1=hz+.03,shz-.19; u=(p.z-z0)/(z1-z0); w=.040+.022*min(1,max(0,u))
+        lines=max(math.exp(-((u-c)/.03)**2) for c in(.45,.65,.85)); mid=math.exp(-(p.x/.006)**2)
+        return notarm*(1-ss(ym-.06,ym-.03,p.y))*win(0,1,u,.05)*(1-ss(w,w+.018,p.x))*(1-.45*max(lines,mid))
+    if name=='obliques': return notarm*win(hz+.09-.5*max(0,.13-p.x),shz-.21+.6*max(0,p.x-.10),p.z,.03)*ss(.075,.095,p.x)*(1-ss(ym+.03,ym+.06,p.y))
     if name=='lower_back': return notarm*ss(ym+.03,ym+.05,p.y)*win(hz+.10,hz+.33,p.z,.03)*(1-ss(.0,.022,abs(p.x-.030)-.012*(1-ss(hz+.14,hz+.33,p.z))))
     if name=='traps': return notarm*ss(F.sh.y+.0,F.sh.y+.03,p.y)*win(shz-.16,shz+.09,p.z,.02)*(1-ss(.05,.1,p.x-.5*max(0,p.z-shz+.03)))
     raise KeyError(name)

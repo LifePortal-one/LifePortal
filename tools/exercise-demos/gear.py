@@ -24,3 +24,19 @@ def barbell(plate=.225,half=.93):
         cyl((s*.66,0,0),(s*half,0,0),.025,STEEL(),e); cyl((s*.655,0,0),(s*.675,0,0),.036,STEEL(),e,.003)
         cyl((s*.68,0,0),(s*.735,0,0),plate,RUB(),e,.012,96); cyl((s*.738,0,0),(s*.742,0,0),plate*.52,ACC(),e); cyl((s*.745,0,0),(s*.79,0,0),plate*.72,RUB(),e,.01,96); cyl((s*.80,0,0),(s*.825,0,0),.034,STEEL(),e,.003)
     return e
+def rod(r,m,v=32):
+    """unit cylinder on local Z, placed each frame with stretch()"""
+    bpy.ops.mesh.primitive_cylinder_add(vertices=v,radius=r,depth=1); o=bpy.context.object; o.data.materials.append(m)
+    for p in o.data.polygons: p.use_smooth=len(p.vertices)==4
+    return o
+def stretch(o,a,b):
+    a,b=Vector(a),Vector(b); d=b-a; o.matrix_world=Matrix.Translation((a+b)/2)@d.to_track_quat('Z','Y').to_matrix().to_4x4()@Matrix.Diagonal((1,1,d.length,1))
+def dumbbell():
+    e=empty('Dumbbell'); cyl((-.065,0,0),(.065,0,0),.0145,STEEL(),e)
+    for s in(1,-1):
+        cyl((s*.060,0,0),(s*.066,0,0),.030,STEEL(),e,.002); cyl((s*.066,0,0),(s*.128,0,0),.056,RUB(),e,.010,64); cyl((s*.1285,0,0),(s*.1295,0,0),.034,ACC(),e)
+    return e
+def along(o,p,axis,up=Vector((0,0,1))):
+    """put an object made along X at p, pointing along axis"""
+    o.matrix_world=Matrix.Translation(p)@Vector(axis).to_track_quat('X','Z').to_matrix().to_4x4()
+def mat_floor(): return box((0,0,-.006),(.72,2.05,.012),mat('Mat',(.10,.16,.30),.8),None,.004)
