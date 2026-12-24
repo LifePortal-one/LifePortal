@@ -851,14 +851,16 @@ export class NutritionService {
     userId: string,
     dto: UpdateProfileDto,
   ): Promise<NutritionProfileDto> {
-    if (dto.timeZone) {
+    if (dto.timeZone?.trim()) {
       try {
         new Intl.DateTimeFormat('en', { timeZone: dto.timeZone }).format();
       } catch {
         throw new BadRequestException('Choose a valid timezone.');
       }
     }
-    const { updateExistingFoodsVisibility, ...profileFields } = dto;
+    const { updateExistingFoodsVisibility, ...sent } = dto;
+    // LP-511: an emptied time zone means "none", never a stored empty one.
+    const profileFields = sent.timeZone?.trim() === '' ? { ...sent, timeZone: null } : sent;
 
     // Get current profile to check if defaultFoodVisibility is changing
     const currentProfile = await this.profile(userId);

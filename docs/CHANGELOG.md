@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-24: Home loads with an empty timezone
+
+- Saving Food settings with the Timezone box empty no longer stops Home from loading: the box goes back
+  to your device's timezone (LP-511).
+
 ## 2026-12-23: Google and Apple sign-in always finish or say why
 
 - In the app, signing in could end with nothing at all: an update restarted the page behind Google's

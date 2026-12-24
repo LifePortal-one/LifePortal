@@ -532,7 +532,8 @@ graph service. Previously imported independent copies are not revoked by later b
 ## Separate activity model and Health uploads (010)
 
 Profiles add `everydayMovement`, `exerciseSessionsPerWeek` (0.5 represents less than weekly),
-`exerciseMinutes`, `exerciseType`, `nutritionPreferences`, and IANA `timeZone`. The original
+`exerciseMinutes`, `exerciseType`, `nutritionPreferences`, and IANA `timeZone` (emptied, it is
+removed, never stored empty; a missing or unknown one counts as UTC, LP-511). The original
 `activityLevel` remains for numeric compatibility until new inputs are answered. See
 [model, assumptions, receiver and device handoff](../APPLE_HEALTH_SETUP.md) for the new
 maintenance equation, interval replacement, source overlap policy, and remaining iPhone work.

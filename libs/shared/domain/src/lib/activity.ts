@@ -16,6 +16,27 @@ export function stepsActiveKcal(steps: number, heightCm?: number, weightGrams?: 
   return km * (weightGrams / 1000) * 0.5;
 }
 
+/**
+ * The hour and day in a time zone. An empty or unknown zone counts as UTC (LP-511): a profile saved
+ * with an empty one made every read of the targets throw, and Home with it.
+ */
+function hourFormatter(timeZone: string | undefined): Intl.DateTimeFormat {
+  const inZone = (zone: string) =>
+    new Intl.DateTimeFormat('en-CA', {
+      timeZone: zone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      hourCycle: 'h23',
+    });
+  try {
+    return inZone(timeZone || 'UTC');
+  } catch {
+    return inZone('UTC');
+  }
+}
+
 /** Raw sample merging: pick one source per overlapping interval, never sum devices.
  * A stable source order is deliberately conservative; this is not HealthKit statistics.
  * No downward adjustment: neither permissions nor sample absence proves full coverage.
@@ -29,15 +50,7 @@ export function activityTargets(
   lastSync?: string,
 ): NutritionTargets {
   if (!targets.energyKcal) return targets;
-  const zone = profile.timeZone ?? 'UTC';
-  const formatter = new Intl.DateTimeFormat('en-CA', {
-    timeZone: zone,
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    hourCycle: 'h23',
-  });
+  const formatter = hourFormatter(profile.timeZone);
   const contextCache = new Map<number, { date: string; hour: number }>();
   const context = (ms: number) => {
     const minute = Math.floor(ms / 60000);

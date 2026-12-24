@@ -32,6 +32,8 @@ const WEEKDAYS = [
   { value: 0, label: 'Sun' },
 ];
 
+const deviceZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone ?? '';
+
 /**
  * The profile: intent, not measurement. Weight and body fat are recorded as weigh-ins next door,
  * because a measurement has a date and this form does not.
@@ -67,7 +69,7 @@ export function NutritionSettings({
     profile.nutritionPreferences ?? '',
   );
   const [timeZone, setTimeZone] = useState(
-    profile.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+    profile.timeZone || deviceZone(),
   );
   const [goal, setGoal] = useState<NutritionGoal>(profile.goal);
   // Spec 043: kg as typed; stored as grams.
@@ -141,7 +143,8 @@ export function NutritionSettings({
         exerciseMinutes: Number(minutes),
         exerciseType,
         nutritionPreferences: preferences,
-        timeZone,
+        // Emptied, it goes back to this device's own (LP-511).
+        timeZone: timeZone.trim() || deviceZone() || null,
         goal,
         targetWeightGrams: targetWeight.trim() && Number.isFinite(Number(targetWeight)) ? Math.round(Number(targetWeight) * 1000) : null,
         basalRateKcal: int(basalRateKcal),

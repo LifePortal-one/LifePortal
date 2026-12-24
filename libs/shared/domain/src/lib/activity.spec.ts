@@ -308,3 +308,10 @@ describe('steps without a Watch', () => {
     expect(calculate([steps(5000)]).currentTargetKcal).toBe(2800);
   });
 });
+
+// LP-511: a profile saved with an empty time zone took the whole Home page down.
+it.each(['', 'Not/AZone', undefined])('counts a time zone of %p as UTC instead of failing', (timeZone) => {
+  const day = '2026-10-31';
+  const inUtc = activityTargets(targets, { ...profile, timeZone: 'UTC' }, day, [sample(500)], now);
+  expect(activityTargets(targets, { ...profile, timeZone }, day, [sample(500)], now)).toEqual(inUtc);
+});

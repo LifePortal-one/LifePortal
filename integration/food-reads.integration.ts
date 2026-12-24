@@ -135,3 +135,21 @@ it('never answers with an unlimited stretch of the diary', async () => {
   expect((await entries(`?today=${today}&from=${addDays(today, -60)}&to=${today}`)).body).toHaveLength(3);
   expect((await entries(`?today=${today}&from=${addDays(today, -730)}`)).status).toBe(400);
 });
+
+// LP-511: an emptied time zone was stored as '' and every read of the targets, Home included, was a 500.
+it('answers Home and Food with an empty time zone, and never stores one', async () => {
+  const { who } = await diary('food-zone', 1);
+  const profiles = api.db.collection('nutrition_profiles');
+  const reads = async () => {
+    const answers = await Promise.all([`/widgets/today?today=${today}`, `/nutrition/summary?today=${today}`, `/nutrition?today=${today}&day=${today}`].map((path) => api.call(who, 'GET', path)));
+    return answers.map((answer) => answer.status);
+  };
+  expect((await profiles.updateOne({ userId: who.id }, { $set: { timeZone: '' } })).matchedCount).toBe(1);
+  expect(await reads()).toEqual([200, 200, 200]);
+
+  await api.call(who, 'PUT', '/nutrition/profile', { timeZone: 'Asia/Tbilisi' });
+  expect((await profiles.findOne({ userId: who.id }))?.['timeZone']).toBe('Asia/Tbilisi');
+  expect((await api.call(who, 'PUT', '/nutrition/profile', { timeZone: ' ' })).status).toBe(200);
+  expect(await profiles.findOne({ userId: who.id })).not.toHaveProperty('timeZone');
+  expect(await reads()).toEqual([200, 200, 200]);
+});
