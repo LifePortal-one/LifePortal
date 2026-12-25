@@ -215,6 +215,8 @@ export class TrainingPlan {
   @Prop({ trim: true, maxlength: 1000 }) description?: string;
   /** LP-480: ISO weekdays (1 Monday … 7 Sunday) it is trained on; absent: no fixed days. */
   @Prop({ type: [Number], default: undefined }) trainingDays?: number[];
+  /** LP-521: the workout chosen as next, and when; it stops counting once the plan is trained again. */
+  @Prop({ type: Object }) nextUp?: { workoutId: string; day: string; at: Date };
   @Prop({ type: [PlanWorkoutSchema], default: [] }) workouts!: PlanWorkoutDoc[];
   @Prop() seedKey?: string;
   @Prop() seedVersion?: number;

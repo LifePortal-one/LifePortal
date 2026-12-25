@@ -50,6 +50,7 @@ import { AiCoreService, modelById } from './ai-core';
 import { AnthropicChat, OpenAiChat, type ChatProvider, type ChatTool } from './chat-providers';
 import { CoachTrainingTools, MAX_CARDS_PER_ANSWER, TRAINING_TOOLS, TRAINING_TOOL_NAMES } from './coach-training';
 import { CARD_TOOLS, CoachCardTools } from './coach-cards';
+import { ProgressPhotosService } from '../training/progress-photos';
 import { cardAnswer, DECIDED, directly, doneState, EDIT_TOOLS, editCardText } from './coach-edits';
 import { NotificationsService } from '../notifications/notifications.service';
 
@@ -164,6 +165,8 @@ export const AiMemorySchema = SchemaFactory.createForClass(AiMemoryRow);
 export class AiChatSettingsRow {
   @Prop({ required: true, unique: true }) userId!: string;
   @Prop({ type: Object, default: {} }) consent!: Partial<Record<MealGuessProvider, string>>;
+  /** LP-521: the companies that may be shown the person's progress photos when they ask, and since when. */
+  @Prop({ type: Object }) progressPhotos?: Partial<Record<MealGuessProvider, string>>;
   /** LP-82: a running summary of the messages older than the window, and the newest it covers. */
   @Prop({ maxlength: 3000 }) summary?: string;
   @Prop() summaryUntil?: string;
@@ -200,6 +203,10 @@ const SYSTEM = [
   'When the food the person wants is not in their foods or the database (search_foods first), or they ask you to add one, call propose_food. From a nutrition label in a photo, copy the printed values per 100 exactly (source "label"); otherwise give your best estimate (source "estimate") and say it is one. Include the amount eaten when they want it logged too. Never propose a food they already have: log that one.',
   'For training, look before you speak: get_training for their workouts and plans, get_workout for one workout\'s sets, get_exercise for one exercise\'s history, records and rank. Weights are in kg in the tools; speak in the unit the person uses.',
   'You never save a plan yourself. To propose a training plan, find all its exercises with ONE search_exercises call (names separated by ";"), then call propose_workout_plan in the next step; do not search exercise by exercise (prefer ones they already do and equipment they have; ask about days a week, equipment and goal if you do not know), then call propose_workout_plan; to propose a meal plan, find foods with search_foods and call propose_meal_plan, aiming each day at their targets. The app shows a card and the person taps Save: say that a card is ready, not that it is saved. Starting weights come from their own history, never guessed high; when there is none, leave the weight at 0.',
+  // LP-521: it said it could not set weekdays, put them in the name and reordered the workouts.
+  'A training plan has training days (weekdays) and a next workout, and you can set both with propose_workout_plan: trainingDays, and nextWorkout for the one they should do next. Never put weekdays in the name or description instead, and never reorder workouts to make one next.',
+  // LP-521: "I can't open the ones saved in the app".
+  'You can look at their progress photos (photos of their body they keep in Training) when they ask you to or ask how their body looks: get_progress_photos lists them, look_at_progress_photos looks at up to four. Choose the newest of the angles that show what they ask about, or an old and a new one of the same angle for progress. The first time a card asks them to allow it: say in one line to tap Allow and you will look, and answer the rest of their message now. Never bring the photos up yourself. Speak of what you see kindly and in words, never as a body-fat figure or a rating.',
   'More cards, all saved only on their tap: propose_programme pairs a training plan and a meal plan under one name (new or theirs; use it when they want both, not two cards); propose_recipe saves a recipe to their recipes; propose_weigh_in records a weight they told you; propose_targets sets their own daily kcal, protein, fat, carbs or target weight (say why first, and only when they ask or agree); propose_exercise adds an exercise of their own when search_exercises finds nothing close. Logging a past workout is not something you can do: tell them to add it in Training.',
   'You can also change what they could change by hand, each as a card saved only on their tap. propose_food_change edits one of their own foods (any number per 100, fibre, sugar, saturated fat and salt included, its name, brand or serving) or deletes it: read it with get_food first and fill in only what changes. Logged meals keep the numbers they were logged with, so a corrected food counts from then on; when they want a day\'s meals corrected too, give relogDay and say the card also logs those meals again. propose_meal_change corrects a logged meal\'s amount, meal or day, or deletes it (entry refs come from get_day). propose_profile changes their sex, height, birth date, activity level or goal. Foods from the world database cannot be changed: only their own.',
   'A meal plan can carry rules, the same ones the plan editor makes: limits or targets for the day or a meal (at least 1.8 g protein per kg, at most 2,200 kcal a day, about 30% of calories from fat at dinner) or checked on each food (each snack under 10 g sugar per 100 g). Once they follow the plan, Food shows them as targets and notes; they are advice, nothing is refused. A plan may be rules alone, with no days. Add rules when they ask for rules, limits or targets, or one or two that carry the plan\'s point; prefer per kg for protein when you know their weight.',
@@ -315,6 +322,21 @@ const NUTRITION_TOOLS: ChatTool[] = [
     name: 'look_at_photo',
     description: 'Look again at a photo the person sent earlier in this conversation (its id is in "[photo <id> ...]"; one of several is "<id>:<number>") to answer one question. Costs the person one photo: only when your earlier reply does not answer it.',
     parameters: { type: 'object', properties: { messageId: { type: 'string' }, question: { type: 'string' } }, required: ['messageId', 'question'], additionalProperties: false },
+  },
+  {
+    name: 'get_progress_photos',
+    description: 'The days and angles of the person\'s progress photos, newest first, with ids for look_at_progress_photos. Does not show the photos.',
+    parameters: { type: 'object', properties: {}, required: [], additionalProperties: false },
+  },
+  {
+    name: 'look_at_progress_photos',
+    description: 'Look at up to four of the person\'s progress photos to answer one question about their body or progress. Only when they asked. Without their permission nothing is looked at: a card asks them for it. One look counts as one of their photos.',
+    parameters: {
+      type: 'object',
+      properties: { photoIds: { type: 'array', items: { type: 'string' }, description: 'Ids from get_progress_photos, 1 to 4.' }, question: { type: 'string', description: 'What to look for, without their name.' } },
+      required: ['photoIds', 'question'],
+      additionalProperties: false,
+    },
   },
   {
     name: 'remember',
@@ -441,6 +463,7 @@ export class AiChatService implements OnModuleInit {
     private readonly storage: StorageService,
     private readonly training: CoachTrainingTools,
     private readonly cardTools: CoachCardTools,
+    private readonly progressPhotos: ProgressPhotosService,
     private readonly notifications: NotificationsService,
     @Inject(CONFIG) private readonly config: AppConfig,
     anthropic: AnthropicChat,
@@ -474,6 +497,7 @@ export class AiChatService implements OnModuleInit {
       hasMore: rows.length > PAGE,
       memories: memories.map((row) => this.serializeMemory(row)),
       weeklyReview: { available: tier !== 'free', on: settings?.weeklyReview !== false },
+      ...(Object.values(settings?.progressPhotos ?? {}).some(Boolean) ? { progressPhotos: true as const } : {}),
       // Free has one coach and nothing to choose: no resting head coach to show either.
       coach: { picked: coach, choosable: tier !== 'free', ...(headResting && tier !== 'free' ? { headResting } : {}) },
     };
@@ -538,6 +562,11 @@ export class AiChatService implements OnModuleInit {
 
   async consent(userId: string, provider: MealGuessProvider): Promise<void> {
     await this.settings.updateOne({ userId }, { $set: { [`consent.${provider}`]: new Date().toISOString() } }, { upsert: true });
+  }
+
+  /** LP-521: the coach may no longer look at the person's progress photos. */
+  async closeProgressPhotos(userId: string): Promise<void> {
+    await this.settings.updateOne({ userId }, { $unset: { progressPhotos: '' } });
   }
 
   /** The person's message, the model's answer (with any cards it proposed), both stored. */
@@ -619,6 +648,8 @@ export class AiChatService implements OnModuleInit {
             async (name, input) => {
               if (!isCardTool(name) && ++lookups > lookupCap) return LOOKUP_LIMIT;
               used.push(name);
+              // LP-521: the person asked for nothing here, so their body is not looked at.
+              if (options.review && name === 'look_at_progress_photos') return 'Not in the look-back: only when the person asks.';
               step(stepLabel(name, input));
               // The look-back is the app's request, so nothing in it was decided by the person.
               return this.runTool(userId, today, name, options.review ? { ...(input as object), decided: false } : input, cards);
@@ -1020,6 +1051,10 @@ export class AiChatService implements OnModuleInit {
     };
     try {
       const full = { id: card.id, kind: card.kind, status: 'proposed', ...card.payload } as PayloadCard;
+      if (full.kind === 'progressAccess') {
+        await this.settings.updateOne({ userId }, { $set: { [`progressPhotos.${full.provider}`]: new Date().toISOString() } }, { upsert: true });
+        return this.serialize(claimed);
+      }
       // LP-519: kept before it is deleted, so Undo can put the very same meal back.
       const before = card.direct && full.kind === 'entryEdit' && full.remove ? await this.nutrition.entryCopy(userId, full.entryId) : undefined;
       if (before) await this.messages.updateOne({ _id: messageId, userId, 'cards.id': card.id }, { $set: { 'cards.$.before': before } });
@@ -1274,6 +1309,12 @@ export class AiChatService implements OnModuleInit {
             return message ? `The photo could not be looked at: ${message}` : 'The photo could not be looked at just now.';
           }
         }
+        case 'get_progress_photos': {
+          const rows = await this.progressPhotos.forCoach(userId);
+          return rows.length ? rows.map((row) => `${row.id} | ${row.day} | ${row.angle ?? 'no angle'}`).join('\n') : 'They have no progress photos yet (they are added in Training, under Progress photos).';
+        }
+        case 'look_at_progress_photos':
+          return await this.lookAtProgress(userId, today, args, cards);
         case 'propose_log':
           return await this.propose(userId, today, args, cards);
         case 'get_training':
@@ -1316,6 +1357,28 @@ export class AiChatService implements OnModuleInit {
     } catch (error) {
       this.logger.warn(`AI chat tool ${name} failed: ${error instanceof Error ? error.message : String(error)}`);
       return 'That lookup failed. Say so, and do not guess the answer.';
+    }
+  }
+
+  /** LP-521: looks at progress photos the person allowed, or puts up the card that asks them. */
+  private async lookAtProgress(userId: string, today: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {
+    const ids = (Array.isArray(args['photoIds']) ? args['photoIds'] : []).filter((id): id is string => typeof id === 'string' && isValidObjectId(id));
+    if (!ids.length) return 'Give ids from get_progress_photos.';
+    const access = await this.progressPhotos.analysisAccess(userId, today);
+    if (!access.available || !access.provider) return `The photos cannot be looked at: ${access.message ?? 'not available right now.'}`;
+    const settings = await this.settings.findOne({ userId }).lean();
+    if (!settings?.progressPhotos?.[access.provider]) {
+      if (!cards.some((card) => card.kind === 'progressAccess')) {
+        if (cards.length >= MAX_CARDS_PER_ANSWER) return 'They have not allowed it, and there is no room for the card that asks. Say they can ask you again.';
+        cards.push({ id: randomUUID(), kind: 'progressAccess', provider: access.provider, status: 'proposed' });
+      }
+      return 'Not looked at yet: a card asks them to allow it. Tell them to tap Allow and you will look; do not guess what the photos show.';
+    }
+    try {
+      return await this.progressPhotos.lookAt(userId, today, ids, typeof args['question'] === 'string' && args['question'].trim() ? args['question'] : 'How does this body look, and what could they train more?', access.provider);
+    } catch (error) {
+      const message = (error as { response?: { message?: string } }).response?.message;
+      return `The photos could not be looked at${message ? `: ${message}` : ' just now.'}`;
     }
   }
 
@@ -1531,6 +1594,13 @@ export class AiChatController {
     return this.shown(userId, this.chat.review(userId, today));
   }
 
+  /** LP-521: the coach may no longer look at progress photos. */
+  @Delete('progress-photos')
+  @HttpCode(204)
+  async closeProgressPhotos(@CurrentUser('userId') userId: string) {
+    await this.chat.closeProgressPhotos(userId);
+  }
+
   @Post('messages')
   @HttpCode(200)
   send(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: AiChatSendDto) {
@@ -1615,6 +1685,10 @@ export function stepLabel(name: string, input: unknown): string {
     case 'look_at_scan':
     case 'look_at_photo':
       return 'Looking at the photo';
+    case 'get_progress_photos':
+      return 'Finding your progress photos';
+    case 'look_at_progress_photos':
+      return 'Looking at your progress photos';
     case 'remember':
       return 'Remembering that';
     case 'forget':
@@ -1688,6 +1762,8 @@ function payloadCardText(card: PayloadCard): string {
       return `[targets card: ${[card.energyKcal && `${card.energyKcal} kcal`, card.proteinG && `protein ${card.proteinG} g`, card.fatG && `fat ${card.fatG} g`, card.carbG && `carbs ${card.carbG} g`, card.targetWeightGrams && `target weight ${card.targetWeightGrams / 1000} kg`].filter(Boolean).join(', ')}; ${state}]`;
     case 'exercise':
       return `[exercise card "${card.exercise.name}"; ${state}${card.exerciseId ? ` as ex:${card.exerciseId}` : ''}]`;
+    case 'progressAccess':
+      return `[card asking to look at their progress photos; ${card.status === 'logged' ? 'the person allowed it' : card.status === 'dismissed' ? 'the person said not now' : 'not answered yet'}]`;
     case 'foodEdit':
     case 'entryEdit':
     case 'profile':

@@ -527,6 +527,6 @@ export class TrainingController {
   ],
   controllers: [TrainingController, WorkoutPhotosController, ProgressPhotosController, ExternalWorkoutsController, LiveWorkoutController, WorkoutImportController, CatalogueAdminController, ExerciseDemosController],
   providers: [CatalogueSeeder, PlanSeeder, PlansService, PlanDayUpdateService, CatalogueService, ProgressService, TrainingProfileService, SessionsService, TrainingSummaryService, RestAlarmService, TrainingLevelService, TrainingRankService, TrainingRecapService, TrainingPublicationService, TrainingPortalService, WorkoutPhotosService, ProgressPhotosService, ExternalWorkoutsService, LiveWorkoutKeys, LiveWorkoutKeyGuard, WorkoutImportService, CatalogueAdminService, ExerciseDemosService, ExerciseDemoTools, DemoUploadKeys, DemoUploadGuard],
-  exports: [ExerciseDemoTools, TrainingPortalService, PlansService, CatalogueService, SessionsService, TrainingSummaryService, TrainingRankService, TrainingProfileService, TrainingPublicationService, ProgressService, TrainingLevelService],
+  exports: [ProgressPhotosService, ExerciseDemoTools, TrainingPortalService, PlansService, CatalogueService, SessionsService, TrainingSummaryService, TrainingRankService, TrainingProfileService, TrainingPublicationService, ProgressService, TrainingLevelService],
 })
 export class TrainingModule {}

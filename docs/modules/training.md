@@ -217,11 +217,19 @@ The plan view lists a slot's options under it (`PlanOptions`) with "Next" from `
 `lastDoneExerciseId`, or "You choose each time" for pick slots.
 
 
+### The chosen next workout (LP-521)
+
+`training_plans.nextUp` (`{workoutId, day, at}`) records that the person set which workout comes next
+(today through the coach's plan card, `PlansService.chooseNext()`). What is next stays derived:
+`planProgress(ids, sessions, chosen)` answers the chosen workout until any workout of the plan has started
+since `at`, then the order carries on from what was done. Choosing counts as using the plan, so a plan not
+trained yet can be the one Home offers (`readSuggested`). A workout removed from the plan stops counting.
+
 ### Training days (LP-480, owner 2026-12-20)
 
 A plan may have **training days** (`trainingDays`, ISO weekdays, chosen as M T W T F S S chips in
 the plan editor, shown on its card and header as "Mon, Wed, Fri"). They do not tie a workout to a
-day: the workouts keep **rotating in order** (`planProgress`), and a missed training day waits for
+day: the workouts keep **rotating in order** (`planProgress`, unless one was chosen as next, below), and a missed training day waits for
 the next one, so nothing is skipped. A plan without them is done whenever the person goes. They
 travel with the next workout (`NextPlanWorkout.trainingDays`) and decide when Home's card and the
 small widget show it in place of the record, `nextWorkoutDue(workoutDays, today, trainingDays)`
@@ -1315,6 +1323,8 @@ angles[]}`), both owned, the photos in `FILE_COLLECTIONS`.
   bounds the text and strips any number with a unit. Kept in `progress_analyses` (owned), deleted
   with either photo. `GET …/analysis` says whether it is available and which company would see the
   photos; the web asks each time, naming it. `GET/DELETE …/analyses`.
+- **The AI coach (LP-521)** may look at up to four photos at a time when the person asks, once they allowed
+  it for the company named (`ProgressPhotosService.lookAt()`; `docs/modules/ai.md`).
 
 ## Deletion
 

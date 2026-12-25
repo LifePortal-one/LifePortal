@@ -165,6 +165,48 @@ it('LP-197: changes one of their plans on Save, keeping ids, rotations and recip
   expect((await api.call<PlanList>(ana, 'GET', '/training/plans')).body.own.filter((each) => each.name === 'Edit push')).toHaveLength(1);
 });
 
+it('LP-521: sets the weekdays and the next workout, and a change keeps the days set by hand', async () => {
+  const ana = await api.account('coach-days');
+  const view = (await api.call<AiChatView>(ana, 'GET', `/ai/chat?today=${today()}`)).body;
+  await api.call(ana, 'POST', '/ai/chat/consent', { provider: view.provider });
+  const row = (await api.call<{ id: string }>(ana, 'POST', '/training/exercises', { name: 'Days row', primaryMuscles: ['chest'], equipmentType: 'cable', measure: 'weight_reps' })).body.id;
+  const target = [{ type: 'working', reps: 8 }];
+  const day = (name: string) => ({ name, exercises: [{ exerciseId: row, targets: target, note: 'Slow' }] });
+  const plan = (await api.call<PlanDetail>(ana, 'POST', '/training/plans', { requestId: randomUUID(), name: 'Upper', trainingDays: [1, 3], workouts: [day('Push'), day('Pull'), day('Push (2)'), day('Pull (2)')] })).body;
+  const detail = async () => (await api.call<PlanDetail>(ana, 'GET', `/training/plans/${plan.id}`)).body;
+  const home = async () => (await api.call<{ nextPlanWorkout?: { planId: string; workoutName: string; trainingDays?: number[] } }>(ana, 'GET', `/training/summary?today=${today()}`)).body.nextPlanWorkout;
+  const change = async (args: object) => {
+    let said = '';
+    script = async (execute) => (said = await execute('propose_workout_plan', { replacePlanId: plan.id, changes: 'x', description: '', ...args }));
+    const reply = (await send(ana, 'Change my plan')).messages[1];
+    expect(`${said} / ${reply.text}`).toContain('A card is shown');
+    return { said, card: reply.cards![0] as AiTrainingPlanCard, save: () => api.call<AiChatMessage>(ana, 'POST', `/ai/chat/messages/${reply.id}/cards/${reply.cards![0].id}/log`) };
+  };
+
+  // The name alone: the workouts and the days they set stay.
+  expect((await (await change({ name: 'Current: Upper' })).save()).status).toBe(200);
+  expect(await detail()).toMatchObject({ name: 'Current: Upper', trainingDays: [1, 3], workouts: plan.workouts.map((each) => ({ id: each.id, name: each.name, exercises: [{ id: each.exercises[0].id, note: 'Slow' }] })) });
+  expect(await home()).toBeUndefined();
+
+  const { said, card, save } = await change({ name: '', trainingDays: [7, 2, 4, 6, 2, 9], nextWorkout: 'pull (2)' });
+  expect(said).toContain('Training days: Tue, Thu, Sat, Sun. Next up: Pull (2).');
+  expect(card.plan).toMatchObject({ name: 'Current: Upper', trainingDays: [2, 4, 6, 7], next: 3 });
+  await save();
+  const after = await detail();
+  expect(after.trainingDays).toEqual([2, 4, 6, 7]);
+  expect(after.workouts.map((each) => each.isNext)).toEqual([false, false, false, true]);
+  // Never trained, but chosen: it is what Home offers next.
+  expect(await home()).toMatchObject({ planId: plan.id, workoutName: 'Pull (2)', trainingDays: [2, 4, 6, 7] });
+  // Trained: the order carries on.
+  const started = (await api.call<{ id: string }>(ana, 'POST', '/training/sessions', { requestId: randomUUID(), day: today(), planId: plan.id, planWorkoutId: plan.workouts[3].id })).body;
+  await api.call(ana, 'POST', `/training/sessions/${started.id}/finish`, { endedAt: new Date().toISOString() });
+  expect((await detail()).workouts.map((each) => each.isNext)).toEqual([true, false, false, false]);
+
+  const unknown = await change({ name: '', nextWorkout: 'Arms' });
+  expect(unknown.said).toContain('no workout of the plan has that name');
+  expect(unknown.card.plan.next).toBeUndefined();
+});
+
 it('LP-197: changes one of their meal plans, keeping day ids and a line\'s options', async () => {
   const ana = await api.account('coach-meal-edit');
   const view = (await api.call<AiChatView>(ana, 'GET', `/ai/chat?today=${today()}`)).body;

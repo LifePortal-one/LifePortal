@@ -316,8 +316,17 @@ export interface PlanSessionRef {
 export interface PlanProgress {
   /** The latest day each workout was done, by workout id. Workouts never done are absent. */
   lastDoneDay: Record<string, string>;
-  /** The workout after the most recently done one, wrapping; the first when none was done. */
+  /**
+   * The workout chosen as next (LP-521) until the plan is trained again; else the one after the most
+   * recently done, wrapping; the first when none was done.
+   */
   nextWorkoutId?: string;
+}
+
+/** LP-521: the workout a person set as next, and when. An event; what is next stays derived. */
+export interface ChosenNext {
+  workoutId: string;
+  at: number;
 }
 
 const newestFirst = (a: PlanSessionRef, b: PlanSessionRef) =>
@@ -328,12 +337,15 @@ const newestFirst = (a: PlanSessionRef, b: PlanSessionRef) =>
  * session simply stops counting. A session for a workout no longer in the plan sets no last-done
  * day and is passed over when choosing the next workout.
  */
-export function planProgress(workoutIds: readonly string[], sessions: readonly PlanSessionRef[]): PlanProgress {
+export function planProgress(workoutIds: readonly string[], sessions: readonly PlanSessionRef[], chosen?: ChosenNext): PlanProgress {
   const lastDoneDay: Record<string, string> = {};
   const known = new Set(workoutIds);
   const ordered = [...sessions].filter((session) => known.has(session.planWorkoutId)).sort(newestFirst);
   for (const session of ordered) lastDoneDay[session.planWorkoutId] ??= session.day;
   if (!workoutIds.length) return { lastDoneDay };
+  if (chosen && known.has(chosen.workoutId) && !ordered.some((session) => session.startedAt >= chosen.at)) {
+    return { lastDoneDay, nextWorkoutId: chosen.workoutId };
+  }
   const latest = ordered[0];
   const nextWorkoutId = latest
     ? workoutIds[(workoutIds.indexOf(latest.planWorkoutId) + 1) % workoutIds.length]

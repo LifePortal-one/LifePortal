@@ -13,7 +13,7 @@ import {
   type PlanTarget,
   type NextPlanWorkout,
 } from '@life-portal/shared-types';
-import { addDays, lastDoneOption, planProgress, recentPlanIds, slotOptions, validatePlan, type PlanSessionRef } from '@life-portal/shared-domain';
+import { addDays, lastDoneOption, planProgress, recentPlanIds, slotOptions, validatePlan, type ChosenNext, type PlanSessionRef } from '@life-portal/shared-domain';
 import plansFile from './catalogue/plans.json';
 import type { PlansFile } from './plan.seeder';
 import { Exercise, TrainingPlan, WorkoutExercise, WorkoutSession, WorkoutSet } from './training.schemas';
@@ -112,6 +112,7 @@ export class PlansService {
       const progress = planProgress(
         row.workouts.map((workout) => workout.id),
         sessions.filter((session) => session.planId === id),
+        chosenNext(row),
       );
       const days = Object.values(progress.lastDoneDay).sort();
       const next = row.workouts.find((workout) => workout.id === progress.nextWorkoutId);
@@ -134,11 +135,25 @@ export class PlansService {
     const every = await this.allRefs(userId);
     const since = addDays(today, -27);
     const sessions = every.filter((each) => each.day >= since);
-    // Plans deleted or archived since drop out; look at a few more so three can still show.
-    const ids = recentPlanIds(sessions, today, 28, 10).filter(isValidObjectId);
-    if (!ids.length) return [];
+    const trained = recentPlanIds(sessions, today, 28, 10).filter(isValidObjectId);
     const listed = alreadyAsked<PlanRow[]>(visiblePlansKey(userId));
-    const rows = await (listed ?? this.plans.find(this.visible(userId, { _id: { $in: ids }, archived: false })).lean<PlanRow[]>());
+    // LP-521: choosing a plan's next workout is using the plan, so one not trained yet can lead.
+    const rows = await (listed ??
+      this.plans
+        .find({
+          archived: false,
+          $or: [
+            { userId, 'nextUp.day': { $gte: since } },
+            ...(trained.length ? [{ _id: { $in: trained }, userId }, { _id: { $in: trained }, userId: { $exists: false } }] : []),
+          ],
+        } as QueryFilter<TrainingPlan>)
+        .lean<PlanRow[]>());
+    const chosen = rows.flatMap((row) =>
+      row.nextUp && row.nextUp.day >= since ? [{ planId: String(row._id), planWorkoutId: row.nextUp.workoutId, day: row.nextUp.day, startedAt: new Date(row.nextUp.at).getTime() }] : [],
+    );
+    // Plans deleted or archived since drop out; look at a few more so three can still show.
+    const ids = recentPlanIds([...sessions, ...chosen], today, 28, 10);
+    if (!ids.length) return [];
     const byId = new Map(rows.map((row) => [String(row._id), row]));
     const ordered = ids.flatMap((id) => byId.get(id) ?? []).slice(0, 3);
     return this.withProgress(userId, ordered, every);
@@ -195,6 +210,7 @@ export class PlansService {
     const progress = planProgress(
       row.workouts.map((workout) => workout.id),
       await this.sessionRefs(userId, { planIds: [String(row._id)] }),
+      chosenNext(row),
     );
     return {
       id: String(row._id),
@@ -307,6 +323,13 @@ export class PlansService {
       { runValidators: true },
     );
     return this.detail(userId, id);
+  }
+
+  /** LP-521: makes a workout of an own plan the next one, until the plan is trained again. */
+  async chooseNext(userId: string, id: string, workoutId: string, now = new Date()): Promise<void> {
+    const row = await this.own(userId, id);
+    if (!row.workouts.some((workout) => workout.id === workoutId)) throw new NotFoundException(`Workout ${workoutId} not found in this plan`);
+    await this.plans.updateOne({ _id: row._id, userId }, { $set: { nextUp: { workoutId, day: now.toISOString().slice(0, 10), at: now } } });
   }
 
   /**
@@ -634,6 +657,10 @@ export function toTarget(target: PlanTarget): PlanTarget {
     if (value !== undefined && value !== null) out[field] = value;
   }
   return out;
+}
+
+function chosenNext(row: PlanRow): ChosenNext | undefined {
+  return row.nextUp ? { workoutId: row.nextUp.workoutId, at: new Date(row.nextUp.at).getTime() } : undefined;
 }
 
 function toListItem(row: PlanRow): PlanListItem {

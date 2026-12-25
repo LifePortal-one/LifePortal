@@ -5177,3 +5177,17 @@ A release cancelled this way uploaded nothing: start it again. Put the check bac
   logging the food again, which would re-price it.
 - **Tried before release** on GPT-6 Luna (the assistant's price class): 42 of 42 replies told an order from a
   question.
+
+## 2026-12-25: Progress photos can be shown to the coach, allowed once (LP-521)
+
+- **Changes spec 055's "agree each time"** for the coach only (the two-photo comparison still asks each
+  time). Owner: progress photos should be shareable with the AI. In a conversation, asking before every look
+  would be one more button each time, so the permission is kept, per company, and can be taken back.
+- **What stays**: paid Plus only, no free try; only when the person asks, never in the look-back; words, never
+  figures or ratings; no copy of the photo in the chat, so deleting a photo deletes the only one.
+- **Another company needs its own Allow**: changing the photo model's provider asks again.
+
+## 2026-12-25: A chosen next workout is an event, not a pointer (LP-521)
+
+- The coach had reordered a plan's workouts to put one first. A stored "next workout" would go stale with
+  the next workout done; storing the choice and when it was made keeps what is next derived (principle III).

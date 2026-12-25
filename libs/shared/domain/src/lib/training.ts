@@ -837,6 +837,12 @@ export function nextWorkoutDue(workoutDays: readonly string[], today: string, tr
   return from;
 }
 
+const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+/** LP-480: a plan's training days in words, "Mon, Wed, Fri" (ISO weekdays, 1 Monday … 7 Sunday). */
+export function trainingDaysText(days: readonly number[]): string {
+  return days.length === 7 ? 'Every day' : days.map((day) => WEEKDAY_SHORT[day - 1]).join(', ');
+}
+
 /** 1 Monday … 7 Sunday. */
 function isoWeekday(day: string): number {
   return ((weekdayOf(day) + 6) % 7) + 1;

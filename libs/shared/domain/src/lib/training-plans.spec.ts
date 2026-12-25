@@ -243,6 +243,16 @@ describe('planProgress', () => {
     expect(planProgress(ids, [session('a', '2026-11-01'), session('a', '2026-11-08')]).lastDoneDay).toEqual({ a: '2026-11-08' });
   });
 
+  it('keeps a chosen next workout until the plan is trained again (LP-521)', () => {
+    const done = [session('a', '2026-11-01', 100)];
+    expect(planProgress(ids, done, { workoutId: 'a', at: 200 }).nextWorkoutId).toBe('a');
+    expect(planProgress(ids, [], { workoutId: 'c', at: 200 }).nextWorkoutId).toBe('c');
+    // Trained since: the order carries on from what was done, whichever workout it was.
+    expect(planProgress(ids, [...done, session('c', '2026-11-02', 300)], { workoutId: 'c', at: 200 }).nextWorkoutId).toBe('a');
+    // Taken out of the plan: it no longer counts.
+    expect(planProgress(ids, done, { workoutId: 'gone', at: 200 }).nextWorkoutId).toBe('b');
+  });
+
   it('passes over sessions for workouts no longer in the plan', () => {
     expect(planProgress(ids, [session('gone', '2026-11-09')])).toEqual({ lastDoneDay: {}, nextWorkoutId: 'a' });
     expect(planProgress(ids, [session('a', '2026-11-01'), session('gone', '2026-11-09')]).nextWorkoutId).toBe('b');

@@ -1,7 +1,7 @@
 import type { Id, IsoDate } from './common';
 import type { MealGuessProvider } from './meal-guess';
 import type { MealSlot, PlanRuleInput } from './nutrition';
-import type { PlanTarget } from './training';
+import type { PlanTarget, TrainingDays } from './training';
 
 /**
  * LP-54 (spec 054): the AI chat. One conversation per person, on their own diary, with facts it
@@ -98,6 +98,10 @@ export interface AiTrainingPlanCard {
       name: string;
       exercises: { exerciseId: Id; name: string; restSeconds?: number; note?: string; targets: PlanTarget[] }[];
     }[];
+    /** LP-521: the weekdays it is trained on (ISO); empty clears them, absent leaves them as they are. */
+    trainingDays?: TrainingDays;
+    /** LP-521: the workout (its place in `workouts`) to be next up once saved. */
+    next?: number;
   };
   /** LP-197: changes to one of their own plans instead of a new one; what changed, in words. */
   replaces?: { id: Id; name: string };
@@ -268,6 +272,17 @@ export interface AiProfileCard {
   status: 'proposed' | 'logged' | 'dismissed';
 }
 
+/**
+ * LP-521: the coach asks to look at the person's progress photos. Allow is remembered for the named
+ * company until turned off in the chat; nothing is sent before it.
+ */
+export interface AiProgressAccessCard {
+  id: string;
+  kind: 'progressAccess';
+  provider: MealGuessProvider;
+  status: 'proposed' | 'logged' | 'dismissed';
+}
+
 export type AiCard =
   | AiLogCard
   | AiFoodCard
@@ -280,9 +295,10 @@ export type AiCard =
   | AiExerciseCard
   | AiFoodEditCard
   | AiEntryEditCard
-  | AiProfileCard;
+  | AiProfileCard
+  | AiProgressAccessCard;
 /** The cards kept as one `payload` in a message row (every field but id, kind and status). */
-export const AI_PAYLOAD_CARD_KINDS = ['programme', 'recipe', 'weighIn', 'targets', 'exercise', 'foodEdit', 'entryEdit', 'profile'] as const;
+export const AI_PAYLOAD_CARD_KINDS = ['programme', 'recipe', 'weighIn', 'targets', 'exercise', 'foodEdit', 'entryEdit', 'profile', 'progressAccess'] as const;
 
 /** LP-499: how many photos one message to the coach takes; each is one of the person's photos. */
 export const MAX_COACH_PHOTOS = 5;
@@ -344,6 +360,8 @@ export interface AiChatView {
   memories: AiMemory[];
   /** LP-123: the Monday look-back: on Plus (and its free week), and whether it is on. */
   weeklyReview: { available: boolean; on: boolean };
+  /** LP-521: the coach may look at the person's progress photos when asked about them. */
+  progressPhotos?: true;
   /**
    * Who answers next (`picked`). Since LP-516 that is the assistant coach on Plus, which passes what
    * matters to the head coach; `@head` asks the head coach for one message. `choosable` is false on

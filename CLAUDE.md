@@ -459,7 +459,8 @@ that a figure you expect to be non-zero actually is.
   writes to the diary only what the person clearly asked for (`decided`, LP-519): a log, a weigh-in or a
   change to a logged meal, through the card's own claim and always with Undo; anything else, and
   anything they are still considering, waits for a tap. Its
-  tools must keep answering errors as text, never throwing. See `docs/modules/ai.md`.
+  tools must keep answering errors as text, never throwing. It looks at progress photos only when asked and
+  only with the permission kept per company (LP-521). See `docs/modules/ai.md`.
 - **Plus is turned on only by the payment provider's signed webhook** (Paddle now, Stripe off;
   `docs/modules/billing.md`), which re-reads the subscription from the provider; never from the
   browser's return from checkout. The account id goes to the provider from the server only.

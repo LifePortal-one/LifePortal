@@ -28,7 +28,7 @@ import {
   type PortalState,
 } from '@life-portal/shared-types';
 import { FoodThumb } from './food-thumb';
-import { coachMention, mgToG } from '@life-portal/shared-domain';
+import { coachMention, mgToG, trainingDaysText } from '@life-portal/shared-domain';
 import { api, ApiError, NetworkError } from '../lib/api';
 import { revalidate, useApi } from '../lib/hooks';
 import { actingPageId } from '../lib/identity';
@@ -269,7 +269,7 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
     const saved = next.cards?.find((each) => each.id === card.id);
     return saved?.kind === 'trainingPlan' ? saved.planId : saved?.kind === 'mealPlan' ? saved.mealPlanId : undefined;
   };
-  /** LP-120: the plan's first workout, started like Training → Plans → Start does. */
+  /** LP-120: the plan's next workout (the first of a new one), started like Training → Plans → Start does. */
   const start = () => {
     setPending(true);
     setError(null);
@@ -282,7 +282,7 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
         const planId = await save();
         if (!planId) throw new Error('That plan could not be saved.');
         const plan = await api.get<PlanDetail>(planKey(planId));
-        const first = plan.workouts[0];
+        const first = plan.workouts.find((each) => each.isNext) ?? plan.workouts[0];
         if (!first) throw new Error('That plan has no workouts.');
         await trainingWrites.start(workoutDay(), { planId, planWorkoutId: first.id });
         setDone('started');
@@ -320,7 +320,7 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
       .post<AiChatMessage>(`/ai/chat/messages/${message.id}/cards/${card.id}/${what}`)
       .then((next) => {
         onChange(next);
-        if (what === 'log') void revalidate(training ? '/training/plans' : '/nutrition/meal-plans');
+        if (what === 'log') void revalidate(training ? '/training' : '/nutrition/meal-plans');
       })
       .catch((caught: unknown) => setError(errorText(caught, 'That plan could not be saved.')))
       .finally(() => setPending(false));
@@ -334,6 +334,15 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
       {card.changes && <p className="mt-1 rounded-lg bg-accent-solid/10 px-2 py-1 text-xs text-ink">{card.changes}</p>}
       <p className="mt-1 font-semibold">{card.plan.name}</p>
       {card.plan.description && <p className="mt-0.5 text-xs text-ink-muted">{card.plan.description}</p>}
+      {/* LP-521: its weekdays and the workout that comes next, when the coach sets them. */}
+      {card.kind === 'trainingPlan' && (card.plan.trainingDays || card.plan.next !== undefined) && (
+        <p className="mt-1 text-xs text-ink-muted">
+          {[
+            ...(card.plan.trainingDays ? [card.plan.trainingDays.length ? `Trains ${trainingDaysText(card.plan.trainingDays)}` : 'No fixed days'] : []),
+            ...(card.plan.next !== undefined && card.plan.workouts[card.plan.next] ? [`Next: ${card.plan.workouts[card.plan.next].name}`] : []),
+          ].join(' · ')}
+        </p>
+      )}
       {/* LP-199: a meal plan's rules, as the plan editor words them. */}
       {card.kind === 'mealPlan' && card.plan.rules?.length ? (
         <div className="mt-2 border-t border-border pt-1.5">
@@ -386,13 +395,13 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
           {card.status === 'logged' && (
             <p className="mt-2 flex items-center gap-1 text-xs font-medium text-ink-muted">
               <Check size={14} className="text-success" aria-hidden />
-              {done === 'started' ? 'Saved, and its first workout started' : done === 'following' ? 'Saved, and followed from today' : card.replaces ? 'Your plan is changed' : 'Saved to your plans'}
+              {done === 'started' ? 'Saved, and its next workout started' : done === 'following' ? 'Saved, and followed from today' : card.replaces ? 'Your plan is changed' : 'Saved to your plans'}
             </p>
           )}
           <div className="mt-3 flex flex-wrap gap-2">
             {training ? (
               <button type="button" className="btn-primary" disabled={pending} onClick={start}>
-                {pending ? 'Starting…' : card.status === 'logged' ? 'Start first workout' : 'Save and start'}
+                {pending ? 'Starting…' : card.status === 'logged' ? 'Start next workout' : 'Save and start'}
               </button>
             ) : (
               <button type="button" className="btn-primary" disabled={pending || done === 'following'} onClick={follow}>
@@ -632,7 +641,7 @@ function CoachMenu({ coach, anchor, onClose, onTag, onBuy }: { coach: AiChatView
   );
 }
 
-function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next: AiChatMessage) => void }) {
+function Bubble({ message, onChange, onAllowed }: { message: AiChatMessage; onChange: (next: AiChatMessage) => void; onAllowed: () => void }) {
   const mine = message.role === 'user';
   const [viewing, setViewing] = useState<{ index: number; from: DOMRect } | null>(null);
   const photos = message.photos ?? (message.photo ? [message.photo] : []);
@@ -711,7 +720,7 @@ function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next
         ) : card.kind === 'trainingPlan' || card.kind === 'mealPlan' ? (
           <PlanCard key={card.id} message={message} card={card} onChange={onChange} />
         ) : card.kind !== 'log' && card.kind !== undefined ? (
-          <CoachMoreCard key={card.id} message={message} card={card} onChange={onChange} />
+          <CoachMoreCard key={card.id} message={message} card={card} onChange={onChange} onAllowed={onAllowed} />
         ) : (
           <LogCard key={card.id} message={message} card={card} onChange={onChange} />
         ),
@@ -734,7 +743,8 @@ function ApplyAll({ message, onChange }: { message: AiChatMessage; onChange: (ne
   // cards are left (the last open card failing is the most common case) and the button is gone.
   const [error, setError] = useState<{ cardId: string; text: string } | null>(null);
   const cards = message.cards ?? [];
-  const open = cards.filter((card) => card.status === 'proposed');
+  // LP-521: letting the coach see progress photos is agreed to on its own card, never in a batch.
+  const open = cards.filter((card) => card.status === 'proposed' && card.kind !== 'progressAccess');
   const note = error && open.some((card) => card.id === error.cardId) ? error.text : null;
   if (open.length < 2 && !note) return null;
   const applyAll = () => {
@@ -952,7 +962,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
           </div>
         )}
         {messages.map((message) => (
-          <Bubble key={message.id} message={message} onChange={replace} />
+          <Bubble key={message.id} message={message} onChange={replace} onAllowed={() => send('You can look at my progress photos now.', [])} />
         ))}
         {pending && (
           <>
@@ -1072,6 +1082,18 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
               }}
             >
               Look back at my week now
+            </button>
+          </div>
+        )}
+        {/* LP-521: allowed once on the coach's card; taken back here. */}
+        {data.progressPhotos && (
+          <div className="mb-4 flex items-center justify-between gap-3 rounded-xl border border-border p-3">
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">Progress photos</span>
+              <span className="block text-xs text-ink-muted">The coach may look at them when you ask about them.</span>
+            </span>
+            <button type="button" className="btn-ghost shrink-0" onClick={() => void api.delete('/ai/chat/progress-photos').then(() => view.mutate())}>
+              Stop
             </button>
           </div>
         )}

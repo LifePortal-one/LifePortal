@@ -261,6 +261,16 @@ and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
   `dismissed` + `undone`. A decided log dismisses an older waiting card for the same food and meal.
   When a message plainly orders a log (`asksToLog()`) and the answer called no `propose_` tool, the
   model is asked once more.
+- **Training days and next workout (LP-521)**: `propose_workout_plan` takes `trainingDays` (ISO weekdays;
+  left out keeps the plan's, empty clears) and `nextWorkout` (a name or id, kept on the card as
+  `plan.next`, its place in `workouts`). With `replacePlanId`, `workouts` may be left out: they are shown and
+  saved as they are. Save writes the days with the plan and calls `PlansService.chooseNext()`.
+- **Progress photos (LP-521)**: `get_progress_photos` lists days and angles; `look_at_progress_photos` sends
+  up to four photos to the tier's photo model with one question and returns words (measures are stripped).
+  It needs the person's permission for that provider (`ai_chat_settings.progressPhotos.<provider>`), given
+  on a `progressAccess` card (its Log is Allow; the web then sends "You can look at my progress photos
+  now.") and taken back with `DELETE /ai/chat/progress-photos`. Grant feature `progress`: paid Plus only,
+  one photo per look. Never in the weekly look-back. Nothing is copied into the chat but the reply.
 - **Food photos on cards (LP-519)**: `pictured()` adds `look` (signed photo link, brand, macros) to every
   food on a card each time it is shown; nothing of it is stored.
 - **Amounts (LP-518)**: with no amount given, the coach proposes a common portion and says what it

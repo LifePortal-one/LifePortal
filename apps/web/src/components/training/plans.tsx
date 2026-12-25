@@ -7,7 +7,7 @@ import { mutate } from '../../lib/mutate';
 import { ChevronLeft, ChevronRight, Copy, Pencil, Play, Plus, Repeat, Trash2 } from 'lucide-react';
 import type { PlanDetail as PlanDetailData, PlanList, PlanListItem, PlanTarget, WeightUnit } from '@life-portal/shared-types';
 import clsx from 'clsx';
-import { nextOption, supersetRuns } from '@life-portal/shared-domain';
+import { nextOption, supersetRuns, trainingDaysText } from '@life-portal/shared-domain';
 import { EmptyState, ErrorNote, Spinner } from '../ui';
 import { GROUP_STYLES, planGroup, usePlanStyle } from '../../lib/training-colors';
 import { api, ApiError } from '../../lib/api';
@@ -205,7 +205,7 @@ function PlanCards({ plans, shared = false, onOpen }: { plans: PlanListItem[]; s
                   <span className="block truncate font-semibold">{plan.name}</span>
                   <span className="block truncate text-xs text-white/80">
                     {plan.workoutCount} {plan.workoutCount === 1 ? 'workout' : 'workouts'} · {plan.exerciseCount} {plan.exerciseCount === 1 ? 'exercise' : 'exercises'}
-                    {plan.trainingDays?.length ? ` · ${trainingDaysLabel(plan.trainingDays)}` : ''}
+                    {plan.trainingDays?.length ? ` · ${trainingDaysText(plan.trainingDays)}` : ''}
                   </span>
                 </span>
                 <ChevronRight className="h-5 w-5 shrink-0 text-white/80" />
@@ -334,7 +334,7 @@ function PlanView({
                   <h2 className="text-lg font-bold leading-tight">{data.name}</h2>
                   <p className="mt-0.5 text-xs text-white/80">
                     {data.workouts.length} {data.workouts.length === 1 ? 'workout' : 'workouts'}
-                    {data.trainingDays?.length ? ` · ${trainingDaysLabel(data.trainingDays)}` : ''}
+                    {data.trainingDays?.length ? ` · ${trainingDaysText(data.trainingDays)}` : ''}
                     {data.copiedFrom ? ` · based on ${data.copiedFrom.name}` : ''}
                     {data.sharedBy ? ` · ${data.sharedBy.label}` : ''}
                   </p>
@@ -543,10 +543,4 @@ export function summariseTargets(parts: string[]): string {
     else groups.push({ text, count: 1 });
   }
   return groups.map((group) => (group.count > 1 ? `${group.count} × ${group.text}` : group.text)).join(', ');
-}
-
-/** LP-480: a plan's training days, "Mon, Wed, Fri" (ISO weekdays, 1 Monday … 7 Sunday). */
-const WEEKDAY_SHORT = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-function trainingDaysLabel(days: readonly number[]): string {
-  return days.length === 7 ? 'Every day' : days.map((day) => WEEKDAY_SHORT[day - 1]).join(', ');
 }

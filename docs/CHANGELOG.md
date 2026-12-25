@@ -2,6 +2,16 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-25: The coach sets your training days and can look at your progress photos
+
+- The coach can set the weekdays a plan is trained on and which workout comes next, on its plan card. The
+  workout you choose is what Home and Training offer until you train the plan again; then the order carries
+  on. "Start next workout" on the card starts that one, not always the first (LP-521).
+- Fixed: saving a coach's change to a plan cleared the training days you had set (LP-521).
+- Ask the coach about your progress photos and it can look at them (paid Plus). The first time, a card asks
+  you to allow it, naming the company that will see them; turn it off under "What the AI remembers"
+  (LP-521).
+
 ## 2026-12-25: The coach does what you ask
 
 - Tell the coach to log something, record your weight, or correct, move or delete a logged meal, and it is

@@ -11,6 +11,7 @@ import type {
   AiFoodFields,
   AiProfileCard,
   AiProgrammeCard,
+  AiProgressAccessCard,
   AiRecipeCard,
   AiTargetsCard,
   AiWeighInCard,
@@ -21,12 +22,13 @@ import { describePlanRule, mgToG } from '@life-portal/shared-domain';
 import { api, NetworkError } from '../lib/api';
 import { revalidate } from '../lib/hooks';
 import { todayLocal } from '../lib/local-day';
+import { PROVIDER_NAME } from '../lib/meal-guess';
 
 /**
  * LP-122, LP-200: the coach's other cards: a programme, a recipe, a weigh-in, new targets and an
  * exercise of their own. Each saves only on the person's tap, like every card.
  */
-export type MoreCard = AiProgrammeCard | AiRecipeCard | AiWeighInCard | AiTargetsCard | AiExerciseCard | AiFoodEditCard | AiEntryEditCard | AiProfileCard;
+export type MoreCard = AiProgrammeCard | AiRecipeCard | AiWeighInCard | AiTargetsCard | AiExerciseCard | AiFoodEditCard | AiEntryEditCard | AiProfileCard | AiProgressAccessCard;
 
 const SLOT_LABEL: Record<string, string> = { breakfast: 'Breakfast', lunch: 'Lunch', dinner: 'Dinner', snack: 'Snack', uncategorized: 'Other' };
 const kg = (grams: number) => `${(Math.round(grams / 100) / 10).toLocaleString('en-GB')} kg`;
@@ -70,6 +72,7 @@ const LABEL: Record<MoreCard['kind'], string> = {
   foodEdit: 'Your food',
   entryEdit: 'Logged meal',
   profile: 'Your profile',
+  progressAccess: 'Your progress photos',
 };
 const SAVE: Record<MoreCard['kind'], [string, string]> = {
   programme: ['Save only', 'Saved to your programmes'],
@@ -80,6 +83,7 @@ const SAVE: Record<MoreCard['kind'], [string, string]> = {
   foodEdit: ['Save changes', 'Food changed'],
   entryEdit: ['Save', 'Meal corrected'],
   profile: ['Save profile', 'Profile changed'],
+  progressAccess: ['Allow', 'Allowed'],
 };
 /** The wording when the card deletes instead. */
 const REMOVE: [string, string] = ['Delete', 'Deleted'];
@@ -93,9 +97,10 @@ const TOUCHES: Record<MoreCard['kind'], string[]> = {
   foodEdit: ['/nutrition/foods', '/nutrition'],
   entryEdit: ['/nutrition'],
   profile: ['/nutrition/profile', '/nutrition'],
+  progressAccess: ['/ai/chat'],
 };
 
-export function CoachMoreCard({ message, card, onChange }: { message: AiChatMessage; card: MoreCard; onChange: (next: AiChatMessage) => void }) {
+export function CoachMoreCard({ message, card, onChange, onAllowed }: { message: AiChatMessage; card: MoreCard; onChange: (next: AiChatMessage) => void; onAllowed: () => void }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
@@ -109,6 +114,8 @@ export function CoachMoreCard({ message, card, onChange }: { message: AiChatMess
     setPending(true);
     setError(null);
     post(what)
+      // LP-521: allowed, so the coach carries on with what it was asked.
+      .then(() => (card.kind === 'progressAccess' && what === 'log' ? onAllowed() : undefined))
       .catch((caught: unknown) => setError(errorText(caught, 'That could not be saved.')))
       .finally(() => setPending(false));
   };
@@ -180,7 +187,7 @@ export function CoachMoreCard({ message, card, onChange }: { message: AiChatMess
           )}
         </div>
       ) : (
-        <p className="mt-2 text-xs font-medium text-ink-muted">{undone ? 'Undone' : removes ? 'Not deleted' : 'Not saved'}</p>
+        <p className="mt-2 text-xs font-medium text-ink-muted">{undone ? 'Undone' : removes ? 'Not deleted' : card.kind === 'progressAccess' ? 'Not allowed' : 'Not saved'}</p>
       )}
     </div>
   );
@@ -242,6 +249,15 @@ function Body({ card }: { card: MoreCard }) {
               <p className="text-xs text-ink-muted">Your plan “{card.mealPlanRef.name}”</p>
             </Section>
           ) : null}
+        </>
+      );
+    case 'progressAccess':
+      return (
+        <>
+          <p className="mt-1">
+            Let the coach look at your progress photos when you ask about them? The ones it needs (up to four at a time) go to <strong>{PROVIDER_NAME[card.provider]}</strong>, without your name, account or anything else. They do not keep them for us and do not train on them.
+          </p>
+          <p className="mt-1 text-xs text-ink-faint">Each look counts as one of your photos. Turn it off any time under “What the AI remembers”.</p>
         </>
       );
     case 'recipe': {

@@ -291,3 +291,46 @@ test('the coach did what it was asked: the card shows it done, with the food’s
   await expect(page.getByText('Undone')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
 });
+
+test('the coach sets a plan’s days and next workout, and asks before it looks at progress photos (LP-521)', async ({ page }) => {
+  const ana = await account('Ana');
+  const exercises = [{ exerciseId: '6b00000000000000000000e1', name: 'Lat pulldown', targets: [{ type: 'working' as const, reps: 8, repsMax: 12 }] }];
+  const answer: AiChatMessage = {
+    id: '6b00000000000000000000c2',
+    role: 'assistant',
+    text: 'The plan is ready to save. Tap **Allow** and I will look at your photos.',
+    coach: 'head',
+    cards: [
+      { id: 'card-10', kind: 'trainingPlan', status: 'proposed', replaces: { id: '6b00000000000000000000f1', name: 'Upper Focus' }, changes: 'Days and next workout', plan: { name: 'CURRENT: Upper Focus', trainingDays: [2, 4, 6, 7], next: 1, workouts: [{ name: 'Push', exercises }, { name: 'Pull (2)', exercises }] } },
+      { id: 'card-11', kind: 'progressAccess', provider: 'anthropic', status: 'proposed' },
+    ],
+    createdAt: new Date().toISOString(),
+  };
+  const sent: string[] = [];
+  let allowed = false;
+  await page.route('**/api/ai/chat?*', (route) => route.fulfill({ json: { enabled: true, provider: 'anthropic', consented: true, messages: [answer], hasMore: false, memories: [], ...(allowed ? { progressPhotos: true } : {}), weeklyReview: { available: false, on: false }, coach: { picked: 'assistant', choosable: true } } }));
+  await page.route('**/api/ai/chat/messages/*/cards/card-11/log', (route) => {
+    allowed = true;
+    answer.cards![1] = { id: 'card-11', kind: 'progressAccess', provider: 'anthropic', status: 'logged' };
+    return route.fulfill({ json: answer });
+  });
+  await page.route('**/api/ai/chat/messages?*', (route) => {
+    const text = (route.request().postDataJSON() as { text: string }).text;
+    sent.push(text);
+    const at = new Date().toISOString();
+    return route.fulfill({ json: { messages: [{ id: '6b00000000000000000000c3', role: 'user', text, createdAt: at }, { id: '6b00000000000000000000c4', role: 'assistant', text: 'Your chest looks fuller.', createdAt: at }] } });
+  });
+  await signIn(page, ana);
+  await page.goto('/messages/ai');
+  await expect(page.getByText('Trains Tue, Thu, Sat, Sun · Next: Pull (2)')).toBeVisible();
+  // The permission is its own tap, never part of a batch.
+  await expect(page.getByRole('button', { name: /Apply all/ })).toHaveCount(0);
+  await snap(page, '09-ai-progress-access');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '09-ai-progress-access-dark');
+  await page.getByRole('button', { name: 'Allow', exact: true }).click();
+  // Allowed: the coach carries on by itself.
+  await expect(page.getByText('Your chest looks fuller.')).toBeVisible();
+  expect(sent).toEqual(['You can look at my progress photos now.']);
+  await expect(page.getByText('Allowed', { exact: true })).toBeVisible();
+});

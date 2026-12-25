@@ -17,6 +17,7 @@ import {
   type AiTrainingPlanCard,
   type ExerciseListItem,
   type MealSlot,
+  type PlanDetail,
   type PlanTarget,
   type WorkoutSet,
 } from '@life-portal/shared-types';
@@ -31,7 +32,7 @@ import { TrainingRankService } from '../training/rank.service';
 import { TrainingProfileService } from '../training/profile.service';
 import { ProgressService } from '../training/progress.service';
 import { TrainingLevelService } from '../training/level.service';
-import { describePlanRule, planRuleProblem } from '@life-portal/shared-domain';
+import { describePlanRule, planRuleProblem, trainingDaysText } from '@life-portal/shared-domain';
 import type { ChatTool } from './chat-providers';
 
 /**
@@ -153,7 +154,7 @@ export const TRAINING_TOOLS: ChatTool[] = [
     name: 'propose_workout_plan',
     strict: false,
     description:
-      'Show the person a card with a training plan to save: workouts (days) of exercises from search_exercises, each with its sets. Nothing is saved until they tap Save. Fit it to what they told you (days a week, equipment, goal, level) and to their history. To CHANGE one of their plans instead, read it with get_plan, give its id in replacePlanId and send the whole plan as it should be after the change (keep each workout\'s id), with what changed in a few words in changes.',
+      'Show the person a card with a training plan to save: workouts (days) of exercises from search_exercises, each with its sets. Nothing is saved until they tap Save. Fit it to what they told you (days a week, equipment, goal, level) and to their history. To CHANGE one of their plans instead, read it with get_plan, give its id in replacePlanId and send the whole plan as it should be after the change (keep each workout\'s id), with what changed in a few words in changes; when only the name, description, training days or next workout change, leave workouts out and they stay as they are. It can also set the weekdays the plan is trained on (trainingDays) and which workout comes next (nextWorkout).',
     parameters: {
       type: 'object',
       properties: {
@@ -161,6 +162,8 @@ export const TRAINING_TOOLS: ChatTool[] = [
         changes: { type: 'string', description: 'When changing a plan: what changed, short, e.g. "Push: dips → cable fly". Else empty.' },
         name: { type: 'string' },
         description: { type: 'string', description: 'One or two sentences on who it is for and how to progress, or empty.' },
+        trainingDays: { type: 'array', items: { type: 'integer' }, description: 'The weekdays it is trained on, 1 Monday to 7 Sunday, e.g. [2, 4, 6, 7]. An empty list clears them; leave out to keep them as they are (or for a new plan without fixed days).' },
+        nextWorkout: { type: 'string', description: 'The name (or id) of the workout they should do next, when they say which. Leave out otherwise: workouts follow in order. Never reorder the workouts for this.' },
         workouts: {
           type: 'array',
           items: {
@@ -192,7 +195,7 @@ export const TRAINING_TOOLS: ChatTool[] = [
           },
         },
       },
-      required: ['name', 'description', 'workouts'],
+      required: ['name', 'description'],
       additionalProperties: false,
     },
   },
@@ -376,7 +379,7 @@ export class CoachTrainingTools {
       `Unit they use: ${profile.weightUnit}. Default rest ${profile.defaultRestSeconds} s.${level ? ` Level ${level.level}.` : ''}`,
       `This week: ${summary.workoutsThisWeek} workout(s), ${minutes(summary.secondsThisWeek)}.${summary.latestRecord ? ` Latest record: ${summary.latestRecord.exerciseName} (${summary.latestRecord.kind}) on ${summary.latestRecord.day}.` : ''}`,
       list.own.length
-        ? `Their plans: ${list.own.map((plan) => `plan:${plan.id} ${plan.name} (${plan.workoutCount} workouts${plan.lastDoneDay ? `, last done ${plan.lastDoneDay}` : ''}${plan.nextWorkout ? `, next: ${plan.nextWorkout.name}` : ''})`).join('; ')}.`
+        ? `Their plans: ${list.own.map((plan) => `plan:${plan.id} ${plan.name} (${plan.workoutCount} workouts${plan.lastDoneDay ? `, last done ${plan.lastDoneDay}` : ''}${plan.trainingDays?.length ? `, trained on ${trainingDaysText(plan.trainingDays)}` : ''}${plan.nextWorkout ? `, next: ${plan.nextWorkout.name}` : ''})`).join('; ')}.`
         : 'No plans of their own yet.',
       recent.length ? `Workouts in the last ${days} day(s), newest first (id | day | plan | minutes | exercises):` : `No finished workouts in the last ${days} day(s).`,
       ...recent.map((session) => `${session.id} | ${session.day} | ${session.plan ? `${session.plan.planName}: ${session.plan.workoutName}` : 'free workout'} | ${Math.round(session.durationSeconds / 60)} | ${session.exerciseNames.join(', ')} (${session.setCount} sets)`),
@@ -407,6 +410,7 @@ export class CoachTrainingTools {
     };
     return [
       `plan:${plan.id} "${plan.name}"${plan.isOwn ? '' : ' (a ready-made plan: it cannot be changed, only copied as a new plan)'}${plan.description ? `: ${plan.description.slice(0, 200)}` : ''}`,
+      plan.trainingDays?.length ? `Training days: ${trainingDaysText(plan.trainingDays)} (${plan.trainingDays.join(', ')}).` : 'No fixed training days.',
       ...plan.workouts.map((workout) =>
         [
           `Workout ${workout.id} "${workout.name}"${workout.isNext ? ' (next up)' : ''}:`,
@@ -485,17 +489,19 @@ export class CoachTrainingTools {
   }
 
   private async proposeWorkoutPlan(userId: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {
-    const name = typeof args['name'] === 'string' ? args['name'].replace(/\s+/g, ' ').trim().slice(0, PLAN_LIMITS.name) : '';
-    if (name.length < 2) return 'No card was made: give the plan a name.';
+    let name = typeof args['name'] === 'string' ? args['name'].replace(/\s+/g, ' ').trim().slice(0, PLAN_LIMITS.name) : '';
     const description = typeof args['description'] === 'string' ? args['description'].trim().slice(0, 300) : '';
     // LP-197: changes to one of their own plans.
     const replaceId = typeof args['replacePlanId'] === 'string' ? args['replacePlanId'].replace(/^plan:/, '').trim() : '';
     let replaces: { id: string; name: string; workoutIds: Set<string> } | undefined;
+    let current: PlanDetail | null = null;
     if (replaceId) {
-      const current = /^[0-9a-f]{24}$/.test(replaceId) ? await this.plans.detail(userId, replaceId).catch(() => null) : null;
+      current = /^[0-9a-f]{24}$/.test(replaceId) ? await this.plans.detail(userId, replaceId).catch(() => null) : null;
       if (!current || !current.isOwn) return 'No card was made: that is not one of their own plans (a ready-made plan cannot be changed; propose a new one).';
       replaces = { id: current.id, name: current.name, workoutIds: new Set(current.workouts.map((workout) => workout.id)) };
+      name ||= current.name;
     }
+    if (name.length < 2) return 'No card was made: give the plan a name.';
     const changes = typeof args['changes'] === 'string' ? args['changes'].trim().slice(0, 300) : '';
     const workoutsIn = Array.isArray(args['workouts']) ? args['workouts'].slice(0, Math.min(replaces ? PLAN_LIMITS.workouts : 7, PLAN_LIMITS.workouts)) : [];
     const refs = workoutsIn.flatMap((workout) => (Array.isArray(workout?.exercises) ? workout.exercises : []).map((exercise: { ref?: unknown }) => String(exercise?.ref ?? '')));
@@ -530,17 +536,40 @@ export class CoachTrainingTools {
       const keepId = typeof workout?.id === 'string' && replaces?.workoutIds.has(workout.id) ? workout.id : undefined;
       if (exercises.length) workouts.push({ ...(keepId ? { id: keepId } : {}), name: workoutName || `Workout ${workouts.length + 1}`, exercises });
     }
+    // LP-521: only the name, days or next workout change: the workouts are shown and kept as they are.
+    if (current && !workoutsIn.length) {
+      for (const workout of current.workouts) {
+        workouts.push({
+          id: workout.id,
+          name: workout.name,
+          exercises: workout.exercises.map((exercise) => ({
+            exerciseId: exercise.exerciseId,
+            name: exercise.exercise.name,
+            ...(exercise.restSeconds != null ? { restSeconds: exercise.restSeconds } : {}),
+            ...(exercise.note ? { note: exercise.note } : {}),
+            targets: exercise.targets,
+          })),
+        });
+      }
+    }
     if (!workouts.length) return `No card was made. ${problems.join('; ') || 'Give at least one workout with exercises.'}`;
+    // LP-521: the weekdays, and the workout that comes next.
+    const trainingDays = Array.isArray(args['trainingDays'])
+      ? [...new Set(args['trainingDays'].map(Number))].filter((day) => Number.isInteger(day) && day >= 1 && day <= 7).sort((a, b) => a - b)
+      : undefined;
+    const wanted = typeof args['nextWorkout'] === 'string' ? args['nextWorkout'].trim() : '';
+    const next = wanted ? workouts.findIndex((workout) => workout.id === wanted || workout.name.toLowerCase() === wanted.toLowerCase()) : -1;
+    if (wanted && next < 0) problems.push(`nextWorkout "${wanted.slice(0, 60)}": no workout of the plan has that name, so what comes next is not set`);
     const added = addPlanCard(cards, {
       id: randomUUID(),
       kind: 'trainingPlan',
-      plan: { name, ...(description ? { description } : {}), workouts },
+      plan: { name, ...(description ? { description } : {}), workouts, ...(trainingDays ? { trainingDays } : {}), ...(next >= 0 ? { next } : {}) },
       ...(replaces ? { replaces: { id: replaces.id, name: replaces.name }, ...(changes ? { changes } : {}) } : {}),
       status: 'proposed',
     });
     if (!added) return 'That is enough cards for one answer.';
     const dropped = replaces ? [...replaces.workoutIds].filter((id) => !workouts.some((workout) => workout.id === id)).length : 0;
-    return `A card is shown ${replaces ? `with changes to their plan "${replaces.name}"${dropped ? ` (${dropped} of its workouts would be removed)` : ''}` : `for the plan "${name}"`}: ${workouts.map((workout) => `${workout.name} (${workout.exercises.length} exercises)`).join(', ')}. Nothing is saved until the person taps Save.${problems.length ? ` Left out: ${problems.join('; ')}.` : ''}`;
+    return `A card is shown ${replaces ? `with changes to their plan "${replaces.name}"${dropped ? ` (${dropped} of its workouts would be removed)` : ''}` : `for the plan "${name}"`}: ${workouts.map((workout) => `${workout.name} (${workout.exercises.length} exercises)`).join(', ')}.${trainingDays ? ` Training days: ${trainingDays.length ? trainingDaysText(trainingDays) : 'none fixed'}.` : ''}${next >= 0 ? ` Next up: ${workouts[next].name}.` : ''} Nothing is saved until the person taps Save.${problems.length ? ` Left out: ${problems.join('; ')}.` : ''}`;
   }
 
   private async proposeMealPlan(userId: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {
@@ -618,7 +647,8 @@ export class CoachTrainingTools {
   async saveTrainingPlan(userId: string, card: AiTrainingPlanCard): Promise<string> {
     if (card.replaces) return this.changeTrainingPlan(userId, card);
     const made = await this.plans.create(userId, {
-      requestId: randomUUID(),
+      // The card's own id, so a Save tried again never makes the plan twice.
+      requestId: card.id,
       name: card.plan.name,
       ...(card.plan.description ? { description: card.plan.description } : {}),
       workouts: card.plan.workouts.map((workout) => ({
@@ -630,8 +660,16 @@ export class CoachTrainingTools {
           targets: exercise.targets,
         })),
       })),
+      ...(card.plan.trainingDays?.length ? { trainingDays: card.plan.trainingDays } : {}),
     });
+    await this.setNext(userId, made, card.plan.next);
     return made.id;
+  }
+
+  /** LP-521: the card's next workout, by its place: the saved plan keeps the card's order. */
+  private async setNext(userId: string, plan: PlanDetail, next?: number): Promise<void> {
+    const workout = next === undefined ? undefined : plan.workouts[next];
+    if (workout) await this.plans.chooseNext(userId, plan.id, workout.id);
   }
 
   /**
@@ -645,6 +683,8 @@ export class CoachTrainingTools {
     const updated = await this.plans.replace(userId, current.id, {
       name: card.plan.name,
       ...(card.plan.description ? { description: card.plan.description } : current.description ? { description: current.description } : {}),
+      // LP-521: left out, the days stay; a save without them would clear them.
+      ...((card.plan.trainingDays ?? current.trainingDays) ? { trainingDays: card.plan.trainingDays ?? current.trainingDays } : {}),
       workouts: card.plan.workouts.map((workout) => {
         const before = workout.id ? current.workouts.find((each) => each.id === workout.id) : undefined;
         const used = new Set<string>();
@@ -669,6 +709,7 @@ export class CoachTrainingTools {
         };
       }),
     });
+    await this.setNext(userId, updated, card.plan.next);
     return updated.id;
   }
 
