@@ -16,6 +16,7 @@ import type {
   AiWeighInCard,
   PlanRuleInput,
 } from '@life-portal/shared-types';
+import { FoodThumb } from './food-thumb';
 import { describePlanRule, mgToG } from '@life-portal/shared-domain';
 import { api, NetworkError } from '../lib/api';
 import { revalidate } from '../lib/hooks';
@@ -98,13 +99,13 @@ export function CoachMoreCard({ message, card, onChange }: { message: AiChatMess
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [started, setStarted] = useState(false);
-  const post = (what: 'log' | 'dismiss') =>
+  const post = (what: 'log' | 'dismiss' | 'undo') =>
     api.post<AiChatMessage>(`/ai/chat/messages/${message.id}/cards/${card.id}/${what}`).then((next) => {
       onChange(next);
-      if (what === 'log') for (const key of TOUCHES[card.kind]) void revalidate(key);
+      if (what !== 'dismiss') for (const key of TOUCHES[card.kind]) void revalidate(key);
       return next;
     });
-  const act = (what: 'log' | 'dismiss') => {
+  const act = (what: 'log' | 'dismiss' | 'undo') => {
     setPending(true);
     setError(null);
     post(what)
@@ -134,6 +135,8 @@ export function CoachMoreCard({ message, card, onChange }: { message: AiChatMess
   };
   const programmeFollowable = card.kind === 'programme' && Boolean(card.mealPlan || card.mealPlanRef);
   const removes = (card.kind === 'foodEdit' || card.kind === 'entryEdit') && card.remove === true;
+  const direct = (card.kind === 'weighIn' || card.kind === 'entryEdit') && card.direct === true;
+  const undone = (card.kind === 'weighIn' || card.kind === 'entryEdit') && card.undone === true;
   const [saveLabel, savedLabel] = removes ? REMOVE : SAVE[card.kind];
   return (
     <div className={clsx('mt-2 w-full max-w-sm rounded-2xl border border-border bg-surface p-3 text-sm text-ink', card.status === 'dismissed' && 'opacity-60')}>
@@ -165,14 +168,19 @@ export function CoachMoreCard({ message, card, onChange }: { message: AiChatMess
               Start it
             </button>
           )}
-          {(card.kind === 'programme' || card.kind === 'recipe' || card.kind === 'targets' || card.kind === 'weighIn' || card.kind === 'foodEdit' || card.kind === 'entryEdit' || card.kind === 'profile') && (
+          {direct && (
+            <button type="button" className="btn-ghost ml-auto" disabled={pending} onClick={() => act('undo')}>
+              {pending ? 'Undoing…' : 'Undo'}
+            </button>
+          )}
+          {!direct && (card.kind === 'programme' || card.kind === 'recipe' || card.kind === 'targets' || card.kind === 'weighIn' || card.kind === 'foodEdit' || card.kind === 'entryEdit' || card.kind === 'profile') && (
             <Link href="/nutrition" className="btn-ghost">
               Open Food
             </Link>
           )}
         </div>
       ) : (
-        <p className="mt-2 text-xs font-medium text-ink-muted">{removes ? 'Not deleted' : 'Not saved'}</p>
+        <p className="mt-2 text-xs font-medium text-ink-muted">{undone ? 'Undone' : removes ? 'Not deleted' : 'Not saved'}</p>
       )}
     </div>
   );
@@ -420,7 +428,10 @@ function EntryEditBody({ card }: { card: AiEntryEditCard }) {
   const slot = (value: string) => SLOT_LABEL[value] ?? value;
   return (
     <>
-      <p className="mt-1 font-semibold">{card.remove ? `Delete ${card.name}` : card.name}</p>
+      <div className="mt-1 flex items-center gap-2.5">
+        {card.foodId && <FoodThumb name={card.name} imageUrl={card.look?.imageUrl} brand={card.look?.brand} macros={card.look?.macros ?? { proteinMg: 0, carbMg: 0, fatMg: 0 }} size={36} />}
+        <p className="min-w-0 font-semibold">{card.remove ? `Delete ${card.name}` : card.name}</p>
+      </div>
       <p className="tabular mt-0.5 text-xs text-ink-muted">
         {card.amount} {card.unit} · {card.energyKcal.toLocaleString()} kcal · {slot(card.slot)}, {dayText(card.day)}
       </p>

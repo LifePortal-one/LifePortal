@@ -249,6 +249,20 @@ and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
   answered with `LOOKUP_LIMIT` (text, never an error); `propose_*` card tools are never counted.
   `record()` splits the chat's cost into `headCostMicros` (the tier's `chatModel`) and
   `assistantCostMicros` (anything else), shown per tier on the economics page.
+- **Done when asked (LP-519)**: `propose_log`, `propose_food` (with an amount), `propose_weigh_in` and
+  `propose_meal_change` take `decided`. True (they told the coach to, said they ate it, or corrected
+  it; a guessed amount included) stores the card with `direct`, and `doDecided()` carries it out right
+  after the answer is saved, through the same claim and writes as a tap. A failure leaves the card
+  `proposed` and adds a line to the answer. False (still considering, or the coach's own idea), the
+  weekly look-back and every other card wait for a tap. `POST messages/:id/cards/:cardId/undo` works on
+  `direct` cards only and once: it removes the entries (and the food made for them), puts back the old
+  weight or amount, or re-inserts a deleted meal from the card's `before` copy (frozen facts and id
+  included, never sent to the browser); 409 when the person changed it since. The card becomes
+  `dismissed` + `undone`. A decided log dismisses an older waiting card for the same food and meal.
+  When a message plainly orders a log (`asksToLog()`) and the answer called no `propose_` tool, the
+  model is asked once more.
+- **Food photos on cards (LP-519)**: `pictured()` adds `look` (signed photo link, brand, macros) to every
+  food on a card each time it is shown; nothing of it is stored.
 - **Amounts (LP-518)**: with no amount given, the coach proposes a common portion and says what it
   assumed; it copies an earlier meal's amounts only when asked for that meal again. A correction is
   answered with a corrected card, never a question about what was just said. `search_foods` gives the
@@ -510,7 +524,7 @@ back across turns (history is stored as text), so 5.6's stricter history check d
 
 ### A card that was promised (LP-104)
 
-An answer that tells the person about a card (`claimsCard()`: "card", "tap Log/Add", not "no
+An answer that tells the person about a card (`claimsCard()`: "card", "tap Log/Add", "I've logged", not "no
 card", and LP-486: not in a question, since "Want me to make a card?" is an offer) when this turn
 made none is sent back once, in the same message, with a note from the app: call the tool now, or
 say no card was made; "OK" when it only meant earlier cards or only offered one. The first answer

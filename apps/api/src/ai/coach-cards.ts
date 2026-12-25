@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import {
   EQUIPMENT_TYPES,
@@ -30,7 +30,7 @@ import { CatalogueService } from '../training/catalogue.service';
 import { PlansService } from '../training/plans.service';
 import { ProgrammesService } from '../programmes/programmes.module';
 import { CoachTrainingTools, MAX_CARDS_PER_ANSWER, TRAINING_TOOLS } from './coach-training';
-import { CoachEdits } from './coach-edits';
+import { cardAnswer, CoachEdits, DECIDED, directly } from './coach-edits';
 import type { ChatTool } from './chat-providers';
 import type { CreateSavedMealDto, UpdateProfileDto } from '../nutrition/nutrition.dto';
 
@@ -98,11 +98,11 @@ export const CARD_TOOLS: ChatTool[] = [
   },
   {
     name: 'propose_weigh_in',
-    description: 'Show a card to record a body weight the person told you (today or a day in the last 60). Never guess a weight; only one they said.',
+    description: 'Record a body weight the person told you (today or a day in the last 60), as a card. Never guess a weight; only one they said.',
     parameters: {
       type: 'object',
-      properties: { day: { type: 'string', description: 'YYYY-MM-DD.' }, weightKg: { type: 'number' } },
-      required: ['day', 'weightKg'],
+      properties: { day: { type: 'string', description: 'YYYY-MM-DD.' }, weightKg: { type: 'number' }, decided: DECIDED },
+      required: ['day', 'weightKg', 'decided'],
       additionalProperties: false,
     },
   },
@@ -282,14 +282,51 @@ export class CoachCardTools {
     return `A card is shown for the recipe "${name}": ${kcal} kcal in all${card.servings ? `, ${Math.round(kcal / card.servings)} kcal a serving` : ''}. Nothing is saved until the person taps Save.${problems.length ? ` Left out: ${problems.join('; ')}.` : ''}`;
   }
 
+  /** Only the weight: the day's body fat and note stay as they were. */
+  private async setWeight(userId: string, day: string, weightGrams: number): Promise<void> {
+    const now = (await this.nutrition.recentWeighIns(userId, 90)).find((row) => row.day === day);
+    await this.nutrition.upsertWeighIn(userId, day, { day, weightGrams, baseVersion: now?.version ?? 0 } as never, { weightOnly: true });
+  }
+
+  /**
+   * LP-519: takes back what a weigh-in or meal-change card did. `copy` is the meal as it was before
+   * the card deleted it. Refused when the person has changed it since: theirs is the newer word.
+   */
+  async undo(userId: string, card: AiWeighInCard | AiEntryEditCard, copy?: Record<string, unknown>): Promise<void> {
+    if (card.kind === 'weighIn') {
+      const now = (await this.nutrition.recentWeighIns(userId, 90)).find((row) => row.day === card.day);
+      if (!now) return;
+      if (now.weightGrams !== card.weightGrams) throw new ConflictException('This weigh-in was changed since. You can edit it in Food.');
+      if (card.replacesGrams !== undefined) await this.setWeight(userId, card.day, card.replacesGrams);
+      else await this.nutrition.removeWeighIn(userId, now.id);
+      return;
+    }
+    if (card.remove) {
+      if (!copy) throw new ConflictException('This meal can no longer be put back. Log it again in Food.');
+      return this.nutrition.putBackEntry(userId, copy);
+    }
+    const now = await this.nutrition.getEntry(userId, card.entryId);
+    if (!now) throw new NotFoundException('This meal is no longer in your diary.');
+    const { changes } = card;
+    if ((changes.amount !== undefined && now.amount !== changes.amount) || (changes.slot && now.slot !== changes.slot) || (changes.day && now.day !== changes.day)) {
+      throw new ConflictException('This meal was changed since. You can edit it in Food.');
+    }
+    await this.nutrition.updateEntry(userId, card.entryId, {
+      ...(changes.amount !== undefined ? { amount: card.amount } : {}),
+      ...(changes.slot ? { slot: card.slot } : {}),
+      ...(changes.day ? { day: card.day } : {}),
+    });
+  }
+
   private async weighIn(userId: string, today: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {
     const day = typeof args['day'] === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(args['day']) ? args['day'] : '';
     if (!day || day > today || day < addDays(today, -60)) return `No card was made: the day must be between ${addDays(today, -60)} and ${today}.`;
     const weightGrams = Math.round(Number(args['weightKg']) * 1000);
     if (!Number.isFinite(weightGrams) || weightGrams < 20_000 || weightGrams > 400_000) return 'No card was made: give the weight in kg (20 to 400).';
     const before = (await this.nutrition.recentWeighIns(userId, 60)).find((row) => row.day === day);
-    cards.push({ id: randomUUID(), kind: 'weighIn', day, weightGrams, ...(before ? { replacesGrams: before.weightGrams } : {}), status: 'proposed' } satisfies AiWeighInCard);
-    return `A card is shown to record ${kg(weightGrams)} on ${day}${before ? ` (replacing ${kg(before.weightGrams)} already there)` : ''}. Nothing is saved until the person taps Save.`;
+    const card: AiWeighInCard = { id: randomUUID(), kind: 'weighIn', day, weightGrams, ...(before ? { replacesGrams: before.weightGrams } : {}), status: 'proposed', ...directly(args) };
+    cards.push(card);
+    return cardAnswer(card, `record ${kg(weightGrams)} on ${day}${before ? ` (replacing ${kg(before.weightGrams)} already there)` : ''}`, 'Save');
   }
 
   private async targets(userId: string, today: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {
@@ -402,7 +439,7 @@ export class CoachCardTools {
         return { savedMealId: made.id };
       }
       case 'weighIn':
-        await this.nutrition.upsertWeighIn(userId, today, { day: card.day, weightGrams: card.weightGrams } as never);
+        await this.setWeight(userId, card.day, card.weightGrams);
         return {};
       case 'targets':
         await this.nutrition.updateProfile(userId, {

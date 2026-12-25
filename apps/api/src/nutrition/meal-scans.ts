@@ -157,6 +157,15 @@ export class MealScansService {
     }
   }
 
+  /** LP-519: the person undid a log the coach made from a scan: those items can be logged again. */
+  async unlogged(userId: string, scanId: string, items: number[]): Promise<void> {
+    const row = await this.own(userId, scanId);
+    const left = row.items.some((item, index) => item.logged && !items.includes(index));
+    const set: Record<string, unknown> = left ? {} : { status: 'open', entryIds: [] };
+    for (const index of items) if (Number.isInteger(index) && index >= 0 && index < row.items.length) set[`items.${index}.logged`] = false;
+    await this.scans.updateOne({ _id: scanId, userId }, { $set: set });
+  }
+
   private async markLogged(userId: string, scanId: string, items: number[], entryIds: string[]): Promise<void> {
     const row = await this.own(userId, scanId);
     const set: Record<string, unknown> = { status: 'logged', entryIds: entryIds.slice(0, 50) };

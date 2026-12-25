@@ -256,3 +256,36 @@ test('coach credits: the bar, buying more, and the wall when both coaches rest',
   await expect(page.getByRole('button', { name: 'Get more credits' })).toBeVisible();
   await snap(page, '09-ai-credits-wall');
 });
+
+test('the coach did what it was asked: the card shows it done, with the food’s photo and Undo (LP-519)', async ({ page }) => {
+  const ana = await account('Ana');
+  const day = today();
+  const done: AiChatMessage = {
+    id: '6b00000000000000000000c1',
+    role: 'assistant',
+    text: 'Logged **one banana**, about 118 g, and a slice of bread.',
+    coach: 'assistant',
+    cards: [
+      {
+        id: 'card-9', kind: 'log', day, slot: 'lunch', status: 'logged', direct: true,
+        items: [
+          { ref: { kind: 'world', worldId: '6b00000000000000000000d1' }, name: 'Banana', amount: 118, unit: 'g', energyKcal: 105, proteinMg: 1300, look: { imageUrl: '/meal-tests/banana-oatmeal.jpg' } },
+          { ref: { kind: 'world', worldId: '6b00000000000000000000d2' }, name: 'White bread with a very long name that does not fit', amount: 35, unit: 'g', energyKcal: 93, proteinMg: 3100, look: { macros: { proteinMg: 9000, carbMg: 49000, fatMg: 3000 } } },
+        ],
+      },
+    ],
+    createdAt: new Date().toISOString(),
+  };
+  await page.route('**/api/ai/chat?*', (route) => route.fulfill({ json: { enabled: true, provider: 'anthropic', consented: true, messages: [done], hasMore: false, memories: [], weeklyReview: { available: false, on: false }, coach: { picked: 'assistant', choosable: true } } }));
+  await page.route('**/api/ai/chat/messages/*/cards/card-9/undo', (route) => route.fulfill({ json: { ...done, cards: [{ ...done.cards![0], status: 'dismissed', undone: true }] } }));
+  await signIn(page, ana);
+  await page.goto('/messages/ai');
+  await expect(page.getByText('Logged', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Log', exact: true })).toHaveCount(0);
+  await snap(page, '09-ai-done');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '09-ai-done-dark');
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText('Undone')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+});

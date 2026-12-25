@@ -456,7 +456,9 @@ that a figure you expect to be non-zero actually is.
 - **Every AI call goes through `AiCoreService.grant()` and `record()`** (spec 053). A feature
   never picks a model or counts its own allowance; the tier is derived from `entitlements`, never
   stored; people see photos and percentages, never tokens or model names. The AI coach (spec 054)
-  never writes to the diary: `propose_log` makes a card and only the person's tap logs it; its
+  writes to the diary only what the person clearly asked for (`decided`, LP-519): a log, a weigh-in or a
+  change to a logged meal, through the card's own claim and always with Undo; anything else, and
+  anything they are still considering, waits for a tap. Its
   tools must keep answering errors as text, never throwing. See `docs/modules/ai.md`.
 - **Plus is turned on only by the payment provider's signed webhook** (Paddle now, Stripe off;
   `docs/modules/billing.md`), which re-reads the subscription from the provider; never from the

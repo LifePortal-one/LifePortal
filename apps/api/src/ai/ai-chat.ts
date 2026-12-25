@@ -20,17 +20,20 @@ import {
   type AiChatSendResult,
   type AiChatView,
   type AiCard,
+  type AiEntryEditCard,
   type AiFoodCard,
+  type AiFoodLook,
   type AiLogCard,
   type AiLogItem,
   type AiMealPlanCard,
   type AiMemory,
   type AiTrainingPlanCard,
+  type AiWeighInCard,
   type MealGuessModel,
   type MealGuessProvider,
   type MealSlot,
 } from '@life-portal/shared-types';
-import { chatWindow, cleanJpeg, coachMention, coachRoleLine, cleanMemory, meaningfulWords, mgToG } from '@life-portal/shared-domain';
+import { asksToLog, chatWindow, cleanJpeg, coachMention, coachRoleLine, cleanMemory, meaningfulWords, mgToG } from '@life-portal/shared-domain';
 import { RequireModule } from '../access/access.module';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { StorageService } from '../storage/storage.module';
@@ -47,7 +50,7 @@ import { AiCoreService, modelById } from './ai-core';
 import { AnthropicChat, OpenAiChat, type ChatProvider, type ChatTool } from './chat-providers';
 import { CoachTrainingTools, MAX_CARDS_PER_ANSWER, TRAINING_TOOLS, TRAINING_TOOL_NAMES } from './coach-training';
 import { CARD_TOOLS, CoachCardTools } from './coach-cards';
-import { EDIT_TOOLS, editCardText } from './coach-edits';
+import { cardAnswer, DECIDED, directly, doneState, EDIT_TOOLS, editCardText } from './coach-edits';
 import { NotificationsService } from '../notifications/notifications.service';
 
 // ---------------------------------------------------------------- collections
@@ -69,8 +72,8 @@ const isPayloadKind = (kind?: string): kind is PayloadKind => (AI_PAYLOAD_CARD_K
 /** A card as a message row keeps it: the newer kinds with their fields in `payload`. */
 function cardRow(card: AiCard): AiLogCardRow {
   if (!isPayloadKind(card.kind)) return card as unknown as AiLogCardRow;
-  const { id, kind, status, ...payload } = card as PayloadCard;
-  return { id, kind, status, items: [], payload } as AiLogCardRow;
+  const { id, kind, status, direct, ...payload } = card as PayloadCard & { direct?: true };
+  return { id, kind, status, items: [], payload, ...(direct ? { direct } : {}) } as AiLogCardRow;
 }
 
 /** A card in a coach's message: a proposed log (`kind` absent or `log`) or, LP-100, a new food. */
@@ -95,6 +98,11 @@ class AiLogCardRow {
   @Prop() changes?: string;
   /** LP-122/200: every other card keeps its fields (and what Save made) here. */
   @Prop({ type: Object }) payload?: Record<string, unknown>;
+  /** LP-519: the person had decided, so it was done with the answer; `undone` when they took it back. */
+  @Prop({ type: Boolean }) direct?: true;
+  @Prop({ type: Boolean }) undone?: true;
+  /** LP-519: a deleted meal as it was, for Undo. Never leaves the API. */
+  @Prop({ type: Object }) before?: Record<string, unknown>;
   @Prop({ type: String, required: true, default: 'proposed' }) status!: AiLogCard['status'];
 }
 
@@ -180,14 +188,16 @@ const SYSTEM = [
   'Be warm, brief and practical: at most a few short sentences for most answers. The chat shows simple Markdown: **bold** for the one thing that matters, "-" or "1." lists, and a small table only when comparing a few foods or numbers; no headings in short answers, no links. Use the units the diary uses (kcal, grams).',
   'Match the size of what the person wrote. A greeting or small talk gets one short, friendly line back (and at most a one-line offer to help): do not recap their day, targets or training unless they ask, or their message is about it. What you know from the context is for answering, not for volunteering.',
   'Use the tools to look things up instead of guessing: get_day for one day, get_recent_days for a trend, get_weight for weigh-ins, search_foods before proposing anything to log.',
-  'Your tools are the ones listed now: if an earlier message of yours said you could not do something, ignore that and use the tools. Say a card is ready only after propose_log or propose_food answered "A card is shown"; if it answered "No card was made", say so.',
+  'Your tools are the ones listed now: if an earlier message of yours said you could not do something, ignore that and use the tools. Say something is done only after its tool answered "Done with your answer", and that a card is ready only after one answered "A card is shown"; if it answered "No card was made", say so.',
   // LP-322: the coach hedged ("may already be logged") over a card the history said was logged.
-  'Each earlier card in the conversation says what happened to it; trust that. A logged card is in the diary, with its "entry:<id>": to swap it for another food, propose_meal_change deleting that entry AND propose_log the new food, both in this answer, never asking first. A card not tapped saved nothing; do not offer it again unless asked. One answer may carry up to 5 cards (the person can apply them one by one or all at once), so propose everything the message asks for instead of one at a time.',
-  'You never log anything yourself. When the person wants something logged, find the foods with search_foods and call propose_log; the app shows a card and the person taps Log. Say that a card is ready, not that it is logged. Prefer the person\'s own foods (refs starting with "own:") over the world database.',
+  'Each earlier card in the conversation says what happened to it; trust that. A logged card is in the diary, with its "entry:<id>": to swap it for another food, propose_meal_change deleting that entry AND propose_log the new food, both in this answer, never asking first. A card not tapped saved nothing; do not offer it again unless asked. One answer may carry up to 5 cards, so propose everything the message asks for instead of one at a time.',
+  // LP-519 (owner): someone who asked for it does not expect one more button.
+  'When the person has decided, do it: "log a banana", "I had two eggs", "I weigh 81.4", "make it 150 g", "delete the coffee". Call the tool with decided true: it is done with your answer, the card shows the result and offers Undo. A guessed amount is no reason to wait, since they can correct you: say what you assumed. Use decided false only while they are still considering ("should I have a banana?", "what if I had pasta?") or when it is your own idea; then a card waits for their tap. This is for propose_log, propose_food with an amount, propose_weigh_in and propose_meal_change; everything else always waits for a tap.',
+  'To log something, find the foods with search_foods and call propose_log. Prefer the person\'s own foods (refs starting with "own:") over the world database.',
   // LP-518: "one more loaf of bread" became the whole 200 g of an earlier lunch, and "one is 35 g" got a question back.
-  'Amounts: when they give one, use it. Otherwise work out what one person really ate, from what they said and common portions (a slice of bread about 35 g, peanut butter on it about 15 g, an egg about 55 g, a handful of nuts about 30 g), and count them: two slices are twice one. A food\'s "serving" of exactly 100 is usually just a default, not a portion. Take a word by its sense: someone who had "a loaf of bread" with a spread means a slice or a small piece. "One more" of something is one piece of it, not the whole earlier meal: copy an earlier meal\'s amounts only when they ask for that same meal again. Say in a few words what you assumed. Propose your best amount instead of asking; ask only when you cannot tell what the food was.',
-  'When they correct you, the next thing they see is a corrected card, not a question: call propose_log again with what they said, and put right whatever else follows from it (less bread means less spread). If the wrong card was already logged, correct those entries with propose_meal_change instead. Never ask for something they have just told you.',
-  'When the food the person wants is not in their foods or the database (search_foods first), or they ask you to add one, call propose_food: the app shows a card and the person taps Add, so say a card is ready. From a nutrition label in a photo, copy the printed values per 100 exactly (source "label"); otherwise give your best estimate (source "estimate") and say it is one. Include the amount eaten when they want it logged too. Never propose a food they already have: log that one.',
+  'Amounts: when they give one, use it. Otherwise work out what one person really ate, from what they said and common portions (a slice of bread about 35 g, peanut butter on it about 15 g, an egg about 55 g, a handful of nuts about 30 g), and count them: two slices are twice one. A food\'s "serving" of exactly 100 is usually just a default, not a portion. Take a word by its sense: someone who had "a loaf of bread" with a spread means a slice or a small piece. "One more" of something is one piece of it, not the whole earlier meal: copy an earlier meal\'s amounts only when they ask for that same meal again. Say in a few words what you assumed. Use your best amount instead of asking; ask only when you cannot tell what the food was.',
+  'When they correct you, the next thing they see is it put right, not a question. If it is in the diary, change those entries with propose_meal_change (decided true), never log it a second time; if the card was only waiting or was undone, call propose_log again with what they said. Put right whatever else follows from it (less bread means less spread). Never ask for something they have just told you.',
+  'When the food the person wants is not in their foods or the database (search_foods first), or they ask you to add one, call propose_food. From a nutrition label in a photo, copy the printed values per 100 exactly (source "label"); otherwise give your best estimate (source "estimate") and say it is one. Include the amount eaten when they want it logged too. Never propose a food they already have: log that one.',
   'For training, look before you speak: get_training for their workouts and plans, get_workout for one workout\'s sets, get_exercise for one exercise\'s history, records and rank. Weights are in kg in the tools; speak in the unit the person uses.',
   'You never save a plan yourself. To propose a training plan, find all its exercises with ONE search_exercises call (names separated by ";"), then call propose_workout_plan in the next step; do not search exercise by exercise (prefer ones they already do and equipment they have; ask about days a week, equipment and goal if you do not know), then call propose_workout_plan; to propose a meal plan, find foods with search_foods and call propose_meal_plan, aiming each day at their targets. The app shows a card and the person taps Save: say that a card is ready, not that it is saved. Starting weights come from their own history, never guessed high; when there is none, leave the weight at 0.',
   'More cards, all saved only on their tap: propose_programme pairs a training plan and a meal plan under one name (new or theirs; use it when they want both, not two cards); propose_recipe saves a recipe to their recipes; propose_weigh_in records a weight they told you; propose_targets sets their own daily kcal, protein, fat, carbs or target weight (say why first, and only when they ask or agree); propose_exercise adds an exercise of their own when search_exercises finds nothing close. Logging a past workout is not something you can do: tell them to add it in Training.',
@@ -228,7 +238,7 @@ const NUTRITION_TOOLS: ChatTool[] = [
   },
   {
     name: 'propose_log',
-    description: 'Show the person a card proposing foods to log. Nothing is logged until they tap Log.',
+    description: 'Log foods, as a card. With decided true they are logged at once and the card offers Undo; otherwise nothing is logged until the person taps Log.',
     parameters: {
       type: 'object',
       properties: {
@@ -243,14 +253,15 @@ const NUTRITION_TOOLS: ChatTool[] = [
             additionalProperties: false,
           },
         },
+        decided: DECIDED,
       },
-      required: ['day', 'slot', 'items'],
+      required: ['day', 'slot', 'items', 'decided'],
       additionalProperties: false,
     },
   },
   {
     name: 'propose_food',
-    description: 'Show the person a card proposing a new food for their foods, and optionally an amount of it to log. Nothing is saved until they tap Add.',
+    description: 'Make a new food for their foods, and optionally log an amount of it, as a card. With decided true it is added and logged at once and the card offers Undo; otherwise nothing is saved until the person taps Add.',
     parameters: {
       type: 'object',
       properties: {
@@ -270,8 +281,9 @@ const NUTRITION_TOOLS: ChatTool[] = [
         logAmount: { type: 'number', description: 'Grams or ml eaten to log as well, or 0 to only add the food.' },
         day: { type: 'string', description: 'YYYY-MM-DD for the log, or empty.' },
         slot: { type: 'string', enum: [...MEAL_SLOTS] },
+        decided: DECIDED,
       },
-      required: ['name', 'brand', 'unit', 'energyKcal', 'proteinG', 'carbG', 'fatG', 'sugarG', 'satFatG', 'fibreG', 'saltG', 'servingSize', 'source', 'logAmount', 'day', 'slot'],
+      required: ['name', 'brand', 'unit', 'energyKcal', 'proteinG', 'carbG', 'fatG', 'sugarG', 'satFatG', 'fibreG', 'saltG', 'servingSize', 'source', 'logAmount', 'day', 'slot', 'decided'],
       additionalProperties: false,
     },
   },
@@ -349,10 +361,15 @@ export function claimsCard(text: string): boolean {
     .split(/(?<=[.!?])\s+/)
     .filter((sentence) => !sentence.trim().endsWith('?'))
     .join(' ');
-  return /\b(card|tap (log|add|save))\b/i.test(said) && !/\bno card\b/i.test(said);
+  // LP-519: "I've logged it" with nothing logged is the same broken promise.
+  const done = /\bi(?:['’]ve| have)? (?:just |now )?(?:logged|added|recorded|corrected|changed|updated|deleted|removed)\b|(?:^|\n)(?:\*\*)?(?:logged|recorded|added)\b/i.test(said);
+  return (done || /\b(card|tap (log|add|save))\b/i.test(said)) && !/\bno card\b/i.test(said);
 }
 const REPAIR_NOTE =
-  '(This note is from the app, not the person.) Your last answer says a card is ready, but no card was shown: the propose_ tool for it was not called, or it refused. Call the right one now, with the details from your answer, and reply in one short line. If it cannot be made, say plainly that no card was made and why. If your answer only spoke of cards from earlier messages, or only offered to make one, reply with just: OK';
+  '(This note is from the app, not the person.) Your last answer says something is done or a card is ready, but nothing was done and no card was shown: the propose_ tool for it was not called, or it refused. Call the right one now, with the details from your answer, and reply in one short line. If it cannot be made, say plainly that no card was made and why. If your answer only spoke of earlier messages, or only offered to make one, reply with just: OK';
+/** LP-519: told to log something, the coach only talked. */
+const ASKED_NOTE =
+  '(This note is from the app, not the person.) They told you to log something and your answer did not. Do it now with the right propose_ tool, decided true, with your best amount, and answer them in one or two short lines as if this were your first answer. Only if you cannot tell which food they mean, or it is not a food or a weight, reply with just: OK';
 
 /**
  * LP-486: what the person reads after the repair turn. The first answer always stays (it is the
@@ -603,7 +620,8 @@ export class AiChatService implements OnModuleInit {
               if (!isCardTool(name) && ++lookups > lookupCap) return LOOKUP_LIMIT;
               used.push(name);
               step(stepLabel(name, input));
-              return this.runTool(userId, today, name, input, cards);
+              // The look-back is the app's request, so nothing in it was decided by the person.
+              return this.runTool(userId, today, name, options.review ? { ...(input as object), decided: false } : input, cards);
             },
           );
         let result = await ask(history);
@@ -623,17 +641,19 @@ export class AiChatService implements OnModuleInit {
         }
         // LP-104: an answer that says a card is ready when none was made (out of tool rounds, or
         // just wrong) is sent back once: make the card now, or say plainly that none was made.
-        if (!cards.length && !result.refused && claimsCard(result.text)) {
+        const claimed = claimsCard(result.text);
+        const ignored = !claimed && !options.review && !used.some(isCardTool) && asksToLog(message);
+        if (!cards.length && !result.refused && (claimed || ignored)) {
           // The repair is the same coach's to make, so nothing is passed on now.
           mayPassOn = false;
           const first = result;
           const retry = await ask([
             ...history,
             { role: 'assistant', text: first.text },
-            { role: 'user', text: REPAIR_NOTE },
+            { role: 'user', text: claimed ? REPAIR_NOTE : ASKED_NOTE },
           ]);
           // Made now: the first answer is true and says it best. Not made: the second says why, under it.
-          result = { ...retry, ...(first.sources && !retry.sources ? { sources: first.sources } : {}), searches: (first.searches ?? 0) + (retry.searches ?? 0), text: afterRepair(first.text, retry.text, cards.length > 0), usage: { inputTokens: first.usage.inputTokens + retry.usage.inputTokens, outputTokens: first.usage.outputTokens + retry.usage.outputTokens, costMicros: first.usage.costMicros + retry.usage.costMicros, ...(first.usage.meteredTokens !== undefined || retry.usage.meteredTokens !== undefined ? { meteredTokens: (first.usage.meteredTokens ?? first.usage.inputTokens + first.usage.outputTokens) + (retry.usage.meteredTokens ?? retry.usage.inputTokens + retry.usage.outputTokens) } : {}) } };
+          result = { ...retry, ...(first.sources && !retry.sources ? { sources: first.sources } : {}), searches: (first.searches ?? 0) + (retry.searches ?? 0), text: claimed ? afterRepair(first.text, retry.text, cards.length > 0) : cards.length ? retry.text : first.text, usage: { inputTokens: first.usage.inputTokens + retry.usage.inputTokens, outputTokens: first.usage.outputTokens + retry.usage.outputTokens, costMicros: first.usage.costMicros + retry.usage.costMicros, ...(first.usage.meteredTokens !== undefined || retry.usage.meteredTokens !== undefined ? { meteredTokens: (first.usage.meteredTokens ?? first.usage.inputTokens + first.usage.outputTokens) + (retry.usage.meteredTokens ?? retry.usage.inputTokens + retry.usage.outputTokens) } : {}) } };
         }
         // Which tools ran, by name only: never an input, a result or the person.
         this.logger.log(`AI chat turn (${coach}${passedOn ? ', passed on' : ''}): ${used.length ? used.join(', ') : 'no tools'}; ${cards.length} card(s); ${result.searches ?? 0} web search(es)`);
@@ -655,7 +675,7 @@ export class AiChatService implements OnModuleInit {
     // An empty answer after tools is a turn that ran out of steps, not a blank model: say so plainly.
     const reply = result.refused
       ? 'I can’t help with that one.'
-      : result.text || (cards.length ? 'Here it is: check it and tap the button.' : used.length ? 'That took me more steps than I get for one answer, so I stopped before finishing. Ask me again and I will go straight to it.' : 'Sorry, I lost my words there. Ask me again?');
+      : result.text || (cards.length ? (cards.every((card) => (card as { direct?: true }).direct) ? 'Done.' : 'Here it is: check it and tap the button.') : used.length ? 'That took me more steps than I get for one answer, so I stopped before finishing. Ask me again and I will go straight to it.' : 'Sorry, I lost my words there. Ask me again?');
     const mineId = new Types.ObjectId();
     const [files = {}, ...more] = await Promise.all(photos.map((photo, index) => this.keepPhoto(userId, `${String(mineId)}${index ? `-${index + 1}` : ''}`, photo.bytes, photo.thumb)));
     const kept = photoFiles({ ...files, morePhotos: more }).length > 0;
@@ -663,7 +683,125 @@ export class AiChatService implements OnModuleInit {
       { _id: mineId, userId, role: 'user', text: options.review ? 'Weekly look-back' : (mention.coach && mention.text.trim() ? text.trim() : message).slice(0, AI_CHAT_MAX_LENGTH), ...(options.review ? { review: true } : {}), ...(photos.length ? { photoSent: true, ...files, ...(more.length ? { morePhotos: more, photoCount: photos.length } : {}), ...(kept ? { photoUntil: addDays(today, SCAN_PHOTO_DAYS) } : {}) } : {}) },
       { userId, role: 'assistant', text: reply.slice(0, 8000), ...(cards.length ? { cards: cards.map(cardRow) } : {}), ...(grant.onStandard ? { onStandard: true } : {}), coach, ...(passedOn ? { passedOn: true } : {}), ...(restingNote ? { headResting: restingNote } : {}), ...(result.sources && !result.refused ? { sources: result.sources } : {}) },
     ]);
-    return { messages: [await this.withPhoto(mine.toObject()), this.serialize(theirs.toObject())] };
+    return { messages: [await this.withPhoto(mine.toObject()), await this.doDecided(userId, theirs.toObject())] };
+  }
+
+  /**
+   * LP-519: carries out the cards the person had already decided on, each through the same claim and
+   * diary write as a tap. One that fails stays a card to tap, and the answer says so.
+   */
+  private async doDecided(userId: string, row: AiChatMessageRow & { _id: unknown }): Promise<AiChatMessage> {
+    const id = String(row._id);
+    const due = (row.cards ?? []).filter((card) => card.direct && card.status === 'proposed');
+    if (!due.length) return this.serialize(row as Parameters<AiChatService['serialize']>[0]);
+    let failed = false;
+    for (const card of due) {
+      try {
+        await this.logCard(userId, id, card.id);
+        await this.supersede(userId, id, card);
+      } catch (error) {
+        failed = true;
+        this.logger.warn(`A decided ${card.kind ?? 'log'} card could not be carried out: ${error instanceof Error ? error.message : String(error)}`);
+      }
+    }
+    if (failed) await this.messages.updateOne({ _id: id, userId }, { $set: { text: `${row.text}\n\n(Not everything could be saved just now. Tap the button on the card to try again.)`.slice(0, 8000) } });
+    const now = await this.messages.findOne({ _id: id, userId }).lean();
+    return this.serialize((now ?? row) as Parameters<AiChatService['serialize']>[0]);
+  }
+
+  /** An older log card still waiting for the same food at the same meal is answered by this one. */
+  private async supersede(userId: string, messageId: string, card: AiLogCardRow): Promise<void> {
+    if ((card.kind ?? 'log') !== 'log') return;
+    const names = new Set(card.items.map((item) => item.name));
+    const rows = await this.messages.find({ userId, _id: { $ne: messageId }, cards: { $elemMatch: { status: 'proposed', day: card.day, slot: card.slot } } }).sort({ _id: -1 }).limit(5).lean();
+    for (const row of rows) {
+      for (const old of row.cards ?? []) {
+        if (old.status !== 'proposed' || (old.kind ?? 'log') !== 'log' || old.day !== card.day || old.slot !== card.slot || !old.items.some((item) => names.has(item.name))) continue;
+        await this.dismissCard(userId, String(row._id), old.id);
+      }
+    }
+  }
+
+  /** LP-519: takes back a card the app carried out itself. Claimed first, so a double tap undoes once. */
+  async undoCard(userId: string, messageId: string, cardId: string): Promise<AiChatMessage> {
+    if (!isValidObjectId(messageId)) throw new NotFoundException('That card is gone.');
+    const claimed = await this.messages.findOneAndUpdate(
+      { _id: messageId, userId, cards: { $elemMatch: { id: cardId, status: 'logged', direct: true } } },
+      { $set: { 'cards.$.status': 'dismissed', 'cards.$.undone': true } },
+      { returnDocument: 'after' },
+    ).lean();
+    if (!claimed) {
+      const row = await this.messages.findOne({ _id: messageId, userId }).lean();
+      if (!row?.cards?.some((card) => card.id === cardId)) throw new NotFoundException('That card is gone.');
+      return this.serialize(row);
+    }
+    const card = claimed.cards!.find((each) => each.id === cardId)!;
+    try {
+      if (card.kind === 'weighIn' || card.kind === 'entryEdit') {
+        await this.cardTools.undo(userId, { ...card.payload, id: card.id, kind: card.kind, status: 'logged' } as AiWeighInCard | AiEntryEditCard, card.before);
+      } else {
+        for (const entryId of card.entryIds ?? []) await this.nutrition.removeEntry(userId, entryId);
+        // The food it made for this goes too (kept, archived, when another meal uses it).
+        if (card.kind === 'food' && card.foodId) await this.nutrition.removeFood(userId, card.foodId).catch(() => undefined);
+        for (const scanId of new Set(card.items.flatMap((item) => (item.scan ? [item.scan.id] : [])))) {
+          await this.scans.unlogged(userId, scanId, card.items.flatMap((item) => (item.scan?.id === scanId ? [item.scan.index] : []))).catch(() => undefined);
+        }
+      }
+    } catch (error) {
+      await this.messages.updateOne({ _id: messageId, userId, 'cards.id': cardId }, { $set: { 'cards.$.status': 'logged' }, $unset: { 'cards.$.undone': '' } });
+      throw error;
+    }
+    return this.serialize(claimed);
+  }
+
+  /**
+   * LP-519: the photo of each food on the cards, looked up and signed every time a message is
+   * shown: the food's own, the database's, or the meal photo it was seen in. Never throws.
+   */
+  async pictured(userId: string, messages: AiChatMessage[]): Promise<AiChatMessage[]> {
+    const own = new Set<string>();
+    const world = new Set<string>();
+    const scans = new Set<string>();
+    for (const card of messages.flatMap((message) => message.cards ?? [])) {
+      if (card.kind === 'log') {
+        for (const item of card.items) {
+          if (item.ref.kind === 'own') own.add(item.ref.foodId);
+          else if (item.ref.kind === 'world') world.add(item.ref.worldId);
+          if (item.scan) scans.add(item.scan.id);
+        }
+      } else if ((card.kind === 'food' || card.kind === 'entryEdit') && card.foodId) own.add(card.foodId);
+    }
+    if (!own.size && !world.size && !scans.size) return messages;
+    try {
+      const [mine, theirs, photos] = await Promise.all([
+        this.nutrition.foodLooks(userId, [...own]),
+        this.world.looks([...world]),
+        Promise.all([...scans].map(async (id): Promise<[string, string | undefined]> => {
+          const scan = await this.scans.get(userId, id).catch(() => undefined);
+          return [id, scan?.thumbUrl ?? scan?.photoUrl];
+        })).then((all) => new Map(all)),
+      ]);
+      const lookOf = (item: AiLogItem): AiFoodLook | undefined => {
+        const look = item.ref.kind === 'own' ? mine.get(item.ref.foodId) : item.ref.kind === 'world' ? theirs.get(item.ref.worldId) : { macros: item.ref.per100, ...(item.ref.brand ? { brand: item.ref.brand } : {}) };
+        const photo = item.scan ? photos.get(item.scan.id) : undefined;
+        return photo && !look?.imageUrl ? { ...look, imageUrl: photo } : look;
+      };
+      return messages.map((message) => ({
+        ...message,
+        ...(message.cards
+          ? {
+              cards: message.cards.map((card) => {
+                if (card.kind === 'log') return { ...card, items: card.items.map((item) => ({ ...item, look: lookOf(item) })) };
+                if ((card.kind === 'food' || card.kind === 'entryEdit') && card.foodId) return { ...card, look: mine.get(card.foodId) };
+                return card;
+              }),
+            }
+          : {}),
+      }));
+    } catch (error) {
+      this.logger.warn(`The cards' food photos could not be read: ${error instanceof Error ? error.message : String(error)}`);
+      return messages;
+    }
   }
 
   /** LP-83: the photo and its small copy in the person's private storage. Never throws. */
@@ -882,6 +1020,9 @@ export class AiChatService implements OnModuleInit {
     };
     try {
       const full = { id: card.id, kind: card.kind, status: 'proposed', ...card.payload } as PayloadCard;
+      // LP-519: kept before it is deleted, so Undo can put the very same meal back.
+      const before = card.direct && full.kind === 'entryEdit' && full.remove ? await this.nutrition.entryCopy(userId, full.entryId) : undefined;
+      if (before) await this.messages.updateOne({ _id: messageId, userId, 'cards.id': card.id }, { $set: { 'cards.$.before': before } });
       const today = full.kind === 'weighIn' ? full.day : new Date().toISOString().slice(0, 10);
       // LP-308: a food card in this conversation may have logged this meal again under a new id.
       const successor = async (entryId: string) => {
@@ -979,12 +1120,12 @@ export class AiChatService implements OnModuleInit {
     if (row.review) return '[the app asked for the weekly look-back]';
     const cards = (row.cards ?? []).map((card) =>
       isPayloadKind(card.kind)
-        ? payloadCardText({ id: card.id, kind: card.kind, status: card.status, ...card.payload } as PayloadCard)
+        ? payloadCardText({ ...card.payload, id: card.id, kind: card.kind, status: card.status, ...doneFlags(card) } as PayloadCard)
         : card.kind === 'trainingPlan' || card.kind === 'mealPlan'
         ? `[${card.kind === 'trainingPlan' ? 'training plan' : 'meal plan'} card ${card.replaces ? `changing their plan "${card.replaces.name}" (id ${card.replaces.id})${card.changes ? `: ${card.changes}` : ''}` : `"${(card.plan as { name: string }).name}"`}; ${card.status === 'logged' ? 'the person saved it' : cardState(card.status)}]`
         : card.kind === 'food'
         ? `[new food card: ${card.food?.name}${card.food?.brand ? ` (${card.food.brand})` : ''}, ${card.food?.per100.energyKcal} kcal per 100 ${card.food?.unit}${card.log ? `, log ${card.log.amount} ${card.food?.unit} for ${card.log.slot} on ${card.log.day}` : ''}; ${card.status === 'logged' ? `the person added it${card.foodId ? ` as own:${card.foodId}` : ''}${card.log ? `, and logged it${entryRefs(card.entryIds)}` : ''}` : cardState(card.status)}]`
-        : `[log card for ${card.slot} on ${card.day}: ${card.items.map((item) => `${item.name} ${item.amount} ${item.unit}`).join(', ')}; ${card.status === 'logged' ? `the person tapped Log: it is in their diary${entryRefs(card.entryIds)}` : cardState(card.status)}]`,
+        : `[log card for ${card.slot} on ${card.day}: ${card.items.map((item) => `${item.name} ${item.amount} ${item.unit}`).join(', ')}; ${card.status === 'logged' ? `${card.direct ? 'logged when they asked' : 'the person tapped Log'}: it is in their diary${entryRefs(card.entryIds)}` : (doneState(card) ?? cardState(card.status))}]`,
     );
     // LP-102: a scan brought in; the next message lists what was seen (items numbered from 0 in that order).
     if (row.scanId && row.role === 'user') cards.push(`[the photo of scan ${row.scanId}; refs "scan:${row.scanId}:<item number>" work in propose_log; look_at_scan can look at it]`);
@@ -1233,9 +1374,10 @@ export class AiChatService implements OnModuleInit {
       } else problems.push(`${ref || '(empty)'}: use a ref from search_foods`);
     }
     if (!items.length) return `No card was made. ${problems.join('; ')}.`;
-    cards.push({ id: randomUUID(), kind: 'log', day, slot, items, status: 'proposed' });
+    const card: AiLogCard = { id: randomUUID(), kind: 'log', day, slot, items, status: 'proposed', ...directly(args) };
+    cards.push(card);
     const total = items.reduce((sum, item) => sum + item.energyKcal, 0);
-    return `A card is shown for ${slot} on ${day}: ${items.map((item) => `${item.name} ${item.amount} ${item.unit}`).join(', ')} (${total} kcal). Nothing is logged until the person taps Log.${problems.length ? ` Left out: ${problems.join('; ')}.` : ''}`;
+    return `${cardAnswer(card, `log for ${slot} on ${day}: ${items.map((item) => `${item.name} ${item.amount} ${item.unit}`).join(', ')} (${total} kcal)`, 'Log')}${problems.length ? ` Left out: ${problems.join('; ')}.` : ''}`;
   }
 
   /** LP-100: a new food, checked: a name, sane numbers per 100, no food the person already has. */
@@ -1283,22 +1425,23 @@ export class AiChatService implements OnModuleInit {
       const slot = (MEAL_SLOTS as readonly string[]).includes(String(args['slot'])) ? (args['slot'] as MealSlot) : 'uncategorized';
       log = { day, slot, amount, energyKcal: Math.round((per100.energyKcal * amount) / 100), proteinMg: Math.round((per100.proteinMg * amount) / 100) };
     }
-    cards.push({ id: randomUUID(), kind: 'food', food: { name, ...(brand ? { brand } : {}), unit, per100, servingSize, source }, ...(log ? { log } : {}), status: 'proposed' });
-    return `A card is shown to add ${name}${brand ? ` (${brand})` : ''}, ${per100.energyKcal} kcal per 100 ${unit} (${source === 'label' ? 'from the label' : 'your estimate'})${log ? `, and to log ${log.amount} ${unit} (${log.energyKcal} kcal) for ${log.slot} on ${log.day}` : ''}. Nothing is saved until the person taps Add.`;
+    const card: AiFoodCard = { id: randomUUID(), kind: 'food', food: { name, ...(brand ? { brand } : {}), unit, per100, servingSize, source }, ...(log ? { log } : {}), status: 'proposed', ...(log ? directly(args) : {}) };
+    cards.push(card);
+    return cardAnswer(card, `add ${name}${brand ? ` (${brand})` : ''}, ${per100.energyKcal} kcal per 100 ${unit} (${source === 'label' ? 'from the label' : 'your estimate'})${log ? `, and to log ${log.amount} ${unit} (${log.energyKcal} kcal) for ${log.slot} on ${log.day}` : ''}`, 'Add');
   }
 
   private serialize(row: { _id: unknown; role: 'user' | 'assistant'; text: string; cards?: AiLogCardRow[]; onStandard?: boolean; coach?: 'head' | 'assistant'; headResting?: { until?: string }; passedOn?: boolean; scanId?: string; review?: boolean; sources?: { url: string; title: string }[]; createdAt: Date }): AiChatMessage {
     const edit = (card: AiLogCardRow) => (card.replaces ? { replaces: card.replaces, ...(card.changes ? { changes: card.changes } : {}) } : {});
     const card = (card: AiLogCardRow): AiCard =>
       isPayloadKind(card.kind)
-        ? ({ ...card.payload, id: card.id, kind: card.kind, status: card.status } as PayloadCard)
+        ? ({ ...card.payload, id: card.id, kind: card.kind, status: card.status, ...doneFlags(card) } as PayloadCard)
         : card.kind === 'trainingPlan'
         ? { id: card.id, kind: 'trainingPlan', plan: card.plan as AiTrainingPlanCard['plan'], ...edit(card), status: card.status, ...(card.planId ? { planId: card.planId } : {}) }
         : card.kind === 'mealPlan'
           ? { id: card.id, kind: 'mealPlan', plan: card.plan as AiMealPlanCard['plan'], ...edit(card), status: card.status, ...(card.mealPlanId ? { mealPlanId: card.mealPlanId } : {}) }
           : card.kind === 'food'
-        ? { id: card.id, kind: 'food', food: card.food!, ...(card.log ? { log: card.log } : {}), status: card.status, ...(card.foodId ? { foodId: card.foodId } : {}) }
-        : { id: card.id, kind: 'log', day: card.day!, slot: card.slot!, status: card.status, items: card.items.map((item) => ({ ref: item.ref, ...(item.scan ? { scan: item.scan } : {}), name: item.name, amount: item.amount, unit: item.unit, energyKcal: item.energyKcal, proteinMg: item.proteinMg })) };
+        ? { id: card.id, kind: 'food', food: card.food!, ...(card.log ? { log: card.log } : {}), status: card.status, ...doneFlags(card), ...(card.foodId ? { foodId: card.foodId } : {}) }
+        : { id: card.id, kind: 'log', day: card.day!, slot: card.slot!, status: card.status, ...doneFlags(card), items: card.items.map((item) => ({ ref: item.ref, ...(item.scan ? { scan: item.scan } : {}), name: item.name, amount: item.amount, unit: item.unit, energyKcal: item.energyKcal, proteinMg: item.proteinMg })) };
     return {
       id: String(row._id),
       role: row.role,
@@ -1358,7 +1501,7 @@ export class AiChatController {
 
   @Get()
   view(@CurrentUser('userId') userId: string, @Today() today: string, @Query() query: AiChatPageQuery) {
-    return this.chat.view(userId, today, query.before);
+    return this.chat.view(userId, today, query.before).then(async (view) => ({ ...view, messages: await this.chat.pictured(userId, view.messages) }));
   }
 
   @Post('consent')
@@ -1385,13 +1528,13 @@ export class AiChatController {
   @Post('review')
   @HttpCode(200)
   review(@CurrentUser('userId') userId: string, @Today() today: string) {
-    return this.chat.review(userId, today);
+    return this.shown(userId, this.chat.review(userId, today));
   }
 
   @Post('messages')
   @HttpCode(200)
   send(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: AiChatSendDto) {
-    return this.chat.send(userId, today, dto.text, dto.photos ?? (dto.photo ? [{ photo: dto.photo, thumb: dto.thumb }] : []));
+    return this.shown(userId, this.chat.send(userId, today, dto.text, dto.photos ?? (dto.photo ? [{ photo: dto.photo, thumb: dto.thumb }] : [])));
   }
 
   /** LP-102: bring a meal scan into the conversation (no AI call). */
@@ -1404,13 +1547,29 @@ export class AiChatController {
   @Post('messages/:id/cards/:cardId/log')
   @HttpCode(200)
   log(@CurrentUser('userId') userId: string, @Param('id') id: string, @Param('cardId') cardId: string) {
-    return this.chat.logCard(userId, id, cardId);
+    return this.one(userId, this.chat.logCard(userId, id, cardId));
+  }
+
+  /** LP-519: takes back what the coach did when asked. */
+  @Post('messages/:id/cards/:cardId/undo')
+  @HttpCode(200)
+  undo(@CurrentUser('userId') userId: string, @Param('id') id: string, @Param('cardId') cardId: string) {
+    return this.one(userId, this.chat.undoCard(userId, id, cardId));
+  }
+
+  private async one(userId: string, message: Promise<AiChatMessage>): Promise<AiChatMessage> {
+    return (await this.chat.pictured(userId, [await message]))[0];
+  }
+
+  private async shown(userId: string, result: Promise<AiChatSendResult>): Promise<AiChatSendResult> {
+    const { messages, ...rest } = await result;
+    return { ...rest, messages: await this.chat.pictured(userId, messages) };
   }
 
   @Post('messages/:id/cards/:cardId/dismiss')
   @HttpCode(200)
   dismiss(@CurrentUser('userId') userId: string, @Param('id') id: string, @Param('cardId') cardId: string) {
-    return this.chat.dismissCard(userId, id, cardId);
+    return this.one(userId, this.chat.dismissCard(userId, id, cardId));
   }
 
   @Delete('memories/:id')
@@ -1513,9 +1672,11 @@ export function entryRefs(ids: string[] | undefined): string {
   return ids?.length ? ` as ${ids.map((id) => `entry:${id}`).join(', ')}` : '';
 }
 
+const doneFlags = (card: AiLogCardRow): { direct?: true; undone?: true } => ({ ...(card.direct ? { direct: true } : {}), ...(card.undone ? { undone: true } : {}) });
+
 /** LP-122/200: how the model sees one of these cards in the history. */
 function payloadCardText(card: PayloadCard): string {
-  const state = card.status === 'logged' ? 'the person saved it' : cardState(card.status);
+  const state = doneState(card) ?? (card.status === 'logged' ? 'the person saved it' : cardState(card.status));
   switch (card.kind) {
     case 'programme':
       return `[programme card "${card.name}": training ${card.trainingPlan ? `new plan "${card.trainingPlan.name}"` : card.trainingPlanRef ? `their plan "${card.trainingPlanRef.name}"` : 'none'}, meals ${card.mealPlan ? `new plan "${card.mealPlan.name}"` : card.mealPlanRef ? `their plan "${card.mealPlanRef.name}"` : 'none'}; ${state}]`;

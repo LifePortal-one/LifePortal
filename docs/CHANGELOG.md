@@ -2,6 +2,15 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-25: The coach does what you ask
+
+- Tell the coach to log something, record your weight, or correct, move or delete a logged meal, and it is
+  done with its answer: no button to press. The card shows the result and has **Undo**. When you are
+  still deciding ("should I have a banana?"), it only suggests, with a card to tap. Plans, targets,
+  recipes and your profile still wait for your tap (LP-519).
+- The coach's food cards show each food's photo: your own, the food database's, or the meal photo it was
+  seen in (LP-519).
+
 ## 2026-12-25: The assistant coach answers first
 
 - On Plus, the assistant coach now takes simple things (logging, finding a food, a quick question) and

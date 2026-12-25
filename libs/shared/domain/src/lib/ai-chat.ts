@@ -75,3 +75,14 @@ export function coachRoleLine(coach: CoachRole, resting?: { until?: string }, tu
   } else if (turn.asked === 'assistant') lines.push('The person asked for you by name, so answer this one yourself. They can write @head at the start of a message to ask the Head coach.');
   return lines.join(' ');
 }
+
+/**
+ * LP-519: whether a message plainly tells the coach to log something ("Log one banana too", "can
+ * you add 200 g of rice"). Only used to notice an answer that did nothing about it, so a miss costs
+ * nothing and a false hit costs one more question to the model.
+ */
+export function asksToLog(text: string): boolean {
+  const said = text.trim().toLowerCase();
+  if (/^(?:(?:ok|okay|hey|hi|and|also|now|so|yes|no|please|pls|just|can you|could you|would you|will you|i want you to)[\s,.!]+)*(?:log|add|record|track)\b/.test(said)) return true;
+  return /^(?:пожалуйста[\s,]+)?(?:запиши|добавь)/.test(said) || /(?:ჩაწერე|ჩამიწერე|დაამატე|დამიმატე)/.test(said);
+}

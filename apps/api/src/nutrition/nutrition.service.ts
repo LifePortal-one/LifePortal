@@ -1,7 +1,7 @@
 import { copyOf, perRequest } from '../common/request-memo';
 import { HealthService } from './health.service';
 import { activityTargets, applyPlanTargets, cleanBrand, combinePlanRules, kcalLooksWrong, followedRulesOn, type FollowedPlanRules } from '@life-portal/shared-domain';
-import type { PlanRule, Sex, WidgetQuickFood } from '@life-portal/shared-types';
+import type { AiFoodLook, PlanRule, Sex, WidgetQuickFood } from '@life-portal/shared-types';
 
 /** The fields of a followed meal plan these targets read. */
 interface FollowedPlanRow {
@@ -1520,6 +1520,33 @@ export class NutritionService {
     if (!isValidObjectId(id)) return null;
     const row = await this.entries.findOne({ userId, _id: id });
     return row ? this.serializeEntry(row) : null;
+  }
+
+  /** LP-519: a meal exactly as stored, kept by the coach before it deletes one so Undo can put it back. */
+  async entryCopy(userId: string, id: string): Promise<Record<string, unknown> | undefined> {
+    if (!isValidObjectId(id)) return undefined;
+    return ((await this.entries.findOne({ userId, _id: id }).lean()) as unknown as Record<string, unknown> | null) ?? undefined;
+  }
+
+  /** LP-519: puts a deleted meal back as it was, frozen facts included. Already back counts as done. */
+  async putBackEntry(userId: string, copy: Record<string, unknown>): Promise<void> {
+    if (await this.entries.exists({ userId, _id: copy['_id'] as string })) return;
+    await this.entries.create({ ...copy, userId } as never);
+  }
+
+  /** LP-519: how these foods of the person look (photo, brand, macros), for the coach's cards. */
+  async foodLooks(userId: string, ids: string[]): Promise<Map<string, AiFoodLook>> {
+    const wanted = ids.filter((id) => isValidObjectId(id));
+    if (!wanted.length) return new Map();
+    const rows = await this.foods.find({ userId, _id: { $in: wanted } }).lean();
+    return new Map(
+      await Promise.all(
+        rows.map(async (row): Promise<[string, AiFoodLook]> => {
+          const imageUrl = row.image ? await this.media.signKey(row.image.key) : undefined;
+          return [String(row._id), { ...(imageUrl ? { imageUrl } : {}), ...(row.brand ? { brand: row.brand } : {}), macros: { proteinMg: row.proteinMgPer100, carbMg: row.carbMgPer100, fatMg: row.fatMgPer100 } }];
+        }),
+      ),
+    );
   }
 
   /**

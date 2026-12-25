@@ -5,6 +5,10 @@ describe('the coach says a card is ready only when it is (LP-104, LP-486)', () =
     expect(claimsCard('A card is ready to cut the amount to 270 g. Tap Save to apply it.')).toBe(true);
     expect(claimsCard('Overhead extensions stretch the long head. Want me to make a card to swap it in your Push days?')).toBe(false);
     expect(claimsCard('No card was made: that plan is not one of theirs.')).toBe(false);
+    // LP-519: done, says the answer.
+    expect(claimsCard('I’ve logged one banana for lunch.')).toBe(true);
+    expect(claimsCard('Logged: one banana, about 118 g.')).toBe(true);
+    expect(claimsCard('You have logged 900 kcal today.')).toBe(false);
   });
 
   it('keeps the first answer and adds the repair under it only when it said more than OK', () => {

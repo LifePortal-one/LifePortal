@@ -11,7 +11,7 @@ Board: LP-54, LP-61 ("Ask in chat"). Owner's shape of 2026-11-29; built 2026-11-
 - It answers about the person's own diary using tools: one day, recent days, weigh-ins, and a
   food search over their foods and the world database.
 - Saying what you ate gives a **card**: foods, amounts and calories, with **Log** and **Not now**.
-  Nothing is logged until Log is tapped; a card logs once, through the diary's own write (facts
+  Nothing is logged until Log is tapped (changed by LP-519: what the person clearly asked for is done at once, with Undo); a card logs once, through the diary's own write (facts
   snapshotted by the server), each entry noted "Proposed in the AI chat".
 - It **remembers** short facts (a diet, an allergy, a routine) and shows them under the brain
   button, where each can be deleted. "Clear the conversation" deletes the messages.

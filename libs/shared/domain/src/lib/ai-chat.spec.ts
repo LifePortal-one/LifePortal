@@ -1,4 +1,4 @@
-import { coachMention, coachRoleLine, chatWindow, cleanMemory } from './ai-chat';
+import { asksToLog, coachMention, coachRoleLine, chatWindow, cleanMemory } from './ai-chat';
 
 const m = (role: 'user' | 'assistant', text: string) => ({ role, text });
 
@@ -52,4 +52,9 @@ describe('the two coaches (spec 058)', () => {
     expect(resting).toContain('They asked for the Head coach');
     for (const line of [coachRoleLine('head'), first, resting]) expect(line).not.toMatch(/claude|gpt|sonnet|haiku|token|cost/i);
   });
+});
+
+describe('asksToLog (LP-519)', () => {
+  it.each(['Log one banana too', 'Can you please log one more slice of bread', 'ok, add 200 g rice', 'запиши банан', 'ჩამიწერე ბანანი'])('hears an order in "%s"', (text) => expect(asksToLog(text)).toBe(true));
+  it.each(['Should I log my coffee?', 'What did I log today?', 'I had a logical question', 'hi'])('hears none in "%s"', (text) => expect(asksToLog(text)).toBe(false));
 });

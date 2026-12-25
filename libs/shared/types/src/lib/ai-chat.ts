@@ -26,9 +26,29 @@ export interface AiLogItem {
   unit: 'g' | 'ml';
   energyKcal: number;
   proteinMg: number;
+  look?: AiFoodLook;
 }
 
-export interface AiLogCard {
+/**
+ * LP-519: a card for something the person clearly asked for, so the server did it with the answer
+ * (`status` is `logged`, or still `proposed` when that failed) and the card offers Undo.
+ */
+export interface AiDoneCard {
+  direct?: true;
+  /** Undo was tapped: what it did was taken back (`status` is `dismissed`). */
+  undone?: true;
+}
+
+/** LP-519: how a food looks, read each time a card is shown and never stored with it. */
+export interface AiFoodLook {
+  /** Its own photo, the database's, or the meal photo it was seen in: a signed link. */
+  imageUrl?: string;
+  brand?: string;
+  /** Per 100, for the icon's tint when there is no photo. */
+  macros?: { proteinMg: number; carbMg: number; fatMg: number };
+}
+
+export interface AiLogCard extends AiDoneCard {
   id: string;
   kind: 'log';
   day: IsoDate;
@@ -41,7 +61,7 @@ export interface AiLogCard {
  * LP-100: a new food the coach proposes (from a label in a photo, or its own estimate), and
  * optionally an amount to log of it. Nothing is saved until the person taps Add.
  */
-export interface AiFoodCard {
+export interface AiFoodCard extends AiDoneCard {
   id: string;
   kind: 'food';
   food: {
@@ -59,6 +79,7 @@ export interface AiFoodCard {
   status: 'proposed' | 'logged' | 'dismissed';
   /** The food made when the person tapped Add. */
   foodId?: Id;
+  look?: AiFoodLook;
 }
 
 /**
@@ -141,7 +162,7 @@ export interface AiRecipeCard {
 }
 
 /** LP-200: a weigh-in the person told the coach about. */
-export interface AiWeighInCard {
+export interface AiWeighInCard extends AiDoneCard {
   id: string;
   kind: 'weighIn';
   day: IsoDate;
@@ -211,10 +232,13 @@ export interface AiFoodEditCard {
 }
 
 /** LP-306: a correction to a logged meal (amount, meal or day), or deleting it. Its numbers stay as logged. */
-export interface AiEntryEditCard {
+export interface AiEntryEditCard extends AiDoneCard {
   id: string;
   kind: 'entryEdit';
   entryId: Id;
+  /** LP-519: the food it was logged from, for its photo. */
+  foodId?: Id;
+  look?: AiFoodLook;
   name: string;
   unit: 'g' | 'ml';
   day: IsoDate;

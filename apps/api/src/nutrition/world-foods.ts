@@ -8,6 +8,7 @@ import type {
   BarcodeLookupResponse,
   FoodLookupResponse,
   FoodLookupResult,
+  AiFoodLook,
   WorldFoodSource,
   WorldFoodStats,
   WorldImportStatus,
@@ -375,6 +376,22 @@ export class WorldFoodsService {
     const row = isValidObjectId(id) ? ((await this.rows.findById(id).lean()) as Row | null) : null;
     if (!row) throw new NotFoundException('That food is no longer in the catalogue. Search again.');
     return row;
+  }
+
+  /** LP-519: how these foods look, for the coach's cards. Photos not kept yet are left to a search. */
+  async looks(ids: string[]): Promise<Map<string, AiFoodLook>> {
+    const wanted = ids.filter((id) => isValidObjectId(id));
+    if (!wanted.length) return new Map();
+    const rows = (await this.rows.find({ _id: { $in: wanted } }).lean()) as Row[];
+    return new Map(
+      await Promise.all(
+        rows.map(async (row): Promise<[string, AiFoodLook]> => {
+          const imageUrl = row.image ? await this.media.signKey(row.image.key) : undefined;
+          const brand = cleanBrand(row.brand);
+          return [String(row._id), { ...(imageUrl ? { imageUrl } : {}), ...(brand ? { brand } : {}), macros: { proteinMg: row.proteinMgPer100 ?? 0, carbMg: row.carbMgPer100 ?? 0, fatMg: row.fatMgPer100 ?? 0 } }];
+        }),
+      ),
+    );
   }
 
   /** Counted when someone adds it to their foods; popular products rise in everyone's search. */

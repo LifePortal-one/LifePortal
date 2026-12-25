@@ -5164,3 +5164,16 @@ A release cancelled this way uploaded nothing: start it again. Put the check bac
 - **Checked before release** with 29 made-up messages on GPT-6 Luna (the same price class as the
   assistant's default model): each went the right way, except one
   in one of two runs ("Can I ask the head coach about something" was answered; the rule was then tightened). Read the "passed on" log lines before changing the rules.
+
+## 2026-12-25: The coach does what it was clearly asked, with Undo (LP-519)
+
+- **Changes spec 054's rule** that only a tap logs. Owner: "if I asked it to do something I'm not
+  expecting that I should press one more button."
+- **The model says whether they had decided; the app decides what that may do.** Only frequent things that
+  can be taken back exactly: a log, a weigh-in, a change to a logged meal. Plans, targets, profile,
+  recipes and changes to a food still wait, because there is something to look over first.
+- **A guessed amount does not wait**: a correction is applied just as directly.
+- **Undo restores, it does not redo**: a deleted meal comes back from a copy with its frozen facts, not by
+  logging the food again, which would re-price it.
+- **Tried before release** on GPT-6 Luna (the assistant's price class): 42 of 42 replies told an order from a
+  question.

@@ -65,7 +65,7 @@ describe('the AI chat', () => {
     };
     const sent = (await api.call<AiChatSendResult>(ana, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'Log 60 g of my oats for breakfast' })).body;
     expect(seen[0]).toContain('Chat oats');
-    expect(seen[1]).toContain('Nothing is logged until the person taps Log');
+    expect(seen[1]).toContain('Nothing is saved until the person taps Log');
     expect(seen[1]).toContain('not one of the person');
     expect(seen[3]).toContain('Only days');
     const [mine, reply] = sent.messages;
@@ -196,7 +196,7 @@ describe('the AI chat', () => {
     const before = await api.db.collection('ai_usage').findOne({ userId: eve.id, month: '2026-12' });
 
     // Something simple: the assistant answers it, with the head coach one tool away.
-    const simple = (await say('Log my oats'))[1];
+    const simple = (await say('Are oats good for me?'))[1];
     expect(simple.coach).toBe('assistant');
     expect(simple.passedOn).toBeUndefined();
     expect(turns.at(-1)).toMatchObject({ endsTurn: 'ask_head_coach' });

@@ -20,6 +20,32 @@ import type { UpdateFoodDto, UpdateProfileDto } from '../nutrition/nutrition.dto
 import type { ChatTool } from './chat-providers';
 
 /**
+ * LP-519 (owner, 2026-12-25): what the person clearly asked for is done with the answer, not after
+ * one more tap. The model says whether they had decided; the app does it only for the tools that
+ * take this (a log, a weigh-in, a change to a logged meal), and each of those can be undone.
+ */
+export const DECIDED = {
+  type: 'boolean',
+  description:
+    'true when the person told you to do it, said they ate it or weighed it, or corrected you: it is done at once and the card offers Undo. Also true when you worked out the amount yourself. false only while they are still considering (a question, "should I", "maybe", "what if"), sent a photo without saying they ate it, or it was your idea: then they tap a button.',
+};
+export const directly = (args: Record<string, unknown>): { direct?: true } => (args['decided'] === true ? { direct: true } : {});
+
+/** What a tool answers about its card: what the model may then say differs. */
+export function cardAnswer(card: { direct?: true }, what: string, button: 'Log' | 'Add' | 'Save'): string {
+  return card.direct
+    ? `Done with your answer: ${what}. The card shows it as done, with Undo. Say it is done in a few words; never tell them to tap ${button}.`
+    : `A card is shown to ${what}. Nothing is saved until the person taps ${button}.`;
+}
+
+/** How a card the app carried out itself reads in the history; undefined for every other card. */
+export function doneState(card: { status: string; direct?: true; undone?: true }): string | undefined {
+  if (card.undone) return 'you did it when they asked, then the person tapped Undo: it was taken back';
+  if (card.direct && card.status === 'logged') return 'done when they asked for it';
+  return undefined;
+}
+
+/**
  * LP-306: the coach can change what the person could change by hand (and what the personal
  * connector can): one of their foods, a logged meal, the profile behind their targets. Like
  * every card, nothing changes until the person taps Save, and Save goes through the diary's own
@@ -71,7 +97,7 @@ export const EDIT_TOOLS: ChatTool[] = [
     name: 'propose_meal_change',
     strict: false,
     description:
-      'Show a card that corrects a logged meal (its amount, its meal or its day) or deletes it, using the "entry:<id>" from get_day. Its numbers stay as they were logged: to log a different food, delete this one and propose_log the other. Nothing changes until the person taps Save.',
+      'Show a card that corrects a logged meal (its amount, its meal or its day) or deletes it, using the "entry:<id>" from get_day. Its numbers stay as they were logged: to log a different food, delete this one and propose_log the other. With decided true it is done at once; otherwise nothing changes until the person taps Save.',
     parameters: {
       type: 'object',
       properties: {
@@ -80,8 +106,9 @@ export const EDIT_TOOLS: ChatTool[] = [
         amount: { type: 'number', description: 'Grams or ml eaten.' },
         slot: { type: 'string', enum: [...MEAL_SLOTS] },
         day: { type: 'string', description: 'YYYY-MM-DD, to move it to another day.' },
+        decided: DECIDED,
       },
-      required: ['entry'],
+      required: ['entry', 'decided'],
       additionalProperties: false,
     },
   },
@@ -253,6 +280,7 @@ export class CoachEdits {
       id: randomUUID(),
       kind: 'entryEdit',
       entryId: entry.id,
+      foodId: entry.foodId,
       name: entry.facts.name,
       unit: entry.unit,
       day: entry.day,
@@ -261,11 +289,12 @@ export class CoachEdits {
       energyKcal: kcal,
       changes: {},
       status: 'proposed',
+      ...directly(args),
     };
     if (args['remove'] === true) {
       card.remove = true;
       cards.push(card);
-      return `A card is shown to delete ${entry.facts.name} ${entry.amount} ${entry.unit} (${kcal} kcal) from ${entry.slot} on ${entry.day}. Nothing changes until the person taps Save.`;
+      return cardAnswer(card, `delete ${entry.facts.name} ${entry.amount} ${entry.unit} (${kcal} kcal) from ${entry.slot} on ${entry.day}`, 'Save');
     }
     const amount = Math.round(Number(args['amount']));
     if (args['amount'] !== undefined && Number.isFinite(amount) && amount >= 1 && amount <= 20_000 && amount !== entry.amount) card.changes.amount = amount;
@@ -283,7 +312,7 @@ export class CoachEdits {
       ...(card.changes.slot ? [`${entry.slot} → ${card.changes.slot}`] : []),
       ...(card.changes.day ? [`${entry.day} → ${card.changes.day}`] : []),
     ];
-    return `A card is shown correcting ${entry.facts.name} on ${entry.day}: ${what.join(', ')}. Nothing changes until the person taps Save.`;
+    return cardAnswer(card, `correct ${entry.facts.name} on ${entry.day}: ${what.join(', ')}`, 'Save');
   }
 
   private async profile(userId: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {
@@ -392,7 +421,7 @@ export class CoachEdits {
 
 /** How the model sees one of these cards in the history. */
 export function editCardText(card: AiFoodEditCard | AiEntryEditCard | AiProfileCard): string {
-  const state = card.status === 'logged' ? 'the person saved it' : card.status === 'dismissed' ? 'the person tapped Not now: nothing was saved' : 'not tapped (yet): nothing is saved from it';
+  const state = doneState(card) ?? (card.status === 'logged' ? 'the person saved it' : card.status === 'dismissed' ? 'the person tapped Not now: nothing was saved' : 'not tapped (yet): nothing is saved from it');
   switch (card.kind) {
     case 'foodEdit':
       return card.remove

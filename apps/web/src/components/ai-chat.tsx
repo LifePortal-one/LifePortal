@@ -27,6 +27,7 @@ import {
   type PlanDetail,
   type PortalState,
 } from '@life-portal/shared-types';
+import { FoodThumb } from './food-thumb';
 import { coachMention, mgToG } from '@life-portal/shared-domain';
 import { api, ApiError, NetworkError } from '../lib/api';
 import { revalidate, useApi } from '../lib/hooks';
@@ -117,19 +118,36 @@ function errorText(caught: unknown, fallback: string) {
   return caught instanceof Error ? caught.message : fallback;
 }
 
+/** LP-519: what became of a card, with Undo when the coach did it because it was asked to. */
+export function CardDone({ card, pending, onUndo, done, not }: { card: { status: string; direct?: true; undone?: true }; pending: boolean; onUndo: () => void; done: string; not: string }) {
+  if (card.status !== 'logged') return <p className="mt-2 text-xs font-medium text-ink-muted">{card.undone ? 'Undone' : not}</p>;
+  return (
+    <div className="mt-2 flex items-center justify-between gap-3">
+      <p className="flex items-center gap-1 text-xs font-medium text-ink-muted">
+        <Check size={14} className="text-success" aria-hidden /> {done}
+      </p>
+      {card.direct && (
+        <button type="button" className="btn-ghost" disabled={pending} onClick={onUndo}>
+          {pending ? 'Undoing…' : 'Undo'}
+        </button>
+      )}
+    </div>
+  );
+}
+
 function LogCard({ message, card, onChange }: { message: AiChatMessage; card: AiLogCard; onChange: (next: AiChatMessage) => void }) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const total = card.items.reduce((sum, item) => sum + item.energyKcal, 0);
   const protein = card.items.reduce((sum, item) => sum + item.proteinMg, 0);
-  const act = (what: 'log' | 'dismiss') => {
+  const act = (what: 'log' | 'dismiss' | 'undo') => {
     setPending(true);
     setError(null);
     api
       .post<AiChatMessage>(`/ai/chat/messages/${message.id}/cards/${card.id}/${what}`)
       .then((next) => {
         onChange(next);
-        if (what === 'log') void revalidate('/nutrition');
+        if (what !== 'dismiss') void revalidate('/nutrition');
       })
       .catch((caught: unknown) => setError(errorText(caught, 'That could not be logged.')))
       .finally(() => setPending(false));
@@ -142,8 +160,9 @@ function LogCard({ message, card, onChange }: { message: AiChatMessage; card: Ai
       </p>
       <ul className="mt-1.5 space-y-1">
         {card.items.map((item, index) => (
-          <li key={index} className="flex justify-between gap-3">
-            <span className="min-w-0 truncate">
+          <li key={index} className="flex items-center gap-2.5">
+            <FoodThumb name={item.name} imageUrl={item.look?.imageUrl} brand={item.look?.brand} macros={item.look?.macros ?? { proteinMg: item.proteinMg, carbMg: 0, fatMg: 0 }} size={36} />
+            <span className="min-w-0 flex-1 truncate">
               {item.name} <span className="text-ink-faint">· {item.amount} {item.unit}</span>
             </span>
             <span className="tabular shrink-0 text-ink-muted">{item.energyKcal.toLocaleString()} kcal</span>
@@ -164,15 +183,7 @@ function LogCard({ message, card, onChange }: { message: AiChatMessage; card: Ai
           </button>
         </div>
       ) : (
-        <p className="mt-2 flex items-center gap-1 text-xs font-medium text-ink-muted">
-          {card.status === 'logged' ? (
-            <>
-              <Check size={14} className="text-success" aria-hidden /> Logged
-            </>
-          ) : (
-            'Not logged'
-          )}
-        </p>
+        <CardDone card={card} pending={pending} onUndo={() => act('undo')} done="Logged" not="Not logged" />
       )}
     </div>
   );
@@ -183,14 +194,14 @@ function FoodCard({ message, card, onChange }: { message: AiChatMessage; card: A
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const { food, log } = card;
-  const act = (what: 'log' | 'dismiss') => {
+  const act = (what: 'log' | 'dismiss' | 'undo') => {
     setPending(true);
     setError(null);
     api
       .post<AiChatMessage>(`/ai/chat/messages/${message.id}/cards/${card.id}/${what}`)
       .then((next) => {
         onChange(next);
-        if (what === 'log') void revalidate('/nutrition');
+        if (what !== 'dismiss') void revalidate('/nutrition');
       })
       .catch((caught: unknown) => setError(errorText(caught, 'That food could not be added.')))
       .finally(() => setPending(false));
@@ -198,10 +209,13 @@ function FoodCard({ message, card, onChange }: { message: AiChatMessage; card: A
   return (
     <div className={clsx('mt-2 w-full max-w-sm rounded-2xl border border-border bg-surface p-3 text-sm text-ink', card.status === 'dismissed' && 'opacity-60')}>
       <p className="text-xs font-semibold uppercase tracking-wide text-ink-faint">New food</p>
-      <p className="mt-1 font-medium">
-        {food.name}
-        {food.brand && <span className="font-normal text-ink-muted"> · {food.brand}</span>}
-      </p>
+      <div className="mt-1 flex items-center gap-2.5">
+        <FoodThumb name={food.name} imageUrl={card.look?.imageUrl} brand={food.brand} macros={food.per100} size={36} />
+        <p className="min-w-0 font-medium">
+          {food.name}
+          {food.brand && <span className="font-normal text-ink-muted"> · {food.brand}</span>}
+        </p>
+      </div>
       <p className="tabular mt-0.5 text-xs text-ink-muted">
         Per 100 {food.unit}: {food.per100.energyKcal.toLocaleString()} kcal · P {mgToG(food.per100.proteinMg, 1)} g · C {mgToG(food.per100.carbMg, 1)} g · F {mgToG(food.per100.fatMg, 1)} g
       </p>
@@ -227,15 +241,7 @@ function FoodCard({ message, card, onChange }: { message: AiChatMessage; card: A
           </button>
         </div>
       ) : (
-        <p className="mt-2 flex items-center gap-1 text-xs font-medium text-ink-muted">
-          {card.status === 'logged' ? (
-            <>
-              <Check size={14} className="text-success" aria-hidden /> {log ? 'Added and logged' : 'Added to your foods'}
-            </>
-          ) : (
-            'Not added'
-          )}
-        </p>
+        <CardDone card={card} pending={pending} onUndo={() => act('undo')} done={log ? 'Added and logged' : 'Added to your foods'} not="Not added" />
       )}
     </div>
   );
@@ -769,7 +775,7 @@ function ApplyAll({ message, onChange }: { message: AiChatMessage; onChange: (ne
 
 /**
  * The conversation: consent first (the diary goes to a provider with every message), then the
- * messages, cards the person taps to log, and what the AI remembers, which they can delete.
+ * messages, cards (done when asked for, or waiting for a tap), and what the AI remembers, which they can delete.
  */
 export function AiConversation({ draft, scan }: { draft?: string; scan?: string }) {
   // LP-110: always a fixed box the size of what is visible, like the post composer; the
@@ -856,6 +862,10 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
     const cached = view.data?.messages.some((each) => each.id === next.id) ?? false;
     void view.mutate((current) => current && { ...current, messages: withMessageReplaced(current.messages, next) }, { revalidate: !cached });
   };
+  /** LP-519: what the coach did with its answer is in the diary already: Food and Home read it again. */
+  const refreshDone = (messages: AiChatMessage[]) => {
+    if (messages.some((message) => message.cards?.some((card) => card.status === 'logged'))) void revalidate('/nutrition');
+  };
   const send = (text: string, withPhotos = attachments) => {
     setPending(text || (withPhotos.length > 1 ? `${withPhotos.length} photos` : withPhotos.length ? 'Photo' : ''));
     setFailed(null);
@@ -866,6 +876,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
       .then((photos) => api.post<AiChatSendResult>(`/ai/chat/messages?today=${todayLocal()}`, { text, ...(photos.length === 1 ? photos[0] : photos.length ? { photos } : {}) }))
       .then((result) => {
         setMessages((list) => [...(list ?? []), ...result.messages]);
+        refreshDone(result.messages);
         void view.mutate();
       })
       .catch((caught: unknown) => {
@@ -934,7 +945,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
         {!messages.length && !pending && (
           <div className="space-y-2 py-8 text-center text-sm text-ink-muted">
             <p>Ask about your day, your protein, what to eat tonight, or say what you ate and it will offer to log it.</p>
-            <p className="text-xs text-ink-faint">It coaches; it is not a doctor. Nothing is logged until you tap Log.</p>
+            <p className="text-xs text-ink-faint">It coaches; it is not a doctor. Tell it to log something and it does, with Undo; ask, and it only suggests.</p>
           </div>
         )}
         {messages.map((message) => (
