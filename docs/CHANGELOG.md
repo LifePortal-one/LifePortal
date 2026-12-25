@@ -9,6 +9,8 @@ User-visible changes. Newest first.
   save (LP-522).
 - Fixed: when the coach swapped an exercise in your plan, that exercise's alternatives and superset were
   lost without a word. They now stay with the new exercise (LP-522).
+- On a coach training plan card, a long exercise or alternative name wraps to a second line instead of
+  being cut off, so you can read what will be saved (LP-523).
 
 ## 2026-12-25: The coach sets your training days and can look at your progress photos
 

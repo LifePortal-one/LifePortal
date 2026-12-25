@@ -359,7 +359,7 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
                   {workout.exercises.map((exercise, index) => (
                     <li key={index} className="text-xs">
                       <span className="flex justify-between gap-3">
-                        <span className="min-w-0 truncate">{exercise.name}</span>
+                        <span className="min-w-0 break-words">{exercise.name}</span>
                         <span className="tabular shrink-0 text-ink-muted">{targetsText(exercise.targets)}</span>
                       </span>
                       {/* LP-522: what can take its place, as Training → Plans shows it. */}
@@ -371,7 +371,7 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
                           </span>
                           {exercise.alternatives.map((alt) => (
                             <span key={alt.exerciseId} className="flex justify-between gap-3">
-                              <span className="min-w-0 truncate">{alt.name}</span>
+                              <span className="min-w-0 break-words">{alt.name}</span>
                               <span className="tabular shrink-0">{targetsText(alt.targets ?? exercise.targets)}</span>
                             </span>
                           ))}
