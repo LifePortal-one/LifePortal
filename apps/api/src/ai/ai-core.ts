@@ -121,6 +121,8 @@ export class CreditLotRow {
   /** The month's chat cost when it was bought: earlier answers never come out of it. */
   @Prop({ required: true }) startUsedMicros!: number;
   @Prop() refundedOn?: string;
+  /** LP-515: the month's chat cost when it was refunded: later answers never come out of it. */
+  @Prop() refundedUsedMicros?: number;
   @Prop() sandbox?: boolean;
 }
 export const CreditLotSchema = SchemaFactory.createForClass(CreditLotRow);
@@ -480,6 +482,7 @@ export class AiCoreService implements OnModuleInit {
       url: () => '/settings/ai-usage',
     });
     void this.migrateSettings();
+    void this.closeRefundedLots();
   }
 
   /** The one-time changes to the stored settings, in order. Never throws. */
@@ -858,7 +861,7 @@ export class AiCoreService implements OnModuleInit {
         ...months.map((month) => ({ month: month.month, grantCredits: month.creditsGranted ?? Number.MAX_SAFE_INTEGER / creditMicros / 2, costMicros: month.chatCostMicros ?? 0 })),
         { month: monthOf(today), grantCredits: 0, costMicros: current?.chatCostMicros ?? 0 },
       ],
-      lots: lots.map((lot) => ({ id: String(lot._id), credits: lot.credits, boughtOn: lot.boughtOn, expiresOn: lot.expiresOn, startUsedMicros: lot.startUsedMicros, ...(lot.refundedOn ? { refundedOn: lot.refundedOn } : {}) })),
+      lots: lots.map((lot) => ({ id: String(lot._id), credits: lot.credits, boughtOn: lot.boughtOn, expiresOn: lot.expiresOn, startUsedMicros: lot.startUsedMicros, ...(lot.refundedOn ? { refundedOn: lot.refundedOn } : {}), ...(lot.refundedUsedMicros !== undefined ? { refundedUsedMicros: lot.refundedUsedMicros } : {}) })),
     });
   }
 
@@ -886,7 +889,7 @@ export class AiCoreService implements OnModuleInit {
    * whether it was new.
    */
   async grantLot(input: { userId: string; provider: 'paddle' | 'apple'; purchaseId: string; packId: string; credits: number; boughtOn: string; sandbox?: boolean }): Promise<boolean> {
-    const startUsedMicros = (await this.usage.findOne({ userId: input.userId, month: monthOf(input.boughtOn) }).select('chatCostMicros').lean())?.chatCostMicros ?? 0;
+    const startUsedMicros = await this.chatCostIn(input.userId, input.boughtOn);
     const result = await this.lots.updateOne(
       { provider: input.provider, purchaseId: input.purchaseId },
       {
@@ -908,7 +911,29 @@ export class AiCoreService implements OnModuleInit {
 
   /** The money for a top-up went back: what is left of it is gone (what was used stays used). */
   async refundLot(provider: 'paddle' | 'apple', purchaseId: string, day: string): Promise<void> {
-    await this.lots.updateOne({ provider, purchaseId, refundedOn: { $exists: false } }, { $set: { refundedOn: day } });
+    const lot = await this.lots.findOne({ provider, purchaseId, refundedOn: { $exists: false } }).select('userId').lean();
+    if (!lot) return;
+    await this.lots.updateOne({ _id: lot._id, refundedOn: { $exists: false } }, { $set: { refundedOn: day, refundedUsedMicros: await this.chatCostIn(lot.userId, day) } });
+  }
+
+  /** What the month of `day` has cost in chat so far, in micros. */
+  private async chatCostIn(userId: string, day: string): Promise<number> {
+    return (await this.usage.findOne({ userId, month: monthOf(day) }).select('chatCostMicros').lean())?.chatCostMicros ?? 0;
+  }
+
+  /**
+   * LP-515, at start: a refund from before `refundedUsedMicros` was kept stops covering answers now.
+   * What it covered until now stays covered, so nobody loses credits for answers already given.
+   * Finds nothing once done. Never throws.
+   */
+  private async closeRefundedLots(): Promise<void> {
+    try {
+      const open = await this.lots.find({ refundedOn: { $exists: true }, refundedUsedMicros: { $exists: false } }).select('userId refundedOn').lean();
+      for (const lot of open) await this.lots.updateOne({ _id: lot._id }, { $set: { refundedUsedMicros: await this.chatCostIn(lot.userId, lot.refundedOn!) } });
+      if (open.length) this.logger.log(`Coach credits: ${open.length} refunded top-up(s) no longer cover new answers (LP-515).`);
+    } catch (error) {
+      this.logger.warn(`Could not close refunded top-ups: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   /** The purchases a provider already granted for this person (to tell new from old, and refunds). */

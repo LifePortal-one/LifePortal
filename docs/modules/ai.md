@@ -128,7 +128,9 @@ Each month's cost is charged to the month's credits, then to the lots live that 
 first), and what is left over was the assistant answering from its reserve. A lot bought during a
 month only covers cost recorded after it (`startUsedMicros`, the month's cost at purchase), so
 reserve answers from before a purchase never eat into it. Lots expire 12 months after purchase
-(`creditLotExpiry()`); a refunded lot (`refundedOn`) keeps only what was used.
+(`creditLotExpiry()`); a refunded lot (`refundedOn`) keeps only what was used before the refund
+(`refundedUsedMicros`, the month's cost at the refund, LP-515): later answers come out of the lots
+that still count. Refunds from before that field get it at the next start (`closeRefundedLots()`).
 
 `grant('chat')`: credits left → the head coach (unless the assistant was picked); none left → the
 assistant while its reserve lasts (`headResting.until` = the 1st); neither → 403 `AI_CREDITS_OUT`
@@ -143,7 +145,7 @@ nothing.
 
 **Lots** (`coach_credit_lots`, owned): `userId`, `provider` (`paddle` | `apple`), `purchaseId`
 (unique with provider: a purchase grants once), `packId`, `credits`, `boughtOn`, `expiresOn`,
-`startUsedMicros`, `refundedOn?`, `sandbox?`. Written only by `AiCoreService.grantLot()` /
+`startUsedMicros`, `refundedOn?`, `refundedUsedMicros?`, `sandbox?`. Written only by `AiCoreService.grantLot()` /
 `refundLot()`, called by billing from the providers' verified word (`docs/modules/billing.md`,
 "Coach credits").
 

@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-25: Bought coach credits go down as they are used
+
+- After one top-up was refunded, answers kept coming out of the refunded one, unseen, for the rest of the
+  month, so the credits you still had did not go down. They now do (LP-515).
+
 ## 2026-12-24: See how an exercise is done
 
 - An exercise's **About** tab can show a short silent loop of a man or a woman doing it, with the working

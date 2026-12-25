@@ -7,7 +7,8 @@
  * lots live that month, oldest first; whatever is left over was answered by the assistant from
  * its own monthly reserve (the head coach cannot answer past the credits). A lot bought during a
  * month only covers cost recorded after it was bought (`startUsedMicros`), so assistant answers
- * from before the purchase never eat into it. Pure: "today" is an argument.
+ * from before the purchase never eat into it; a refunded lot covers nothing after its refund
+ * (`refundedUsedMicros`), so the lots that still count pay for it. Pure: "today" is an argument.
  */
 
 export interface CreditLotFacts {
@@ -21,6 +22,11 @@ export interface CreditLotFacts {
   startUsedMicros?: number;
   /** YYYY-MM-DD: refunded; what is left of it is gone from that day. */
   refundedOn?: string;
+  /**
+   * The month's recorded chat cost when it was refunded: later answers never come out of it
+   * (LP-515). Missing on a refund from before this was kept: it counts to the end of that month.
+   */
+  refundedUsedMicros?: number;
 }
 
 export interface CreditMonthFacts {
@@ -93,7 +99,8 @@ export function coachCredits(input: {
       const live = lot.boughtOn.slice(0, 7) <= month && lot.expiresOn > monthStart(month) && !(lot.refundedOn && lot.refundedOn.slice(0, 7) < month);
       if (!live || remaining[index] <= 0) return;
       const from = Math.max(pointer, lot.boughtOn.slice(0, 7) === month ? (lot.startUsedMicros ?? 0) : 0);
-      const take = Math.max(0, Math.min(remaining[index], used - from));
+      const until = lot.refundedOn?.slice(0, 7) === month ? Math.min(used, lot.refundedUsedMicros ?? used) : used;
+      const take = Math.max(0, Math.min(remaining[index], until - from));
       remaining[index] -= take;
       covered += take;
       if (take > 0) pointer = from + take;

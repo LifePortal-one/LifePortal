@@ -6,6 +6,7 @@
  */
 import { createHmac } from 'node:crypto';
 import type { AiChatView, AiUsageMe, BillingCheckout } from '@life-portal/shared-types';
+import { AiCoreService } from '../apps/api/src/ai/ai-core';
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { creditTag, PaddleGateway, type CreditOrder, type PaddleTransaction } from '../apps/api/src/billing/paddle';
 import { RevenueCatGateway, type RevenueCatSubscriber } from '../apps/api/src/billing/revenuecat';
@@ -97,5 +98,33 @@ describe('coach credits (spec 058)', () => {
     subscribers.set(ana.id, { non_subscriptions: {} });
     await api.call(ana, 'POST', '/billing/store/sync');
     expect((await usage()).boughtLeft).toBe(0);
+  });
+
+  it('keeps spending the credits that still count after another purchase was refunded (LP-515)', async () => {
+    const ben = await api.account('ben');
+    const ai = api.app.get(AiCoreService);
+    const month = { userId: ben.id, month: TODAY.slice(0, 7) };
+    const usage = async () => (await api.call<AiUsageMe>(ben, 'GET', `/ai/usage?today=${TODAY}`)).body.credits!;
+    const spend = (credits: number) => api.db.collection('ai_usage').updateOne(month, { $inc: { chatCostMicros: credits * 10_000 } });
+    await api.db.collection('entitlements').updateOne({ userId: ben.id }, { $set: { userId: ben.id, plus: { source: 'apple', active: true } } }, { upsert: true });
+    await api.db.collection('ai_usage').updateOne(month, { $set: { tier: 'plus', chatCostMicros: 4_000_000, creditsGranted: 400 } }, { upsert: true });
+    const buy = (purchaseId: string, credits: number) => ai.grantLot({ userId: ben.id, provider: 'apple', purchaseId, packId: `credits-${credits}`, credits, boughtOn: TODAY });
+    await buy('lp515-gone', 350);
+    await buy('lp515-a', 150);
+    await buy('lp515-b', 150);
+    await spend(20);
+    await ai.refundLot('apple', 'lp515-gone', TODAY);
+    const kept = (await usage()).boughtLeft;
+    expect(kept).toBe(300);
+    await spend(30);
+    expect(await usage()).toMatchObject({ boughtLeft: 270, reserve: { usedShare: 0 } });
+
+    // A refund from before the figure was kept: closed at start, and spending goes on from there.
+    await api.db.collection('coach_credit_lots').updateOne({ purchaseId: 'lp515-gone' }, { $unset: { refundedUsedMicros: '' } });
+    expect((await usage()).boughtLeft).toBe(300);
+    await (ai as unknown as { closeRefundedLots(): Promise<void> }).closeRefundedLots();
+    expect((await usage()).boughtLeft).toBe(300);
+    await spend(30);
+    expect((await usage()).boughtLeft).toBe(270);
   });
 });
