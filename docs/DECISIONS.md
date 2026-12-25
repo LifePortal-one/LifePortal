@@ -5210,3 +5210,9 @@ without it they pass at 250 MB. `.npmrc` turns it off for every install; run `np
   production advisories (6 critical) down to 2 moderate (`qs` under express 4, from express-rate-limit).
 - Use the repo's Node (`.node-version`) for lockfile changes: Node 24's npm 11.5 stops with "reading
   'edgesOut'" on this tree.
+
+## 2026-12-25: Integration tests run Jest with `--experimental-vm-modules` (LP-526)
+
+The MongoDB driver 7.9 (LP-525) loads `os` with a dynamic `import()`, which Jest refuses without this flag.
+The driver then introduced itself to the database with an empty description and every connection failed with
+"Missing required sub-document 'driver'". Only Jest is affected, never the running API.
