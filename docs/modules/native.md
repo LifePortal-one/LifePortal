@@ -394,6 +394,15 @@ volume buttons and the Camera Control arrive as `shutter` (`AVCaptureEventIntera
 covers the camera the picture pauses and the page is solid again. Builds without the plugin and the
 website keep `getUserMedia`.
 
+Close-ups on iPhone (LP-527): the main lens of recent iPhones cannot focus nearer than about 15 to
+24 cm, so a barcode held close was blurred. While the camera reads barcodes, iPhones whose
+ultra-wide lens can focus open the back cameras joined as one (`closeUpCamera`:
+`.builtInTripleCamera`, else `.builtInDualWideCamera`) at the main lens's zoom, and iOS moves to the
+ultra-wide when the subject is too near, as the Camera app does. An ultra-wide with a fixed focus is no
+sharper up close, so those iPhones keep the main lens. A tap to focus now keeps focusing on that spot
+instead of locking the distance. The post camera keeps the main lens; Android is unchanged. The page
+needs nothing new, so `minNativeBuild` is unchanged.
+
 The post camera (LP-183) uses the same view with `video: true`: photos, `flip` between the cameras
 (the front photo mirrored with `mirrorFront`, as the screen showed it), and video recorded by the
 phone (`startRecording`/`stopRecording`, at most 30 s; iOS `AVCaptureMovieFileOutput` to a

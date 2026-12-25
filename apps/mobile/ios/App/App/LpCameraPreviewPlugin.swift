@@ -173,7 +173,8 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
         session.sessionPreset = video ? .high : .photo
         if let current = input { session.removeInput(current) }
         let position: AVCaptureDevice.Position = front ? .front : .back
-        let device = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position)
+        let closeUp = readBarcodes && !front ? Self.closeUpCamera() : nil
+        let device = closeUp ?? AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position)
         if let device, let added = try? AVCaptureDeviceInput(device: device), session.canAddInput(added) {
             session.addInput(added)
             input = added
@@ -208,7 +209,36 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
         }
         LpCameraRotation.apply(rotation, to: movieOutput.connection(with: .video))
         session.commitConfiguration()
+        // After the commit: the format it applies puts the zoom back to 1, the ultra-wide's view.
+        if let closeUp, input?.device == closeUp { Self.showAsMainCamera(closeUp) }
         if !session.isRunning { session.startRunning() }
+    }
+
+    /// LP-527: the back cameras as one, which iOS moves from the main lens to the ultra-wide when
+    /// something is too close for the main one to focus on (a barcode filling the frame). Only where
+    /// the ultra-wide can focus: a fixed one is no sharper up close, so those phones keep the main lens.
+    private static func closeUpCamera() -> AVCaptureDevice? {
+        let types: [AVCaptureDevice.DeviceType] = [.builtInTripleCamera, .builtInDualWideCamera]
+        for type in types {
+            guard let device = AVCaptureDevice.default(type, for: .video, position: .back),
+                  let ultraWide = device.constituentDevices.first(where: { $0.deviceType == .builtInUltraWideCamera }),
+                  ultraWide.isFocusModeSupported(.continuousAutoFocus),
+                  !device.virtualDeviceSwitchOverVideoZoomFactors.isEmpty
+            else { continue }
+            return device
+        }
+        return nil
+    }
+
+    /// The joined camera's zoom 1 is the ultra-wide's view; its first switch-over is the main lens's.
+    private static func showAsMainCamera(_ device: AVCaptureDevice) {
+        guard let main = device.virtualDeviceSwitchOverVideoZoomFactors.first, (try? device.lockForConfiguration()) != nil else { return }
+        device.videoZoomFactor = min(max(CGFloat(truncating: main), device.minAvailableVideoZoomFactor), device.maxAvailableVideoZoomFactor)
+        if device.primaryConstituentDeviceSwitchingBehavior != .unsupported {
+            device.setPrimaryConstituentDeviceSwitchingBehavior(.auto, restrictedSwitchingBehaviorConditions: [])
+        }
+        if device.isFocusModeSupported(.continuousAutoFocus) { device.focusMode = .continuousAutoFocus }
+        device.unlockForConfiguration()
     }
 
     @objc func flip(_ call: CAPPluginCall) {
@@ -310,11 +340,13 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
                 if let device = self.input?.device, (try? device.lockForConfiguration()) != nil {
                     if device.isFocusPointOfInterestSupported {
                         device.focusPointOfInterest = devicePoint
-                        device.focusMode = .autoFocus
+                        // LP-527: keeps focusing on that spot. Focusing once would hold that distance, and
+                        // moving closer after a tap stayed blurred.
+                        device.focusMode = device.isFocusModeSupported(.continuousAutoFocus) ? .continuousAutoFocus : .autoFocus
                     }
                     if device.isExposurePointOfInterestSupported {
                         device.exposurePointOfInterest = devicePoint
-                        device.exposureMode = .autoExpose
+                        device.exposureMode = device.isExposureModeSupported(.continuousAutoExposure) ? .continuousAutoExposure : .autoExpose
                     }
                     device.unlockForConfiguration()
                 }

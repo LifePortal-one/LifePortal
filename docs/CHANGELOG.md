@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## Next iPhone version: Barcodes up close
+
+- The food camera reads a barcode held close: iPhones with a macro lens switch to it on their own, and a
+  tap to focus no longer locks the distance. Needs the next version from the App Store (LP-527).
+
 ## 2026-12-25: Security updates
 
 - The server, the website and the apps' runtime were updated to versions without known critical
