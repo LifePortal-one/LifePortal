@@ -8,6 +8,8 @@ User-visible changes. Newest first.
   passes plans, progress and anything that matters to the head coach by itself, so credits last much
   longer. To ask the head coach yourself, start a message with **@head** or tap them in the chat's
   header; that replaces choosing one coach for every message (LP-516).
+- When both coaches run on the same model, the head coach answers your messages again, as before:
+  reading them first saved nothing, and every answer was labelled the assistant's (LP-517).
 - Coach credits are counted a little lower: text the AI had already read was charged at twice its real
   price with some models (LP-516).
 

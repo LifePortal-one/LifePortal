@@ -181,9 +181,12 @@ describe('the AI chat', () => {
 
     await api.db.collection('entitlements').updateOne({ userId: eve.id }, { $set: { userId: eve.id, plus: { source: 'comp', active: true } } }, { upsert: true });
     expect(await coach()).toEqual({ picked: 'assistant', choosable: true });
-    // As shipped both coaches are the same model: nobody to pass a message to.
-    await say('Morning');
+    // As shipped both coaches are the same model: reading first saves nothing, so the head coach answers (LP-517).
+    expect((await say('Morning'))[1]).toMatchObject({ coach: 'head' });
     expect(turns.at(-1)!.endsTurn).toBeUndefined();
+    expect(turns.at(-1)!.context).toContain('You are the Head coach');
+    // Asked for by name, the assistant still answers.
+    expect((await say('@assistant morning'))[1]).toMatchObject({ coach: 'assistant' });
     const owner = await api.account('owner');
     api.app.get<{ developerUserId?: string }>(CONFIG).developerUserId = owner.id;
     const { tiers, providers, trialDays, plusPriceCents } = (await api.call<AiSettingsView>(owner, 'GET', '/ai/admin/settings')).body;
@@ -217,7 +220,7 @@ describe('the AI chat', () => {
     // Two messages, though three calls were paid for; each cost is its own coach's.
     const after = await api.db.collection('ai_usage').findOne({ userId: eve.id, month: '2026-12' });
     expect(after!['chatMessages'] - before!['chatMessages']).toBe(2);
-    expect(after).toMatchObject({ headCostMicros: 310, assistantCostMicros: before!['assistantCostMicros'] + 310 + 20 });
+    expect(after).toMatchObject({ headCostMicros: before!['headCostMicros'] + 310, assistantCostMicros: before!['assistantCostMicros'] + 310 + 20 });
 
     // Carrying on with the head coach: the assistant is told who spoke last.
     await say('Four days a week');

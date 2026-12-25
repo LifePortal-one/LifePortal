@@ -261,7 +261,8 @@ and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
   cost, not a message) and the answer as `chat`, with `passedOn` on the row (a line above the
   answer). The tool is offered only when the head coach can answer: not on Free, not while it rests
   (`headResting.until` is the 1st; no date when its provider is off), not without consent for its
-  provider, not when both coaches are the same model.
+  provider. When both coaches are the same model (as shipped) reading first saves nothing, so a
+  message without a mention goes straight to the head coach and is booked as theirs (LP-517).
 - **Asking one of them**: a leading `@head` / `@assistant` (`coachMention()`) is for that message
   only (stored as typed, sent without it): `@head` goes straight to the head coach, `@assistant` is
   never passed on. The header menu lists both; tapping one writes the tag. There is no kept pick

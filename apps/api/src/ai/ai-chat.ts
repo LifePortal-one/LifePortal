@@ -552,7 +552,12 @@ export class AiChatService implements OnModuleInit {
     // Who takes over when the assistant passes the message on: never on Free, for "@assistant", while
     // the head coach rests, or where the head coach's provider was not agreed to.
     const senior = !free && !straight && !mention.coach && coach === 'assistant' && !grant.headResting ? await this.ai.grant(userId, today, 'chat', { coach: 'head' }) : undefined;
-    let mayPassOn = senior?.coach === 'head' && senior.model.id !== model.id && !!consent.consent[senior.model.provider];
+    // LP-517: both coaches on one model saves nothing by reading first, so the head coach answers.
+    if (senior?.coach === 'head' && senior.model.id === model.id) {
+      model = senior.model;
+      coach = 'head';
+    }
+    let mayPassOn = senior?.coach === 'head' && coach === 'assistant' && !!consent.consent[senior.model.provider];
     let passedOn = false;
     const earlier = await this.messages.find({ userId }).sort({ _id: -1 }).limit(WINDOW_MESSAGES).lean();
     const last = earlier.find((row) => row.role === 'assistant' && !row.review);
