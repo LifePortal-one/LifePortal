@@ -35,10 +35,21 @@ describe('the two coaches (spec 058)', () => {
 
   it('tells each coach its role, and the assistant when the head coach is back', () => {
     expect(coachRoleLine('head')).toContain('You are the Head coach');
-    expect(coachRoleLine('assistant')).toContain('picked you');
-    const resting = coachRoleLine('assistant', { until: '2027-01-01' }, 'head');
+    expect(coachRoleLine('assistant', undefined, { asked: 'assistant' })).toContain('asked for you by name');
+    // LP-516: only a coach that can pass a message on is told to.
+    const first = coachRoleLine('assistant', undefined, { mayPassOn: true });
+    expect(first).toContain('ask_head_coach');
+    expect(first).not.toContain('The last answer');
+    expect(first).not.toContain('friendly line');
+    expect(coachRoleLine('assistant', undefined, { mayPassOn: true, introduce: true })).toContain('friendly line');
+    expect(coachRoleLine('assistant', undefined, { mayPassOn: true, lastAnswer: 'head' })).toContain('The last answer was the Head coach');
+    expect(coachRoleLine('assistant', undefined, { asked: 'assistant', lastAnswer: 'head' })).not.toContain('ask_head_coach');
+    expect(coachRoleLine('assistant', { until: '2027-01-01' }, { mayPassOn: true })).not.toContain('ask_head_coach');
+    expect(coachRoleLine('head', undefined, { passedOn: true })).toContain('passed you this message');
+    expect(coachRoleLine('head')).not.toContain('passed you this message');
+    const resting = coachRoleLine('assistant', { until: '2027-01-01' }, { asked: 'head' });
     expect(resting).toContain('resting until 2027-01-01');
     expect(resting).toContain('They asked for the Head coach');
-    for (const line of [coachRoleLine('head'), resting]) expect(line).not.toMatch(/claude|gpt|sonnet|haiku|token|cost/i);
+    for (const line of [coachRoleLine('head'), first, resting]) expect(line).not.toMatch(/claude|gpt|sonnet|haiku|token|cost/i);
   });
 });

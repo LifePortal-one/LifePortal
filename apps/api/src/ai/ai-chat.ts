@@ -5,7 +5,6 @@ import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsOptional, IsString, MaxLength
 import { isValidObjectId, Types, type Model } from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import {
-  AI_COACHES,
   type AiCoach,
   AI_CHAT_MAX_LENGTH,
   AI_PAYLOAD_CARD_KINDS,
@@ -44,7 +43,7 @@ import { NutritionService } from '../nutrition/nutrition.service';
 import { WorldFoodsService } from '../nutrition/world-foods';
 import { MealScansService } from '../nutrition/meal-scans';
 import { MealGuessService } from '../nutrition/meal-guess';
-import { AiCoreService } from './ai-core';
+import { AiCoreService, modelById } from './ai-core';
 import { AnthropicChat, OpenAiChat, type ChatProvider, type ChatTool } from './chat-providers';
 import { CoachTrainingTools, MAX_CARDS_PER_ANSWER, TRAINING_TOOLS, TRAINING_TOOL_NAMES } from './coach-training';
 import { CARD_TOOLS, CoachCardTools } from './coach-cards';
@@ -120,6 +119,8 @@ export class AiChatMessageRow {
   @Prop({ type: String }) coach?: 'head' | 'assistant';
   /** Spec 058: asked for the head coach while it rested; the day it is back, when known. */
   @Prop({ type: Object }) headResting?: { until?: string };
+  /** LP-516: the assistant read it first and passed it to the head coach. */
+  @Prop() passedOn?: boolean;
   /** Pages from the web the answer drew on (url and title only). */
   @Prop({ type: [{ _id: false, url: String, title: String }], default: undefined }) sources?: { url: string; title: string }[];
   /** LP-83: a photo the person sent, kept like a scan (90 days, private); `photoSent` outlives it. */
@@ -162,8 +163,6 @@ export class AiChatSettingsRow {
   @Prop() weeklyReview?: boolean;
   /** The Monday of the last week looked back at, so a week is looked at once. */
   @Prop() reviewWeek?: string;
-  /** Spec 058: the coach picked in the header; absent means the head coach. */
-  @Prop({ type: String }) coach?: 'head' | 'assistant';
 }
 export const AiChatSettingsSchema = SchemaFactory.createForClass(AiChatSettingsRow);
 
@@ -317,6 +316,16 @@ const NUTRITION_TOOLS: ChatTool[] = [
 /** LP-119/120/121: the coach also reads training and proposes training and meal plans. */
 const TOOLS: ChatTool[] = [...NUTRITION_TOOLS, ...TRAINING_TOOLS, ...CARD_TOOLS, ...EDIT_TOOLS];
 
+/**
+ * LP-516: the assistant coach's way to pass a message on. Only the assistant gets it, and only while
+ * the head coach can answer. Last in the list, so everything before it is cached the same with or without.
+ */
+export const PASS_ON_TOOL: ChatTool = {
+  name: 'ask_head_coach',
+  description: 'Pass the person\'s message to the Head coach, who then answers it instead of you. Call it alone, before any other tool, and write nothing.',
+  parameters: { type: 'object', properties: {}, required: [], additionalProperties: false },
+};
+
 /** Spec 058: what the coach is told once it has used its lookups for one answer. */
 export const LOOKUP_LIMIT = 'Lookup limit reached for this answer: answer with what you have, and say what you could not check.';
 
@@ -433,11 +442,11 @@ export class AiChatService implements OnModuleInit {
     const [rows, memories, access, tier] = await Promise.all([
       this.messages.find(filter).sort({ _id: -1 }).limit(PAGE + 1).lean(),
       this.memories.find({ userId }).sort({ _id: 1 }).lean(),
-      this.access(userId, today, settings?.coach),
+      this.access(userId, today, settings?.consent),
       this.ai.tierOf(userId, today),
     ]);
     const page = rows.slice(0, PAGE).reverse();
-    const { headResting, ...open } = access;
+    const { headResting, coach, ...open } = access;
     return {
       ...open,
       consented: !!(access.provider && settings?.consent?.[access.provider]),
@@ -446,14 +455,8 @@ export class AiChatService implements OnModuleInit {
       memories: memories.map((row) => this.serializeMemory(row)),
       weeklyReview: { available: tier !== 'free', on: settings?.weeklyReview !== false },
       // Free has one coach and nothing to choose: no resting head coach to show either.
-      coach: { picked: tier === 'free' ? (headResting ? 'assistant' : 'head') : (settings?.coach ?? 'head'), choosable: tier !== 'free', ...(headResting && tier !== 'free' ? { headResting } : {}) },
+      coach: { picked: coach, choosable: tier !== 'free', ...(headResting && tier !== 'free' ? { headResting } : {}) },
     };
-  }
-
-  /** Spec 058: the coach picked in the chat header, kept until changed. Plus (and its free week) only. */
-  async pickCoach(userId: string, today: string, coach: 'head' | 'assistant'): Promise<void> {
-    if ((await this.ai.tierOf(userId, today)) === 'free') throw new ForbiddenException({ code: 'AI_NOT_IN_TIER', message: 'Choosing the coach is part of Plus.', tier: 'free' });
-    await this.settings.updateOne({ userId }, coach === 'head' ? { $unset: { coach: '' } } : { $set: { coach } }, { upsert: true });
   }
 
   // ---------------------------------------------------------------- LP-123: the weekly look-back
@@ -533,18 +536,29 @@ export class AiChatService implements OnModuleInit {
     if (!message) throw new BadRequestException('Write a message first.');
     const consent = await this.settings.findOne({ userId }).lean();
     const free = (await this.ai.tierOf(userId, today)) === 'free';
-    const asked = free ? undefined : (mention.coach ?? consent?.coach);
-    const grant = await this.ai.grant(userId, today, 'chat', { coach: asked });
+    // LP-516: the assistant coach reads a message first and passes on what deserves the head coach;
+    // "@head" and the weekly look-back go straight to the head coach.
+    const straight = options.review || mention.coach === 'head';
+    const grant = await this.ai.grant(userId, today, 'chat', { coach: free ? undefined : straight ? 'head' : 'assistant' });
     // LP-83: a photo is one of the person's photos too, so its allowance is checked first.
     if (photos.length) await this.ai.grant(userId, today, 'photo', { photos: photos.length });
-    const model = grant.model;
-    const coach = grant.coach ?? 'head';
+    let model = grant.model;
+    let coach = grant.coach ?? 'head';
     // Asked for the head coach (by @head) while it rests: the assistant says so first (FR-008).
     const restingNote = !free && mention.coach === 'head' && coach === 'assistant' ? (grant.headResting ?? {}) : undefined;
     if (!consent?.consent?.[model.provider]) {
       throw new ForbiddenException({ code: 'CONSENT_REQUIRED', message: 'Agree to your diary going to the AI provider first.', provider: model.provider });
     }
+    // Who takes over when the assistant passes the message on: never on Free, for "@assistant", while
+    // the head coach rests, or where the head coach's provider was not agreed to.
+    const senior = !free && !straight && !mention.coach && coach === 'assistant' && !grant.headResting ? await this.ai.grant(userId, today, 'chat', { coach: 'head' }) : undefined;
+    let mayPassOn = senior?.coach === 'head' && senior.model.id !== model.id && !!consent.consent[senior.model.provider];
+    let passedOn = false;
     const earlier = await this.messages.find({ userId }).sort({ _id: -1 }).limit(WINDOW_MESSAGES).lean();
+    const last = earlier.find((row) => row.role === 'assistant' && !row.review);
+    const lastAnswer = last ? (last.coach ?? (last.onStandard ? ('assistant' as const) : ('head' as const))) : undefined;
+    // The assistant says who does what once in a while: when nothing in the window has.
+    const introduce = !earlier.some((row) => row.role === 'assistant' && /head coach/i.test(row.text));
     const history = chatWindow(
       [
         ...earlier.reverse().map((row) => ({ role: row.role, text: this.historyText(row) })),
@@ -565,28 +579,45 @@ export class AiChatService implements OnModuleInit {
         // still end in one). Past the cap the model is told in text, never by an error.
         const lookupCap = grant.settings.lookupsPerAnswer ?? 10;
         let lookups = 0;
+        const step = (label: string) => {
+          const steps = this.progress.get(userId)?.steps ?? [];
+          if (steps.at(-1) === label) return;
+          const now = [...steps, label].slice(-12);
+          this.progress.set(userId, { steps: now, at: Date.now() });
+          // LP-380: told, so the phone need not keep asking.
+          this.live?.publish([userId], { type: 'coachStep', steps: now });
+        };
         const ask = (turnHistory: typeof history) =>
           this.providers[model.provider].turn(
             model,
-            { system: SYSTEM, context: `${coachRoleLine(coach, grant.headResting, mention.coach)}\n${context}`, history: turnHistory, tools: TOOLS, maxReplyTokens: grant.settings.maxReplyTokens, effort: grant.settings.chatEffort, webSearches: grant.settings.webSearchesPerMessage ?? 0 },
+            { system: SYSTEM, context: `${coachRoleLine(coach, grant.headResting, { asked: mention.coach, mayPassOn, introduce, lastAnswer, passedOn })}\n${context}`, history: turnHistory, tools: mayPassOn ? [...TOOLS, PASS_ON_TOOL] : TOOLS, ...(mayPassOn ? { endsTurn: PASS_ON_TOOL.name } : {}), maxReplyTokens: grant.settings.maxReplyTokens, effort: grant.settings.chatEffort, webSearches: grant.settings.webSearchesPerMessage ?? 0 },
             async (name, input) => {
               if (!isCardTool(name) && ++lookups > lookupCap) return LOOKUP_LIMIT;
               used.push(name);
-              const label = stepLabel(name, input);
-              const steps = this.progress.get(userId)?.steps ?? [];
-              if (steps.at(-1) !== label) {
-                const now = [...steps, label].slice(-12);
-                this.progress.set(userId, { steps: now, at: Date.now() });
-                // LP-380: told, so the phone need not keep asking.
-                this.live?.publish([userId], { type: 'coachStep', steps: now });
-              }
+              step(stepLabel(name, input));
               return this.runTool(userId, today, name, input, cards);
             },
           );
         let result = await ask(history);
+        if (result.ended && senior) {
+          // The reading is paid for as the assistant's; the message counts once, with the answer.
+          await this.ai.record(userId, today, 'passOn', model, result.usage, false, 'assistant');
+          passedOn = true;
+          mayPassOn = false;
+          model = senior.model;
+          coach = 'head';
+          // Whatever the assistant had begun is the head coach's to do.
+          cards.length = 0;
+          used.length = 0;
+          lookups = 0;
+          step('Asking the head coach');
+          result = await ask(history);
+        }
         // LP-104: an answer that says a card is ready when none was made (out of tool rounds, or
         // just wrong) is sent back once: make the card now, or say plainly that none was made.
         if (!cards.length && !result.refused && claimsCard(result.text)) {
+          // The repair is the same coach's to make, so nothing is passed on now.
+          mayPassOn = false;
           const first = result;
           const retry = await ask([
             ...history,
@@ -597,7 +628,7 @@ export class AiChatService implements OnModuleInit {
           result = { ...retry, ...(first.sources && !retry.sources ? { sources: first.sources } : {}), searches: (first.searches ?? 0) + (retry.searches ?? 0), text: afterRepair(first.text, retry.text, cards.length > 0), usage: { inputTokens: first.usage.inputTokens + retry.usage.inputTokens, outputTokens: first.usage.outputTokens + retry.usage.outputTokens, costMicros: first.usage.costMicros + retry.usage.costMicros, ...(first.usage.meteredTokens !== undefined || retry.usage.meteredTokens !== undefined ? { meteredTokens: (first.usage.meteredTokens ?? first.usage.inputTokens + first.usage.outputTokens) + (retry.usage.meteredTokens ?? retry.usage.inputTokens + retry.usage.outputTokens) } : {}) } };
         }
         // Which tools ran, by name only: never an input, a result or the person.
-        this.logger.log(`AI chat turn: ${used.length ? used.join(', ') : 'no tools'}; ${cards.length} card(s); ${result.searches ?? 0} web search(es)`);
+        this.logger.log(`AI chat turn (${coach}${passedOn ? ', passed on' : ''}): ${used.length ? used.join(', ') : 'no tools'}; ${cards.length} card(s); ${result.searches ?? 0} web search(es)`);
         return result;
       });
     } catch (error) {
@@ -612,7 +643,7 @@ export class AiChatService implements OnModuleInit {
       for (let each = 0; each < photos.length; each += 1) await this.ai.record(userId, today, 'photo', model, { inputTokens: 0, outputTokens: 0, costMicros: 0 });
     })();
     // LP-82: messages that have left the window are folded into the summary. Not awaited.
-    void this.summarize(userId, today, model);
+    void this.summarize(userId, today, grant.model);
     // An empty answer after tools is a turn that ran out of steps, not a blank model: say so plainly.
     const reply = result.refused
       ? 'I can’t help with that one.'
@@ -622,7 +653,7 @@ export class AiChatService implements OnModuleInit {
     const kept = photoFiles({ ...files, morePhotos: more }).length > 0;
     const [mine, theirs] = await this.messages.create([
       { _id: mineId, userId, role: 'user', text: options.review ? 'Weekly look-back' : (mention.coach && mention.text.trim() ? text.trim() : message).slice(0, AI_CHAT_MAX_LENGTH), ...(options.review ? { review: true } : {}), ...(photos.length ? { photoSent: true, ...files, ...(more.length ? { morePhotos: more, photoCount: photos.length } : {}), ...(kept ? { photoUntil: addDays(today, SCAN_PHOTO_DAYS) } : {}) } : {}) },
-      { userId, role: 'assistant', text: reply.slice(0, 8000), ...(cards.length ? { cards: cards.map(cardRow) } : {}), ...(grant.onStandard ? { onStandard: true } : {}), coach, ...(restingNote ? { headResting: restingNote } : {}), ...(result.sources && !result.refused ? { sources: result.sources } : {}) },
+      { userId, role: 'assistant', text: reply.slice(0, 8000), ...(cards.length ? { cards: cards.map(cardRow) } : {}), ...(grant.onStandard ? { onStandard: true } : {}), coach, ...(passedOn ? { passedOn: true } : {}), ...(restingNote ? { headResting: restingNote } : {}), ...(result.sources && !result.refused ? { sources: result.sources } : {}) },
     ]);
     return { messages: [await this.withPhoto(mine.toObject()), this.serialize(theirs.toObject())] };
   }
@@ -913,20 +944,24 @@ export class AiChatService implements OnModuleInit {
 
   // ---- internals
 
-  private async access(userId: string, today: string, picked?: 'head' | 'assistant'): Promise<Pick<AiChatView, 'enabled' | 'limitMessage' | 'provider' | 'offerPlus' | 'creditsOut'> & { headResting?: { until?: string } }> {
+  private async access(userId: string, today: string, consent?: Partial<Record<MealGuessProvider, string>>): Promise<Pick<AiChatView, 'enabled' | 'limitMessage' | 'provider' | 'offerPlus' | 'creditsOut'> & { coach: AiCoach; headResting?: { until?: string } }> {
     try {
-      const grant = await this.ai.grant(userId, today, 'chat', { coach: picked });
-      return { enabled: true, provider: grant.model.provider, ...(grant.headResting ? { headResting: grant.headResting } : {}) };
+      const free = (await this.ai.tierOf(userId, today)) === 'free';
+      const grant = await this.ai.grant(userId, today, 'chat', { coach: free ? undefined : 'assistant' });
+      // LP-516: both coaches may answer, so both their providers are agreed to (one, usually).
+      const senior = !free && !grant.headResting ? modelById(grant.settings.chatModel)?.provider : undefined;
+      const provider = senior && consent?.[grant.model.provider] && !consent[senior] ? senior : grant.model.provider;
+      return { enabled: true, provider, coach: grant.coach ?? 'head', ...(grant.headResting ? { headResting: grant.headResting } : {}) };
     } catch (error) {
       const response = (error as { response?: { code?: string; message?: string; tier?: string; resetsOn?: string; canBuy?: boolean } }).response;
       if (response?.code === 'AI_CREDITS_OUT' && response.resetsOn) {
-        return { enabled: false, limitMessage: response.message ?? 'Both coaches are resting.', creditsOut: { resetsOn: response.resetsOn, canBuy: !!response.canBuy } };
+        return { enabled: false, coach: 'assistant', limitMessage: response.message ?? 'Both coaches are resting.', creditsOut: { resetsOn: response.resetsOn, canBuy: !!response.canBuy } };
       }
       // AI_OFF's own words are about photos; the chat says it in its own.
       const message = response?.code === 'AI_OFF' || !response?.message ? 'The AI coach is resting for a moment. Try again a little later.' : response.message;
       // LP-124: a Free person who ran out (or whose tier has no chat) is offered Plus under it.
       const offerPlus = response?.tier === 'free' && ['AI_DAY_LIMIT', 'AI_MONTH_LIMIT', 'AI_NOT_IN_TIER'].includes(response.code ?? '');
-      return { enabled: false, limitMessage: message, ...(offerPlus ? { offerPlus: true } : {}) };
+      return { enabled: false, coach: 'assistant', limitMessage: message, ...(offerPlus ? { offerPlus: true } : {}) };
     }
   }
 
@@ -1244,7 +1279,7 @@ export class AiChatService implements OnModuleInit {
     return `A card is shown to add ${name}${brand ? ` (${brand})` : ''}, ${per100.energyKcal} kcal per 100 ${unit} (${source === 'label' ? 'from the label' : 'your estimate'})${log ? `, and to log ${log.amount} ${unit} (${log.energyKcal} kcal) for ${log.slot} on ${log.day}` : ''}. Nothing is saved until the person taps Add.`;
   }
 
-  private serialize(row: { _id: unknown; role: 'user' | 'assistant'; text: string; cards?: AiLogCardRow[]; onStandard?: boolean; coach?: 'head' | 'assistant'; headResting?: { until?: string }; scanId?: string; review?: boolean; sources?: { url: string; title: string }[]; createdAt: Date }): AiChatMessage {
+  private serialize(row: { _id: unknown; role: 'user' | 'assistant'; text: string; cards?: AiLogCardRow[]; onStandard?: boolean; coach?: 'head' | 'assistant'; headResting?: { until?: string }; passedOn?: boolean; scanId?: string; review?: boolean; sources?: { url: string; title: string }[]; createdAt: Date }): AiChatMessage {
     const edit = (card: AiLogCardRow) => (card.replaces ? { replaces: card.replaces, ...(card.changes ? { changes: card.changes } : {}) } : {});
     const card = (card: AiLogCardRow): AiCard =>
       isPayloadKind(card.kind)
@@ -1265,6 +1300,7 @@ export class AiChatService implements OnModuleInit {
       ...(row.onStandard ? { onStandard: true as const } : {}),
       ...(row.role === 'assistant' && !row.review ? { coach: row.coach ?? (row.onStandard ? 'assistant' : 'head') } : {}),
       ...(row.headResting ? { headResting: row.headResting.until ? { until: row.headResting.until } : {} } : {}),
+      ...(row.passedOn ? { passedOn: true as const } : {}),
       ...(row.review ? { review: true as const } : {}),
       ...(row.sources?.length ? { sources: row.sources.map(({ url, title }) => ({ url, title })) } : {}),
       createdAt: new Date(row.createdAt).toISOString(),
@@ -1293,9 +1329,6 @@ class AiChatSendDto {
 }
 class AiChatReviewDto {
   @IsBoolean() on!: boolean;
-}
-class AiChatCoachDto {
-  @IsIn(AI_COACHES) coach!: AiCoach;
 }
 class AiChatConsentDto {
   @IsIn(MEAL_GUESS_PROVIDERS) provider!: MealGuessProvider;
@@ -1338,13 +1371,6 @@ export class AiChatController {
   @HttpCode(204)
   async setReview(@CurrentUser('userId') userId: string, @Body() dto: AiChatReviewDto) {
     await this.chat.setWeeklyReview(userId, dto.on);
-  }
-
-  /** Spec 058: the coach picked in the header. */
-  @Put('coach')
-  @HttpCode(204)
-  async pickCoach(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: AiChatCoachDto, @Query() _query: AiChatPageQuery) {
-    await this.chat.pickCoach(userId, today, dto.coach);
   }
 
   /** LP-123: the look-back now. */

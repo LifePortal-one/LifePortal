@@ -127,6 +127,7 @@ export default function TermsPage() {
           </li>
           <li id="credits">
             <strong>Coach credits.</strong> The AI coach is two coaches: the head coach and a lighter assistant coach.
+            On Plus the assistant coach answers first and passes what needs more thought to the head coach.
             Their answers use <em>credits</em>; a longer or deeper answer uses more, and the assistant coach&rsquo;s
             answers use fewer. Plus includes a number of credits each month. They are renewed on the 1st of each month
             and unused ones do not carry over. When they run out, the assistant coach keeps answering from its own

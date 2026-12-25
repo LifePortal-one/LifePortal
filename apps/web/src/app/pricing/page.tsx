@@ -60,7 +60,7 @@ const QUESTIONS = [
   },
   {
     q: 'What are coach credits?',
-    a: 'The coach’s answers use credits: a long, deep answer from the head coach uses more, a quick one from the assistant coach far fewer. Plus includes 400 credits a month, renewed on the 1st (unused ones do not carry over). If they run out, the assistant coach keeps answering until the 1st, or you can buy more: 150 credits for $4.99 or €4.99, or 350 for $10.99 or €10.99, on the web or in the iPhone app. Bought credits last 12 months and have no cash value.',
+    a: 'On Plus the assistant coach answers first and passes the bigger questions to the head coach. The coach’s answers use credits: a long, deep answer from the head coach uses more, a quick one from the assistant coach far fewer. Plus includes 400 credits a month, renewed on the 1st (unused ones do not carry over). If they run out, the assistant coach keeps answering until the 1st, or you can buy more: 150 credits for $4.99 or €4.99, or 350 for $10.99 or €10.99, on the web or in the iPhone app. Bought credits last 12 months and have no cash value.',
   },
   { q: 'Is tax included?', a: 'Yes. The price you see includes VAT or sales tax for your country, where it applies.' },
   { q: 'What happens to my data if I stop paying?', a: 'Nothing is deleted. You go back to Free, with all your food, training and posts where they were.' },

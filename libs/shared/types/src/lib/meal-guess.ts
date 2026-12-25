@@ -34,8 +34,8 @@ export const MEAL_GUESS_PRICES_CHECKED_ON = '2026-11-29';
  * LP-126: what cached input costs, as a share of the input price, per provider; a model can say
  * otherwise (`cacheRead`, `cacheWrite`). OpenAI's were read from its pricing and prompt-caching
  * pages on `CACHE_PRICES_CHECKED_ON` (reads 0.1×, 0.05× on GPT-6.1 Terra and GPT-6.2 Sol; writes
- * 1.25× on GPT-5.6 and later). Anthropic's (reads 0.1×, five-minute writes 1.25×) are its
- * documented rates, not re-read that day: check them against its pricing page.
+ * 1.25× on GPT-5.6 and later). Anthropic's were read from its pricing page on 2026-12-25 (LP-516):
+ * five-minute writes 1.25×, reads 0.1× on Haiku 5.5 and 0.05× on the Sonnet and Opus 5.5 and 5.6.
  */
 export const CACHE_PRICES: Record<MealGuessProvider, { read: number; write: number }> = {
   anthropic: { read: 0.1, write: 1.25 },
@@ -51,10 +51,10 @@ export const MEAL_GUESS_MODELS: readonly MealGuessModel[] = [
   { id: 'claude-haiku-5-5', provider: 'anthropic', label: 'Claude Haiku 5.5', inputPerMillion: 0.1, outputPerMillion: 0.5, unsureBelow: 0.5 },
   // LP-492: the 5.6 models (same prices as 5.5) are the defaults; the 5.5 ones stay listed, so a
   // setting or a comparison that names one still works.
-  { id: 'claude-sonnet-5-6', provider: 'anthropic', label: 'Claude Sonnet 5.6', inputPerMillion: 2, outputPerMillion: 10, unsureBelow: 0.5 },
-  { id: 'claude-opus-5-6', provider: 'anthropic', label: 'Claude Opus 5.6', inputPerMillion: 4, outputPerMillion: 20, unsureBelow: 0.5 },
-  { id: 'claude-sonnet-5-5', provider: 'anthropic', label: 'Claude Sonnet 5.5', inputPerMillion: 2, outputPerMillion: 10, unsureBelow: 0.5 },
-  { id: 'claude-opus-5-5', provider: 'anthropic', label: 'Claude Opus 5.5', inputPerMillion: 4, outputPerMillion: 20, unsureBelow: 0.5 },
+  { id: 'claude-sonnet-5-6', provider: 'anthropic', label: 'Claude Sonnet 5.6', inputPerMillion: 2, outputPerMillion: 10, cacheRead: 0.05, unsureBelow: 0.5 },
+  { id: 'claude-opus-5-6', provider: 'anthropic', label: 'Claude Opus 5.6', inputPerMillion: 4, outputPerMillion: 20, cacheRead: 0.05, unsureBelow: 0.5 },
+  { id: 'claude-sonnet-5-5', provider: 'anthropic', label: 'Claude Sonnet 5.5', inputPerMillion: 2, outputPerMillion: 10, cacheRead: 0.05, unsureBelow: 0.5 },
+  { id: 'claude-opus-5-5', provider: 'anthropic', label: 'Claude Opus 5.5', inputPerMillion: 4, outputPerMillion: 20, cacheRead: 0.05, unsureBelow: 0.5 },
   { id: 'gpt-6-luna', provider: 'openai', label: 'GPT-6 Luna', inputPerMillion: 0.1, outputPerMillion: 0.5, unsureBelow: 0.8 },
   { id: 'gpt-6.1-terra', provider: 'openai', label: 'GPT-6.1 Terra', inputPerMillion: 1, outputPerMillion: 5, cacheRead: 0.05, unsureBelow: 0.8 },
   { id: 'gpt-6.2-sol', provider: 'openai', label: 'GPT-6.2 Sol', inputPerMillion: 2, outputPerMillion: 10, cacheRead: 0.05, unsureBelow: 0.8 },

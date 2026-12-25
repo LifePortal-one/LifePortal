@@ -27,7 +27,7 @@ import {
   type PlanDetail,
   type PortalState,
 } from '@life-portal/shared-types';
-import { mgToG } from '@life-portal/shared-domain';
+import { coachMention, mgToG } from '@life-portal/shared-domain';
 import { api, ApiError, NetworkError } from '../lib/api';
 import { revalidate, useApi } from '../lib/hooks';
 import { actingPageId } from '../lib/identity';
@@ -425,9 +425,11 @@ function restingText(resting: { until?: string }): string {
 }
 
 const COACH_ABOUT: Record<AiCoach, string> = {
-  head: 'Deeper analysis and longer plans.',
-  assistant: 'Quick questions, logging, everyday help.',
+  assistant: 'Logging and quick questions.',
+  head: 'Plans and bigger questions.',
 };
+/** The assistant answers first (LP-516), so it is listed first. */
+const COACHES_LISTED = [...AI_COACHES].reverse();
 const COACH_INITIALS: Record<AiCoach, string> = { head: 'HC', assistant: 'AC' };
 
 /**
@@ -458,11 +460,11 @@ function CoachAvatar({ coach, size = 36, status }: { coach: AiCoach; size?: numb
 
 /**
  * Spec 058: the header of the coach's chat, like a chat with a person: who answers next, with a
- * presence dot. On Plus, tapping it drops the two coaches down from the header (portalled to
- * <body>, grown from the header); the pick is kept until changed. A resting head coach can still
- * be picked: the assistant answers until it is back.
+ * presence dot. Tapping it drops the coaches and the credits down from the header (portalled to
+ * <body>, grown from the header). LP-516: the assistant answers first and passes on what matters;
+ * tapping a coach there tags them (`@head`) in the message being written, for that message only.
  */
-function CoachHeader({ coach, header, onPicked }: { coach?: AiChatView['coach']; header: React.RefObject<HTMLDivElement | null>; onPicked: () => void }) {
+function CoachHeader({ coach, header, onTag }: { coach?: AiChatView['coach']; header: React.RefObject<HTMLDivElement | null>; onTag: (coach: AiCoach) => void }) {
   const [open, setOpen] = useState<HTMLElement | null>(null);
   const [buying, setBuying] = useState(false);
   if (!coach) {
@@ -474,7 +476,7 @@ function CoachHeader({ coach, header, onPicked }: { coach?: AiChatView['coach'];
     );
   }
   const answering: AiCoach = coach.headResting ? 'assistant' : coach.picked;
-  const status = coach.headResting && coach.picked === 'head' ? `Head coach ${restingText(coach.headResting)}` : 'AI coach · available';
+  const status = coach.headResting ? `Head coach ${restingText(coach.headResting)}` : 'AI coach · available';
   const body = (
     <>
       <CoachAvatar coach={answering} status="available" />
@@ -504,7 +506,7 @@ function CoachHeader({ coach, header, onPicked }: { coach?: AiChatView['coach'];
           coach={coach}
           anchor={open}
           onClose={() => setOpen(null)}
-          onPicked={onPicked}
+          onTag={onTag}
           onBuy={() => {
             setOpen(null);
             setBuying(true);
@@ -521,7 +523,7 @@ function CoachHeader({ coach, header, onPicked }: { coach?: AiChatView['coach'];
  * credits with "Get more credits" and the way to all of AI this month, so the chat answers "how
  * much is left" without leaving it.
  */
-function CoachMenu({ coach, anchor, onClose, onPicked, onBuy }: { coach: AiChatView['coach']; anchor: HTMLElement; onClose: () => void; onPicked: () => void; onBuy: () => void }) {
+function CoachMenu({ coach, anchor, onClose, onTag, onBuy }: { coach: AiChatView['coach']; anchor: HTMLElement; onClose: () => void; onTag: (coach: AiCoach) => void; onBuy: () => void }) {
   // LP-265: the whole screen dims and blurs; the header stays sharp above it as a copy where it was
   // (a veil from the header down left the desktop's columns sharp beside it).
   const [below] = useState(() => anchor.getBoundingClientRect());
@@ -538,8 +540,6 @@ function CoachMenu({ coach, anchor, onClose, onPicked, onBuy }: { coach: AiChatV
   const usage = useApi<AiUsageMe>(`/ai/usage?today=${todayLocal()}`);
   const credits = usage.data?.credits;
   const [shown, setShown] = useState(false);
-  const [picked, setPicked] = useState<AiCoach>(coach.picked);
-  const [error, setError] = useState<string | null>(null);
   useEffect(() => {
     const frame = requestAnimationFrame(() => setShown(true));
     const esc = (event: KeyboardEvent) => event.key === 'Escape' && close();
@@ -553,21 +553,10 @@ function CoachMenu({ coach, anchor, onClose, onPicked, onBuy }: { coach: AiChatV
     setShown(false);
     setTimeout(onClose, 180);
   };
-  const pick = (next: AiCoach) => {
-    setError(null);
-    const before = picked;
-    setPicked(next);
-    if (next === coach.picked) return close();
-    api
-      .put(`/ai/chat/coach?today=${todayLocal()}`, { coach: next })
-      .then(() => {
-        onPicked();
-        close();
-      })
-      .catch((caught: unknown) => {
-        setPicked(before);
-        setError(errorText(caught, 'The coach could not be changed.'));
-      });
+  // In the tap itself, or iOS would not bring the keyboard up.
+  const tag = (next: AiCoach) => {
+    onTag(next);
+    close();
   };
   return createPortal(
     // Everything dims; the header is drawn sharp where it was, and the list drops out of it.
@@ -586,7 +575,7 @@ function CoachMenu({ coach, anchor, onClose, onPicked, onBuy }: { coach: AiChatV
       />
       <div
         role="dialog"
-        aria-label={coach.choosable ? 'Who answers' : 'Your coach'}
+        aria-label={coach.choosable ? 'Your coaches' : 'Your coach'}
         className={clsx(
           'card absolute inset-x-3 mx-auto max-w-2xl origin-top overflow-y-auto overscroll-contain rounded-3xl p-2 shadow-2xl transition-[transform,opacity] duration-200 ease-out',
           shown ? 'translate-y-0 scale-100 opacity-100' : '-translate-y-3 scale-y-75 opacity-0',
@@ -594,18 +583,17 @@ function CoachMenu({ coach, anchor, onClose, onPicked, onBuy }: { coach: AiChatV
         style={{ top: below.bottom + 6, maxHeight: `calc(100dvh - ${below.bottom + 6}px - 0.75rem)` }}
       >
         {coach.choosable && (
-          <div role="listbox" aria-label="Who answers">
-        <p className="px-3 pb-1 pt-2 text-xs font-medium uppercase tracking-wide text-ink-faint">Who answers</p>
-        {AI_COACHES.map((each) => {
+          <div>
+        <p className="px-3 pb-1 pt-2 text-xs font-medium uppercase tracking-wide text-ink-faint">Your coaches</p>
+        {COACHES_LISTED.map((each) => {
           const resting = each === 'head' && coach.headResting;
           return (
             <button
               key={each}
               type="button"
-              role="option"
-              aria-selected={picked === each}
-              className={clsx('flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors', picked === each ? 'bg-ink/5' : 'active:bg-ink/5')}
-              onClick={() => pick(each)}
+              aria-label={`Ask the ${AI_COACH_LABELS[each].toLowerCase()}`}
+              className="flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition-colors active:bg-ink/5"
+              onClick={() => tag(each)}
             >
               <CoachAvatar coach={each} size={48} status={resting ? 'resting' : 'available'} />
               <span className="min-w-0 flex-1">
@@ -613,12 +601,11 @@ function CoachMenu({ coach, anchor, onClose, onPicked, onBuy }: { coach: AiChatV
                 <span className={clsx('block truncate text-xs font-medium', resting ? 'text-warning' : 'text-success')}>{resting ? restingText(resting).replace('resting', 'Resting') : 'Available'}</span>
                 <span className="block truncate text-xs text-ink-muted">{COACH_ABOUT[each]}</span>
               </span>
-              {picked === each && <Check size={18} className="shrink-0 text-accent" aria-hidden />}
+              <span className="shrink-0 text-xs font-medium text-accent">@{each}</span>
             </button>
           );
         })}
-        <p className="px-3 pb-2 pt-1 text-[11px] text-ink-faint">Start a message with @head or @assistant to ask one of them just once.</p>
-        {error && <p className="px-3 pb-2 text-sm text-danger">{error}</p>}
+        <p className="px-3 pb-2 pt-1 text-[11px] text-ink-faint">The assistant coach answers first and passes what matters to the head coach. To ask one of them yourself, tap them or start a message with @head or @assistant.</p>
           </div>
         )}
         <div className={clsx('space-y-3 px-3 pb-3 pt-3', coach.choosable && 'mt-1 border-t border-border')}>
@@ -690,6 +677,7 @@ function Bubble({ message, onChange }: { message: AiChatMessage; onChange: (next
           {AI_COACH_LABELS[message.coach]}
         </span>
       )}
+      {message.passedOn && <span className="mb-1 ml-0.5 max-w-[85%] text-[12px] text-ink-muted">The assistant coach passed this on.</span>}
       {message.headResting && (
         <span className="mb-1 max-w-[85%] text-[12px] text-ink-muted">
           The head coach is {restingText(message.headResting)}.{' '}
@@ -817,6 +805,9 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
   const photoInput = useRef<HTMLInputElement>(null);
   // LP-61: a draft from a meal photo that was not kept as a scan.
   const [composerDraft] = useState<{ text?: string; key: number }>({ text: draft, key: 0 });
+  // LP-516: a coach tapped in the header menu goes in front of what is typed, in place of another.
+  const [tagged, setTagged] = useState<{ key: number; apply: (text: string) => string }>();
+  const tagCoach = (coach: AiCoach) => setTagged((now) => ({ key: (now?.key ?? 0) + 1, apply: (text) => `@${coach} ${coachMention(text).text}` }));
   const [clearOpen, setClearOpen] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -922,7 +913,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
           </NativeGlassButton>
           <div className="min-w-0 flex-1">
             <div className="chat-glass inline-flex max-w-full items-center gap-2.5 rounded-full py-1 pl-1 pr-4">
-              <CoachHeader coach={data.enabled ? data.coach : undefined} header={headerRef} onPicked={() => void view.mutate()} />
+              <CoachHeader coach={data.enabled ? data.coach : undefined} header={headerRef} onTag={tagCoach} />
             </div>
           </div>
           <NativeGlassButton id="coach-scans" symbol="photo.on.rectangle" label="Your scans" size={44} onTap={() => setScansOpen(true)}>
@@ -1026,7 +1017,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
                 <ImagePlus size={20} />
               </button>
               <div className="min-w-0 flex-1">
-                <Composer key={composerDraft.key} onSend={(text) => send(text)} initial={composerDraft.text} placeholder="Ask the AI…" maxLength={AI_CHAT_MAX_LENGTH} disabled={!!pending} canSendEmpty={attachments.length > 0} onPasteImages={pending ? undefined : (images) => void attachPhotos(images)} />
+                <Composer key={composerDraft.key} onSend={(text) => send(text)} initial={composerDraft.text} rewrite={tagged} placeholder="Ask the AI…" maxLength={AI_CHAT_MAX_LENGTH} disabled={!!pending} canSendEmpty={attachments.length > 0} onPasteImages={pending ? undefined : (images) => void attachPhotos(images)} />
               </div>
             </div>
           </>

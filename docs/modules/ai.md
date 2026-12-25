@@ -199,8 +199,8 @@ each provider's own bill is the truth. Cached input is priced at the cached rate
 `aiCallCostMicros`): Anthropic's cache reads, cache writes and plain input are counted
 separately; OpenAI's `cached_tokens` and `cache_write_tokens` are taken out of its
 `input_tokens`. Rates are `CACHE_PRICES` per provider, with a model's own `cacheRead`/`cacheWrite`
-where it differs, checked on `CACHE_PRICES_CHECKED_ON` (Anthropic's still to be re-read on its
-pricing page). Token counts (`chatTokens`, the "chat used" share) still count every input token;
+where it differs, checked on `CACHE_PRICES_CHECKED_ON`; Anthropic's on 2026-12-25 (LP-516: a
+cached read is 0.05× on the Sonnet and Opus 5.5 and 5.6, 0.1× on Haiku; it was counted at 0.1× on all). Token counts (`chatTokens`, the "chat used" share) still count every input token;
 only the money changes.
 
 ## Collections (`ACCOUNT_PLAN`)
@@ -249,16 +249,27 @@ and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
   answered with `LOOKUP_LIMIT` (text, never an error); `propose_*` card tools are never counted.
   `record()` splits the chat's cost into `headCostMicros` (the tier's `chatModel`) and
   `assistantCostMicros` (anything else), shown per tier on the economics page.
-- **Two coaches (spec 058, phase 2)**: the Head coach is the tier's `chatModel`, the Assistant
-  coach its `chatFallbackModel`. `grant('chat', { coach })` gives the head coach unless it rests
-  (the month's budget is spent: `headResting.until` is the 1st; or its provider is off: no date)
-  or the assistant was asked for. The person's pick is `ai_chat_settings.coach` (absent = head),
-  set by `PUT /ai/chat/coach`, Plus and its free week only; on Free there is one coach and no
-  picker, and mentions are ignored. `coachMention()` reads a leading `@head` / `@assistant` for
-  one message (stored as typed, sent without it). `coachRoleLine()` goes first in the context
-  (not the cached instructions) and tells the coach who it is, never a model, token or cost; when
-  @head found the head coach resting, the answer row carries `headResting` and the web shows a
-  note above it. Each answer row stores `coach`; `record()` books its cost by that coach.
+- **Two coaches (spec 058, LP-516)**: the Head coach is the tier's `chatModel`, the Assistant coach
+  its `chatFallbackModel`. On Plus (and its free week) **the assistant answers first** and passes on
+  what deserves the head coach: `coachRoleLine({ mayPassOn })` tells it what to do itself (logging,
+  finding or correcting a food, a quick fact) and what to pass on (plans, targets, trends, pain or
+  illness, a decision that matters, or carrying on with something the head coach last answered,
+  `lastAnswer`), and it does so by calling `ask_head_coach` (`PASS_ON_TOOL`, the turn's `endsTurn`):
+  the provider stops there, the service drops anything begun and sends the same message to the head
+  coach. When nothing in the message window mentions the head coach (`introduce`), the assistant ends
+  a simple job with one line saying who does what. No extra call decides; reading a passed-on message is recorded as `passOn` (assistant's
+  cost, not a message) and the answer as `chat`, with `passedOn` on the row (a line above the
+  answer). The tool is offered only when the head coach can answer: not on Free, not while it rests
+  (`headResting.until` is the 1st; no date when its provider is off), not without consent for its
+  provider, not when both coaches are the same model.
+- **Asking one of them**: a leading `@head` / `@assistant` (`coachMention()`) is for that message
+  only (stored as typed, sent without it): `@head` goes straight to the head coach, `@assistant` is
+  never passed on. The header menu lists both; tapping one writes the tag. There is no kept pick
+  since LP-516 (`PUT /ai/chat/coach` is gone; an old `ai_chat_settings.coach` is ignored). The weekly
+  look-back goes straight to the head coach. On Free there is one coach and mentions are ignored.
+  The role line goes first in the context (not the cached instructions), never a model, token or
+  cost; when @head found the head coach resting, the answer row carries `headResting` and the web
+  shows a note above it. Each answer row stores `coach`; `record()` books its cost by that coach.
 - **Providers**: `AnthropicChat` (official SDK, manual tool loop, strict tools, effort `low`) and
   `OpenAiChat` (Responses API, function tools, `store: false`, encrypted reasoning passed back
   between rounds). Anthropic takes at most 20 strict tools in a request (`ANTHROPIC_STRICT_TOOLS`,

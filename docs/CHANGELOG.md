@@ -2,6 +2,15 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-25: The assistant coach answers first
+
+- On Plus, the assistant coach now takes simple things (logging, finding a food, a quick question) and
+  passes plans, progress and anything that matters to the head coach by itself, so credits last much
+  longer. To ask the head coach yourself, start a message with **@head** or tap them in the chat's
+  header; that replaces choosing one coach for every message (LP-516).
+- Coach credits are counted a little lower: text the AI had already read was charged at twice its real
+  price with some models (LP-516).
+
 ## 2026-12-25: Bought coach credits go down as they are used
 
 - After one top-up was refunded, answers kept coming out of the refunded one, unseen, for the rest of the

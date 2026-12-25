@@ -130,8 +130,8 @@ function Settings() {
         <div className="grid gap-3 sm:grid-cols-2">
           {model('photoModel', 'Photo model', 'The meal guess and label reading.')}
           {model('photoFallbackModel', 'Photo fallback', 'Once the month’s budget is spent, or the first provider is off.')}
-          {model('chatModel', 'Head coach model', 'Answers while the person has credits.')}
-          {model('chatFallbackModel', 'Assistant coach model', 'When picked, and once credits are gone (from its reserve).')}
+          {model('chatModel', 'Head coach model', 'Answers what the assistant passes on, and @head, while the person has credits.')}
+          {model('chatFallbackModel', 'Assistant coach model', 'Answers first on Plus, and alone once credits are gone (from its reserve).')}
           {allowance('photosPerMonth', 'Photos a month', 'Empty: no limit (the hourly guard and the budget still apply).')}
           {allowance('photosPerDay', 'Photos a day', 'Empty: no limit. 0: none.')}
           {number('photosHiddenPerDay', 'Photos a day (hidden stop)', 'Then photos wait until tomorrow with “Too many photos in a short time”. Never shown. Accounts that reach it are listed on AI economics.')}

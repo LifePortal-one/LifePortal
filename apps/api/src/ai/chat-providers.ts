@@ -39,6 +39,11 @@ export interface ChatTurn {
    * sends no search tool. The provider runs them; the model writes the queries.
    */
   webSearches?: number;
+  /**
+   * LP-516: a tool that ends the turn. When the model calls it nothing else of that round runs, no
+   * answer is written, and the result says `ended`: someone else answers.
+   */
+  endsTurn?: string;
 }
 
 /** A page an answer drew on, shown under it. */
@@ -52,6 +57,8 @@ export interface ChatTurnResult {
   /** `meteredTokens` (spec 058): the tokens weighted by price, which the monthly meter counts. */
   usage: { inputTokens: number; outputTokens: number; costMicros: number; meteredTokens?: number };
   refused?: true;
+  /** The model called the turn's `endsTurn` tool: there is no answer here. */
+  ended?: true;
   /** Pages the answer cited, in order, each once. */
   sources?: ChatSource[];
   /** Web searches run, counted in `costMicros` already. */
@@ -273,6 +280,7 @@ export class AnthropicChat implements ChatProvider {
         const calls = response.content.filter((block): block is Anthropic.ToolUseBlock => block.type === 'tool_use');
         const text = anthropicAnswerText(response.content);
         if (response.stop_reason !== 'tool_use' || calls.length === 0) return done(text);
+        if (turn.endsTurn && calls.some((call) => call.name === turn.endsTurn)) return { ...done(''), ended: true };
         messages.push({ role: 'assistant', content: response.content });
         const results: Anthropic.ToolResultBlockParam[] = [];
         for (const call of calls) results.push({ type: 'tool_result', tool_use_id: call.id, content: await execute(call.name, call.input) });
@@ -380,6 +388,7 @@ export class OpenAiChat implements ChatProvider {
         const sources = chatSources(cited);
         return { text, usage, ...(searches ? { searches } : {}), ...(sources ? { sources } : {}) };
       }
+      if (turn.endsTurn && calls.some((call) => call.name === turn.endsTurn)) return { text: '', usage, ...(searches ? { searches } : {}), ended: true };
       input.push(...output);
       for (const call of calls) input.push({ type: 'function_call_output', call_id: call.call_id, output: await execute(call.name ?? '', parseArgs(call.arguments ?? '{}')) });
     }

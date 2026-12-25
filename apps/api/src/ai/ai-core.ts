@@ -185,7 +185,8 @@ AiQualitySchema.index({ day: 1, model: 1 }, { unique: true });
 
 /** `summary` (LP-82): the coach summarising older messages: the person's chat tokens and cost, never a message. */
 /** `progress` (spec 055): a paid-Plus analysis of two progress photos; it counts as one photo. */
-export type AiFeature = 'photo' | 'followUp' | 'label' | 'chat' | 'summary' | 'progress';
+/** `passOn` (LP-516): the assistant coach reading a message it passed to the head coach; it costs, but is not a message. */
+export type AiFeature = 'photo' | 'followUp' | 'label' | 'chat' | 'passOn' | 'summary' | 'progress';
 
 // ------------------------------------------------------------------ defaults
 
@@ -279,7 +280,7 @@ export const TOP_UP_PACKS_DEFAULT: CreditPack[] = [
 ];
 
 const monthOf = (day: string) => day.slice(0, 7);
-const modelById = (id: string): MealGuessModel | undefined => MEAL_GUESS_MODELS.find((model) => model.id === id);
+export const modelById = (id: string): MealGuessModel | undefined => MEAL_GUESS_MODELS.find((model) => model.id === id);
 
 /** The features that read a photo: each counts as one photo and is under the hidden hourly and daily stops. */
 const PHOTO_FEATURES: readonly AiFeature[] = ['photo', 'label', 'progress'];
@@ -1042,7 +1043,7 @@ export class AiCoreService implements OnModuleInit {
       const dayInc: Record<string, number> = {};
       const max: Record<string, number> = {};
       if (failed) inc['failures'] = 1;
-      else if (feature === 'chat' || feature === 'summary') {
+      else if (feature === 'chat' || feature === 'passOn' || feature === 'summary') {
         // Spec 058: tokens weighted by price, so a cached re-read counts as what it costs.
         inc['chatTokens'] = usage.meteredTokens ?? usage.inputTokens + usage.outputTokens;
         inc['chatCostMicros'] = usage.costMicros;

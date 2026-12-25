@@ -50,6 +50,27 @@ describe('the AI coach’s providers (LP-54)', () => {
     expect(result.usage).toEqual({ inputTokens: 2600, outputTokens: 60, costMicros: Math.round(0.1 * (2100 + 500 * 0.1) + 0.5 * 60), meteredTokens: 2100 + 50 + 300 });
   });
 
+  it('both: a call to the tool that ends the turn stops there, runs nothing and keeps the cost (LP-516)', async () => {
+    const ending: ChatTurn = { ...turn, endsTurn: 'ask_head_coach', tools: [...turn.tools, { ...turn.tools[1], name: 'ask_head_coach' }] };
+    const execute = jest.fn(async () => 'never');
+    const create = jest.spyOn(Anthropic.Messages.prototype, 'create').mockResolvedValue({
+      stop_reason: 'tool_use',
+      content: [{ type: 'text', text: 'One moment.' }, { type: 'tool_use', id: 't1', name: 'get_day', input: { day: '2026-12-01' } }, { type: 'tool_use', id: 't2', name: 'ask_head_coach', input: {} }],
+      usage: { input_tokens: 1000, output_tokens: 40 },
+    } as never);
+    const claude = await new AnthropicChat({ anthropicApiKey: 'k', anthropicFederation: false } as AppConfig).turn(haiku, ending, execute);
+    expect(claude).toMatchObject({ text: '', ended: true, usage: { inputTokens: 1000, outputTokens: 40, costMicros: 120 } });
+    expect(create).toHaveBeenCalledTimes(1);
+
+    const fetched = jest.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ output: [{ type: 'function_call', call_id: 'c1', name: 'ask_head_coach', arguments: '{}' }], usage: { input_tokens: 1000, output_tokens: 40 } }), { status: 200 }),
+    );
+    const gpt = await new OpenAiChat({ openaiApiKey: 'k' } as AppConfig).turn(luna, ending, execute);
+    expect(gpt).toMatchObject({ text: '', ended: true, usage: { costMicros: 120 } });
+    expect(fetched).toHaveBeenCalledTimes(1);
+    expect(execute).not.toHaveBeenCalled();
+  });
+
   it('Anthropic: sends at most 20 tools as strict, the rest without (LP-309)', async () => {
     const requests: Anthropic.MessageCreateParams[] = [];
     jest.spyOn(Anthropic.Messages.prototype, 'create').mockImplementation(((params: Anthropic.MessageCreateParams) => {

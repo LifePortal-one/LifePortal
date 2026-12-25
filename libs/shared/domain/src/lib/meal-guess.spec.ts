@@ -1,3 +1,4 @@
+import { MEAL_GUESS_MODELS } from '@life-portal/shared-types';
 import { aiCallCostMicros, catalogueKcalAgrees, meteredTokens, cleanLabelReading, cleanLeftovers, cleanMealGuessItems, cleanMealGuessQuestions, followUpPrompt, leftoversPrompt, mealGuessCostMicros } from './meal-guess';
 
 describe('meal guess (spec 052)', () => {
@@ -145,6 +146,12 @@ describe('aiCallCostMicros (LP-126)', () => {
   });
   it('uses a model’s own cached rate when it has one', () => {
     expect(aiCallCostMicros({ provider: 'openai', inputPerMillion: 1, outputPerMillion: 5, cacheRead: 0.05 }, { inputTokens: 0, cacheReadTokens: 20_000, outputTokens: 0 })).toBe(1000);
+  });
+  it('charges a cached read of the current Sonnet and Opus at 5%, and of Haiku at 10% (LP-516)', () => {
+    const cost = (id: string) => aiCallCostMicros(MEAL_GUESS_MODELS.find((model) => model.id === id)!, { inputTokens: 0, cacheReadTokens: 1_000_000, outputTokens: 0 });
+    expect(['claude-sonnet-5-6', 'claude-sonnet-5-5'].map(cost)).toEqual([100_000, 100_000]);
+    expect(['claude-opus-5-6', 'claude-opus-5-5'].map(cost)).toEqual([200_000, 200_000]);
+    expect(cost('claude-haiku-5-5')).toBe(10_000);
   });
   it('is the old price with no cache at all', () => {
     expect(aiCallCostMicros(haiku, { inputTokens: 1234, outputTokens: 99 })).toBe(mealGuessCostMicros(haiku, 1234, 99));

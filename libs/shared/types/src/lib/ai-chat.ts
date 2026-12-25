@@ -276,6 +276,8 @@ export interface AiChatMessage {
   onStandard?: true;
   /** Spec 058: who wrote the answer. Older answers: from `onStandard`. */
   coach?: AiCoach;
+  /** LP-516: the assistant coach read the message first and passed it to the head coach, who answered. */
+  passedOn?: true;
   /** Spec 058: the person asked for the head coach while it was resting; back on this day (YYYY-MM-DD), when known. */
   headResting?: { until?: string };
   /** LP-83: a photo the person sent; links are signed and absent once its 90 days are over. */
@@ -319,8 +321,9 @@ export interface AiChatView {
   /** LP-123: the Monday look-back: on Plus (and its free week), and whether it is on. */
   weeklyReview: { available: boolean; on: boolean };
   /**
-   * Spec 058: who answers next. `picked` is the person's choice in the header (default head);
-   * `choosable` is false on Free (one coach, no picker); `headResting` while the head coach is out.
+   * Who answers next (`picked`). Since LP-516 that is the assistant coach on Plus, which passes what
+   * matters to the head coach; `@head` asks the head coach for one message. `choosable` is false on
+   * Free (one coach, nothing to choose); `headResting` while the head coach is out.
    */
   coach: { picked: AiCoach; choosable: boolean; headResting?: { until?: string } };
 }

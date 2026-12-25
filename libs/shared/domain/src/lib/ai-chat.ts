@@ -37,17 +37,41 @@ export function coachMention(text: string): { coach?: CoachRole; text: string } 
   return { coach: match[1].toLowerCase() as CoachRole, text: text.slice(match[0].length) };
 }
 
+/** What `coachRoleLine()` knows about this message beyond who answers it (LP-516). */
+export interface CoachTurn {
+  /** The coach asked for by name in this message (`@head`, `@assistant`). */
+  asked?: CoachRole;
+  /** The assistant may pass this message to the head coach (`ask_head_coach` is among its tools). */
+  mayPassOn?: boolean;
+  /** Nothing recent mentioned the head coach: say once, after a simple job, who does what. */
+  introduce?: boolean;
+  /** Who wrote the last answer, so a conversation the head coach is in stays with the head coach. */
+  lastAnswer?: CoachRole;
+  /** The assistant passed this message to the head coach, who is answering it now. */
+  passedOn?: boolean;
+}
+
 /**
  * The line that tells a coach who it is (spec 058, FR-005). Never a model, a token or a cost.
- * `restingUntil` is the day the head coach is back (YYYY-MM-DD), when it is resting.
+ * `resting.until` is the day the head coach is back (YYYY-MM-DD), when it is resting. LP-516: the
+ * assistant answers first, and this is where it learns what to do itself and what to pass on.
  */
-export function coachRoleLine(coach: CoachRole, resting?: { until?: string }, asked?: CoachRole): string {
+export function coachRoleLine(coach: CoachRole, resting?: { until?: string }, turn: CoachTurn = {}): string {
   if (coach === 'head') {
-    return 'You are the Head coach, the senior of the two coaches in this chat. The Assistant coach, a lighter coach, answers when you are resting or when the person picks it. Say who you are only when it matters.';
+    return `You are the Head coach, the senior of the two coaches in this chat. The Assistant coach, a lighter coach, answers first and passes you what deserves more thought. ${turn.passedOn ? 'It passed you this message: answer it yourself, without talking about the hand-over. ' : ''}Say who you are only when it matters.`;
   }
   const lines = ['You are the Assistant coach, the lighter of the two coaches in this chat; the Head coach is the senior one. Say who you are only when it matters, and be honest that the Head coach handles deeper analysis and longer plans better.'];
-  if (resting) lines.push(`The Head coach is resting${resting.until ? ` until ${resting.until}` : ' for now'}, so you are answering.`);
-  else lines.push('The person picked you; they can switch to the Head coach in the chat header or write @head.');
-  if (resting && asked === 'head') lines.push('They asked for the Head coach: start with one short sentence saying it is resting and when it is back, then answer.');
+  if (resting) {
+    lines.push(`The Head coach is resting${resting.until ? ` until ${resting.until}` : ' for now'}, so you are answering.`);
+    if (turn.asked === 'head') lines.push('They asked for the Head coach: start with one short sentence saying it is resting and when it is back, then answer.');
+  } else if (turn.mayPassOn) {
+    lines.push(
+      'You read every message first. Do the simple things yourself: logging, correcting or finding a food, a meal photo or a label, a weigh-in, what is left today, an idea for one meal or snack, a quick fact, how an exercise is done, a remembered fact, small talk.',
+      'Pass the message to the Head coach by calling ask_head_coach, alone and before any other tool, when it deserves more thought: making or changing a training plan, a meal plan, a programme or their targets; why progress has stalled or how weeks of food, weight or training are going; pain, an injury, illness, medication, pregnancy or worrying signs about eating; a decision that matters to them; or when they ask for the Head coach or say your answer was not good enough.',
+      'When you pass a message on, write nothing. Never tell them to ask the Head coach for something you should pass on yourself. When a short answer from their diary settles it, answer it yourself.',
+    );
+    if (turn.introduce) lines.push('If you do a job or answer a question in this message, end with one short, friendly line in your own words: small things like this you can do for them yourself, and for bigger ones, such as a plan or a deeper look, you two can ask the Head coach. Not after a greeting or thanks. This changes nothing about what you pass on: a message that asks for the Head coach still goes to them.');
+    if (turn.lastAnswer === 'head') lines.push('The last answer was the Head coach\'s: when this message carries that on (an answer to its question, a change to what it proposed), pass it on. A new, simple request is yours.');
+  } else if (turn.asked === 'assistant') lines.push('The person asked for you by name, so answer this one yourself. They can write @head at the start of a message to ask the Head coach.');
   return lines.join(' ');
 }

@@ -17,13 +17,14 @@ test('the AI coach asks first, answers, and logs a proposed food only on a tap',
     role: 'assistant',
     text: 'Here is your breakfast. Tap Log if it looks right.',
     coach: 'head',
+    passedOn: true,
     cards: [{ id: 'card-1', kind: 'log', day, slot: 'breakfast', status: 'proposed', items: [{ ref: { kind: 'own', foodId: food.id }, name: food.name, amount: 60, unit: 'g', energyKcal: 228, proteinMg: 7800 }] }],
     createdAt: new Date().toISOString(),
   };
   // The test server has no AI keys, so the view is stubbed too; consent is remembered here.
   let consented = false;
   await page.route('**/api/ai/chat?*', async (route) => {
-    await route.fulfill({ json: { enabled: true, provider: 'anthropic', consented, messages: [], hasMore: false, memories: [], weeklyReview: { available: false, on: false }, coach: { picked: 'head', choosable: true } } });
+    await route.fulfill({ json: { enabled: true, provider: 'anthropic', consented, messages: [], hasMore: false, memories: [], weeklyReview: { available: false, on: false }, coach: { picked: 'assistant', choosable: true } } });
   });
   await page.route('**/api/ai/chat/consent', async (route) => {
     expect(route.request().postDataJSON()).toEqual({ provider: 'anthropic' });
@@ -72,26 +73,29 @@ test('the AI coach asks first, answers, and logs a proposed food only on a tap',
   await expect(page.getByText('Here is your breakfast.')).toBeVisible();
   await expect(page.getByText('228 kcal').first()).toBeVisible();
   // Spec 058: the answer says which coach wrote it.
-  await expect(page.getByText('Head coach', { exact: true }).last()).toBeVisible();
+  await expect(page.getByText(/Head coach$/).last()).toBeVisible();
+  await expect(page.getByText('The assistant coach passed this on.')).toBeVisible();
   await snap(page, '09-ai-card');
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '09-ai-card-dark');
   await page.emulateMedia({ colorScheme: 'light' });
 
-  // Spec 058: the header picks who answers; the pick is sent once and kept by the server.
-  let pickedCoach: unknown;
-  await page.route('**/api/ai/chat/coach?*', async (route) => {
-    pickedCoach = route.request().postDataJSON();
-    await route.fulfill({ status: 204 });
-  });
+  // LP-516: the header lists the coaches; tapping one tags them in front of what is typed.
+  await page.getByRole('textbox', { name: 'Message' }).fill('plan my week');
   await page.getByRole('button', { name: 'Choose the coach' }).click();
-  await expect(page.getByRole('listbox', { name: 'Who answers' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Your coaches' })).toBeVisible();
   await snap(page, '09-ai-coach-picker');
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '09-ai-coach-picker-dark');
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.getByRole('option', { name: /Assistant coach/ }).click();
-  await expect.poll(() => pickedCoach).toEqual({ coach: 'assistant' });
+  await page.getByRole('button', { name: 'Ask the head coach' }).click();
+  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('@head plan my week');
+  await expect(page.getByRole('dialog', { name: 'Your coaches' })).toBeHidden();
+  // The other one takes its place rather than joining it.
+  await page.getByRole('button', { name: 'Choose the coach' }).click();
+  await page.getByRole('button', { name: 'Ask the assistant coach' }).click();
+  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('@assistant plan my week');
+  await page.getByRole('textbox', { name: 'Message' }).fill('');
 
   await page.getByRole('button', { name: 'Log', exact: true }).click();
   await expect(page.getByText('Logged', { exact: true })).toBeVisible();
@@ -230,22 +234,22 @@ test('coach credits: the bar, buying more, and the wall when both coaches rest',
 
   // The coach's header menu: the two coaches, then the credits and a way to buy more.
   await page.route('**/api/ai/chat?*', (route) =>
-    route.fulfill({ json: { enabled: true, provider: 'anthropic', consented: true, messages: [], hasMore: false, memories: [], weeklyReview: { available: true, on: true }, coach: { picked: 'head', choosable: true } } }),
+    route.fulfill({ json: { enabled: true, provider: 'anthropic', consented: true, messages: [], hasMore: false, memories: [], weeklyReview: { available: true, on: true }, coach: { picked: 'assistant', choosable: true } } }),
   );
   await page.goto('/messages/ai');
   await page.getByRole('button', { name: 'Choose the coach' }).click();
-  await expect(page.getByRole('dialog', { name: 'Who answers' }).getByText('270', { exact: true })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Your coaches' }).getByText('270', { exact: true })).toBeVisible();
   await snap(page, '09-ai-coach-menu-credits');
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '09-ai-coach-menu-credits-dark');
   await page.emulateMedia({ colorScheme: 'light' });
-  await page.getByRole('dialog', { name: 'Who answers' }).getByRole('button', { name: 'Get more credits' }).click();
+  await page.getByRole('dialog', { name: 'Your coaches' }).getByRole('button', { name: 'Get more credits' }).click();
   await expect(page.getByRole('button', { name: /350 credits/ })).toBeVisible();
   await page.unroute('**/api/ai/chat?*');
 
   // Both coaches out: the chat says when they are back and offers more.
   await page.route('**/api/ai/chat?*', (route) =>
-    route.fulfill({ json: { enabled: false, limitMessage: 'Both coaches are resting until 2027-01-01.', creditsOut: { resetsOn: '2027-01-01', canBuy: true }, provider: 'anthropic', consented: true, messages: [], hasMore: false, memories: [], weeklyReview: { available: true, on: true }, coach: { picked: 'head', choosable: true } } }),
+    route.fulfill({ json: { enabled: false, limitMessage: 'Both coaches are resting until 2027-01-01.', creditsOut: { resetsOn: '2027-01-01', canBuy: true }, provider: 'anthropic', consented: true, messages: [], hasMore: false, memories: [], weeklyReview: { available: true, on: true }, coach: { picked: 'assistant', choosable: true } } }),
   );
   await page.goto('/messages/ai');
   await expect(page.getByText(/Both coaches are resting until/)).toBeVisible();

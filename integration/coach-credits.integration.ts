@@ -80,7 +80,8 @@ describe('coach credits (spec 058)', () => {
     for (let index = 0; index < 2; index += 1) await hook({ event_type: 'transaction.completed', data: { id: 'txn_credits_1', custom_data: { kind: 'credits' } } });
     expect(await usage()).toMatchObject({ boughtLeft: 150, left: 150, nextExpiry: { on: '2027-12-10', credits: 150 } });
     expect(await api.db.collection('coach_credit_lots').countDocuments({ userId: ana.id })).toBe(1);
-    expect((await api.call<AiChatView>(ana, 'GET', `/ai/chat?today=${TODAY}`)).body).toMatchObject({ enabled: true, coach: { picked: 'head' } });
+    expect((await api.call<AiChatView>(ana, 'GET', `/ai/chat?today=${TODAY}`)).body).toMatchObject({ enabled: true, coach: { picked: 'assistant' } });
+    expect((await api.call<AiChatView>(ana, 'GET', `/ai/chat?today=${TODAY}`)).body.coach.headResting).toBeUndefined();
 
     // Answers after the purchase come out of it.
     await api.db.collection('ai_usage').updateOne({ userId: ana.id, month: '2026-12' }, { $inc: { chatCostMicros: 300_000 } });

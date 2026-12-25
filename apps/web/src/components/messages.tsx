@@ -1230,10 +1230,13 @@ export function Composer({
   onTyping,
   focusKey,
   onPasteImages,
+  rewrite,
 }: {
   onSend: (text: string) => void;
   /** LP-498: pictures pasted into the box, to attach; absent where none can be added now. */
   onPasteImages?: (images: File[]) => void;
+  /** LP-516: a new `key` changes what is typed (a coach's tag put in front) and takes the focus. */
+  rewrite?: { key: number; apply: (text: string) => string };
   /** LP-488: a new value takes the focus (a reply was chosen), so the keyboard comes up. */
   focusKey?: string | null;
   /** Called as the person types (live "typing…"; throttled by the caller). */
@@ -1251,6 +1254,11 @@ export function Composer({
   useEffect(() => {
     if (focusKey) area.current?.focus();
   }, [focusKey]);
+  useEffect(() => {
+    if (!rewrite?.key) return;
+    setText(rewrite.apply);
+    area.current?.focus();
+  }, [rewrite?.key]);
   const tapStart = useRef<{ x: number; y: number } | null>(null);
   const trimmed = text.trim();
   const submit = () => {

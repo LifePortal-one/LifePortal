@@ -5150,3 +5150,17 @@ A release cancelled this way uploaded nothing: start it again. Put the check bac
   it does not ask twice. The Man / Woman switch shows only when the profile has no `sex`. Rank standards stay
   their own choice.
 
+
+## 2026-12-25: The assistant coach answers first and passes on what matters (LP-516)
+
+- **Why**: 77 messages used all 400 of the month's credits. About half of the recent answers were food
+  searches and logging, done by the head coach at about 20 times the assistant's price a token.
+- **The assistant decides, by a tool** (`ask_head_coach`), while reading the message with the whole
+  conversation. A separate "which coach?" call would cost the same reading again on every message, and
+  word rules would miss "four days, dumbbells only" as part of a plan. A message passed on costs one
+  extra cheap reading and a second or two.
+- **`@head` instead of a kept pick** (owner): a person who wants the head coach tags them for that
+  message. A kept "always the head coach" is how the credits went.
+- **Checked before release** with 29 made-up messages on GPT-6 Luna (the same price class as the
+  assistant's default model): each went the right way, except one
+  in one of two runs ("Can I ask the head coach about something" was answered; the rule was then tightened). Read the "passed on" log lines before changing the rules.
