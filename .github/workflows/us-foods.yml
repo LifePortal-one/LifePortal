@@ -1,0 +1,67 @@
+# LP-528: the US packaged foods the barcode scanner knows. USDA publishes them (public domain) as one
+# file of several gigabytes, too big for the server; this job boils the newest one down to a small
+# list and attaches it to the `us-foods` release, where the server finds it (docs/modules/nutrition.md).
+# It sends nothing to USDA and holds nothing about anyone.
+name: us-foods
+
+on:
+  schedule:
+    - cron: '23 4 3 * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/us-foods.yml'
+      - 'scripts/us-foods/**'
+      - 'libs/shared/domain/src/lib/packaged-foods.ts'
+
+concurrency:
+  group: us-foods
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Find USDA's newest file
+        id: find
+        run: |
+          for days in $(seq 0 400); do
+            date=$(date -u -d "-$days days" +%F)
+            url="https://fdc.nal.usda.gov/fdc-datasets/FoodData_Central_branded_food_json_$date.zip"
+            if curl -sfIL --retry 2 -m 20 "$url" -o /dev/null; then
+              echo "Found $url"
+              echo "date=$date" >> "$GITHUB_OUTPUT"
+              echo "url=$url" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "No Branded Foods file in the last 400 days: its address changed." >&2
+          exit 1
+      - name: Download
+        env:
+          URL: ${{ steps.find.outputs.url }}
+        run: |
+          curl -fL --retry 5 --retry-all-errors "$URL" -o "$RUNNER_TEMP/branded.zip"
+          unzip -l "$RUNNER_TEMP/branded.zip"
+      - name: Build the list
+        env:
+          DATE: ${{ steps.find.outputs.date }}
+        run: |
+          set -o pipefail
+          unzip -p "$RUNNER_TEMP/branded.zip" '*.json' | node scripts/us-foods/build.mjs "$DATE" "$RUNNER_TEMP/out"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view us-foods >/dev/null 2>&1 || gh release create us-foods --latest=false --prerelease \
+            --title 'US packaged foods' --notes 'Food data for the barcode scanner, from USDA FoodData Central (public domain). Replaced by a job; not an app release.'
+          # The manifest last: the server follows it, so the file it names must already be there.
+          gh release upload us-foods "$RUNNER_TEMP"/out/us-foods-*.ndjson.gz --clobber
+          gh release upload us-foods "$RUNNER_TEMP/out/manifest.json" --clobber

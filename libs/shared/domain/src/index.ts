@@ -71,3 +71,4 @@ export * from './lib/wishlist';
 export * from './lib/photo-align';
 export * from './lib/photo-date';
 export * from './lib/photo-timelapse';
+export * from './lib/packaged-foods';
