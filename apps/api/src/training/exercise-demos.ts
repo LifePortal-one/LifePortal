@@ -8,6 +8,7 @@ import { DEMO_FIGURES, DEMO_MODES, type DemoFigure, type DemoMode, type Exercise
 import { AccessService } from '../access/access.module';
 import { TokenAuth } from '../auth/current-user.decorator';
 import { CONFIG, type AppConfig } from '../config/configuration';
+import { NutritionService } from '../nutrition/nutrition.service';
 import { StorageService } from '../storage/storage.module';
 import { Exercise } from './training.schemas';
 
@@ -91,15 +92,19 @@ export class ExerciseDemosService {
   constructor(
     @InjectModel(Exercise.name) private readonly exercises: Model<Exercise>,
     private readonly storage: StorageService,
+    private readonly nutrition: NutritionService,
   ) {}
 
-  /** Signed links to an exercise's clips, or undefined when it has none. Keys never leave the API. */
-  async view(row: { _id: unknown; seedKey?: string; demo?: { version: string } }): Promise<ExerciseDemo | undefined> {
+  /**
+   * Signed links to an exercise's clips, or undefined when it has none. Keys never leave the API.
+   * The figure is the reader's own, from the sex in their Food profile (a page has none).
+   */
+  async view(userId: string, row: { _id: unknown; seedKey?: string; demo?: { version: string } }): Promise<ExerciseDemo | undefined> {
     if (!row.seedKey || !row.demo || !this.storage.configured) return undefined;
     const { version } = row.demo;
     const link = (figure: DemoFigure, mode: DemoMode) => this.storage.presignGet(demoKey(String(row._id), version, figure, mode));
-    const [maleLight, maleDark, femaleLight, femaleDark] = await Promise.all([link('male', 'light'), link('male', 'dark'), link('female', 'light'), link('female', 'dark')]);
-    return { male: { light: maleLight, dark: maleDark }, female: { light: femaleLight, dark: femaleDark } };
+    const [figure, maleLight, maleDark, femaleLight, femaleDark] = await Promise.all([this.nutrition.sexOf(userId), link('male', 'light'), link('male', 'dark'), link('female', 'light'), link('female', 'dark')]);
+    return { male: { light: maleLight, dark: maleDark }, female: { light: femaleLight, dark: femaleDark }, ...(figure ? { figure } : {}) };
   }
 
   /** One upload link per clip, all four together: an exercise is never shown with a figure missing. */

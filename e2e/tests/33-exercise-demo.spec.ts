@@ -15,10 +15,10 @@ async function signedInWithSquat(page: Page) {
 }
 
 /** Opens the exercise with clips added to the API's answer: only catalogue rows have real ones. */
-async function openAbout(page: Page) {
+async function openAbout(page: Page, figure?: 'male' | 'female') {
   await page.route(/\/api\/training\/exercises\/[0-9a-f]{24}(\?|$)/, async (route) => {
     const response = await route.fetch();
-    return route.fulfill({ response, json: { ...(await response.json()), demo } });
+    return route.fulfill({ response, json: { ...(await response.json()), demo: { ...demo, ...(figure ? { figure } : {}) } } });
   });
   await page.goto('/training');
   await page.getByRole('tab', { name: 'Exercises' }).or(page.getByRole('button', { name: 'Exercises' })).first().click();
@@ -52,6 +52,16 @@ test('an exercise shows how it is done, by the figure chosen, in light and dark'
   await expect(video).toHaveAttribute('src', /female-/);
   await expect(page.getByRole('button', { name: 'Play' })).toBeVisible();
   expect(await video.evaluate((each: HTMLVideoElement) => each.paused)).toBe(true);
+});
+
+test('someone whose sex is in the Food profile sees that figure and no switch', async ({ page }) => {
+  await page.route('**/demo-clip/*', (route) => route.fulfill({ contentType: 'video/webm', body: clip(route.request().url().split('/').pop()!) }));
+  await signedInWithSquat(page);
+  await openAbout(page, 'female');
+  await expect(page.locator('video')).toHaveAttribute('src', /female-light/);
+  await expect(page.getByRole('button', { name: 'Pause' })).toBeVisible();
+  await expect(page.getByRole('group', { name: 'Who shows it' })).toHaveCount(0);
+  await snap(page, '33-exercise-demo-own-figure');
 });
 
 test('a clip that cannot load leaves the rest of the tab', async ({ page }) => {

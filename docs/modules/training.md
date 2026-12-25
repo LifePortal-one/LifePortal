@@ -512,7 +512,9 @@ stored, deleting the set they replace. Both routes are `@TokenAuth()`, with the 
 access is checked again on each. The seeder never touches `demo`.
 
 The About tab (`exercise-demo.tsx`) plays the clip for the theme on screen, silent and looping, with a Pause
-button. Man or Woman is kept in the browser (`lp.demo.figure`, man at first). With reduced motion it waits on its
+button. The figure is `demo.figure`: the reader's `sex` from their Food
+profile (`NutritionService.sexOf`). When that is not set, and for a page, `demo.figure` is absent and a Man / Woman
+switch shows, kept in the browser (`lp.demo.figure`, man at first). With reduced motion it waits on its
 first frame. Offline, or when the clip cannot load, it is left out and the rest of the tab stays.
 
 ### Own exercises

@@ -5145,6 +5145,8 @@ A release cancelled this way uploaded nothing: start it again. Put the check bac
   meets a missing figure. Each upload has its own version in its keys, so a phone never shows an old clip.
 - **The upload key is a signature, not a stored row**: 12 hours, two routes, team access checked on every
   use. The storage keys stay on the server, and a session cannot upload.
-- **The figure is chosen on the screen and kept on the device.** The Food profile's `sex` was given for calorie
-  targets and is not read for this, as with rank standards.
+- **The figure is the person's own** (owner, 2026-12-25, replacing a switch for everybody): the `sex` in the Food
+  profile, read by the server and answered only to that person. LifePortal is one app that knows its person, so
+  it does not ask twice. The Man / Woman switch shows only when the profile has no `sex`. Rank standards stay
+  their own choice.
 

@@ -142,8 +142,11 @@ export const DEMO_FIGURES = ['male', 'female'] as const;
 export type DemoFigure = (typeof DEMO_FIGURES)[number];
 export const DEMO_MODES = ['light', 'dark'] as const;
 export type DemoMode = (typeof DEMO_MODES)[number];
-/** A silent loop per figure, once for light and once for dark mode. */
-export type ExerciseDemo = Record<DemoFigure, Record<DemoMode, string>>;
+/**
+ * A silent loop per figure, once for light and once for dark mode. `figure` is the one to show, from
+ * the reader's own Food profile; absent when their sex is not set there, and then they choose.
+ */
+export type ExerciseDemo = Record<DemoFigure, Record<DemoMode, string>> & { figure?: DemoFigure };
 
 export interface TrainingProfile {
   weightUnit: WeightUnit;

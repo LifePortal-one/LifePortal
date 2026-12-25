@@ -173,7 +173,7 @@ class Goblet(SquatBase,Bare):
     def load(s,F,p): return shoulder(F,p).y-.09
     def pose(s,F,t):
         p=s.legs(F,t); C=F.chest; R=p['chestR']; g=(shoulder(F,p),F.chest@V((.036,F.front-.075,F.sh.z-.10)))[1]; s.c=F.chest@V((0,F.front-.075,F.sh.z-.145))
-        p.update(wrist=g+R@V((.018,.035,-.055)),hd=R@V((-.30,-.35,.9)),hl=R@V((.35,-1,-.25)),elbow=V((.45,-.5,-1)),curl=(24,34,24),r=.014); s.R=R; return s.done(F,p)
+        p.update(wrist=g+R@V((.018,.035,-.055)),hd=R@V((-.30,-.35,.9)),hl=R@V((.35,-1,-.25)),elbow=V((.45,-.5,-1)),curl=(24,34,24),r=.014); ease(F,p); s.R=R; return s.done(F,p)
     def move(s,F,t): s.db.matrix_world=Matrix.Translation(s.c)@(s.R@rot(Y,90)).to_4x4()
 class FrontSquat(SquatBase,BB):
     leanmax=17; x=.17; K=60
@@ -181,7 +181,7 @@ class FrontSquat(SquatBase,BB):
     def load(s,F,p): return shoulder(F,p).y-.075
     def pose(s,F,t):
         p=s.legs(F,t); p['clav']=(5,6); R=p['chestR']; shoulder(F,p)
-        p.update(wrist=F.chest@V((F.sh.x+.055,F.sh.y-.150,F.sh.z+.012)),hd=R@V((-.05,.80,.60)),hl=X,elbow=R@V((.30,-1,-.45)),curl=(30,58,40)); D=s.done(F,p); s.barp=F.chest@V((0,F.sh.y-.080,F.sh.z+.050)); return D
+        p.update(wrist=F.chest@V((F.sh.x+.055,F.sh.y-.150,F.sh.z+.012)),hd=R@V((-.05,.80,.60)),hl=X,elbow=R@V((.30,-1,-.45)),curl=(30,58,40)); ease(F,p); D=s.done(F,p); s.barp=F.chest@V((0,F.sh.y-.080,F.sh.z+.050)); return D
 class SmithSquat(Squat):
     def setup(s,F):
         s.bar=gear.barbell(.20); s.rails=[gear.cyl((k*.60,0,.03),(k*.60,0,2.15),.016,gear.STEEL()) for k in(1,-1)]; fr=gear.FRAME(); s.fix=False

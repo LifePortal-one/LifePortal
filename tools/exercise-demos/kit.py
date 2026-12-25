@@ -31,6 +31,14 @@ def bar(F,p,g,l,pole,ext=0,hd0=None,curl=FLAT,r=.014):
     for _ in range(5):
         F.solve(p); v=(F.wrp-F.elp).normalized(); v=v-l*v.dot(l); p['hd']=rot(X,ext)@v.normalized()
     return p
+def ease(F,p,most=48,palm=.075):
+    """a wrist bent further back than looks right: turns the hand towards the forearm, the palm stays where it was"""
+    q=p['wrist']+p['hd'].normalized()*palm
+    for _ in range(8):
+        F.solve(p); f=(F.wrp-F.elp).normalized(); h=p['hd'].normalized(); a=math.degrees(h.angle(f))
+        if a<=most+.5: break
+        h=vslerp(h,f,(a-most)/a); p.update(hd=h,wrist=q-h*palm)
+    return p
 # ---- body positions
 def stand(F,x=.11,toe=8,lean=0,y=0,lift=0):
     A=V((x,F.ankle.y,F.ankle.z)); fR=rot(Z,toe); q={}

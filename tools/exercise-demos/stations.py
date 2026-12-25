@@ -208,7 +208,7 @@ class LegExt(Machine):
         if s.back: s.tp=gear.cyl((-.24,-F.thigh*.66,z+.235),(.24,-F.thigh*.66,z+.235),.05,PD(),None,.01); gear.stretch(gear.rod(.016,fr),(.27,-F.thigh*.66,z+.235),(.27,-.2,z-.06)); gear.stretch(gear.rod(.016,fr),(-.27,-F.thigh*.66,z+.235),(-.27,-.2,z-.06)); gear.cyl((-.27,-F.thigh*.66,z+.235),(.27,-F.thigh*.66,z+.235),.014,fr)
     def pose(s,F,t):
         H=V((0,.0,s.sz+.095)); x=.13; hip=H+V((F.hip.x,0,0)); kn=hip+V((x-F.hip.x,-math.sqrt(F.thigh**2-.012**2-(x-F.hip.x)**2),.012)); a=lerp(s.lo,s.hi,t); d=sag(a); A=kn+d*F.shin*.999; p=dict(pelvis=H,pelvisR=rot(X,-9),chestR=rot(X,-9),headR=rot(X,-3),ankle=A,footR=rot(X,-a-(6 if not s.back else 4)),knee=V((0,-.5,1)) if a<60 else V((0,.25,1)),clav=(-2,0))
-        p.update(grip=V((.265,.02,s.sz-.005)),hl=Y,hd=nrm(.05,.05,-1),elbow=V((.5,.9,0)),r=.016,curl=FLAT); s.kn=kn; s.A=A; s.d=d; s.fr=V((0,-math.cos(math.radians(a)),math.sin(math.radians(a)))); D=s.done(F,p); s.check['shin']=a; return D
+        p.update(grip=V((.255,.02,s.sz+.030)),hl=Y,hd=nrm(.05,.05,-1),elbow=V((.5,.9,0)),r=.016,curl=FLAT); s.kn=kn; s.A=A; s.d=d; s.fr=V((0,-math.cos(math.radians(a)),math.sin(math.radians(a)))); D=s.done(F,p); s.check['shin']=a; return D
     def gearpose(s,F,t):
         r=s.A-s.d*.055+(s.fr*.092 if not s.back else -s.fr*.108); c=V((0,r.y,r.z)); gear.stretch(s.rol,c-X*.21,c+X*.21); e=c+X*.235; k=V((.235,s.kn.y,s.kn.z-.02)); s.both(s.lev,k,e); s.both(s.ex,c+X*.20,e); a,b=s.hold(); s.both(s.han,a,b); s.st.location=(0,.50,.84+.18*t)
 class SeatedLegCurl(LegExt): back=True; lo,hi=76,-24; prim=['hamstrings']; sec=['calves']; cam=CAM(74,6,.62,4.4,-.22)
@@ -260,7 +260,7 @@ class HipMachine(Machine):
     prim=['abductors','glutes']; sec=[]; cam=CAM(20,16,.70,4.3,-.15); a0,a1=5,34; out=True
     def scene(s,F): upright(F,s.sz,-12,.62); s.pd=[gear.box((0,0,0),(.05,.20,.17),PD(),None,.02) for _ in(0,1)]; s.lv=[gear.rod(.018,FR()) for _ in(0,1)]; s.han=grips(); s.ft=[gear.rod(.02,RB()) for _ in(0,1)]; s.fl=[gear.rod(.016,FR()) for _ in(0,1)]
     def pose(s,F,t):
-        a=math.radians(lerp(s.a0,s.a1,t)); H=V((0,0,s.sz+.095)); d=V((math.sin(a),-math.cos(a),0)); hip=H+V((F.hip.x,0,0)); kn=hip+d*F.thigh*.999; A=kn+V((d.x*.04,d.y*.04,-1)).normalized()*F.shin*.999; p=dict(pelvis=H,pelvisR=rot(X,-10),chestR=rot(X,-10),headR=rot(X,-3),ankle=A,footR=rot(Z,math.degrees(a)),knee=d+Z*.6,clav=(-2,0)); p.update(grip=V((.265,.03,s.sz-.005)),hl=Y,hd=nrm(.05,.05,-1),elbow=V((.5,.9,0)),r=.016,curl=FLAT); s.kn=kn; s.dd=d; s.A=A; s.deg=math.degrees(a); return s.done(F,p)
+        a=math.radians(lerp(s.a0,s.a1,t)); H=V((0,0,s.sz+.095)); d=V((math.sin(a),-math.cos(a),0)); hip=H+V((F.hip.x,0,0)); kn=hip+d*F.thigh*.999; A=kn+V((d.x*.04,d.y*.04,-1)).normalized()*F.shin*.999; p=dict(pelvis=H,pelvisR=rot(X,-10),chestR=rot(X,-10),headR=rot(X,-3),ankle=A,footR=rot(Z,math.degrees(a)),knee=d+Z*.6,clav=(-2,0)); p.update(grip=V((.255,.03,s.sz+.030)),hl=Y,hd=nrm(.05,.05,-1),elbow=V((.5,.9,0)),r=.016,curl=FLAT); s.kn=kn; s.dd=d; s.A=A; s.deg=math.degrees(a); return s.done(F,p)
     def gearpose(s,F,t):
         o=rot(Z,s.deg)@X*(.098 if s.out else -.098); c=s.kn-s.dd*.05+o
         for i,k in((0,1),(1,-1)): s.pd[i].matrix_world=Matrix.Translation(V((k*c.x,c.y,c.z)))@rot(Z,k*s.deg).to_4x4()
@@ -275,7 +275,7 @@ class Preacher(Machine):
     def gearpose(s,F,t): n=V((0,s.bn.y,s.bn.z)).normalized(); s.bar.matrix_world=Matrix.Translation((0,s.g.y,s.g.z))@Matrix((X,n.cross(X),n)).transposed().to_4x4()
 # ================================================= body weight
 class PullUp(Bare):
-    prim=['lats']; sec=['biceps','mid_back']; cam=CAM(140,4,1.42,6.0,.0); lift='first'; gx=.17; l=X; pole=(.8,.25,-1); bz=2.32; top=.075
+    prim=['lats']; sec=['biceps','mid_back']; cam=CAM(140,4,1.36,6.3,.0); lift='first'; gx=.17; l=X; pole=(.8,.25,-1); bz=2.32; top=.075
     def scene(s,F):
         measure(F); gear.cyl((-.72,0,s.bz),(.72,0,s.bz),.016,ST()); [(gear.box((k*.74,0,s.bz/2),(.07,.07,s.bz+.06),FR()),gear.box((k*.74,0,.03),(.08,.70,.06),FR())) for k in(1,-1)]
     def legs(s,F,p,t): k=p['pelvis']+V((.10,-F.thigh*.30,-F.thigh*.95)); p.update(ankle=k+V((-.02,F.shin*.72,-F.shin*.68)),footR=rot(X,62),knee=V((.02,-1,-.2)))

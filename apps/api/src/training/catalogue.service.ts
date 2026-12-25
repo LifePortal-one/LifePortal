@@ -201,7 +201,7 @@ export class CatalogueService {
 
   /** One exercise. Archived own rows stay readable, because past workouts refer to them. */
   async get(userId: string, id: string): Promise<ExerciseDto> {
-    return this.toExercise(await this.readable(userId, id, { includeArchived: true }));
+    return this.toExercise(userId, await this.readable(userId, id, { includeArchived: true }));
   }
 
   /** The raw row, or 404 when it is malformed, someone else's, or (by default) archived. */
@@ -269,11 +269,11 @@ export class CatalogueService {
       archived: false,
     });
     const row = created.toObject() as ExerciseRow;
-    if (!input.imageMediaId) return this.toExercise(row);
+    if (!input.imageMediaId) return this.toExercise(userId, row);
     try {
       const image = await this.media.copyForTraining(userId, input.imageMediaId, 'exercises', String(row._id));
       await this.exercises.updateOne({ _id: row._id, userId }, { $set: { image } });
-      return this.toExercise({ ...row, image });
+      return this.toExercise(userId, { ...row, image });
     } catch (error) {
       // The photo is part of the same save: without it, undo the row so a retry is clean.
       await this.exercises.deleteOne({ _id: row._id, userId });
@@ -440,7 +440,7 @@ export class CatalogueService {
     return note ? { loadNote: note } : {};
   }
 
-  private async toExercise(row: ExerciseRow): Promise<ExerciseDto> {
+  private async toExercise(userId: string, row: ExerciseRow): Promise<ExerciseDto> {
     return {
       ...this.toListItem(row),
       aliases: row.aliases ?? [],
@@ -452,7 +452,7 @@ export class CatalogueService {
       attribution: row.seedKey ? { ...CATALOGUE_CREDIT } : undefined,
       ...(row.sharedBy ? { sharedBy: { label: row.sharedBy.label, ...(row.sharedBy.postId ? { postId: row.sharedBy.postId } : {}), ...(row.sharedBy.authorId ? { authorId: row.sharedBy.authorId } : {}) } } : {}),
       image: await signImage(this.media, row.image),
-      demo: await this.demos?.view(row),
+      demo: await this.demos?.view(userId, row),
     };
   }
 }

@@ -31,12 +31,14 @@ function savedFigure(): DemoFigure {
 
 /**
  * LP-259 (spec 064): a silent loop of how the exercise is done, with the working muscles lit. The
- * figure is a choice made here and kept on this device, never read from anything a person told us
- * about themselves. With reduced motion on, it waits on its first frame until Play is pressed.
+ * figure is the person's own (`demo.figure`, from their Food profile). Only when we do not know it
+ * can they choose one here, kept on this device. With reduced motion on, it waits on its first
+ * frame until Play is pressed.
  */
 export function ExerciseDemo({ demo, name }: { demo: Demo; name: string }) {
   const dark = useDarkTheme();
-  const [figure, setFigure] = useState<DemoFigure>(savedFigure);
+  const [chosen, setChosen] = useState<DemoFigure>(savedFigure);
+  const figure = demo.figure ?? chosen;
   const [playing, setPlaying] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [failed, setFailed] = useState(false);
   const video = useRef<HTMLVideoElement>(null);
@@ -53,7 +55,7 @@ export function ExerciseDemo({ demo, name }: { demo: Demo; name: string }) {
   }, [playing, src, failed]);
 
   const choose = (next: DemoFigure) => {
-    setFigure(next);
+    setChosen(next);
     try {
       localStorage.setItem(FIGURE_KEY, next);
     } catch {
@@ -88,19 +90,21 @@ export function ExerciseDemo({ demo, name }: { demo: Demo; name: string }) {
           {playing ? <Pause className="h-5 w-5" /> : <Play className="h-5 w-5" />}
         </button>
       </div>
-      <div className="mx-auto flex w-full max-w-sm gap-1 rounded-xl bg-surface p-1" role="group" aria-label="Who shows it">
-        {DEMO_FIGURES.map((each) => (
-          <button
-            key={each}
-            type="button"
-            aria-pressed={figure === each}
-            onClick={() => choose(each)}
-            className={clsx('min-h-11 flex-1 rounded-lg px-1 font-semibold transition-colors', figure === each ? 'bg-surface-raised text-ink shadow-sm' : 'text-ink-muted hover:text-ink')}
-          >
-            {FIGURE_LABELS[each]}
-          </button>
-        ))}
-      </div>
+      {!demo.figure && (
+        <div className="mx-auto flex w-full max-w-sm gap-1 rounded-xl bg-surface p-1" role="group" aria-label="Who shows it">
+          {DEMO_FIGURES.map((each) => (
+            <button
+              key={each}
+              type="button"
+              aria-pressed={figure === each}
+              onClick={() => choose(each)}
+              className={clsx('min-h-11 flex-1 rounded-lg px-1 font-semibold transition-colors', figure === each ? 'bg-surface-raised text-ink shadow-sm' : 'text-ink-muted hover:text-ink')}
+            >
+              {FIGURE_LABELS[each]}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

@@ -12,7 +12,10 @@ def cyl(a,b,r,m,parent=None,bev=0,v=48):
     if bev: x=o.modifiers.new('b','BEVEL'); x.width=bev; x.segments=3; x.limit_method='ANGLE'
     if parent: o.parent=parent
     return o
+_boxes=0
 def box(c,s,m,parent=None,bev=.01,R=None):
+    # boxes that overlap with a face in the same plane render black there: no two neighbours get quite the same size
+    global _boxes; _boxes+=1; s=[v+.0007*(_boxes%8) for v in s]
     bpy.ops.mesh.primitive_cube_add(size=1); o=bpy.context.object; o.data.transform(Matrix.Diagonal((*s,1))); o.matrix_world=Matrix.Translation(c)@(R.to_4x4() if R else Matrix.Identity(4)); o.data.materials.append(m)
     x=o.modifiers.new('b','BEVEL'); x.width=bev; x.segments=3
     if parent: o.parent=parent

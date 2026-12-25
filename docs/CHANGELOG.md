@@ -5,8 +5,9 @@ User-visible changes. Newest first.
 ## 2026-12-24: See how an exercise is done
 
 - An exercise's **About** tab can show a short silent loop of a man or a woman doing it, with the working
-  muscles lit: red for the main ones, amber for the helpers. The choice of figure stays on your device. Six
-  exercises come first, more follow (LP-259).
+  muscles lit: red for the main ones, amber for the helpers. The figure follows the sex in
+  your Food profile; if it is not set there, you can switch between them. The most common exercises come
+  first, more follow (LP-259).
 
 ## 2026-12-24: Home loads with an empty timezone
 

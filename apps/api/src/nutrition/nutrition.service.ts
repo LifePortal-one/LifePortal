@@ -1,7 +1,7 @@
 import { copyOf, perRequest } from '../common/request-memo';
 import { HealthService } from './health.service';
 import { activityTargets, applyPlanTargets, cleanBrand, combinePlanRules, kcalLooksWrong, followedRulesOn, type FollowedPlanRules } from '@life-portal/shared-domain';
-import type { PlanRule, WidgetQuickFood } from '@life-portal/shared-types';
+import type { PlanRule, Sex, WidgetQuickFood } from '@life-portal/shared-types';
 
 /** The fields of a followed meal plan these targets read. */
 interface FollowedPlanRow {
@@ -813,6 +813,12 @@ export class NutritionService {
       for (const row of rows) if (row.timeZone) zones.set(row.userId, row.timeZone);
     }
     return zones;
+  }
+
+  /** LP-259: which figure shows an exercise. Nobody's profile is made by asking. */
+  async sexOf(userId: string): Promise<Sex | undefined> {
+    const row = await this.profiles.findOne({ userId }).select('sex').lean<{ sex?: Sex }>();
+    return row?.sex;
   }
 
   /** Created on first read with defaults, exactly as `SettingsService.get` does. */

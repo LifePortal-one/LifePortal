@@ -70,6 +70,13 @@ it('uploads, shows, replaces and guards the clips', async () => {
   const shown = await read();
   expect(shown.demo?.female.dark).toBe(`https://files.test/exercise-demos/${plank.id}/${first.version}/female-dark.mp4?signed`);
 
+  // The figure is the reader's own, from their Food profile; without one they are asked on the screen.
+  expect(shown.demo?.figure).toBeUndefined();
+  await api.call(other, 'PUT', '/nutrition/profile', { sex: 'female' });
+  expect((await read()).demo?.figure).toBe('female');
+  await api.call(other, 'PUT', '/nutrition/profile', { sex: null });
+  expect((await read()).demo?.figure).toBeUndefined();
+
   const second = await upload();
   second.keys.forEach((each) => files.set(each, { bytes: 50_000, contentType: 'video/mp4' }));
   expect((await send('finish', { exercise: 'fedb:Plank', version: second.version })).status).toBe(201);
