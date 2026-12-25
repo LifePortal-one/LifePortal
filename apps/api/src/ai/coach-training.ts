@@ -34,6 +34,10 @@ import { ProgressService } from '../training/progress.service';
 import { TrainingLevelService } from '../training/level.service';
 import { describePlanRule, planRuleProblem, trainingDaysText } from '@life-portal/shared-domain';
 import type { ChatTool } from './chat-providers';
+import { coachAlternatives, keptAlternatives, savedAlternatives, slotBefore } from './coach-alternatives';
+import { proposedTargets } from './coach-targets';
+
+export { proposedTargets };
 
 /**
  * LP-119/120/121: what the AI coach knows about the person's training, and the plans it can
@@ -184,6 +188,25 @@ export const TRAINING_TOOLS: ChatTool[] = [
                     weightKg: { type: 'number', description: 'A starting weight in kg from their history, or 0 to leave it for them.' },
                     restSeconds: { type: 'integer', description: 'Rest between sets, 0 to 900.' },
                     note: { type: 'string', description: 'A short cue, or empty.' },
+                    alternatives: {
+                      type: 'array',
+                      description: `Other exercises that can take this one's place, in order, at most ${PLAN_LIMITS.alternatives}. The full list as it should be. To remove them send an empty list []: left out, the plan's stay.`,
+                      items: {
+                        type: 'object',
+                        properties: {
+                          ref: { type: 'string', description: 'An "ex:<id>" ref from search_exercises or get_plan.' },
+                          sets: { type: 'integer' },
+                          reps: { type: 'integer' },
+                          repsMax: { type: 'integer' },
+                          seconds: { type: 'integer' },
+                          weightKg: { type: 'number', description: 'From their history of this exercise, or leave out.' },
+                          restSeconds: { type: 'integer' },
+                        },
+                        required: ['ref'],
+                        additionalProperties: false,
+                      },
+                    },
+                    rotation: { type: 'string', enum: ['rotate', 'pick'], description: 'With alternatives: rotate takes turns from workout to workout, pick asks the person at each start (for backups, such as when a machine is taken). Left out, it stays as it is, or rotate for new ones.' },
                   },
                   required: ['ref', 'sets', 'reps', 'repsMax', 'seconds', 'weightKg', 'restSeconds', 'note'],
                   additionalProperties: false,
@@ -288,6 +311,16 @@ export function addPlanCard(cards: AiCard[], card: AiCard & { kind: 'trainingPla
   return true;
 }
 
+/** LP-522: the alternatives on a card, for the coach to describe. */
+function alternativesText(workouts: AiTrainingPlanCard['plan']['workouts']): string {
+  const lines = workouts.flatMap((workout) =>
+    workout.exercises.flatMap((exercise) =>
+      exercise.alternatives?.length ? [`${workout.name}, ${exercise.name}: ${exercise.alternatives.map((alt) => alt.name).join(', ')} (${exercise.rotation === 'pick' ? 'they pick' : 'taking turns'})`] : [],
+    ),
+  );
+  return lines.length ? ` Alternatives: ${lines.join('; ')}.` : '';
+}
+
 export function setText(set: Pick<WorkoutSet, 'reps' | 'weightGrams' | 'assistGrams' | 'durationSeconds' | 'distanceMeters' | 'type'>): string {
   const parts: string[] = [];
   if (set.reps != null) parts.push(set.weightGrams != null ? `${kg(set.weightGrams)} × ${set.reps}` : set.assistGrams != null ? `assisted ${kg(set.assistGrams)} × ${set.reps}` : `${set.reps} reps`);
@@ -295,23 +328,6 @@ export function setText(set: Pick<WorkoutSet, 'reps' | 'weightGrams' | 'assistGr
   if (set.durationSeconds != null) parts.push(set.durationSeconds >= 120 ? minutes(set.durationSeconds) : `${set.durationSeconds} s`);
   const text = parts.join(' in ') || 'set';
   return set.type && set.type !== 'working' ? `${text} (${set.type})` : text;
-}
-
-/** The targets of one proposed exercise, the way the plan editor stores them. Pure. */
-export function proposedTargets(input: { sets: number; reps: number; repsMax: number; seconds: number; weightKg: number }, measure: ExerciseListItem['measure']): PlanTarget[] {
-  const sets = Math.min(10, Math.max(1, Math.round(input.sets) || 3));
-  const reps = Math.max(0, Math.round(input.reps) || 0);
-  const repsMax = Math.round(input.repsMax) > reps ? Math.round(input.repsMax) : 0;
-  const seconds = Math.max(0, Math.round(input.seconds) || 0);
-  const weightGrams = input.weightKg > 0 ? Math.round(input.weightKg * 1000) : 0;
-  const one: PlanTarget = { type: 'working' };
-  if (measure === 'duration' || measure === 'distance_duration') one.durationSeconds = seconds || 30;
-  else {
-    one.reps = reps || 8;
-    if (repsMax) one.repsMax = repsMax;
-    if (measure === 'weight_reps' && weightGrams) one.weightGrams = weightGrams;
-  }
-  return Array.from({ length: sets }, () => ({ ...one }));
 }
 
 @Injectable()
@@ -416,7 +432,7 @@ export class CoachTrainingTools {
           `Workout ${workout.id} "${workout.name}"${workout.isNext ? ' (next up)' : ''}:`,
           ...workout.exercises.map(
             (exercise) =>
-              `- ex:${exercise.exerciseId} ${exercise.exercise.name}: ${target(exercise.targets)}${exercise.restSeconds ? `, rest ${exercise.restSeconds} s` : ''}${exercise.note ? `, note "${exercise.note}"` : ''}${exercise.alternatives?.length ? ` (rotates with ${exercise.alternatives.map((alt) => alt.exercise.name).join(', ')}: kept as they are)` : ''}`,
+              `- ex:${exercise.exerciseId} ${exercise.exercise.name}: ${target(exercise.targets)}${exercise.restSeconds ? `, rest ${exercise.restSeconds} s` : ''}${exercise.note ? `, note "${exercise.note}"` : ''}${exercise.alternatives?.length ? `; alternatives (${exercise.rotation === 'pick' ? 'they pick at each start' : 'they take turns'}): ${exercise.alternatives.map((alt) => `ex:${alt.exerciseId} ${alt.exercise.name}, ${alt.targets?.length ? target(alt.targets) : 'same sets'}`).join('; ')}` : ''}${exercise.superset ? '; in a superset' : ''}`,
           ),
         ].join('\n'),
       ),
@@ -505,17 +521,21 @@ export class CoachTrainingTools {
     const changes = typeof args['changes'] === 'string' ? args['changes'].trim().slice(0, 300) : '';
     const workoutsIn = Array.isArray(args['workouts']) ? args['workouts'].slice(0, Math.min(replaces ? PLAN_LIMITS.workouts : 7, PLAN_LIMITS.workouts)) : [];
     const refs = workoutsIn.flatMap((workout) => (Array.isArray(workout?.exercises) ? workout.exercises : []).map((exercise: { ref?: unknown }) => String(exercise?.ref ?? '')));
-    const ids = [...new Set(refs.filter((ref) => /^ex:[0-9a-f]{24}$/.test(ref)).map((ref) => ref.slice(3)))];
+    const others = workoutsIn.flatMap((workout) => (Array.isArray(workout?.exercises) ? workout.exercises : []).flatMap((exercise: { alternatives?: unknown }) => (Array.isArray(exercise?.alternatives) ? exercise.alternatives : []).map((alt: { ref?: unknown }) => String(alt?.ref ?? ''))));
+    const ids = [...new Set([...refs, ...others].filter((ref) => /^ex:[0-9a-f]{24}$/.test(ref)).map((ref) => ref.slice(3)))];
     const known = new Map<string, ExerciseListItem>();
     for (const id of ids) {
       const exercise = await this.catalogue.get(userId, id).catch(() => undefined);
       if (exercise) known.set(id, { id: exercise.id, name: exercise.name, primaryMuscles: exercise.primaryMuscles, equipmentType: exercise.equipmentType, measure: exercise.measure, isOwn: false });
     }
     const problems: string[] = [];
+    /** LP-522: alternatives that go with an exercise taken out, so the coach can say so. */
+    const lost: string[] = [];
     const workouts: AiTrainingPlanCard['plan']['workouts'] = [];
     for (const workout of workoutsIn) {
       const workoutName = typeof workout?.name === 'string' ? workout.name.trim().slice(0, PLAN_LIMITS.name) : '';
       const exercises: AiTrainingPlanCard['plan']['workouts'][number]['exercises'] = [];
+      const entries: { alternatives?: unknown; rotation?: unknown }[] = [];
       for (const entry of (Array.isArray(workout?.exercises) ? workout.exercises : []).slice(0, Math.min(12, PLAN_LIMITS.exercises))) {
         const ref = String(entry?.ref ?? '');
         const exercise = /^ex:[0-9a-f]{24}$/.test(ref) ? known.get(ref.slice(3)) : undefined;
@@ -523,6 +543,7 @@ export class CoachTrainingTools {
           problems.push(`${ref || '(empty)'}: use a ref from search_exercises`);
           continue;
         }
+        entries.push(entry);
         const rest = Math.round(Number(entry.restSeconds));
         const note = typeof entry.note === 'string' ? entry.note.trim().slice(0, PLAN_LIMITS.note) : '';
         exercises.push({
@@ -534,6 +555,17 @@ export class CoachTrainingTools {
         });
       }
       const keepId = typeof workout?.id === 'string' && replaces?.workoutIds.has(workout.id) ? workout.id : undefined;
+      // LP-522: alternatives, against the workout as it is.
+      const before = keepId ? current!.workouts.find((each) => each.id === keepId)!.exercises : [];
+      const after = exercises.map((exercise) => exercise.exerciseId);
+      const continued = new Set<string>();
+      exercises.forEach((exercise, at) => {
+        const slot = slotBefore(before, after, at);
+        const from = slot.same ?? slot.replaced;
+        if (from) continued.add(from.id);
+        Object.assign(exercise, coachAlternatives({ entry: entries[at], main: { ...known.get(exercise.exerciseId)!, targets: exercise.targets }, known, ...slot, problems }));
+      });
+      for (const gone of before) if (!continued.has(gone.id) && gone.alternatives?.length) lost.push(`${gone.exercise.name} (${gone.alternatives.map((alt) => alt.exercise.name).join(', ')})`);
       if (exercises.length) workouts.push({ ...(keepId ? { id: keepId } : {}), name: workoutName || `Workout ${workouts.length + 1}`, exercises });
     }
     // LP-521: only the name, days or next workout change: the workouts are shown and kept as they are.
@@ -548,6 +580,7 @@ export class CoachTrainingTools {
             ...(exercise.restSeconds != null ? { restSeconds: exercise.restSeconds } : {}),
             ...(exercise.note ? { note: exercise.note } : {}),
             targets: exercise.targets,
+            ...keptAlternatives(exercise),
           })),
         });
       }
@@ -569,7 +602,7 @@ export class CoachTrainingTools {
     });
     if (!added) return 'That is enough cards for one answer.';
     const dropped = replaces ? [...replaces.workoutIds].filter((id) => !workouts.some((workout) => workout.id === id)).length : 0;
-    return `A card is shown ${replaces ? `with changes to their plan "${replaces.name}"${dropped ? ` (${dropped} of its workouts would be removed)` : ''}` : `for the plan "${name}"`}: ${workouts.map((workout) => `${workout.name} (${workout.exercises.length} exercises)`).join(', ')}.${trainingDays ? ` Training days: ${trainingDays.length ? trainingDaysText(trainingDays) : 'none fixed'}.` : ''}${next >= 0 ? ` Next up: ${workouts[next].name}.` : ''} Nothing is saved until the person taps Save.${problems.length ? ` Left out: ${problems.join('; ')}.` : ''}`;
+    return `A card is shown ${replaces ? `with changes to their plan "${replaces.name}"${dropped ? ` (${dropped} of its workouts would be removed)` : ''}` : `for the plan "${name}"`}: ${workouts.map((workout) => `${workout.name} (${workout.exercises.length} exercises)`).join(', ')}.${trainingDays ? ` Training days: ${trainingDays.length ? trainingDaysText(trainingDays) : 'none fixed'}.` : ''}${next >= 0 ? ` Next up: ${workouts[next].name}.` : ''}${alternativesText(workouts)}${lost.length ? ` Taken out together with their alternatives: ${lost.join('; ')}. Say so, or keep those alternatives on another exercise.` : ''} Nothing is saved until the person taps Save.${problems.length ? ` Left out: ${problems.join('; ')}.` : ''}`;
   }
 
   private async proposeMealPlan(userId: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {
@@ -658,6 +691,7 @@ export class CoachTrainingTools {
           ...(exercise.restSeconds != null ? { restSeconds: exercise.restSeconds } : {}),
           ...(exercise.note ? { note: exercise.note } : {}),
           targets: exercise.targets,
+          ...savedAlternatives(exercise),
         })),
       })),
       ...(card.plan.trainingDays?.length ? { trainingDays: card.plan.trainingDays } : {}),
@@ -675,8 +709,8 @@ export class CoachTrainingTools {
   /**
    * LP-197: Save on changes to one of their plans. The plan is replaced as the card shows it, but
    * what the coach does not change is kept from the plan as it is now: a kept workout keeps its
-   * id (history, "next up"), and an exercise still in its workout keeps its id, superset,
-   * alternatives and rotation. Ready-made plans cannot be changed (`replace` refuses them).
+   * id (history, "next up"), and an exercise still in its workout keeps its id and superset. Its
+   * alternatives are the card's (LP-522). Ready-made plans cannot be changed (`replace` refuses them).
    */
   private async changeTrainingPlan(userId: string, card: AiTrainingPlanCard): Promise<string> {
     const current = await this.plans.detail(userId, card.replaces!.id);
@@ -687,22 +721,21 @@ export class CoachTrainingTools {
       ...((card.plan.trainingDays ?? current.trainingDays) ? { trainingDays: card.plan.trainingDays ?? current.trainingDays } : {}),
       workouts: card.plan.workouts.map((workout) => {
         const before = workout.id ? current.workouts.find((each) => each.id === workout.id) : undefined;
-        const used = new Set<string>();
+        const after = workout.exercises.map((exercise) => exercise.exerciseId);
         return {
           ...(before ? { id: before.id } : {}),
           name: workout.name,
-          exercises: workout.exercises.map((exercise) => {
-            const was = before?.exercises.find((each) => each.exerciseId === exercise.exerciseId && !used.has(each.id));
-            if (was) used.add(was.id);
+          exercises: workout.exercises.map((exercise, at) => {
+            const { same: was, replaced } = slotBefore(before?.exercises ?? [], after, at);
+            // LP-522: an exercise that took another's place stays in its superset.
+            const superset = (was ?? replaced)?.superset;
             return {
               ...(was ? { id: was.id } : {}),
               exerciseId: exercise.exerciseId,
               ...(exercise.restSeconds != null ? { restSeconds: exercise.restSeconds } : {}),
               ...(exercise.note ? { note: exercise.note } : {}),
-              ...(was?.superset ? { superset: was.superset } : {}),
-              ...(was?.alternatives?.length
-                ? { alternatives: was.alternatives.map((alt) => ({ exerciseId: alt.exerciseId, ...(alt.targets ? { targets: alt.targets } : {}), ...(alt.restSeconds != null ? { restSeconds: alt.restSeconds } : {}) })), ...(was.rotation ? { rotation: was.rotation } : {}) }
-                : {}),
+              ...(superset ? { superset } : {}),
+              ...savedAlternatives(exercise, was),
               targets: exercise.targets,
             };
           }),

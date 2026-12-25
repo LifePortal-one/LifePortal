@@ -1,7 +1,7 @@
 import type { Id, IsoDate } from './common';
 import type { MealGuessProvider } from './meal-guess';
 import type { MealSlot, PlanRuleInput } from './nutrition';
-import type { PlanTarget, TrainingDays } from './training';
+import type { PlanRotation, PlanTarget, TrainingDays } from './training';
 
 /**
  * LP-54 (spec 054): the AI chat. One conversation per person, on their own diary, with facts it
@@ -96,7 +96,16 @@ export interface AiTrainingPlanCard {
       /** An existing workout of the plan being changed, kept (its history and "next up" stay). */
       id?: Id;
       name: string;
-      exercises: { exerciseId: Id; name: string; restSeconds?: number; note?: string; targets: PlanTarget[] }[];
+      exercises: {
+        exerciseId: Id;
+        name: string;
+        restSeconds?: number;
+        note?: string;
+        targets: PlanTarget[];
+        /** LP-522: what can take its place, as it will be saved; empty: they are removed. */
+        alternatives?: { exerciseId: Id; name: string; targets?: PlanTarget[]; restSeconds?: number }[];
+        rotation?: PlanRotation;
+      }[];
     }[];
     /** LP-521: the weekdays it is trained on (ISO); empty clears them, absent leaves them as they are. */
     trainingDays?: TrainingDays;

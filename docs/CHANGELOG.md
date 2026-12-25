@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-25: The coach sets alternative exercises
+
+- Ask the coach to add, change or remove an exercise's alternatives, or for a plan with backups, and
+  whether they take turns or you choose each time. Its plan card lists them under each exercise before you
+  save (LP-522).
+- Fixed: when the coach swapped an exercise in your plan, that exercise's alternatives and superset were
+  lost without a word. They now stay with the new exercise (LP-522).
+
 ## 2026-12-25: The coach sets your training days and can look at your progress photos
 
 - The coach can set the weekdays a plan is trained on and which workout comes next, on its plan card. The

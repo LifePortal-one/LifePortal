@@ -294,7 +294,16 @@ test('the coach did what it was asked: the card shows it done, with the food’s
 
 test('the coach sets a plan’s days and next workout, and asks before it looks at progress photos (LP-521)', async ({ page }) => {
   const ana = await account('Ana');
-  const exercises = [{ exerciseId: '6b00000000000000000000e1', name: 'Lat pulldown', targets: [{ type: 'working' as const, reps: 8, repsMax: 12 }] }];
+  const exercises = [
+    {
+      exerciseId: '6b00000000000000000000e1',
+      name: 'Lat pulldown',
+      targets: [{ type: 'working' as const, reps: 8, repsMax: 12 }],
+      // LP-522
+      alternatives: [{ exerciseId: '6b00000000000000000000e2', name: 'Single-arm half-kneeling cable pulldown with a long name' }, { exerciseId: '6b00000000000000000000e3', name: 'Pull-up', targets: [{ type: 'working' as const, reps: 6 }] }],
+      rotation: 'rotate' as const,
+    },
+  ];
   const answer: AiChatMessage = {
     id: '6b00000000000000000000c2',
     role: 'assistant',
@@ -323,6 +332,7 @@ test('the coach sets a plan’s days and next workout, and asks before it looks 
   await signIn(page, ana);
   await page.goto('/messages/ai');
   await expect(page.getByText('Trains Tue, Thu, Sat, Sun · Next: Pull (2)')).toBeVisible();
+  await expect(page.getByText('Takes turns with')).toHaveCount(2);
   // The permission is its own tap, never part of a batch.
   await expect(page.getByRole('button', { name: /Apply all/ })).toHaveCount(0);
   await snap(page, '09-ai-progress-access');

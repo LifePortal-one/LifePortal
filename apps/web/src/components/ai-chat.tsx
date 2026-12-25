@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { DropOverlay, useFileDrop } from '../lib/file-drop';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowLeft, Brain, CalendarCheck, Check, ChevronDown, Globe, ImageOff, ImagePlus, Images, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Brain, CalendarCheck, Check, ChevronDown, Globe, ImageOff, ImagePlus, Images, Repeat, Sparkles, Trash2, X } from 'lucide-react';
 import {
   AI_CHAT_MAX_LENGTH,
   AI_COACH_LABELS,
@@ -357,9 +357,26 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
                 <p className="text-xs font-semibold">{workout.name}</p>
                 <ul className="mt-0.5 space-y-0.5">
                   {workout.exercises.map((exercise, index) => (
-                    <li key={index} className="flex justify-between gap-3 text-xs">
-                      <span className="min-w-0 truncate">{exercise.name}</span>
-                      <span className="tabular shrink-0 text-ink-muted">{targetsText(exercise.targets)}</span>
+                    <li key={index} className="text-xs">
+                      <span className="flex justify-between gap-3">
+                        <span className="min-w-0 truncate">{exercise.name}</span>
+                        <span className="tabular shrink-0 text-ink-muted">{targetsText(exercise.targets)}</span>
+                      </span>
+                      {/* LP-522: what can take its place, as Training → Plans shows it. */}
+                      {exercise.alternatives && (
+                        <span className="mb-1 mt-0.5 block border-l-2 border-border pl-2 text-ink-muted">
+                          <span className="flex items-center gap-1 text-[11px] text-ink-faint">
+                            <Repeat size={11} className="shrink-0" aria-hidden />
+                            {!exercise.alternatives.length ? 'Alternatives removed' : exercise.rotation === 'pick' ? 'Or, you choose each time' : 'Takes turns with'}
+                          </span>
+                          {exercise.alternatives.map((alt) => (
+                            <span key={alt.exerciseId} className="flex justify-between gap-3">
+                              <span className="min-w-0 truncate">{alt.name}</span>
+                              <span className="tabular shrink-0">{targetsText(alt.targets ?? exercise.targets)}</span>
+                            </span>
+                          ))}
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>

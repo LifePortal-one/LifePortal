@@ -142,7 +142,7 @@ it('LP-197: changes one of their plans on Save, keeping ids, rotations and recip
   expect(seen[0]).toContain(`plan:${plan.id} Edit push`);
   expect(seen[1]).toContain(`Workout ${push.id} "Push"`);
   expect(seen[1]).toContain(`ex:${dips} Edit dips`);
-  expect(seen[1]).toContain('rotates with Edit incline');
+  expect(seen[1]).toContain(`ex:${incline} Edit incline, same sets`);
   expect(JSON.parse(seen[2])).toEqual(['Reading your training', 'Reading your plan']);
   expect(seen[3]).toContain('changes to their plan "Edit push" (1 of its workouts would be removed)');
   expect(seen[4]).toContain('No card was made');
@@ -205,6 +205,59 @@ it('LP-521: sets the weekdays and the next workout, and a change keeps the days 
   const unknown = await change({ name: '', nextWorkout: 'Arms' });
   expect(unknown.said).toContain('no workout of the plan has that name');
   expect(unknown.card.plan.next).toBeUndefined();
+});
+
+it('LP-522: adds, keeps and removes alternative exercises', async () => {
+  const ana = await api.account('coach-alternatives');
+  // More messages than a day of the free plan has.
+  await api.db.collection('entitlements').updateOne({ userId: ana.id }, { $set: { userId: ana.id, plus: { source: 'comp', active: true } } }, { upsert: true });
+  const view = (await api.call<AiChatView>(ana, 'GET', `/ai/chat?today=${today()}`)).body;
+  await api.call(ana, 'POST', '/ai/chat/consent', { provider: view.provider });
+  const exercise = async (name: string) => (await api.call<{ id: string }>(ana, 'POST', '/training/exercises', { name, primaryMuscles: ['chest'], equipmentType: 'machine', measure: 'weight_reps' })).body.id;
+  const [bench, machine, dumbbell, cable] = [await exercise('Alt bench'), await exercise('Alt machine'), await exercise('Alt dumbbell'), await exercise('Alt cable')];
+  const propose = async (args: object) => {
+    let said = '';
+    script = async (execute) => (said = await execute('propose_workout_plan', { name: 'Push day', description: '', ...args }));
+    const answer = await send(ana, 'My plan');
+    expect(answer).toHaveProperty('messages');
+    const reply = answer.messages[1];
+    expect(`${said} / ${reply.text}`).toContain('A card is shown');
+    const saved = await api.call<AiChatMessage>(ana, 'POST', `/ai/chat/messages/${reply.id}/cards/${reply.cards![0].id}/log`);
+    expect(saved.status).toBe(200);
+    return said;
+  };
+  const entry = (id: string, more: object = {}) => ({ ref: `ex:${id}`, sets: 3, reps: 8, repsMax: 0, seconds: 0, weightKg: 60, restSeconds: 90, note: '', ...more });
+  const detail = async () => {
+    const id = (await api.call<PlanList>(ana, 'GET', '/training/plans')).body.own[0].id;
+    return (await api.call<PlanDetail>(ana, 'GET', `/training/plans/${id}`)).body;
+  };
+
+  // A new plan with a backup.
+  expect(await propose({ workouts: [{ name: 'Push', exercises: [entry(bench, { alternatives: [{ ref: `ex:${dumbbell}` }], rotation: 'pick' })] }] })).toContain('Alternatives: Push, Alt bench: Alt dumbbell (they pick).');
+  let plan = await detail();
+  expect(plan.workouts[0].exercises[0]).toMatchObject({ exerciseId: bench, rotation: 'pick', alternatives: [{ exerciseId: dumbbell }] });
+  // The bench's 60 kg is not the dumbbells'.
+  expect(plan.workouts[0].exercises[0].alternatives![0].targets).toEqual([1, 2, 3].map(() => ({ type: 'working', reps: 8 })));
+  let read = '';
+  script = async (execute) => (read = await execute('get_plan', { id: `plan:${plan.id}` }));
+  await send(ana, 'Show it');
+  expect(read).toContain(`alternatives (they pick at each start): ex:${dumbbell} Alt dumbbell, 3 × 8`);
+
+  // Another exercise in its place, saying nothing of alternatives: they stay.
+  const change = (exercises: object[]) => propose({ replacePlanId: plan.id, changes: 'x', workouts: [{ id: plan.workouts[0].id, name: 'Push', exercises }] });
+  await change([entry(machine)]);
+  plan = await detail();
+  expect(plan.workouts[0].exercises).toMatchObject([{ exerciseId: machine, rotation: 'pick', alternatives: [{ exerciseId: dumbbell }] }]);
+
+  // Another list, then none.
+  await change([entry(machine, { alternatives: [{ ref: `ex:${cable}`, sets: 2, reps: 15 }, { ref: `ex:${dumbbell}` }], rotation: 'rotate' })]);
+  expect((await detail()).workouts[0].exercises[0]).toMatchObject({ rotation: 'rotate', alternatives: [{ exerciseId: cable, targets: [{ reps: 15 }, { reps: 15 }] }, { exerciseId: dumbbell }] });
+  await change([entry(machine, { alternatives: [] })]);
+  expect((await detail()).workouts[0].exercises[0].alternatives ?? []).toEqual([]);
+
+  // Taken out with its alternatives: the coach is told.
+  await change([entry(machine), entry(bench, { alternatives: [{ ref: `ex:${cable}` }] })]);
+  expect(await change([entry(machine)])).toContain('Taken out together with their alternatives: Alt bench (Alt cable)');
 });
 
 it('LP-197: changes one of their meal plans, keeping day ids and a line\'s options', async () => {

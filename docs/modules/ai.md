@@ -265,6 +265,14 @@ and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
   left out keeps the plan's, empty clears) and `nextWorkout` (a name or id, kept on the card as
   `plan.next`, its place in `workouts`). With `replacePlanId`, `workouts` may be left out: they are shown and
   saved as they are. Save writes the days with the plan and calls `PlansService.chooseNext()`.
+- **Alternative exercises (LP-522)**: an exercise in `propose_workout_plan` takes `alternatives` (up to
+  three, each a ref with optional own sets, reps, weight and rest) and `rotation` (`rotate` or `pick`).
+  Left out, the plan's stay; an empty list removes them; a list of nothing but wrong refs changes nothing.
+  A new alternative never takes the main exercise's weight. When another exercise takes a place
+  (`slotBefore`), the alternatives stay under it with the sets they had, and so does the superset; when an
+  exercise is taken out with its alternatives, the tool tells the coach. The card holds the outcome and Save
+  stores that; a card from before this has no `alternatives` and leaves the plan's. All of it is pure, in
+  `apps/api/src/ai/coach-alternatives.ts`.
 - **Progress photos (LP-521)**: `get_progress_photos` lists days and angles; `look_at_progress_photos` sends
   up to four photos to the tier's photo model with one question and returns words (measures are stripped).
   It needs the person's permission for that provider (`ai_chat_settings.progressPhotos.<provider>`), given
@@ -448,8 +456,8 @@ person's Training screens show them and nothing of anyone else's.
   sends the whole plan as it should be; only their own plans can be changed (a ready-made plan is
   refused), and a `meal:` line must already be in that plan. The card says **Changes to <name>**
   and **Save changes**. Save replaces the plan (`PlansService.replace` / `MealPlansService.replace`)
-  but keeps what the coach cannot see or does not touch: workout and day ids, an exercise's id,
-  superset, alternatives and rotation while it stays in its workout, a meal line's id, extra slots
+  but keeps what the coach cannot see or does not touch: workout and day ids, an exercise's id
+  and superset while it stays in its workout, its alternatives unless the card changes them (LP-522), a meal line's id, extra slots
   and options while the same food or recipe stays at that meal, and every rule. `planId` /
   `mealPlanId` is then the existing plan's id.
   One answer carries one card per changed plan (LP-318): proposing changes to the same plan again
