@@ -105,8 +105,8 @@ class CableRow(Cable):
         for _ in range(5): F.solve(p); v=(F.wrp-F.elp).normalized(); v=v-l*v.dot(l); p['hd']=v.normalized()
         return s.done(F,p)
 class CableCrunch(Cable):
-    att='rope'; prim=['abs']; sec=['obliques']; cam=CAM(60,9,.72,5.0,-.20)
-    def station(s,F): gear.box((0,.12,.01),(.62,1.0,.02),gear.mat('Mat',(.10,.16,.30),.8),None,.004); return tower(-.78,1.95,arm=.30)
+    att='rope'; prim=['abs']; sec=['obliques']; cam=CAM(60,9,.72,5.3,-.28)
+    def station(s,F): gear.box((0,.12,.01),(.62,1.0,.02),gear.mat('Mat',(.10,.16,.30),.8),None,.004); return tower(-1.00,1.95,arm=.52)
     def pose(s,F,t):
         kz=.075; H=V((0,lerp(.05,.14,t),kz+F.thigh*.985)); ln=lerp(14,78,t); A=V((.12,.02+F.shin*.985,.10)); p=dict(pelvis=H,pelvisR=rot(X,lerp(8,24,t)),chestR=rot(X,ln),headR=rot(X,ln+12),ankle=A,footR=rot(X,72),knee=V((.03,-1,-.35)),clav=(8,8))
         R=p['chestR']; fk(F,p,R@nrm(.22,-.62,.55),R@nrm(-.52,.18,.86),R@nrm(.1,-.2,-1)); s.check={}; return s.done(F,p)
@@ -257,7 +257,7 @@ class SeatCalf(Machine):
     def gearpose(s,F,t):
         c=V((0,s.k.y+.05,s.k.z+.098)); gear.stretch(s.pd,c-X*.21,c+X*.21); a,b=s.hold(); s.both(s.han,a,b); q=V((0,s.g.y,s.g.z)); gear.stretch(s.lv,c,V((0,s.by-.40,.70))); m=c.lerp(V((0,s.by-.40,.70)),.52)+V((0,0,.05)); gear.stretch(s.pl,m-X*.03,m+X*.03)
 class HipMachine(Machine):
-    prim=['abductors','glutes']; sec=[]; cam=CAM(20,16,.70,4.3,-.15); a0,a1=5,34; out=True
+    prim=['abductors','glutes']; sec=[]; cam=CAM(66,24,.70,4.3,-.15); a0,a1=5,34; out=True
     def scene(s,F): upright(F,s.sz,-12,.62); s.pd=[gear.box((0,0,0),(.05,.20,.17),PD(),None,.02) for _ in(0,1)]; s.lv=[gear.rod(.018,FR()) for _ in(0,1)]; s.han=grips(); s.ft=[gear.rod(.02,RB()) for _ in(0,1)]; s.fl=[gear.rod(.016,FR()) for _ in(0,1)]
     def pose(s,F,t):
         a=math.radians(lerp(s.a0,s.a1,t)); H=V((0,0,s.sz+.095)); d=V((math.sin(a),-math.cos(a),0)); hip=H+V((F.hip.x,0,0)); kn=hip+d*F.thigh*.999; A=kn+V((d.x*.04,d.y*.04,-1)).normalized()*F.shin*.999; p=dict(pelvis=H,pelvisR=rot(X,-10),chestR=rot(X,-10),headR=rot(X,-3),ankle=A,footR=rot(Z,math.degrees(a)),knee=d+Z*.6,clav=(-2,0)); p.update(grip=V((.255,.03,s.sz+.030)),hl=Y,hd=nrm(.05,.05,-1),elbow=V((.5,.9,0)),r=.016,curl=FLAT); s.kn=kn; s.dd=d; s.A=A; s.deg=math.degrees(a); return s.done(F,p)
