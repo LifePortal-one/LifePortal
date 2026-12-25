@@ -138,6 +138,8 @@ export class TrainingProfile {
   @Prop() shareRecords?: boolean;
   @Prop() shareLevel?: boolean;
   @Prop() shareRanks?: boolean;
+  /** LP-521: the last day a plan's next workout was chosen; without it Home looks for no choice. */
+  @Prop() planChosenDay?: string;
 }
 
 export const TrainingProfileSchema = SchemaFactory.createForClass(TrainingProfile);

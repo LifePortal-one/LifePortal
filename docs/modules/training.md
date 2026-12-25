@@ -223,7 +223,8 @@ The plan view lists a slot's options under it (`PlanOptions`) with "Next" from `
 (today through the coach's plan card, `PlansService.chooseNext()`). What is next stays derived:
 `planProgress(ids, sessions, chosen)` answers the chosen workout until any workout of the plan has started
 since `at`, then the order carries on from what was done. Choosing counts as using the plan, so a plan not
-trained yet can be the one Home offers (`readSuggested`). A workout removed from the plan stops counting.
+trained yet can be the one Home offers (`readSuggested`); `training_profiles.planChosenDay`, the last day of
+any choice, saves everyone else that read. A workout removed from the plan stops counting.
 
 ### Training days (LP-480, owner 2026-12-20)
 

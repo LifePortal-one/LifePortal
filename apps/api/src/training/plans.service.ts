@@ -17,6 +17,7 @@ import { addDays, lastDoneOption, planProgress, recentPlanIds, slotOptions, vali
 import plansFile from './catalogue/plans.json';
 import type { PlansFile } from './plan.seeder';
 import { Exercise, TrainingPlan, WorkoutExercise, WorkoutSession, WorkoutSet } from './training.schemas';
+import { TrainingProfileService } from './profile.service';
 import { visiblePlansKey } from './workout-rows';
 
 export type PlanRow = TrainingPlan & { _id: unknown; createdAt?: Date; updatedAt?: Date };
@@ -39,6 +40,7 @@ export class PlansService {
     @Optional() @InjectModel(WorkoutSession.name) private readonly sessions?: Model<WorkoutSession>,
     @Optional() @InjectModel(WorkoutExercise.name) private readonly workoutExercises?: Model<WorkoutExercise>,
     @Optional() @InjectModel(WorkoutSet.name) private readonly workoutSets?: Model<WorkoutSet>,
+    @Optional() private readonly profile?: TrainingProfileService,
   ) {}
 
   /**
@@ -136,6 +138,8 @@ export class PlansService {
     const since = addDays(today, -27);
     const sessions = every.filter((each) => each.day >= since);
     const trained = recentPlanIds(sessions, today, 28, 10).filter(isValidObjectId);
+    const choseNext = ((await this.profile?.planChosenDay(userId)) ?? '') >= since;
+    if (!trained.length && !choseNext) return [];
     const listed = alreadyAsked<PlanRow[]>(visiblePlansKey(userId));
     // LP-521: choosing a plan's next workout is using the plan, so one not trained yet can lead.
     const rows = await (listed ??
@@ -143,7 +147,7 @@ export class PlansService {
         .find({
           archived: false,
           $or: [
-            { userId, 'nextUp.day': { $gte: since } },
+            ...(choseNext ? [{ userId, 'nextUp.day': { $gte: since } }] : []),
             ...(trained.length ? [{ _id: { $in: trained }, userId }, { _id: { $in: trained }, userId: { $exists: false } }] : []),
           ],
         } as QueryFilter<TrainingPlan>)
@@ -329,7 +333,9 @@ export class PlansService {
   async chooseNext(userId: string, id: string, workoutId: string, now = new Date()): Promise<void> {
     const row = await this.own(userId, id);
     if (!row.workouts.some((workout) => workout.id === workoutId)) throw new NotFoundException(`Workout ${workoutId} not found in this plan`);
-    await this.plans.updateOne({ _id: row._id, userId }, { $set: { nextUp: { workoutId, day: now.toISOString().slice(0, 10), at: now } } });
+    const day = now.toISOString().slice(0, 10);
+    await this.plans.updateOne({ _id: row._id, userId }, { $set: { nextUp: { workoutId, day, at: now } } });
+    await this.profile?.markPlanChosen(userId, day);
   }
 
   /**

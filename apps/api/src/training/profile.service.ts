@@ -22,7 +22,20 @@ export class TrainingProfileService {
   /** The profile without creating a row, for reads elsewhere (the Home card). */
   async read(userId: string): Promise<TrainingProfileDto> {
     // LP-325: one read per GET request, a copy for each caller.
-    return copyOf(await perRequest(`training-profile:${userId}`, async () => toDto(await this.profiles.findOne({ userId }).lean())));
+    return copyOf(toDto(await this.row(userId)));
+  }
+
+  private row(userId: string) {
+    return perRequest(`training-profile:${userId}`, async () => this.profiles.findOne({ userId }).lean());
+  }
+
+  /** LP-521: the last day a next workout was chosen in one of their plans; from the read Home makes anyway. */
+  async planChosenDay(userId: string): Promise<string | undefined> {
+    return (await this.row(userId))?.planChosenDay;
+  }
+
+  async markPlanChosen(userId: string, day: string): Promise<void> {
+    await this.profiles.updateOne({ userId }, { $set: { planChosenDay: day }, $setOnInsert: { userId, ...DEFAULTS } }, { upsert: true });
   }
 
   /** LP-377: a plain read; the row is made by the first change. */
