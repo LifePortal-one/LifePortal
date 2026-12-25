@@ -214,7 +214,7 @@ function WorldFoodsCard() {
       <h2 className="font-semibold">World food database</h2>
       <p className="text-sm text-ink-muted">
         <strong className="tabular text-ink">{data.total.toLocaleString()}</strong> foods: {data.bySource.off.toLocaleString()} from Open Food Facts
-        (kept from searches and scans), {data.bySource.usda.toLocaleString()} from USDA. {data.used.toLocaleString()} added to someone’s foods.
+        (kept from searches and scans), {(data.bySource.usda + data.bySource.usdaBranded).toLocaleString()} from USDA. {data.used.toLocaleString()} added to someone’s foods.
       </p>
       <Status ok={usda.status === 'done'}>
         USDA basic foods: {status[usda.status]}
@@ -226,6 +226,13 @@ function WorldFoodsCard() {
           No USDA_API_KEY on Render, so the public demo key is used: about 30 pages an hour, so it finishes over a couple of hours. A free key from api.data.gov makes it a few minutes.
         </p>
       )}
+      {/* LP-528: loaded and refreshed by the server on its own, so there is no button. */}
+      <Status ok={data.usFoods.status === 'done'}>
+        US packaged foods, by barcode: {data.usFoods.foods.toLocaleString()}
+        {data.usFoods.date && ` · USDA file of ${data.usFoods.date}`}
+        {data.usFoods.status === 'running' && ' · loading…'}
+      </Status>
+      {data.usFoods.error && <p className="text-xs text-warning">{data.usFoods.error}</p>}
       {action.error && <ErrorNote message={action.error} />}
       <div className="flex flex-wrap gap-2">
         <button

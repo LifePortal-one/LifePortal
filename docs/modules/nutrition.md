@@ -277,10 +277,36 @@ gracefully).
   alone dropped them, and the scan said nothing was found. A name answered per language as an
   object (Search-a-licious) is read too.
 
+## US packaged foods (LP-528)
+
+`us_foods` (`us-foods.ts`) holds USDA's **Branded Foods**: the label of every US packet its makers
+reported, about 415,000 of them, keyed by barcode (`_id`). It has **no `userId`** and no index but its id.
+
+- **Its own collection, not more `world_foods` rows.** There they would crowd every search by name
+  and slow it down. A scanned one is copied into `world_foods` (`source: 'usdaBranded'`, `ref` = the
+  barcode), so it is found by name from then on. It is a maker's label, so it is not `verified`.
+- **The order of a scan:** the person's own foods, `world_foods`, `us_foods`, Open Food Facts. For a
+  hit in `us_foods`, Open Food Facts is asked only for a **photo** (within its budget, at most 1.5 s;
+  credited), never for numbers. Numbers that cannot be right (`kcalLooksWrong()`) are passed over, and
+  Open Food Facts is asked as before. A row already kept is refreshed when its label's FDC id changes.
+- **One barcode, many spellings.** `canonicalBarcode()` (`libs/shared/domain/src/lib/packaged-foods.ts`)
+  writes any of them as 13 digits: UPC-E (8) expanded, UPC-A (12) and GTIN-14 with their zeros. Rows
+  kept earlier are matched by `barcodeForms()`, and the phone's own foods by `sameBarcode()`. Compare
+  barcodes only with these, never with `===`.
+- **Where it comes from.** USDA's file is over 3 GB, so the GitHub job `us-foods.yml` (monthly, by hand,
+  or when its code changes) finds the newest, runs `scripts/us-foods/build.mjs` and attaches a 15 MB list
+  and `manifest.json` to the repository's `us-foods` release. It publishes nothing if fewer than
+  250,000 foods come out. The server looks for a new list once a day and loads it 500 rows a second at
+  most, carrying on after a restart; only a whole list with the right checksum removes old rows.
+- **Per 100 g or per 100 ml** as the label's serving is measured; never converted. The newest label of a
+  barcode wins, a US one before any other. A product without a valid barcode or calories is left out.
+- **Not known: the share of US scans found.** Nothing counts hits and misses yet.
+- `packaged-foods.ts` must import nothing: the job runs it with plain Node.
+
 ## The world food catalogue (spec 050)
 
 `world_foods` (`world-foods.ts`) is one shared catalogue with **no `userId`**, like Training's
-catalogue, so it cannot use `OwnedCrudService`. A row is `source` (`off` or `usda`) + `ref` (unique
+catalogue, so it cannot use `OwnedCrudService`. A row is `source` (`off`, `usda` or `usdaBranded`) + `ref` (unique
 together), an optional `barcode`, name, brand, unit, serving, the per-100 facts, `attribution`,
 `words` (lower-cased, accent-free words of name, brand and `curatedName`: a search matches the
 start of each, over an index), `curatedName`, `checked` and `photoCredit` (LP-261, the
@@ -372,7 +398,7 @@ outside the tabs, like `/new`. It reads a band across the middle of the frame ev
 (`lib/barcode-reader.ts`: `BarcodeDetector` when it has EAN-13, else zxing-wasm from
 `public/zxing/`) for EAN-13/8 and UPC-A/E. A code is looked up in the day's cached foods
 (`barcode`, so the person's own food wins and works offline), then
-`POST /foods/scan` (world catalogue, then Open Food Facts), which also adds a hit to the person's
+`POST /foods/scan` (world catalogue, US packaged foods, then Open Food Facts), which also adds a hit to the person's
 foods and opens `LogFoodModal` with it chosen. The same code is ignored for 4 s after its sheet closes, while
 reading goes on, so another packet is read at once (LP-454). Not found (Open Food Facts answers an unknown
 product with 404, read as "not found", never as an error; LP-229): **Add it** opens `FoodForm` with

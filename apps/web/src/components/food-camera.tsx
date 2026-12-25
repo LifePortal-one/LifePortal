@@ -6,7 +6,7 @@ import { DESK_PANEL } from '../lib/desk';
 import { Images, Search, Sparkles, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BarcodeScanResponse, FoodWithUsage, MealGuess, MealGuessStatus, MealSlot } from '@life-portal/shared-types';
-import { perServingTotals } from '@life-portal/shared-domain';
+import { perServingTotals, sameBarcode } from '@life-portal/shared-domain';
 import { api, NetworkError } from '../lib/api';
 import { barcodeReader, frameFrom } from '../lib/barcode-reader';
 import { acquireCamera, releaseCamera } from '../lib/camera-stream';
@@ -160,7 +160,7 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
       haptic('tap');
       setLogged(null);
       // The person's own food first: it works offline and keeps their own numbers.
-      const own = foodsRef.current.find((food) => food.barcode === code && !food.archived);
+      const own = foodsRef.current.find((food) => sameBarcode(food.barcode, code) && !food.archived);
       if (own) {
         setLogging({ ...mealContextNow(dayStartHour), food: own });
         return;

@@ -56,6 +56,7 @@ describe('usPackagedFood', () => {
   });
   it('prefers the brand on the packet to the company, and leaves mixed case alone', () => {
     expect(usPackagedFood({ ...cookies, brandName: "REESE'S" })).toMatchObject({ brand: "Reese's" });
+    expect(usPackagedFood({ ...cookies, brandName: 'HANNAFORD', description: 'HANNAFORD, SELTZER WATER, LEMON' })).toMatchObject({ name: 'Seltzer Water, Lemon', brand: 'Hannaford' });
     expect(tidyLabelName('Greek Yogurt, plain')).toBe('Greek Yogurt, plain');
   });
 });

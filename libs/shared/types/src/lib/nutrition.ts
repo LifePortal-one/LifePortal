@@ -572,7 +572,7 @@ export interface FoodLookupResponse extends FoodLookupStatus {
 
 // ------------------------------------------------------------------ world foods (spec 050)
 
-export const WORLD_FOOD_SOURCES = ['off', 'usda'] as const;
+export const WORLD_FOOD_SOURCES = ['off', 'usda', 'usdaBranded'] as const;
 export type WorldFoodSource = (typeof WORLD_FOOD_SOURCES)[number];
 
 export type WorldImportStatus = 'idle' | 'running' | 'paused' | 'done' | 'failed';
@@ -592,6 +592,14 @@ export interface WorldFoodStats {
     keySet: boolean;
     error?: string;
     updatedAt?: string;
+  };
+  /** LP-528: USDA's US packaged foods, found by barcode; loaded by the server on its own. */
+  usFoods: {
+    status: WorldImportStatus;
+    foods: number;
+    /** The date of USDA's file in use. */
+    date?: string;
+    error?: string;
   };
   /** LP-261: the everyday foods given a plain name, the checked mark and a photo. */
   everyday: {

@@ -5226,3 +5226,16 @@ The driver then introduced itself to the database with an empty description and 
   too. Build the website last, as Vercel does, or `next start` serves a mix that fails in misleading ways.
 - **The apps' address mapping still fits 16.5** (`native-routes.ts` and its two native copies): it writes fewer
   `__next.*.txt` files, all under names 16.0 used. All screen tests were run against both copies.
+
+## 2026-12-25: US barcodes come from USDA's Branded Foods, through a GitHub job (LP-528)
+
+The owner wants US barcodes covered first. Open Food Facts was the only source for packets; USDA's
+Branded Foods adds about 415,000 US labels, free and in the public domain.
+
+- **The whole file, not USDA's API.** The API's short form leaves out the serving's unit, so a drink's
+  figures per 100 ml would be shown as per 100 g, and the full form means thousands of requests.
+- **A GitHub job makes a small list** because the server has 512 MB and half a processor, and the file is
+  over 3 GB. The list is public data in a public repository; it holds nothing about anyone.
+- **Found by barcode only.** Searching this many names would slow every food search on the current
+  database plan. What people scan becomes searchable.
+- **Cost:** no photos of its own, and nothing yet measures how many US scans are found.

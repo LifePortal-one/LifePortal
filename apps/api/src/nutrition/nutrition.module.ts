@@ -65,7 +65,9 @@ import { OpenFoodFactsProvider } from './openfoodfacts.provider';
 import { AiCoreModule } from '../ai/ai-core.module';
 import { MealScanRow, MealScanSchema, MealScansController, MealScansService } from './meal-scans';
 import { AnthropicGuesser, MealGuessController, MealGuessCountRow, MealGuessCountSchema, MealGuessRunRow, MealGuessRunSchema, MealGuessDailyRow, MealGuessDailySchema, MealGuessService, MealGuessSettingsRow, MealGuessSettingsSchema, OpenAiGuesser } from './meal-guess';
-import { WorldFoodImportRow, WorldFoodImportSchema, WorldFoodRow, WorldFoodSchema, WorldFoodsController, WorldFoodsService } from './world-foods';
+import { UsFoodRow, UsFoodSchema, UsFoodsService } from './us-foods';
+import { WorldFoodImportRow, WorldFoodImportSchema } from './world-food-imports';
+import { WorldFoodRow, WorldFoodSchema, WorldFoodsController, WorldFoodsService } from './world-foods';
 import { ForPages } from '../auth/acting';
 
 @RequireModule('nutrition')
@@ -424,6 +426,7 @@ export class NutritionController {
       { name: User.name, schema: UserSchema },
       { name: WorldFoodRow.name, schema: WorldFoodSchema },
       { name: WorldFoodImportRow.name, schema: WorldFoodImportSchema },
+      { name: UsFoodRow.name, schema: UsFoodSchema },
       { name: MealGuessSettingsRow.name, schema: MealGuessSettingsSchema },
       { name: MealGuessDailyRow.name, schema: MealGuessDailySchema },
       { name: MealGuessCountRow.name, schema: MealGuessCountSchema },
@@ -449,6 +452,7 @@ export class NutritionController {
     BrandsService,
     OpenFoodFactsProvider,
     WorldFoodsService,
+    UsFoodsService,
     MealGuessService,
     MealScansService,
     AnthropicGuesser,

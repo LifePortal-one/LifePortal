@@ -157,6 +157,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   team_settings: noPerson('One row: the board’s links to GitHub and Render.'),
   world_foods: noPerson('The shared food catalogue: products from Open Food Facts and USDA, no account.'),
   world_food_imports: noPerson('Where the USDA import has got to.'),
+  us_foods: noPerson('US packaged foods by barcode, from USDA (LP-528), no account.'),
   meal_guess_settings: noPerson('One row: which model the meal guess uses.'),
   meal_guess_daily: noPerson('Meal guesses a day by model: counts, tokens and cost, never a person.'),
   meal_guess_counts: machinery,

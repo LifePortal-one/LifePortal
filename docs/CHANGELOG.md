@@ -7,6 +7,13 @@ User-visible changes. Newest first.
 - The food camera reads a barcode held close: iPhones with a macro lens switch to it on their own, and a
   tap to focus no longer locks the distance. Needs the next version from the App Store (LP-527).
 
+## 2026-12-25: Hundreds of thousands more US packets for the scanner
+
+- The scanner knows about 415,000 US packaged foods from the US government's food database, with the
+  numbers from the label. They are refreshed as that database is (LP-528).
+- A US barcode is recognised whichever way the phone reads it (8, 12 or 13 digits), in your own foods
+  and in the database (LP-528).
+
 ## 2026-12-25: Security updates
 
 - The server, the website and the apps' runtime were updated to versions without known critical

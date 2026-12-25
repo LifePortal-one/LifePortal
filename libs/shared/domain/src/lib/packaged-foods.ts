@@ -122,7 +122,10 @@ function tidyBrand(food: UsdaBrandedFood): string | undefined {
 export function usPackagedFood(food: UsdaBrandedFood): UsPackagedFood | 'no-barcode' | 'no-name' | 'no-energy' {
   const code = canonicalBarcode(food.gtinUpc ?? '');
   if (!code) return 'no-barcode';
-  const name = tidyLabelName(food.description ?? '').slice(0, 300);
+  const brand = tidyBrand(food);
+  // "HANNAFORD, SELTZER WATER": the brand has its own line in the app.
+  const [first, ...rest] = tidyLabelName(food.description ?? '').split(', ');
+  const name = (brand && rest.length && first.toLowerCase() === brand.toLowerCase() ? rest : [first, ...rest]).join(', ').slice(0, 300);
   if (!name || !food.fdcId) return 'no-name';
   const amounts = new Map<string, { amount: number; unit: string }>();
   for (const { amount, nutrient } of food.foodNutrients ?? []) {
@@ -147,7 +150,6 @@ export function usPackagedFood(food: UsdaBrandedFood): UsPackagedFood | 'no-barc
   const measured = unit === 'ml' || unitText === 'g' || unitText === 'grm';
   const serving = measured && typeof food.servingSize === 'number' ? Math.round(food.servingSize) : 0;
   const result: UsPackagedFood = { code, fdcId: food.fdcId, name, unit, energyKcalPer100: Math.round(energy) };
-  const brand = tidyBrand(food);
   if (brand) result.brand = brand;
   if (serving >= 1 && serving <= 2000) result.servingSize = serving;
   const nutrients = {

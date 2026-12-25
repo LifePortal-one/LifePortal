@@ -11,16 +11,17 @@ import type {
   AiFoodLook,
   WorldFoodSource,
   WorldFoodStats,
-  WorldImportStatus,
 } from '@life-portal/shared-types';
 import { AccessService } from '../access/access.module';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { CONFIG, type AppConfig } from '../config/configuration';
 import { MediaService } from '../media/media.service';
-import { cleanBrand, friendlyFoodName, kcalLooksWrong, queryTerms, rankFoods } from '@life-portal/shared-domain';
+import { barcodeForms, canonicalBarcode, cleanBrand, friendlyFoodName, kcalLooksWrong, queryTerms, rankFoods } from '@life-portal/shared-domain';
 import { EVERYDAY_FOODS } from './everyday-foods';
 import { everydayPhoto } from './everyday-photos';
 import { OpenFoodFactsProvider } from './openfoodfacts.provider';
+import { UsFoodsService } from './us-foods';
+import { WorldFoodImportRow } from './world-food-imports';
 
 /**
  * Spec 050: the world food catalogue. One shared collection of products, with no `userId`, that
@@ -36,8 +37,8 @@ import { OpenFoodFactsProvider } from './openfoodfacts.provider';
  */
 @Schema({ collection: 'world_foods', timestamps: true, versionKey: false })
 export class WorldFoodRow {
-  @Prop({ type: String, required: true, enum: ['off', 'usda'] }) source!: WorldFoodSource;
-  /** Open Food Facts: the product code. USDA: the FDC id. Unique with `source`. */
+  @Prop({ type: String, required: true, enum: ['off', 'usda', 'usdaBranded'] }) source!: WorldFoodSource;
+  /** Open Food Facts: the product code. USDA: the FDC id. US packaged foods (LP-528): the barcode. Unique with `source`. */
   @Prop({ required: true }) ref!: string;
   @Prop() barcode?: string;
   @Prop({ required: true, maxlength: 300 }) name!: string;
@@ -78,25 +79,6 @@ WorldFoodSchema.index({ source: 1, ref: 1 }, { unique: true });
 WorldFoodSchema.index({ barcode: 1 }, { sparse: true });
 WorldFoodSchema.index({ words: 1, uses: -1 });
 
-/** Where an import has got to, so a restart or a rate limit carries on instead of starting over. */
-@Schema({ collection: 'world_food_imports', timestamps: true, versionKey: false })
-export class WorldFoodImportRow {
-  @Prop({ required: true, unique: true }) key!: string;
-  @Prop({ type: String, required: true, default: 'idle' }) status!: WorldImportStatus;
-  @Prop({ default: 0 }) page!: number;
-  /** LP-261, the everyday foods: how many have a photo, and which could not be found yet. */
-  @Prop() photos?: number;
-  @Prop({ type: [String], default: undefined }) missing?: string[];
-  /** LP-370: everyday foods whose photo has not come yet, and hourly tries since the last one came. */
-  @Prop({ type: [String], default: undefined }) waiting?: string[];
-  @Prop() tries?: number;
-  /** LP-370: which version of `EVERYDAY_FOODS` was applied, so a changed list is applied once. */
-  @Prop() list?: string;
-  @Prop({ default: 0 }) imported!: number;
-  @Prop() error?: string;
-}
-export const WorldFoodImportSchema = SchemaFactory.createForClass(WorldFoodImportRow);
-
 export type WorldFoodRecord = WorldFoodRow & { _id: unknown };
 type Row = WorldFoodRecord;
 
@@ -115,6 +97,8 @@ const EVERYDAY_TRIES = 24;
 /** Changes when `EVERYDAY_FOODS` does. */
 const EVERYDAY_LIST = createHash('sha256').update(JSON.stringify(EVERYDAY_FOODS)).digest('hex').slice(0, 16);
 const USDA_BASE = 'https://api.nal.usda.gov/fdc/v1';
+/** LP-528: a photo from Open Food Facts on a food whose numbers are USDA's. */
+const OFF_PHOTO_CREDIT = 'Open Food Facts, CC BY-SA';
 const USDA_ATTRIBUTION = 'Source: USDA FoodData Central (public domain).';
 
 /** Requests allowed in a sliding minute, for the whole server. */
@@ -272,6 +256,7 @@ export class WorldFoodsService {
     private readonly access: AccessService,
     @Inject(CONFIG) private readonly config: AppConfig,
     private readonly media: MediaService,
+    private readonly usFoods: UsFoodsService,
   ) {}
 
   /**
@@ -355,21 +340,61 @@ export class WorldFoodsService {
   async scan(code: string): Promise<{ answer: BarcodeLookupResponse; row?: WorldFoodRecord }> {
     const clean = code.replace(/\D/g, '');
     if (!clean) return { answer: { available: true } };
-    const row = (await this.rows.findOne({ barcode: clean }).lean()) as Row | null;
+    // LP-528: the same packet is read as 8, 12 or 13 digits, and kept as whichever came first.
+    const row = (await this.rows.findOne({ barcode: { $in: barcodeForms(clean) } }).lean()) as Row | null;
     if (row) {
-      if (kcalLooksWrong(row)) return { answer: trustedBarcodeAnswer(toResult(row)) };
+      if (kcalLooksWrong(row)) return (await this.scanUs(clean)) ?? { answer: trustedBarcodeAnswer(toResult(row)) };
+      // A new label is a new FDC id, so its attribution differs from the one kept.
+      const label = row.source === 'usdaBranded' ? await this.usFoods.find(clean) : undefined;
+      if (label && label.attribution !== row.attribution && !kcalLooksWrong(label)) {
+        const [fresh] = await this.keep('usdaBranded', [label]);
+        if (fresh) return { answer: { available: true, result: (await this.show([fresh]))[0] }, row: fresh };
+      }
       return { answer: trustedBarcodeAnswer((await this.show([row]))[0]), row };
     }
+    const us = await this.scanUs(clean);
+    if (us) return us;
     if (!this.productBudget.take()) {
       return { answer: { available: false, reason: 'Many people are scanning right now. Try again in a minute, or add the food by hand.' } };
     }
-    const live = await this.off.byBarcode(clean);
+    const live = await this.off.byBarcode(this.offCode(clean));
     if (!live.result) return { answer: live };
     if (kcalLooksWrong(live.result)) return { answer: trustedBarcodeAnswer({ ...live.result, imageUrl: undefined }) };
     const [kept] = await this.keep('off', [live.result]);
     // A product without a calorie figure is not kept, but the form can still start from it (no photo).
     if (!kept) return { answer: { available: true, result: { ...live.result, imageUrl: undefined } } };
     return { answer: { available: true, result: (await this.show([kept]))[0] }, row: kept };
+  }
+
+  /** What Open Food Facts is asked for: a short US code (UPC-E) as the full one it stands for. */
+  private offCode(clean: string): string {
+    const full = canonicalBarcode(clean);
+    return full && clean.length === 8 && !full.endsWith(clean) ? full : clean;
+  }
+
+  /**
+   * LP-528: a US packet from USDA's list, kept in the catalogue from its first scan like any other
+   * product. The list has no photos, so Open Food Facts is asked for one, briefly and within the
+   * budget; the numbers are always the label's. Numbers that cannot be right are left to Open Food
+   * Facts, which may have them right.
+   */
+  private async scanUs(clean: string): Promise<{ answer: BarcodeLookupResponse; row?: WorldFoodRecord } | undefined> {
+    const found = await this.usFoods.find(clean);
+    if (!found || kcalLooksWrong(found)) return undefined;
+    const imageUrl = await this.offPhoto(clean);
+    const [kept] = await this.keep('usdaBranded', [{ ...found, ...(imageUrl ? { imageUrl } : {}) }]);
+    if (!kept) return undefined;
+    if (imageUrl && !kept.photoCredit) {
+      kept.photoCredit = OFF_PHOTO_CREDIT;
+      await this.rows.updateOne({ _id: kept._id }, { $set: { photoCredit: OFF_PHOTO_CREDIT } });
+    }
+    return { answer: { available: true, result: (await this.show([kept]))[0] }, row: kept };
+  }
+
+  private async offPhoto(clean: string): Promise<string | undefined> {
+    if (!this.productBudget.take()) return undefined;
+    const asked = this.off.byBarcode(this.offCode(clean)).then((answer) => answer.result?.imageUrl, () => undefined);
+    return Promise.race([asked, new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), PHOTO_WAIT_MS))]);
   }
 
   async get(id: string): Promise<Row> {
@@ -413,7 +438,7 @@ export class WorldFoodsService {
           words: searchWords(result.name, result.brand),
         };
         const unset: Record<string, ''> = {};
-        const barcode = source === 'off' && /^\d{6,20}$/.test(result.code) ? result.code : undefined;
+        const barcode = source !== 'usda' && /^\d{6,20}$/.test(result.code) ? result.code : undefined;
         const optional = {
           brand: result.brand?.slice(0, 200),
           barcode,
@@ -515,18 +540,21 @@ export class WorldFoodsService {
 
   async stats(userId: string): Promise<WorldFoodStats> {
     this.access.requireDeveloper(userId);
-    const [off, usda, used, state, everyday] = await Promise.all([
+    const [off, usda, usdaBranded, used, state, everyday, us] = await Promise.all([
       this.rows.countDocuments({ source: 'off' }),
       this.rows.countDocuments({ source: 'usda' }),
+      this.rows.countDocuments({ source: 'usdaBranded' }),
       this.rows.countDocuments({ uses: { $gt: 0 } }),
       this.imports.findOne({ key: 'usda' }).lean(),
       this.imports.findOne({ key: 'everyday' }).lean(),
+      this.usFoods.stats(),
     ]);
     const updatedAt = (state as unknown as { updatedAt?: Date } | null)?.updatedAt;
     return {
-      total: off + usda,
-      bySource: { off, usda },
+      total: off + usda + usdaBranded,
+      bySource: { off, usda, usdaBranded },
       used,
+      usFoods: us,
       usda: {
         status: state?.status ?? 'idle',
         page: state?.page ?? 0,

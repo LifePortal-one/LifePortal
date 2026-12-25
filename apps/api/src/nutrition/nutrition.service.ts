@@ -1,7 +1,7 @@
 import { copyOf, perRequest } from '../common/request-memo';
 import { HealthService } from './health.service';
 import { activityTargets, applyPlanTargets, cleanBrand, combinePlanRules, kcalLooksWrong, followedRulesOn, type FollowedPlanRules } from '@life-portal/shared-domain';
-import type { AiFoodLook, PlanRule, Sex, WidgetQuickFood } from '@life-portal/shared-types';
+import type { AiFoodLook, PlanRule, Sex, WidgetQuickFood, WorldFoodSource } from '@life-portal/shared-types';
 
 /** The fields of a followed meal plan these targets read. */
 interface FollowedPlanRow {
@@ -593,7 +593,7 @@ export class NutritionService {
   async addWorldFood(userId: string, product: string | WorldFoodRecord): Promise<FoodWithUsage> {
     if (!this.world) throw new NotFoundException('The food catalogue is not available.');
     const row = typeof product === 'string' ? await this.world.get(product) : product;
-    const source = row.source === 'usda' ? 'usda' : 'openfoodfacts';
+    const source = row.source === 'off' ? 'openfoodfacts' : 'usda';
     const existing = await this.foods.findOne({ userId, source, sourceRef: row.ref, archived: false });
     // LP-224: numbers no food can have are never copied into someone's foods.
     if (!existing && kcalLooksWrong(row)) {
@@ -622,7 +622,7 @@ export class NutritionService {
     return withUsage;
   }
 
-  private async createFromLookup(userId: string, result: FoodLookupResult, from: 'off' | 'usda') {
+  private async createFromLookup(userId: string, result: FoodLookupResult, from: WorldFoodSource) {
     // Use user's default visibility
     const profile = await this.profile(userId);
     const url = result.attribution.match(/https?:\/\/\S+$/)?.[0];
@@ -634,11 +634,11 @@ export class NutritionService {
       servingSize: result.servingSize ?? 100,
       entryMode: 'per_100',
       favourite: false,
-      barcode: from === 'off' && /^\d+$/.test(result.code) ? result.code : undefined,
-      source: from === 'usda' ? 'usda' : 'openfoodfacts',
+      barcode: from !== 'usda' && /^\d+$/.test(result.code) ? result.code : undefined,
+      source: from === 'off' ? 'openfoodfacts' : 'usda',
       sourceRef: result.code,
       // LP-261: a photo chosen for the catalogue food comes with its credit.
-      ...(url ? { attribution: { label: `${from === 'usda' ? 'USDA FoodData Central' : 'Open Food Facts · ODbL'}${(result as { photoCredit?: string }).photoCredit ? ` · Photo: ${(result as { photoCredit?: string }).photoCredit}` : ''}`, url } } : {}),
+      ...(url ? { attribution: { label: `${from === 'off' ? 'Open Food Facts · ODbL' : 'USDA FoodData Central'}${(result as { photoCredit?: string }).photoCredit ? ` · Photo: ${(result as { photoCredit?: string }).photoCredit}` : ''}`, url } } : {}),
       archived: false,
       visibility: profile.defaultFoodVisibility,
       energyKcalPer100: result.energyKcalPer100,
