@@ -5216,3 +5216,13 @@ without it they pass at 250 MB. `.npmrc` turns it off for every install; run `np
 The MongoDB driver 7.9 (LP-525) loads `os` with a dynamic `import()`, which Jest refuses without this flag.
 The driver then introduced itself to the database with an empty description and every connection failed with
 "Missing required sub-document 'driver'". Only Jest is affected, never the running API.
+
+## 2026-12-25: Next's `useOffline` is on for the website (LP-526)
+
+- Next 16.5's router reloads the whole page when a tap cannot fetch its page; 16.0 kept the loaded screen,
+  which is what our kept tabs rely on without a connection. `experimental.useOffline` keeps it and fetches
+  the page when the connection is back. The apps carry every page, so their build leaves it off.
+- **The native build overwrites the website's `.next`**: `next build` with `output: 'export'` uses that folder
+  too. Build the website last, as Vercel does, or `next start` serves a mix that fails in misleading ways.
+- **The apps' address mapping still fits 16.5** (`native-routes.ts` and its two native copies): it writes fewer
+  `__next.*.txt` files, all under names 16.0 used. All screen tests were run against both copies.

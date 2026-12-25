@@ -44,6 +44,10 @@ const nextConfig = {
   // LP-128: which deployment this build is. Next.js uses it to notice a newer deployment and load
   // the page in full instead of failing a navigation; `VersionGuard` compares it with the live one.
   ...(process.env.VERCEL_DEPLOYMENT_ID && !native ? { deploymentId: process.env.VERCEL_DEPLOYMENT_ID } : {}),
+  // LP-526: since Next 16.5 a tap that cannot fetch its page reloads the whole site; before, the screen
+  // already loaded stayed. With this it stays, and the page is fetched when the connection is back.
+  // The apps have every page on the phone, so their build does not need it.
+  ...(native ? {} : { experimental: { useOffline: true } }),
   env: {
     NEXT_PUBLIC_BUILD_ID: process.env.LP_BUNDLE_ID || process.env.VERCEL_DEPLOYMENT_ID || process.env.VERCEL_GIT_COMMIT_SHA || 'dev',
     NEXT_PUBLIC_NATIVE_BUILD: native ? '1' : '',

@@ -11,6 +11,8 @@ User-visible changes. Newest first.
 
 - The server, the website and the apps' runtime were updated to versions without known critical
   security problems, including the image library that reads uploaded photos (LP-525).
+- Fixed after that update: on the website without a connection, opening another tab reloaded the whole
+  page. It stays as it was (LP-526).
 
 ## 2026-12-25: The coach sets alternative exercises
 
