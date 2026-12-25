@@ -5198,3 +5198,15 @@ A release cancelled this way uploaded nothing: start it again. Put the check bac
 `npm ci` with its built-in audit needs about 400 MB, so two deploys in two days ended in "JavaScript heap
 out of memory". Measured under Node 26.15.1: with the audit, 2 of 3 installs crashed at a 400 MB limit;
 without it they pass at 250 MB. `.npmrc` turns it off for every install; run `npm audit` by hand.
+
+## 2026-12-25: The dependency audit runs in CI, not on Render (LP-525)
+
+- With the install's audit off (LP-524), the advisory count showed up nowhere. `check.yml` now runs
+  `npm audit --omit=dev --audit-level=critical` on every push: a critical advisory in what the server or
+  web app runs fails the check. Dev tooling is not gated, as it never reaches a person.
+- First pass: Next 16.0 → 16.5, Mongoose 9.13, Nest 11.2.15, axios 1.23, sharp 0.35 (libvips, which
+  decodes uploaded photos), Capacitor 8.7.2 (remote content at the app origin; the npm packages and the
+  iOS Swift package pin move together, and the stores' builds pick it up with their next release) and the transitive ones `npm audit fix` reaches: 24
+  production advisories (6 critical) down to 2 moderate (`qs` under express 4, from express-rate-limit).
+- Use the repo's Node (`.node-version`) for lockfile changes: Node 24's npm 11.5 stops with "reading
+  'edgesOut'" on this tree.

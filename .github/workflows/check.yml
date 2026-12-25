@@ -25,4 +25,8 @@ jobs:
           node-version-file: .node-version
           cache: npm
       - run: npm ci --no-audit --no-fund
+      # Render's installs skip npm's audit (LP-524, .npmrc), so the count lives here (LP-525): a
+      # critical advisory in what the server or web app runs fails the push.
+      - name: Audit production dependencies
+        run: npm audit --omit=dev --audit-level=critical
       - run: npm run check

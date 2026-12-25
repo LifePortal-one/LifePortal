@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-25: Security updates
+
+- The server, the website and the apps' runtime were updated to versions without known critical
+  security problems, including the image library that reads uploaded photos (LP-525).
+
 ## 2026-12-25: The coach sets alternative exercises
 
 - Ask the coach to add, change or remove an exercise's alternatives, or for a plan with backups, and
