@@ -25,11 +25,11 @@ if mode=='check':
             studio.camera(c['az'] if v=='cam' else float(v),c['el'],tg,d); sc.render.filepath=f'{S}/chk/{sex}_{ex}_{i}_{j}.png'; bpy.ops.render.render(write_still=True)
 else:
     a,b,n=[int(x) for x in sys.argv[4].split(':')]; res,spp=int(sys.argv[5]),int(sys.argv[6]); studio.setup(res,spp); ground(); studio.camera(**c)
-    from timing import phase
+    from timing import moment
     os.makedirs(f'{S}/out/{sex}_{slug}',exist_ok=True); sc.render.threads_mode='FIXED'; sc.render.threads=2
     seen={}
     for i in range(a,b):
-        t,g=phase(i/n,E.lift); k=(round(t,4),round(g,3))
+        t,g=moment(E,i/n); k=(round(t,4),round(g,3))
         if k in seen: shutil.copy(f'{S}/out/{sex}_{slug}/{seen[k]:03d}.png',f'{S}/out/{sex}_{slug}/{i:03d}.png'); continue
         seen[k]=i; at(t,g); sc.render.filepath=f'{S}/out/{sex}_{slug}/{i:03d}.png'; t0=time.time(); bpy.ops.render.render(write_still=True)
         print('frame',i,round(time.time()-t0,2),flush=True)

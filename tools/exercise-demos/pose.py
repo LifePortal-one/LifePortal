@@ -168,6 +168,7 @@ def paint(F,prim,sec):
         for v in o.data.vertices:
             arm=sum(g.weight for g in v.groups if names[g.group].split('.')[0] in('upperarm01','upperarm02','lowerarm01','lowerarm02','wrist') or names[g.group].startswith(('finger','metac')))
             x=max([muscle(F,m,v.co,arm) for m in prim] or [0]); y=max([muscle(F,m,v.co,arm) for m in sec] or [0])
+            if getattr(F,'only',0)*v.co.x<0: x=y=0   # one side works: only=1 left, -1 right
             a.append(x); b.append(y*(1-x))
         o.data.attributes['hl'].data.foreach_set('value',a)
         h=o.data.attributes.get('hl2') or o.data.attributes.new('hl2','FLOAT','POINT'); h.data.foreach_set('value',b)

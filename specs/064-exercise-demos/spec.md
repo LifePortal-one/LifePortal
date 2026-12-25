@@ -1,6 +1,6 @@
 # Feature Specification: Exercise demos (LP-259)
 
-**Created**: 2026-12-24 · **Status**: The six pilot exercises are approved for the app; the common 80 are being rendered.
+**Created**: 2026-12-24 · **Status**: The six pilot exercises are approved for the app; the 82 common ones are in the app; a sample of the rest is with the owner.
 
 **Input** (owner, 2026-12-24): "inside about tab when I open workout info I should see animation of a guy or girl
 (we can have both and decide which to show based on user's gender) doing the workout". And, on the first figures:
@@ -26,6 +26,13 @@ Each pose prints figures (`render.py <sex> <exercise> check`) and is looked at f
 rules the code holds: the squat's bar stays over the middle of the foot and the hips reach knee height; the elbow
 does not move in the curl and the pushdown; the plank's elbow is under the shoulder; the dip goes from 84° to 166°
 at the elbow for any arm length.
+
+## Beyond the common set
+
+The 82 common exercises are in the app since 2026-12-25. On that day the owner asked for a sample of the rest: 806
+exercises without a clip. Eight were made, each a kind of movement the common set does not have: a stretch
+(Kneeling Hip Flexor), a jump (Front Box Jump), an Olympic lift (Hang Clean), a kettlebell swing, a band, an exercise
+ball, a treadmill run and a twist. They are not in the app; the rest waits for the owner's answer to the sample.
 
 ## What is settled so far
 
