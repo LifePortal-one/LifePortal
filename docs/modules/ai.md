@@ -249,6 +249,10 @@ and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
   answered with `LOOKUP_LIMIT` (text, never an error); `propose_*` card tools are never counted.
   `record()` splits the chat's cost into `headCostMicros` (the tier's `chatModel`) and
   `assistantCostMicros` (anything else), shown per tier on the economics page.
+- **Amounts (LP-518)**: with no amount given, the coach proposes a common portion and says what it
+  assumed; it copies an earlier meal's amounts only when asked for that meal again. A correction is
+  answered with a corrected card, never a question about what was just said. `search_foods` gives the
+  serving's label, and the rules call a serving of exactly 100 a default, not a portion.
 - **Two coaches (spec 058, LP-516)**: the Head coach is the tier's `chatModel`, the Assistant coach
   its `chatFallbackModel`. On Plus (and its free week) **the assistant answers first** and passes on
   what deserves the head coach: `coachRoleLine({ mayPassOn })` tells it what to do itself (logging,

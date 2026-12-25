@@ -12,6 +12,9 @@ User-visible changes. Newest first.
   reading them first saved nothing, and every answer was labelled the assistant's (LP-517).
 - Coach credits are counted a little lower: text the AI had already read was charged at twice its real
   price with some models (LP-516).
+- The coach works out a sensible portion when you give no amount ("one more piece of bread" is one piece,
+  not the whole of an earlier lunch), and when you correct it, it makes the corrected card at once
+  instead of asking again (LP-518).
 
 ## 2026-12-25: Bought coach credits go down as they are used
 
