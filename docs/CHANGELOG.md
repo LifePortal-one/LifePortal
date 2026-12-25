@@ -10,6 +10,8 @@ User-visible changes. Newest first.
   recipes and your profile still wait for your tap (LP-519).
 - The coach's food cards show each food's photo: your own, the food database's, or the meal photo it was
   seen in (LP-519).
+- On a coach card the amount sits under the food's name, so a long name no longer hides how much was
+  logged (LP-520).
 
 ## 2026-12-25: The assistant coach answers first
 

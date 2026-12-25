@@ -162,8 +162,11 @@ function LogCard({ message, card, onChange }: { message: AiChatMessage; card: Ai
         {card.items.map((item, index) => (
           <li key={index} className="flex items-center gap-2.5">
             <FoodThumb name={item.name} imageUrl={item.look?.imageUrl} brand={item.look?.brand} macros={item.look?.macros ?? { proteinMg: item.proteinMg, carbMg: 0, fatMg: 0 }} size={36} />
-            <span className="min-w-0 flex-1 truncate">
-              {item.name} <span className="text-ink-faint">· {item.amount} {item.unit}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{item.name}</span>
+              <span className="tabular block text-xs text-ink-faint">
+                {item.amount} {item.unit}
+              </span>
             </span>
             <span className="tabular shrink-0 text-ink-muted">{item.energyKcal.toLocaleString()} kcal</span>
           </li>

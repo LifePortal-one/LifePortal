@@ -282,6 +282,8 @@ test('the coach did what it was asked: the card shows it done, with the food’s
   await page.goto('/messages/ai');
   await expect(page.getByText('Logged', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Log', exact: true })).toHaveCount(0);
+  // A long name is cut, never the amount beside it (LP-520).
+  await expect(page.getByText('35 g', { exact: true })).toBeVisible();
   await snap(page, '09-ai-done');
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '09-ai-done-dark');
