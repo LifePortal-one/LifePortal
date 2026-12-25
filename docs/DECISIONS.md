@@ -5191,3 +5191,10 @@ A release cancelled this way uploaded nothing: start it again. Put the check bac
 
 - The coach had reordered a plan's workouts to put one first. A stored "next workout" would go stale with
   the next workout done; storing the choice and when it was made keeps what is next derived (principle III).
+
+## 2026-12-25: Installs skip npm's security check (LP-524)
+
+`NODE_OPTIONS` on the Render service, there for the 512 MB instance, also limits the build. On Node 26,
+`npm ci` with its built-in audit needs about 400 MB, so two deploys in two days ended in "JavaScript heap
+out of memory". Measured under Node 26.15.1: with the audit, 2 of 3 installs crashed at a 400 MB limit;
+without it they pass at 250 MB. `.npmrc` turns it off for every install; run `npm audit` by hand.
