@@ -4,14 +4,16 @@ import type { Identity, MyPages, PageInvite, PageSummary } from '@life-portal/sh
 import { PAGE_BIO_MAX, PAGE_NAME_MAX } from '@life-portal/shared-types';
 import { Check, ChevronDown, Megaphone, Plus, UserRound } from 'lucide-react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { useEffect, useState } from 'react';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { ApiError, api } from '../lib/api';
 import { useAuth } from '../lib/auth-context';
 import { revalidate, useApi } from '../lib/hooks';
 import { actingPageId, lastActingPageId, rememberActingPage, stopActing } from '../lib/identity';
-import { deleteOfflineData, outbox } from '../lib/offline/runtime';
+import { deleteOfflineData, outbox, waitForOfflineCache } from '../lib/offline/runtime';
 import { Avatar } from './avatar';
+import { PortalLoader } from './portal-loader';
 import { ErrorNote, Field, Input, Modal, Textarea } from './ui';
 
 /** The small mark that says a name belongs to a page, not a person (spec 040). */
@@ -53,13 +55,15 @@ export function useIdentity(): Identity | null {
   return identity.data ?? null;
 }
 
+const UNSENT = 'Some changes on this device have not been sent yet. Wait for them to sync, then switch.';
+
 /**
  * Switches identity and starts the app again. Unsent changes belong to the identity that made
  * them, so a switch waits until they are sent; what the device kept for offline use is cleared,
  * because it would otherwise show one identity's data to the other.
  */
 async function switchTo(pageId: string | null, userId: string): Promise<string | null> {
-  if (outbox.count() > 0) return 'Some changes on this device have not been sent yet. Wait for them to sync, then switch.';
+  if (outbox.count() > 0) return UNSENT;
   await deleteOfflineData(userId).catch(() => undefined);
   if (pageId) {
     rememberActingPage(pageId);
@@ -429,43 +433,89 @@ export function CreatePageButton() {
   );
 }
 
-/** The bar under the header while acting as a page: which page, and the way back. */
+/** How long a link's switch waits for changes that are just being sent. */
+const SEND_WAIT_MS = 5000;
+
 /**
  * A link that says which identity it is for (`?as=<pageId>`, or `?as=me`): a page's notification
  * opens the app as that page. The switch follows the same rules as the menu's: nothing unsent
- * is left behind, and the app starts again. With unsent changes the link opens as you are.
+ * is left behind, and the app starts again. It waits a moment for changes on their way out; when
+ * they stay unsent the person is told, since the link's screen is not theirs to see as they are.
+ *
+ * Mounted once by the shell, on every screen: a chat has no header, and most page notifications
+ * open one (LP-535). It covers the screen while it switches, so nothing is shown as the wrong one.
  */
-function useActAsLink(userId: string | undefined) {
+function ActAsLink({ userId }: { userId: string }) {
   const pathname = usePathname();
+  // The whole address, not only the path: a link may open the screen already shown.
+  const search = useSearchParams().toString();
+  const router = useRouter();
+  const [state, setState] = useState<'switching' | 'unsent' | null>(null);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    if (!userId) return;
     const url = new URL(window.location.href);
     const as = url.searchParams.get('as');
-    if (!as) return;
+    if (!as) {
+      setState(null);
+      return;
+    }
     const target = as === 'me' ? null : /^[0-9a-f]{24}$/.test(as) ? as : undefined;
     url.searchParams.delete('as');
     const clean = url.pathname + url.search + url.hash;
-    if (target === undefined || target === actingPageId() || outbox.count() > 0) {
+    if (target === undefined || target === actingPageId()) {
       window.history.replaceState(window.history.state, '', clean);
       return;
     }
-    void deleteOfflineData(userId)
-      .catch(() => undefined)
-      .then(() => {
-        rememberActingPage(target);
-        window.location.replace(clean);
-      });
-  }, [pathname, userId]);
+    let stopped = false;
+    setState('switching');
+    void (async () => {
+      // Until this account's store is open, nothing would look unsent and it would be cleared.
+      await waitForOfflineCache();
+      if (outbox.count() > 0) void outbox.drain().catch(() => undefined);
+      for (const until = Date.now() + SEND_WAIT_MS; !stopped && outbox.count() > 0 && Date.now() < until; ) await new Promise((resolve) => setTimeout(resolve, 200));
+      if (stopped) return;
+      if (outbox.count() > 0) {
+        setState('unsent');
+        return;
+      }
+      await deleteOfflineData(userId).catch(() => undefined);
+      rememberActingPage(target);
+      window.location.replace(clean);
+    })();
+    return () => {
+      stopped = true;
+    };
+  }, [pathname, search, userId, attempt]);
+  if (!state) return null;
+  return createPortal(
+    <div className="fixed inset-0 z-[100] bg-surface" role="status">
+      {state === 'switching' ? (
+        <PortalLoader label="Switching…" />
+      ) : (
+        <div className="flex min-h-[100dvh] flex-col items-center justify-center gap-4 px-6 text-center">
+          <p className="max-w-sm text-sm text-ink">{UNSENT}</p>
+          <div className="flex gap-2">
+            <button type="button" className="btn-primary" onClick={() => setAttempt((n) => n + 1)}>
+              Try again
+            </button>
+            <button type="button" className="btn-ghost" onClick={() => router.replace('/')}>
+              Not now
+            </button>
+          </div>
+        </div>
+      )}
+    </div>,
+    document.body,
+  );
 }
 
-/**
- * Mounted once by the shell. It shows nothing: which identity is in use is the photo on the
- * profile tab. It keeps the `?as=` links working.
- */
 export function ActAsLinks() {
   const { user } = useAuth();
-  useActAsLink(user?.id);
-  return null;
+  return user ? (
+    <Suspense fallback={null}>
+      <ActAsLink userId={user.id} />
+    </Suspense>
+  ) : null;
 }
 
 /**

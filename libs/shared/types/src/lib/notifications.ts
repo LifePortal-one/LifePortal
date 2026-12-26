@@ -64,6 +64,8 @@ export interface NotificationEvent {
   commentId?: string;
   /** For `message`: what was sent, and its text (shown only with message previews on). */
   messageKind?: 'text' | 'post' | 'media' | 'event';
+  /** For `media`: it holds a video. */
+  messageVideo?: boolean;
   messageText?: string;
   /** LP-264: the emoji of a `messageReaction`. */
   reaction?: string;

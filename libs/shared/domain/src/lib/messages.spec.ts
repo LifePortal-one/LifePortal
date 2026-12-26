@@ -2,6 +2,7 @@ import { FEATURE_IDS, type FeatureAccess } from '@life-portal/shared-types';
 import {
   canMessage,
   isViewing,
+  hasVideo,
   messagePreview,
   pairKey,
   seenLabel,
@@ -85,6 +86,10 @@ describe('messagePreview', () => {
     );
     // LP-84: a photo, with its caption when there is one.
     expect(messagePreview({ kind: 'media', unsent: false, fromMe: true })).toBe('You: Photo');
+    expect(messagePreview({ kind: 'media', video: true, unsent: false, fromMe: true })).toBe('You: Video');
+    expect(hasVideo([{ kind: 'image' }, { kind: 'video' }])).toBe(true);
+    expect(hasVideo([{ kind: 'image' }])).toBe(false);
+    expect(hasVideo(undefined)).toBe(false);
     expect(messagePreview({ kind: 'media', text: 'our dinner', unsent: false, fromMe: false })).toBe('Photo: our dinner');
   });
   it('clips long text to 80 characters', () => {

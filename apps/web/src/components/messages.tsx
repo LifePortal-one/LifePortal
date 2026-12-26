@@ -33,7 +33,7 @@ import {
   type SyncResult,
   DEFAULT_QUICK_REACTION,
 } from '@life-portal/shared-types';
-import { messagePreview, seenLabel, timeSeparators } from '@life-portal/shared-domain';
+import { hasVideo, messagePreview, seenLabel, timeSeparators } from '@life-portal/shared-domain';
 import { api, ApiError } from '../lib/api';
 import { prepareImage, prepareLibraryVideo, uploadMedia, type PreparedMedia } from '../lib/media';
 import { keptCopyNow, loadKeptCopy, revalidate, useApi } from '../lib/hooks';
@@ -925,7 +925,7 @@ export function Conversation({ id }: { id: string }) {
             {replying && (
               <ReplyingTo
                 name={replying.mine ? 'yourself' : replying.sender?.displayName ?? other.displayName}
-                text={messagePreview({ kind: replying.kind === 'post' || replying.kind === 'media' ? replying.kind : 'text', text: replying.text, unsent: false, fromMe: false })}
+                text={messagePreview({ kind: replying.kind === 'post' || replying.kind === 'media' ? replying.kind : 'text', video: hasVideo(replying.media), text: replying.text, unsent: false, fromMe: false })}
                 onCancel={() => setReplying(null)}
               />
             )}

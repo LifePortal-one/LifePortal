@@ -77,7 +77,7 @@ describe('photos in chats', () => {
 
     const seen = (await api.call<MessagesPage>(beka, 'GET', `/messages/conversations/${conversation}/messages`)).body.messages;
     expect(seen.at(-1)).toMatchObject({ kind: 'media', mine: false, media: [{ kind: 'image' }, { kind: 'video' }] });
-    expect((await api.call<InboxEntry[]>(beka, 'GET', '/messages/conversations')).body[0].preview).toBe('Photo: Our dinner');
+    expect((await api.call<InboxEntry[]>(beka, 'GET', '/messages/conversations')).body[0].preview).toBe('Video: Our dinner');
 
     // An upload already used cannot be sent again, nor someone else's.
     expect((await api.call(ana, 'POST', `/messages/conversations/${conversation}/messages`, { requestId: randomUUID(), mediaIds: [photo] })).status).toBe(400);

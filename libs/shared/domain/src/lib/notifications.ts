@@ -107,7 +107,7 @@ function postName(title: string | undefined): string {
 export function notificationText(
   event: Pick<
     NotificationEvent,
-    'type' | 'actorName' | 'postTitle' | 'commentText' | 'messageKind' | 'messageText'
+    'type' | 'actorName' | 'postTitle' | 'commentText' | 'messageKind' | 'messageVideo' | 'messageText'
   > &
     Partial<Pick<NotificationEvent, 'pageName' | 'groupTitle' | 'reaction' | 'unreadLines' | 'unreadCount'>> &
     Partial<Pick<NotificationEvent, 'targetId' | 'badgeTier' | 'count'>>,
@@ -136,7 +136,7 @@ export function notificationText(
       // Spec 057: in a group, the title names the group too ("Ana in Gym crew").
       const heading = event.groupTitle ? `${title} in ${clip(event.groupTitle, PREVIEW_LIMIT)}` : title;
       if (event.messageKind === 'event') return { title: heading, body: event.messageText ? clip(event.messageText, PREVIEW_LIMIT) : 'added you to a group' };
-      const base = event.messageKind === 'post' ? 'shared a post' : event.messageKind === 'media' ? (event.groupTitle ? 'sent a photo' : 'sent you a photo') : event.groupTitle ? 'sent a message' : 'sent you a message';
+      const base = event.messageKind === 'post' ? 'shared a post' : event.messageKind === 'media' ? `${event.groupTitle ? 'sent' : 'sent you'} a ${event.messageVideo ? 'video' : 'photo'}` : event.groupTitle ? 'sent a message' : 'sent you a message';
       const unread = event.unreadCount ?? 0;
       // Owner, 2026-12-06: several unread messages show together, like other messengers: the
       // newest lines with previews on, a count without them.

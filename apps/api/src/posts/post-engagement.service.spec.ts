@@ -40,6 +40,7 @@ function fixture() {
   const posts = {
     assertReadable: jest.fn(async () => ({ id: 'post', ownerId: 'owner', title: 'Lunch', linkOnly: false })),
     repostsOf: jest.fn(() => ({ coll: 'food_posts', match: {} })),
+    trainingCopiesOf: jest.fn(() => undefined),
   };
   const social = {
     own: jest.fn(),

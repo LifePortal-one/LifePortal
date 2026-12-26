@@ -331,6 +331,7 @@ describe('notificationText for messages', () => {
         { showCommentPreviews: false, showMessagePreviews: true },
       ).body,
     ).toBe('shared a post');
+    expect(notificationText({ ...message, messageKind: 'media', messageVideo: true }, { showCommentPreviews: false, showMessagePreviews: false }).body).toBe('sent you a video');
     // LP-84: a photo says so; its caption is never previewed.
     expect(notificationText({ ...message, messageKind: 'media', messageText: 'caption' }, { showCommentPreviews: false, showMessagePreviews: false }).body).toBe('sent you a photo');
   });

@@ -109,6 +109,11 @@ export class TrainingPublicationService {
 
   // ---------------------------------------------------------------- copying
 
+  /** LP-536: the count of copies per post, to read with its likes. A number only, never who. */
+  copiesOfPosts(ids: readonly string[]) {
+    return this.plans.copiesOfPosts(ids);
+  }
+
   /** The copy this member already has of a post, if any. */
   private async existingCopy(userId: string, postId: string, authorId: string, publication: TrainingPublication): Promise<TrainingCopyResult | undefined> {
     if (publication.kind === 'exercise') {

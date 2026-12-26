@@ -293,7 +293,8 @@ group is a conversation of `kind: 'group'` with `title` (40), `emoji` and `admin
 The `message` notification of a chat (one per chat, a newer one replaces the older) lists the
 recipient's unread messages there: `unreadForNotification()` reads those newer than their
 `lastReadAt`, newest `UNREAD_LINES` (4), oldest first, as short lines: the text, "Photo"/"Video"
-for media (never a caption), "Shared a post"; in a group `Name: text`, without people the recipient
+for media (never a caption; "Video" when any of it is one, `hasVideo()`, as in the list of chats, LP-538),
+"Shared a post"; in a group `Name: text`, without people the recipient
 blocked. `notificationText()` shows the lines only with message previews on; without them it says
 "sent you N messages" ("N new messages" in a group). One unread message reads as before.
 On Android the folded notification shows one line, the newest (`LpMessagingService.newestLine`),

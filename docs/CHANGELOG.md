@@ -27,6 +27,14 @@ User-visible changes. Newest first.
 - In the exercise list your rank stands on the right, larger the higher it is, beside the muscle
   instead of over it (LP-531).
 
+## 2026-12-26: Page notifications, and copies of a plan
+
+- Fixed: a notification about a message to one of your pages opened an empty "not found" screen when the
+  app was in use as yourself. It now switches to the page and opens the chat (LP-535).
+- A shared training plan or workout shows how many copies people have made, to everyone who sees the
+  post. Only the number, never who (LP-536).
+- Fixed: the list of chats, replies and notifications say "Video" for a video, not "Photo" (LP-538).
+
 ## 2026-12-26: One current training plan
 
 - Training offers the next workout of one plan, the current one. Switching to a plan, yourself or through

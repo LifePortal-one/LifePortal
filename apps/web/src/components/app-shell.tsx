@@ -240,6 +240,8 @@ function Portal({ children }: { children: ReactNode }) {
   const barIndex = bar.findIndex((tab) => tab !== NEW_POST && tab.active);
   return (
     <div className="min-h-screen desk:pl-[248px] wide:pl-[300px]">
+      {/* LP-535: outside the header, which a chat does not have: a page's message opens one. */}
+      <ActAsLinks />
       {/* A conversation has its own header (back, the person, mute), and only that. */}
       {!inChat && (
         <ScrollHeader revealed={revealedCount} onReveal={revealChrome} deskHidden={current >= 0 || RAIL_OWN.some((path) => pathname.startsWith(path))}>
@@ -279,7 +281,6 @@ function Portal({ children }: { children: ReactNode }) {
           <WorkoutBar enabled={!!portal.data.access.training && !isPage} push={!!portal.data.access.push} />
           {/* Spec 056: the "pick when starting" sheet, asked by any plan start. */}
           {portal.data.access.training && !isPage && <StartPickHost />}
-          <ActAsLinks />
         </ScrollHeader>
       )}
       <HealthSyncBridge key={user.id} enabled={portal.data.access.nutrition && !isPage} />

@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { alreadyAsked, perRequest } from '../common/request-memo';
-import { isValidObjectId, Types, type Model, type QueryFilter } from 'mongoose';
+import { isValidObjectId, Types, type Model, type PipelineStage, type QueryFilter } from 'mongoose';
 import {
   PLAN_LIMITS,
   type EquipmentType,
@@ -471,6 +471,25 @@ export class PlansService {
     if (whole) return { planId: String(whole._id) };
     const holding = await this.plans.findOne({ userId, 'workouts.id': postId }).lean<PlanRow>();
     return holding ? { planId: String(holding._id), planWorkoutId: postId } : undefined;
+  }
+
+  /**
+   * LP-536: how many accounts have a copy of each of these posts, as `{postId, n}` rows, for the read
+   * that counts likes and comments. Counted from the copies kept now, so a deleted one stops counting.
+   */
+  copiesOfPosts(ids: readonly string[]): { coll: string; pipeline: Exclude<PipelineStage, PipelineStage.Merge | PipelineStage.Out>[] } {
+    return {
+      coll: this.plans.collection.name,
+      pipeline: [
+        { $match: { $or: [{ postImportKey: { $in: [...ids] } }, { 'workouts.id': { $in: [...ids] } }] } },
+        { $project: { userId: 1, postId: { $concatArrays: [['$postImportKey'], '$workouts.id'] } } },
+        { $unwind: '$postId' },
+        { $match: { postId: { $in: [...ids] } } },
+        { $group: { _id: { postId: '$postId', userId: '$userId' } } },
+        { $group: { _id: '$_id.postId', n: { $sum: 1 } } },
+        { $project: { _id: 0, postId: '$_id', n: 1 } },
+      ],
+    };
   }
 
   /**
