@@ -13,6 +13,8 @@ User-visible changes. Newest first.
   and diamond. Each keeps to one colour and glows more the higher it is; Legend's glow turns slowly on its
   large emblem (LP-532).
 - In the list of all ranks the emblems grow with the rank, from Initiate to Legend (LP-533).
+- On a small phone an exercise's name runs to two lines in the exercise list instead of being cut beside its
+  rank, and the thresholds in the list of all ranks stay on one line (LP-534).
 
 ## 2026-12-26: Exercise pictures that show the muscle
 

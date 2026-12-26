@@ -135,7 +135,7 @@ export function RankJourney({
                 key={rung.tier}
                 ref={isHere ? here : undefined}
                 aria-current={isHere ? 'step' : undefined}
-                className={clsx('flex items-center gap-3 py-2', isHere && '-mx-2 rounded-xl bg-accent/10 px-2')}
+                className={clsx('flex items-center gap-2 py-2 min-[360px]:gap-3', isHere && '-mx-2 rounded-xl bg-accent/10 px-2')}
               >
                 <span className="flex w-14 shrink-0 justify-center" data-rung={rung.tier}>
                   <RankEmblem
@@ -148,7 +148,8 @@ export function RankJourney({
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold">{rung.tier}</p>
                   {benchmark && rung.starts && (
-                    <p className="text-xs tabular-nums text-ink-faint">
+                    // One line even on a 320 px phone (LP-533, LP-534).
+                    <p className="whitespace-nowrap text-[11px] tabular-nums text-ink-faint min-[360px]:text-xs">
                       {rung.starts.map((start, i) => (
                         <span key={i} className={clsx(isHere && current && current.milestone === rung.index * 3 + i && 'font-bold text-ink')}>
                           {i > 0 && ' · '}

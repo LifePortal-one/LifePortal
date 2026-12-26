@@ -194,13 +194,14 @@ export function ExerciseSearch({
                 >
                   <ExerciseTile muscles={exercise.primaryMuscles} measure={exercise.measure} className="h-11 w-11 rounded-xl" />
                   <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5">
-                      <span className="truncate text-sm font-semibold">{exercise.name}</span>
+                    {/* Two lines for the name: beside a rank emblem one line holds a dozen letters on a small phone (LP-534). */}
+                    <span className="flex items-start gap-1.5">
+                      <span className="line-clamp-2 break-words text-sm font-semibold">{exercise.name}</span>
                       {exercise.isOwn && (
-                        <span className="shrink-0 rounded-full bg-ink-faint/10 px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">yours</span>
+                        <span className="mt-0.5 shrink-0 rounded-full bg-ink-faint/10 px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">yours</span>
                       )}
                       {exercise.recent && (
-                        <span className="shrink-0 rounded-full bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">recent</span>
+                        <span className="mt-0.5 shrink-0 rounded-full bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">recent</span>
                       )}
                     </span>
                     <span className="block truncate text-xs">
