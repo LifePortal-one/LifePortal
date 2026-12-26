@@ -7,6 +7,14 @@ User-visible changes. Newest first.
 - The food camera reads a barcode held close: iPhones with a macro lens switch to it on their own, and a
   tap to focus no longer locks the distance. Needs the next version from the App Store (LP-527).
 
+## 2026-12-26: Exercise pictures that show the muscle
+
+- Every exercise is marked by a close-up of the muscle it works, on the same figure as the exercise
+  clips (yours, from your Food profile), in place of waves, flames and footprints. Cardio has a runner,
+  and plans have a plan icon (LP-531).
+- In the exercise list your rank stands on the right, larger the higher it is, beside the muscle
+  instead of over it (LP-531).
+
 ## 2026-12-26: One current training plan
 
 - Training offers the next workout of one plan, the current one. Switching to a plan, yourself or through

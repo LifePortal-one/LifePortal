@@ -66,6 +66,7 @@ import { ExerciseDetail, type ExerciseDetailTab } from './exercise-detail';
 import { ExerciseSearch } from './exercise-picker';
 import { SuggestedPlans } from './plan-suggestions';
 import { GROUP_STYLES, exerciseGroup, usePlanStyle } from '../../lib/training-colors';
+import { ExerciseTile } from './exercise-tile';
 import { RestTimer } from './rest-timer';
 import { RestEditor } from './rest-editor';
 import { exerciseRest, sessionFocus, sessionPlannedSets, setGoal } from '../../lib/training-workout';
@@ -574,7 +575,6 @@ function ExerciseBlock({
 
   const group = exerciseGroup(exercise.snapshot.primaryMuscles, measure);
   const style = GROUP_STYLES[group];
-  const GroupIcon = style.icon;
   const targetCount = setGoal(exercise);
   const complete = targetCount > 0 && done >= targetCount;
   const iconButton = 'flex h-9 w-9 items-center justify-center rounded-lg text-ink-faint transition-colors hover:bg-surface hover:text-ink disabled:opacity-30 press';
@@ -599,16 +599,13 @@ function ExerciseBlock({
         className={clsx('flex items-start gap-3', isDone && 'cursor-pointer')}
         onClick={isDone ? () => setExpanded((value) => !value) : undefined}
       >
-        <span
-          className={clsx(
-            'flex shrink-0 items-center justify-center rounded-xl shadow-sm',
-            collapsed ? 'h-9 w-9' : 'h-11 w-11',
-            isDone ? 'bg-success-solid text-white' : style.solid,
-          )}
-          aria-hidden
-        >
-          {isDone ? <Check className="h-5 w-5" /> : <GroupIcon className="h-5 w-5" />}
-        </span>
+        {isDone ? (
+          <span className={clsx('flex shrink-0 items-center justify-center rounded-xl bg-success-solid text-white shadow-sm', collapsed ? 'h-9 w-9' : 'h-12 w-12')} aria-hidden>
+            <Check className="h-5 w-5" />
+          </span>
+        ) : (
+          <ExerciseTile muscles={exercise.snapshot.primaryMuscles} measure={measure} className="h-12 w-12 rounded-xl" />
+        )}
         <div className="min-w-0 flex-1">
           <h3 className="flex items-center gap-1.5 text-sm font-bold">
             {superset && (

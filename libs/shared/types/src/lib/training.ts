@@ -153,6 +153,8 @@ export interface TrainingProfile {
   defaultRestSeconds: number;
   /** Strength-rank standards (issue #5b); absent until the member chooses. */
   rankStandards?: RankStandards;
+  /** LP-531: the figure exercise pictures show, from their Food profile; absent when it has no sex. Read only. */
+  figure?: DemoFigure;
   /**
    * Spec 046: what Training shows on the portal, each its own switch, all off until turned on
    * (the module's audience decides who). Workouts: this week, the week streak and recent workouts.

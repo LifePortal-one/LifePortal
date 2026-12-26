@@ -4,7 +4,7 @@ import { OPEN_PLAN_EVENT } from '../../lib/training-workout';
 import { actingPageId } from '../../lib/identity';
 import { useEffect, useRef, useState } from 'react';
 import { mutate } from '../../lib/mutate';
-import { Check, ChevronLeft, ChevronRight, Copy, Pencil, Play, Plus, Repeat, Trash2 } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, ClipboardList, Copy, Pencil, Play, Plus, Repeat, Trash2 } from 'lucide-react';
 import type { PlanDetail as PlanDetailData, PlanList, PlanListItem, PlanTarget, WeightUnit } from '@life-portal/shared-types';
 import clsx from 'clsx';
 import { nextOption, planUseText, supersetRuns, trainingDaysText } from '@life-portal/shared-domain';
@@ -186,7 +186,6 @@ function PlanCards({ plans, shared = false, onOpen }: { plans: PlanListItem[]; s
     <ul className="grid gap-3 sm:grid-cols-2">
       {plans.map((plan, index) => {
         const style = GROUP_STYLES[planGroup(plan.id, shared ? index : undefined)];
-        const Icon = style.icon;
         return (
           <li key={plan.id}>
             <button
@@ -200,7 +199,7 @@ function PlanCards({ plans, shared = false, onOpen }: { plans: PlanListItem[]; s
               <span aria-hidden className="pointer-events-none absolute -right-6 -top-8 h-24 w-24 rounded-full bg-white/10" />
               <span className="relative flex items-start gap-3">
                 <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/20">
-                  <Icon className="h-5 w-5" />
+                  <ClipboardList className="h-5 w-5" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate font-semibold">{plan.name}</span>
@@ -309,7 +308,6 @@ function PlanView({
   const unit = useWeightUnit();
   const workoutDay = useWorkoutDay();
   const style = usePlanStyle(id);
-  const PlanIcon = style.icon;
   const [starting, setStarting] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const [inProgress, setInProgress] = useState<string | null>(null);
@@ -358,7 +356,7 @@ function PlanView({
             <div className="relative">
               <div className="flex items-start gap-3">
                 <span className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white/20">
-                  <PlanIcon className="h-6 w-6" />
+                  <ClipboardList className="h-6 w-6" />
                 </span>
                 <div className="min-w-0 flex-1">
                   <h2 className="text-lg font-bold leading-tight">{data.name}</h2>

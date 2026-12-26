@@ -9,7 +9,7 @@ import { useApi } from '../lib/hooks';
 import { actingPageId } from '../lib/identity';
 import { GROUP_STYLES, exerciseGroup, planGroup } from '../lib/training-colors';
 import { HistoryRow } from './training/history-row';
-import { MuscleFigure, hasMuscleFigure } from './training/muscle-figure';
+import { ExerciseTile } from './training/exercise-tile';
 import { ExerciseForm } from './training/exercise-form';
 import { PlanEditor } from './training/plan-editor';
 import { ErrorNote, Spinner } from './ui';
@@ -190,26 +190,12 @@ export function PostTrainingPicker({ onPick, onClose }: { onPick: (selection: Tr
         ) : (
           <ul className="space-y-2">
             {exercises.data.map((exercise) => {
-              // The exercise's muscles lit, in its group's colour, as in the exercise list.
               const style = GROUP_STYLES[exerciseGroup(exercise.primaryMuscles, exercise.measure)];
-              const Icon = style.icon;
               return (
                 <li key={exercise.id}>
                   <PickRow
                     mark={
-                      <span className={clsx('flex h-12 w-12 shrink-0 items-center justify-center rounded-xl', style.tint, style.text)} aria-hidden>
-                        {exercise.measure !== 'distance_duration' && hasMuscleFigure(exercise.primaryMuscles) ? (
-                          <MuscleFigure
-                            muscles={exercise.primaryMuscles}
-                            lit="currentColor"
-                            dim="color-mix(in srgb, currentColor 30%, rgb(var(--surface-raised)))"
-                            gap="rgb(var(--surface-raised))"
-                            className="h-[40px] w-[40px]"
-                          />
-                        ) : (
-                          <Icon className="h-6 w-6" />
-                        )}
-                      </span>
+                      <ExerciseTile muscles={exercise.primaryMuscles} measure={exercise.measure} className="h-12 w-12 rounded-xl" />
                     }
                     title={exercise.name}
                     lines={[(exercise.primaryMuscles.map((muscle) => muscle.replace(/_/g, ' ')).join(', ') || style.label).replace(/^./, (first) => first.toUpperCase())]}

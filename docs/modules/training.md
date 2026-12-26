@@ -849,17 +849,16 @@ short form for lists: it reads all of the caller's own sets once and runs the sa
 per shared catalogue exercise, so a badge always agrees with that exercise's rank panel. Nothing is
 stored. The read is not kept on the device: offline, rows show no rank.
 
-**Muscle figures and the mark that leads a row.** `muscle-figure.tsx` holds eight close-up
-anatomical panels (chest, back, flexed arm, abs, hips, thighs front and back, calves) drawn as
-separate muscle shapes: our own drawings, signed off on the concept sheets. The first primary
-muscle picks the panel, every primary muscle on that panel is lit in the group colour, and the rest
-is dimmed. Display only, derived from `primaryMuscles`. In `ExerciseSearch` (the Exercises tab and
-every exercise picker) an unranked exercise's row leads with its figure on the group tint. A ranked
-one leads with the rank emblem, whose centre glyph gives way to a dark plate (`RANK_PLATE`)
-carrying the figure (`RankEmblem`'s `muscles` prop); shape, material, trim, ornaments and division
-pips are unchanged, and an inactive rank shows the highest ever, greyed. Cardio (by measure) and
-exercises with no muscle keep the group icon, and their emblem keeps its glyph. The emblem
-elsewhere (rank panel, journey, recap) is unchanged.
+**Exercise pictures and ranks in lists (LP-531).** `exercise-tile.tsx` is the one mark of an exercise
+wherever one is listed (the Exercises tab and every picker, the workout card, posts, the composer):
+the figure from the exercise clips, up close, with the first main muscle lit, on the group's tint; a
+runner for cardio, a dumbbell when there is no muscle. The pictures are two sheets of 18
+(`apps/web/src/assets/muscles-{male,female}.webp`, 6 across and 3 down in the order of `MUSCLES`,
+then cardio), rendered by `tools/exercise-demos/muscles.py`. Whose body it is comes from `figure` in
+`GET /training/profile`: the sex in the Food profile, read each time and never stored by Training;
+without one, what the person picked under a clip, else the man. Nothing is drawn until it is known.
+A ranked exercise's row ends with its rank emblem, larger with each tier (`rankSize`) and taller than
+the row at the top; an inactive rank shows the highest ever, greyed.
 
 **Tiers.** Initiate, Explorer, Challenger, Achiever, Veteran, Elite, Master, Legend, each in
 divisions III → II → I: 24 milestones. Each tier's score range is split into thirds; Legend is as
@@ -1125,7 +1124,7 @@ unavailable offline. A plan-day update (#15) confirmed offline is sent later wit
 data. `lib/training-colors.ts` maps each muscle to a group (push: chest, shoulders; pull: back,
 traps, neck; legs; core: abdominals; arms; cardio for any `distance_duration` exercise; `other`
 when there is no primary muscle) and each group to literal Tailwind classes (`text`, `tint`,
-`border`, `solid`, `gradient`, `edge`) and a lucide icon. Exercise tiles, workout exercise cards,
+`border`, `solid`, `gradient`, `edge`); a group has no icon of its own. Exercise tiles, workout exercise cards,
 muscle filter chips and History all use these. A plan's colour comes from its position among the
 ready-made plans (so the four seeded plans are always distinct) or, for own plans, a hash of its
 id: stable on every device, nothing stored. `usePlanStyle(id)` reads the cached plan list so a

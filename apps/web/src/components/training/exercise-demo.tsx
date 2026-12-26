@@ -4,8 +4,8 @@ import clsx from 'clsx';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { Pause, Play } from 'lucide-react';
 import { DEMO_FIGURES, type DemoFigure, type ExerciseDemo as Demo } from '@life-portal/shared-types';
+import { FIGURE_KEY, savedFigure } from '../../lib/demo-figure';
 
-const FIGURE_KEY = 'lp.demo.figure';
 const FIGURE_LABELS: Record<DemoFigure, string> = { male: 'Man', female: 'Woman' };
 
 /** The clips are drawn on a light or a dark backdrop, so they follow the theme on screen. */
@@ -19,14 +19,6 @@ function useDarkTheme() {
     () => document.documentElement.dataset.theme === 'dark',
     () => false,
   );
-}
-
-function savedFigure(): DemoFigure {
-  try {
-    return localStorage.getItem(FIGURE_KEY) === 'female' ? 'female' : 'male';
-  } catch {
-    return 'male';
-  }
 }
 
 /**

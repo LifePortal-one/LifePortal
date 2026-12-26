@@ -158,6 +158,7 @@ def muscle(F,name,p,arm):
         u=(p.z-(hz+.17))/(shz-.10-hz-.17); u=min(1.2,max(-.2,u)); inn=.030+.055*max(0,u-.55); return notarm*win(0,1,u,.09)*ss(inn,inn+.025,p.x)*ss(ym-.01-.02*u,ym+.03-.02*u,p.y)
     if name=='mid_back': return notarm*ss(F.sh.y+.0,F.sh.y+.03,p.y)*win(shz-.19,shz-.02,p.z,.025)*(1-ss(.065,.105,p.x))*ss(.002,.010,p.x)
     if name=='neck_traps': return notarm*win(shz+.005,shz+.10,p.z,.02)*ss(F.sh.y-.045,F.sh.y-.015,p.y)*(1-ss(.10,.15,p.x))
+    if name=='neck': return notarm*win(shz+.055,shz+.135,p.z,.02)*(1-ss(.055,.085,p.x))*(1-ss(F.sh.y+.05,F.sh.y+.08,p.y))
     if name=='abductors':
         t,f,q=limb(F.hip,F.knee,X); return notarm*ss(.45,.8,f)*win(-.10,.35,t,.08)
     raise KeyError(name)

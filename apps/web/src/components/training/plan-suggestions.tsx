@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import clsx from 'clsx';
-import { Play } from 'lucide-react';
+import { ClipboardList, Play } from 'lucide-react';
 import type { PlanList, PlanListItem } from '@life-portal/shared-types';
 import { relativeDays } from '@life-portal/shared-domain';
 import { ErrorNote } from '../ui';
@@ -60,13 +60,12 @@ export function SuggestedPlans() {
       <ul className="space-y-2">
         {plans.map((plan) => {
           const style = GROUP_STYLES[planGroup(plan.id, list?.shared.findIndex((item) => item.id === plan.id))];
-          const Icon = style.icon;
           return (
             <li key={plan.id} className={clsx('relative overflow-hidden rounded-2xl bg-gradient-to-br p-4 text-white shadow-md', style.gradient)}>
               <div aria-hidden className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-white/10" />
               <div className="relative flex items-center gap-3">
                 <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white/20">
-                  <Icon className="h-5 w-5" />
+                  <ClipboardList className="h-5 w-5" />
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-base font-bold">{plan.nextWorkout?.name}</span>

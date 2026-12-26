@@ -1,15 +1,5 @@
 'use client';
 
-import {
-  Activity,
-  Dumbbell,
-  Flame,
-  Footprints,
-  HeartPulse,
-  Target,
-  Waves,
-  type LucideIcon,
-} from 'lucide-react';
 import type { Measure, Muscle, PlanList } from '@life-portal/shared-types';
 import { useApi } from './hooks';
 import { PLANS_KEY } from './training';
@@ -57,7 +47,6 @@ export function exerciseGroup(primaryMuscles: readonly Muscle[] | undefined, mea
 
 export interface GroupStyle {
   label: string;
-  icon: LucideIcon;
   /** Coloured text, readable on the page surface. */
   text: string;
   /** A light tint behind coloured text or an icon. */
@@ -77,7 +66,6 @@ export interface GroupStyle {
 export const GROUP_STYLES: Record<TrainingGroup, GroupStyle> = {
   push: {
     label: 'Push',
-    icon: Flame,
     text: 'text-train-push',
     tint: 'bg-train-push/10',
     border: 'border-train-push/40',
@@ -88,7 +76,6 @@ export const GROUP_STYLES: Record<TrainingGroup, GroupStyle> = {
   },
   pull: {
     label: 'Pull',
-    icon: Waves,
     text: 'text-train-pull',
     tint: 'bg-train-pull/10',
     border: 'border-train-pull/40',
@@ -99,7 +86,6 @@ export const GROUP_STYLES: Record<TrainingGroup, GroupStyle> = {
   },
   legs: {
     label: 'Legs',
-    icon: Footprints,
     text: 'text-train-legs',
     tint: 'bg-train-legs/10',
     border: 'border-train-legs/40',
@@ -110,7 +96,6 @@ export const GROUP_STYLES: Record<TrainingGroup, GroupStyle> = {
   },
   core: {
     label: 'Core',
-    icon: Target,
     text: 'text-train-core',
     tint: 'bg-train-core/10',
     border: 'border-train-core/40',
@@ -121,7 +106,6 @@ export const GROUP_STYLES: Record<TrainingGroup, GroupStyle> = {
   },
   arms: {
     label: 'Arms',
-    icon: Dumbbell,
     text: 'text-train-arms',
     tint: 'bg-train-arms/10',
     border: 'border-train-arms/40',
@@ -132,7 +116,6 @@ export const GROUP_STYLES: Record<TrainingGroup, GroupStyle> = {
   },
   cardio: {
     label: 'Cardio',
-    icon: HeartPulse,
     text: 'text-train-cardio',
     tint: 'bg-train-cardio/10',
     border: 'border-train-cardio/40',
@@ -143,7 +126,6 @@ export const GROUP_STYLES: Record<TrainingGroup, GroupStyle> = {
   },
   other: {
     label: 'Other',
-    icon: Activity,
     text: 'text-ink-muted',
     tint: 'bg-ink-faint/10',
     border: 'border-border',

@@ -21,9 +21,8 @@ import { copyNeedsPlanChoice, formatDay } from '@life-portal/shared-domain';
 import { api, ApiError, NetworkError } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { PLANS_KEY, PROFILE_KEY, RECORD_LABELS, formatDuration, formatRecordValue, formatWeight } from '../../lib/training';
-import { GROUP_STYLES, exerciseGroup } from '../../lib/training-colors';
 import { Field, Input, Modal, Select } from '../ui';
-import { MuscleFigure, hasMuscleFigure } from './muscle-figure';
+import { ExerciseTile } from './exercise-tile';
 
 type Published = TrainingAttachment['exercises'][number];
 
@@ -78,23 +77,9 @@ function recordsByLift(records: readonly PublishedRecord[] = []): PublishedRecor
 const recordCountText = (count: number) => `${count} record${count === 1 ? '' : 's'}`;
 
 function ExerciseLine({ exercise, detail }: { exercise: Published; detail: string }) {
-  const style = GROUP_STYLES[exerciseGroup(exercise.primaryMuscles, exercise.measure)];
-  const Icon = style.icon;
   return (
     <li className="flex items-center gap-2.5 rounded-xl bg-surface-raised px-2.5 py-2">
-      <span className={clsx('flex h-9 w-9 shrink-0 items-center justify-center rounded-lg', style.tint, style.text)} aria-hidden>
-        {exercise.measure !== 'distance_duration' && hasMuscleFigure(exercise.primaryMuscles) ? (
-          <MuscleFigure
-            muscles={exercise.primaryMuscles}
-            lit="currentColor"
-            dim="color-mix(in srgb, currentColor 30%, rgb(var(--surface-raised)))"
-            gap="rgb(var(--surface-raised))"
-            className="h-[30px] w-[30px]"
-          />
-        ) : (
-          <Icon className="h-4 w-4" />
-        )}
-      </span>
+      <ExerciseTile muscles={exercise.primaryMuscles} measure={exercise.measure} className="h-10 w-10 rounded-lg" />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">{exercise.name}</span>
         <span className="block truncate text-xs text-ink-faint">{detail}</span>
@@ -114,25 +99,9 @@ function MuscleIcons({ exercises, max = 6 }: { exercises: readonly Published[]; 
   });
   return (
     <span className="flex shrink-0 items-center gap-1" aria-hidden>
-      {unique.slice(0, max).map((exercise) => {
-        const style = GROUP_STYLES[exerciseGroup(exercise.primaryMuscles, exercise.measure)];
-        const Icon = style.icon;
-        return (
-          <span key={exercise.key} className={clsx('flex h-7 w-7 items-center justify-center rounded-lg', style.tint, style.text)}>
-            {exercise.measure !== 'distance_duration' && hasMuscleFigure(exercise.primaryMuscles) ? (
-              <MuscleFigure
-                muscles={exercise.primaryMuscles}
-                lit="currentColor"
-                dim="color-mix(in srgb, currentColor 30%, rgb(var(--surface-raised)))"
-                gap="rgb(var(--surface-raised))"
-                className="h-[23px] w-[23px]"
-              />
-            ) : (
-              <Icon className="h-3.5 w-3.5" />
-            )}
-          </span>
-        );
-      })}
+      {unique.slice(0, max).map((exercise) => (
+        <ExerciseTile key={exercise.key} muscles={exercise.primaryMuscles} measure={exercise.measure} className="h-8 w-8 rounded-lg" />
+      ))}
       {unique.length > max && <span className="text-[11px] text-ink-faint">+{unique.length - max}</span>}
     </span>
   );

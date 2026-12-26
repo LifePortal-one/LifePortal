@@ -5255,3 +5255,12 @@ new one for four weeks. Now only the plan last switched to is offered. It is der
 workout, "Use this plan", a chosen next workout) rather than kept as an "active" flag on plans: offline
 starts count without another write, and two plans can never both be active. **Cost:** a one-off workout
 from another plan makes that one current until the usual plan is trained or chosen again.
+
+## 2026-12-26: Exercises are marked by a picture of the muscle, not an icon (LP-531)
+
+The owner asked what the waves on back exercises meant: they were the "pull" group's icon and meant
+nothing to anyone. The figure from the exercise clips, up close with the muscle lit, needs no
+explaining, and one component now draws it everywhere. It replaces both the group icons and the drawn
+muscle figures of issue #30, inside the rank emblem too: in a list the emblem moved to the end of the
+row, larger the higher the rank. The sheets are in the repository, not the bucket: two files of 90 KB,
+the same for everyone, needed offline. **Cost:** an exercise shows its first main muscle only.

@@ -29,3 +29,9 @@ export DEMO_WORK=/some/folder/outside/the/repo
 (`LICENSE.md` section C in mpfb2), and it claims nothing over output (section D). Blender and the MPFB code
 are GPL: they are tools we run, not part of the app. Hair, clothes, shoes and equipment are made here by code.
 The faces are an even mix of MakeHuman's generic shapes, not a real person.
+
+## Pictures of the muscles
+
+`muscles.py <male|female> <folder> 192` draws one close-up per catalogue muscle and a runner, on a
+transparent ground. The app's exercise tiles use them packed into one sheet per figure
+(`apps/web/src/assets/muscles-*.webp`: 160 px each, 6 across, in the order of `MUSCLES`, then cardio).

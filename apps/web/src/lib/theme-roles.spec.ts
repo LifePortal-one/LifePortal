@@ -68,7 +68,6 @@ describe('colour roles', () => {
     'components/post-composer.tsx',
     'components/post-share-sheet.tsx',
     'components/theme-preference.tsx',
-    'components/training/muscle-figure.tsx',
     'components/training/rank-emblem.tsx',
     'lib/macro-colors.ts',
     // The white square a brand logo is drawn on before upload: a stored picture, not the page.

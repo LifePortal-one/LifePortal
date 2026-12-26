@@ -7,11 +7,12 @@ import {
   CATALOGUE_CREDIT,
   EQUIPMENT_TYPES,
   MUSCLES,
+  RANK_TIERS,
   type Exercise,
   type ExerciseListItem,
   type ExerciseRankBadge,
-  type Muscle,
   type PortalState,
+  type RankTier,
 } from '@life-portal/shared-types';
 import { matchesExerciseSearch } from '@life-portal/shared-domain';
 import { EmptyState, ErrorNote, Input, Select, Spinner } from '../ui';
@@ -19,9 +20,9 @@ import { NetworkError } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
 import { OFFLINE_EXERCISES_KEY } from '../../lib/training-offline';
 import { MEASURE_LABELS, humanise, useWorkoutDay } from '../../lib/training';
-import { GROUP_ORDER, GROUP_STYLES, exerciseGroup, muscleGroup, type GroupStyle } from '../../lib/training-colors';
+import { GROUP_ORDER, GROUP_STYLES, exerciseGroup, muscleGroup } from '../../lib/training-colors';
 import { ExerciseForm } from './exercise-form';
-import { MuscleFigure, hasMuscleFigure } from './muscle-figure';
+import { ExerciseTile } from './exercise-tile';
 import { RankEmblem } from './rank-emblem';
 
 /** Debounced so typing "bench" sends one request, not five. */
@@ -50,43 +51,13 @@ function searchOffline(
   );
 }
 
+/** An exercise's rank in a list: the higher the rank, the larger its emblem (LP-531). */
+const rankSize = (tier: RankTier) => 40 + RANK_TIERS.indexOf(tier) * 2;
+
 /** Muscles as filter chips, grouped by colour so a row of push muscles reads as one. */
 const MUSCLE_CHIPS = [...MUSCLES].sort(
   (a, b) => GROUP_ORDER.indexOf(muscleGroup(a)) - GROUP_ORDER.indexOf(muscleGroup(b)),
 );
-
-/**
- * What leads an exercise's row: its muscle figure, the targeted muscles lit in the group colour.
- * With a strength rank, the figure moves inside the rank's emblem (one mark for rank and muscle);
- * an inactive rank (the highest ever, not kept up) is greyed. Cardio and exercises with no muscle
- * keep the group's icon.
- */
-function ExerciseMark({ style, muscles, rank }: { style: GroupStyle; muscles: readonly Muscle[]; rank?: ExerciseRankBadge }) {
-  const Icon = style.icon;
-  if (rank) {
-    return (
-      <span className="flex h-11 w-10 shrink-0 items-center justify-center">
-        <RankEmblem
-          tier={rank.tier}
-          division={rank.division}
-          size={38}
-          muted={rank.status === 'inactive'}
-          muscles={muscles}
-          label={`${rank.tier} ${rank.division}${rank.status === 'inactive' ? ', inactive' : ''}`}
-        />
-      </span>
-    );
-  }
-  return (
-    <span className={clsx('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', style.tint, style.text)} aria-hidden>
-      {hasMuscleFigure(muscles) ? (
-        <MuscleFigure muscles={muscles} lit="currentColor" dim="color-mix(in srgb, currentColor 30%, rgb(var(--surface-raised)))" gap="rgb(var(--surface-raised))" className="h-[34px] w-[34px]" />
-      ) : (
-        <Icon className="h-5 w-5" />
-      )}
-    </span>
-  );
-}
 
 /**
  * Searches the catalogue (shared exercises plus the person's own). The server ranks: names that
@@ -212,6 +183,7 @@ export function ExerciseSearch({
         <ul className="space-y-1.5">
           {data.map((exercise) => {
             const style = GROUP_STYLES[exerciseGroup(exercise.primaryMuscles, exercise.measure)];
+            const rank = rankOf.get(exercise.id);
             return (
               <li key={exercise.id}>
                 <button
@@ -220,13 +192,17 @@ export function ExerciseSearch({
                   onClick={() => onPick?.(exercise)}
                   disabled={!onPick}
                 >
-                  <ExerciseMark
-                    style={style}
-                    muscles={exercise.measure === 'distance_duration' ? [] : exercise.primaryMuscles}
-                    rank={rankOf.get(exercise.id)}
-                  />
+                  <ExerciseTile muscles={exercise.primaryMuscles} measure={exercise.measure} className="h-11 w-11 rounded-xl" />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-sm font-semibold">{exercise.name}</span>
+                    <span className="flex items-center gap-1.5">
+                      <span className="truncate text-sm font-semibold">{exercise.name}</span>
+                      {exercise.isOwn && (
+                        <span className="shrink-0 rounded-full bg-ink-faint/10 px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">yours</span>
+                      )}
+                      {exercise.recent && (
+                        <span className="shrink-0 rounded-full bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">recent</span>
+                      )}
+                    </span>
                     <span className="block truncate text-xs">
                       <span className={clsx('font-medium', style.text)}>{exercise.primaryMuscles.map(humanise).join(', ') || style.label}</span>
                       <span className="text-ink-faint">
@@ -235,14 +211,16 @@ export function ExerciseSearch({
                       </span>
                     </span>
                   </span>
-                  {(exercise.isOwn || exercise.recent) && (
-                    <span className="flex shrink-0 flex-col items-end gap-1">
-                      {exercise.isOwn && (
-                        <span className="rounded-full bg-ink-faint/10 px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">yours</span>
-                      )}
-                      {exercise.recent && (
-                        <span className="rounded-full bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">recent</span>
-                      )}
+                  {rank && (
+                    // Taller than the row at the higher ranks: it stands out of it and never stretches it.
+                    <span className="-my-4 flex w-14 shrink-0 justify-center">
+                      <RankEmblem
+                        tier={rank.tier}
+                        division={rank.division}
+                        size={rankSize(rank.tier)}
+                        muted={rank.status === 'inactive'}
+                        label={`${rank.tier} ${rank.division}${rank.status === 'inactive' ? ', inactive' : ''}`}
+                      />
                     </span>
                   )}
                 </button>

@@ -1,8 +1,9 @@
 import { copyOf, perRequest } from '../common/request-memo';
-import { Injectable } from '@nestjs/common';
+import { Injectable, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 import type { RankStandards, TrainingProfile as TrainingProfileDto, WeightUnit } from '@life-portal/shared-types';
+import { NutritionService } from '../nutrition/nutrition.service';
 import { TrainingProfile } from './training.schemas';
 
 const DEFAULTS: Pick<TrainingProfileDto, 'weightUnit' | 'defaultRestSeconds'> = { weightUnit: 'kg', defaultRestSeconds: 90 };
@@ -17,6 +18,7 @@ const DEFAULTS: Pick<TrainingProfileDto, 'weightUnit' | 'defaultRestSeconds'> = 
 export class TrainingProfileService {
   constructor(
     @InjectModel(TrainingProfile.name) private readonly profiles: Model<TrainingProfile>,
+    @Optional() private readonly nutrition?: NutritionService,
   ) {}
 
   /** The profile without creating a row, for reads elsewhere (the Home card). */
@@ -48,12 +50,18 @@ export class TrainingProfileService {
   }
 
   /** LP-377: a plain read; the row is made by the first change. */
-  get(userId: string): Promise<TrainingProfileDto> {
-    return this.read(userId);
+  async get(userId: string): Promise<TrainingProfileDto> {
+    return this.withFigure(userId, await this.read(userId));
   }
 
-  update(userId: string, patch: Partial<TrainingProfileDto>): Promise<TrainingProfileDto> {
-    return this.upsert(userId, patch);
+  async update(userId: string, patch: Partial<TrainingProfileDto>): Promise<TrainingProfileDto> {
+    return this.withFigure(userId, await this.upsert(userId, patch));
+  }
+
+  /** LP-531: whose body the exercise pictures show, from the sex in their Food profile. Read, never stored here. */
+  private async withFigure(userId: string, profile: TrainingProfileDto): Promise<TrainingProfileDto> {
+    const figure = await this.nutrition?.sexOf(userId);
+    return figure ? { ...profile, figure } : profile;
   }
 
   private async upsert(
