@@ -52,7 +52,7 @@ async function cameraShowing(page: Page, code: string | null) {
         context.fill();
         return;
       }
-      const bits = pattern(current);
+      const bits = /^[01]{60,}$/.test(current) ? current : pattern(current);
       const left = (canvas.width - bits.length * module) / 2;
       for (let i = 0; i < bits.length; i += 1) if (bits[i] === '1') context.fillRect(left + i * module, 220, module, 280);
     };
@@ -164,6 +164,39 @@ test('LP-454: a food logged through the not-found card\'s Search puts the card a
   await expect(card).toBeHidden();
   await turnCameraTo(page, next.barcode);
   await expect(sheet.getByRole('button', { name: new RegExp(`Food: ${next.name}`) })).toBeVisible();
+});
+
+/** 137817007707 as Code 128, the way a Georgian maker prints it (one digit a bar's width). */
+const CODE_128 = '11010011100100110111001100001010010011100110110110011001111011101010011000100110110001101100011101011';
+
+test('LP-554: a product number printed as Code 128 is read', async ({ page }) => {
+  const ana = await account('Ana');
+  const name = `Own jerky ${randomUUID().slice(0, 6)}`;
+  await call(ana, 'POST', '/nutrition/foods', { name, barcode: '137817007707', unit: 'g', servingSize: 30, entryMode: 'per_100', energyKcal: 300, proteinMg: 50000, fatMg: 5000, carbMg: 9000 });
+  await cameraShowing(page, CODE_128);
+  await signIn(page, ana);
+  await page.goto('/log');
+  await expect(page.getByRole('dialog', { name: 'Log food' }).getByRole('button', { name: new RegExp(`Food: ${name}`) })).toBeVisible({ timeout: 20_000 });
+});
+
+test('LP-554: the shutter scans a barcode the live reader cannot read, as in an older app', async ({ page }) => {
+  const ana = await account('Ana');
+  await page.addInitScript(() => {
+    Object.assign(window, { BarcodeDetector: class { static getSupportedFormats = async () => ['ean_13']; detect = async () => []; } });
+  });
+  await cameraShowing(page, CODE_128);
+  await signIn(page, ana);
+  await page.goto('/log');
+  const shutter = page.getByRole('button', { name: 'Take a photo of your meal' });
+  const card = page.getByRole('dialog', { name: 'Barcode not found' });
+  await page.waitForTimeout(1500);
+  await expect(card).toBeHidden();
+  await shutter.click();
+  await expect(card).toBeVisible();
+  // The card is up, or the code was just scanned: now the photo is wanted as a photo.
+  await card.getByRole('button', { name: 'Scan again' }).click();
+  await shutter.click();
+  await expect(page.getByRole('dialog', { name: 'Meal photo' })).toBeVisible();
 });
 
 /** LP-426: a plate shows as logged before the server has it, so reading the server waits for its answer. */

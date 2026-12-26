@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-27: More barcodes are read
+
+- The food camera reads products whose number is printed as another kind of barcode (Code 128), as some
+  Georgian makers do. In the phone apps it is read on its own from the next store version; until then, take a
+  photo of the barcode and it is scanned (LP-554).
+
 ## 2026-12-26: The AI coach reads nutrition photos better
 
 - Screenshots reach the coach sharp enough to read, and numbers that do not add up (protein and fat read
