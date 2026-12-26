@@ -66,7 +66,7 @@ class Kickback(RearDelt):
     def pose(s,F,t):
         p=s.body(F); u=p['chestR']@V((.16,.10,-1)); a=lerp(4,76,t); f=V((.02,math.sin(math.radians(a)),-math.cos(math.radians(a)))); fk(F,p,u,f,rot(X,a)@Y); return s.done(F,p)
 class BBCurl(BB):
-    long=False; plate=.13; prim=['biceps']; sec=['forearms']; cam=CAM(36,6,.90,4.2); lift='first'; gx=.0; l=-X; lo,hi=14,134
+    long=False; plate=.13; prim=['biceps']; sec=['forearms']; cam=CAM(36,6,.90,4.2); lift='first'; gx=.0; l=-X; lo,hi=25,134
     def scene(s,F): measure(F)
     def pose(s,F,t):
         p=stand(F); S=shoulder(F,p); e=S+V((.10,-.02,-1)).normalized()*F.ua; a=math.radians(lerp(s.lo,s.hi,t)); R=F.fa*.985+F.handlen*.84
