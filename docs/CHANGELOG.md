@@ -8,6 +8,8 @@ User-visible changes. Newest first.
   last name to drop it and tag by first name only (LP-544).
 - Pages can tag the post's author and people who commented on it (LP-544).
 - In the AI coach's chat, typing @ offers the coaches, and the tag is their name, tinted (LP-547).
+- A comment waiting to be sent is signed with your own name and photo, not "You", so nothing changes
+  when it is sent (LP-545).
 
 ## 2026-12-26: Tag friends in comments
 

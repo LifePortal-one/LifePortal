@@ -14,6 +14,7 @@ import {
   type PostComment,
   type PostCommentsPage,
   type PostEngagement as Engagement,
+  type SocialProfile,
 } from '@life-portal/shared-types';
 import { canRepost, editTagged, mentionBeingTyped, mentionMatches, mentionParts, placeTag, trimTagged, type TaggedText } from '@life-portal/shared-domain';
 import { TagOffer, TagTint } from './tag-box';
@@ -28,6 +29,9 @@ import { PostShareSheet } from './post-share-sheet';
 import { PostLikersSheet } from './post-likers';
 import { usePostMetrics } from '../lib/feed-metrics';
 import { useAuth } from '../lib/auth-context';
+import { useSocialApi } from '../lib/social-hooks';
+import { useOfflineCopy } from '../lib/offline/use-offline-copy';
+import { keptStartupProfile } from '../lib/offline/startup';
 import { overlayComments, overlayEngagement, type ShownComment, type ShownEngagement } from '../lib/offline/social-overlay';
 import { socialWrites, useOffline, useSocialWrites } from '../lib/social-offline';
 import { useInView } from '../lib/in-view';
@@ -427,7 +431,21 @@ function PostComments({
   const writes = useSocialWrites();
   const offline = useOffline();
   const { user } = useAuth();
-  const me = { userId: user?.id ?? '', displayName: 'You', username: '' };
+  // LP-545: a comment waiting to be sent is signed as it will be once sent: your own profile (the
+  // copy from the last start when offline, the same read as Home's), never a stand-in "You".
+  const meLive = useSocialApi<SocialProfile>('/social/me?preview=normal&widgets=none');
+  const profile = useOfflineCopy('social:me:startup', meLive, { startup: true, keep: keptStartupProfile }).data;
+  const me: PostAuthor = profile
+    ? {
+        userId: profile.userId,
+        displayName: profile.displayName,
+        username: profile.username,
+        ...(profile.avatarUrl ? { avatarUrl: profile.avatarUrl } : {}),
+        ...(profile.isPage ? { isPage: true as const } : {}),
+        ...(profile.official ? { official: true as const } : {}),
+        ...(profile.verified ? { verified: true as const } : {}),
+      }
+    : { userId: user?.id ?? '', displayName: user?.name || 'You', username: '' };
 
   // The first page is only the newest few. What it showed before stays on screen when newer
   // comments or replies push it out of that page, so nothing disappears while reading.
