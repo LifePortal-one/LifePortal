@@ -301,7 +301,10 @@ and `/dismiss`, `DELETE memories/:id`, `DELETE` (clear the messages).
   message without a mention goes straight to the head coach and is booked as theirs (LP-517).
 - **Asking one of them**: a leading `@head` / `@assistant` (`coachMention()`) is for that message
   only (stored as typed, sent without it): `@head` goes straight to the head coach, `@assistant` is
-  never passed on. The header menu lists both; tapping one writes the tag. There is no kept pick
+  never passed on. The header menu lists both; tapping one writes the tag, by name
+  (`@Head coach`). Typing `@` offers them too (LP-547, `COACH_TAGGING`), tinted in the box like a tag in a
+  comment (`tag-box.tsx`); chosen in the middle of a message, the tag still goes to its front
+  (`tagCoachIn`), the one place it counts. There is no kept pick
   since LP-516 (`PUT /ai/chat/coach` is gone; an old `ai_chat_settings.coach` is ignored). The weekly
   look-back goes straight to the head coach. On Free there is one coach and mentions are ignored.
   The role line goes first in the context (not the cached instructions), never a model, token or

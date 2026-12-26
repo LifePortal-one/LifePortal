@@ -37,6 +37,23 @@ export function coachMention(text: string): { coach?: CoachRole; text: string } 
   return { coach: match[1].toLowerCase() as CoachRole, text: text.slice(match[0].length) };
 }
 
+/** Where the coach's tag is in the message, as `coachMention()` reads it: `@Head coach`, or `@head` (LP-547). */
+export function coachTagIn(text: string): { start: number; length: number } | null {
+  const match = /^(\s*)(@(?:head|assistant)(?:[\s_-]*coach)?)(?=$|[\s,:.!?])/i.exec(text);
+  return match && { start: match[1].length, length: match[2].length };
+}
+
+/**
+ * Tags a coach in front of the message, where a tag counts, in place of another. `typed` is the
+ * `@he…` it was chosen by, wherever that is; it goes.
+ */
+export function tagCoachIn(text: string, label: string, typed?: { start: number; end: number }): { text: string; caret: number } {
+  const before = coachMention(text.slice(0, typed?.start ?? text.length)).text.trimStart();
+  const after = typed ? text.slice(typed.end) : '';
+  const lead = `@${label} `;
+  return { text: lead + before + (/(^|\s)$/.test(before) ? after.trimStart() : after), caret: lead.length + before.length };
+}
+
 /** What `coachRoleLine()` knows about this message beyond who answers it (LP-516). */
 export interface CoachTurn {
   /** The coach asked for by name in this message (`@head`, `@assistant`). */

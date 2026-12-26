@@ -33,7 +33,8 @@ import {
   type SyncResult,
   DEFAULT_QUICK_REACTION,
 } from '@life-portal/shared-types';
-import { hasVideo, messagePreview, seenLabel, timeSeparators } from '@life-portal/shared-domain';
+import { editTagged, hasVideo, mentionBeingTyped, mentionMatches, messagePreview, seenLabel, timeSeparators } from '@life-portal/shared-domain';
+import { TagOffer, TagTint, type TagChoice } from './tag-box';
 import { api, ApiError } from '../lib/api';
 import { prepareImage, prepareLibraryVideo, uploadMedia, type PreparedMedia } from '../lib/media';
 import { keptCopyNow, loadKeptCopy, revalidate, useApi } from '../lib/hooks';
@@ -1232,12 +1233,20 @@ export function Composer({
   focusKey,
   onPasteImages,
   rewrite,
+  tagging,
 }: {
   onSend: (text: string) => void;
   /** LP-498: pictures pasted into the box, to attach; absent where none can be added now. */
   onPasteImages?: (images: File[]) => void;
   /** LP-516: a new `key` changes what is typed (a coach's tag put in front) and takes the focus. */
   rewrite?: { key: number; apply: (text: string) => string };
+  /** LP-547: who `@` offers here, and how a tag is found in the text and put into it. */
+  tagging?: {
+    label: string;
+    choices: (TagChoice & { username: string })[];
+    tagIn: (text: string) => { start: number; length: number } | null;
+    put: (text: string, id: string, typed: { start: number; end: number }) => { text: string; caret: number };
+  };
   /** LP-488: a new value takes the focus (a reply was chosen), so the keyboard comes up. */
   focusKey?: string | null;
   /** Called as the person types (live "typing…"; throttled by the caller). */
@@ -1260,6 +1269,33 @@ export function Composer({
     setText(rewrite.apply);
     area.current?.focus();
   }, [rewrite?.key]);
+  const [caret, setCaret] = useState(0);
+  const [marked, setMarked] = useState(0);
+  /** Where the tag was that Escape or leaving the box closed, until another is started. */
+  const [closedAt, setClosedAt] = useState<number | null>(null);
+  const tag = tagging?.tagIn(text) ?? null;
+  const found = tagging ? mentionBeingTyped(text, caret) : null;
+  const typed = found && found.start !== tag?.start ? found : null;
+  const offered = tagging && typed && typed.start !== closedAt ? mentionMatches(tagging.choices.map((each) => ({ ...each, displayName: each.name })), typed.query) : [];
+  useEffect(() => {
+    if (!typed) setClosedAt(null);
+    setMarked(0);
+  }, [typed?.start, typed?.query]);
+  // Text this box changed itself: the caret would jump to its end without being put back.
+  const moveTo = useRef<number | null>(null);
+  const change = (next: { text: string; caret: number }) => {
+    moveTo.current = next.caret;
+    setText(next.text);
+    setCaret(next.caret);
+  };
+  const pick = (id: string) => {
+    if (!tagging || !typed) return;
+    const next = tagging.put(text, id, { start: typed.start, end: caret });
+    if (next.text.length > maxLength) return;
+    change(next);
+    area.current?.focus();
+  };
+  const tint = useRef<HTMLDivElement>(null);
   const tapStart = useRef<{ x: number; y: number } | null>(null);
   const trimmed = text.trim();
   const submit = () => {
@@ -1281,26 +1317,42 @@ export function Composer({
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
     if (form) form.style.minHeight = '';
+    if (moveTo.current !== null) el.setSelectionRange(moveTo.current, moveTo.current);
+    moveTo.current = null;
   }, [text]);
   return (
     <form
-      className="flex items-end gap-2"
+      className="relative flex items-end gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         submit();
       }}
     >
+      {tagging && <TagOffer label={tagging.label} choices={offered} marked={marked} onPick={pick} />}
+      <div className="relative min-w-0 flex-1">
+      {tag && <TagTint ref={tint} text={text} tags={[tag]} className="py-2.5" />}
       <textarea
         ref={area}
         rows={1}
-        className="field max-h-36 min-h-11 flex-1 resize-none py-2.5"
+        className={clsx('field relative block max-h-36 min-h-11 resize-none py-2.5', tag && '!bg-transparent')}
+        onScroll={(event) => {
+          if (tint.current) tint.current.scrollTop = event.currentTarget.scrollTop;
+        }}
+        onSelect={tagging && ((event) => setCaret(event.currentTarget.selectionStart))}
+        onBlur={() => typed && setClosedAt(typed.start)}
         placeholder={placeholder}
         aria-label="Message"
         maxLength={maxLength}
         value={text}
         onChange={(event) => {
-          setText(event.target.value);
-          if (event.target.value.trim()) onTyping?.();
+          const { value, selectionStart } = event.target;
+          // A backspace at the end of a tag takes its last word: "@Head coach" is then "@Head".
+          const next = editTagged({ text, tags: tag ? [{ ...tag, userId: '' }] : [] }, value, selectionStart);
+          if (next.text === value) {
+            setText(value);
+            setCaret(selectionStart);
+          } else change(next);
+          if (value.trim()) onTyping?.();
         }}
         // LP-112: a tap on the box focuses it without letting iOS scroll the page to reveal it.
         // The box sits where the keyboard will be, so iOS would scroll the page behind the chat
@@ -1329,6 +1381,16 @@ export function Composer({
           onPasteImages?.(images);
         }}
         onKeyDown={(event) => {
+          if (offered.length && !event.nativeEvent.isComposing) {
+            const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+            if (step) setMarked((at) => (at + step + offered.length) % offered.length);
+            else if (event.key === 'Enter' || event.key === 'Tab') pick((offered[marked] ?? offered[0]).id);
+            else if (event.key === 'Escape') setClosedAt(typed?.start ?? null);
+            if (step || ['Enter', 'Tab', 'Escape'].includes(event.key)) {
+              event.preventDefault();
+              return;
+            }
+          }
           // Enter sends on a keyboard; Shift+Enter (and phones' return key) adds a line.
           if (
             event.key === 'Enter' &&
@@ -1341,6 +1403,7 @@ export function Composer({
           }
         }}
       />
+      </div>
       <button
         type="submit"
         className="btn-primary h-11 w-11 shrink-0 justify-center p-0"

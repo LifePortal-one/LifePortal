@@ -28,7 +28,7 @@ import {
   type PortalState,
 } from '@life-portal/shared-types';
 import { FoodThumb } from './food-thumb';
-import { coachMention, mgToG, trainingDaysText } from '@life-portal/shared-domain';
+import { coachTagIn, mgToG, tagCoachIn, trainingDaysText } from '@life-portal/shared-domain';
 import { api, ApiError, NetworkError } from '../lib/api';
 import { revalidate, useApi } from '../lib/hooks';
 import { actingPageId } from '../lib/identity';
@@ -499,7 +499,7 @@ function CoachAvatar({ coach, size = 36, status }: { coach: AiCoach; size?: numb
  * Spec 058: the header of the coach's chat, like a chat with a person: who answers next, with a
  * presence dot. Tapping it drops the coaches and the credits down from the header (portalled to
  * <body>, grown from the header). LP-516: the assistant answers first and passes on what matters;
- * tapping a coach there tags them (`@head`) in the message being written, for that message only.
+ * tapping a coach there tags them (`@Head coach`) in the message being written, for that message only.
  */
 function CoachHeader({ coach, header, onTag }: { coach?: AiChatView['coach']; header: React.RefObject<HTMLDivElement | null>; onTag: (coach: AiCoach) => void }) {
   const [open, setOpen] = useState<HTMLElement | null>(null);
@@ -638,11 +638,11 @@ function CoachMenu({ coach, anchor, onClose, onTag, onBuy }: { coach: AiChatView
                 <span className={clsx('block truncate text-xs font-medium', resting ? 'text-warning' : 'text-success')}>{resting ? restingText(resting).replace('resting', 'Resting') : 'Available'}</span>
                 <span className="block truncate text-xs text-ink-muted">{COACH_ABOUT[each]}</span>
               </span>
-              <span className="shrink-0 text-xs font-medium text-accent">@{each}</span>
+              <span className="shrink-0 text-xs font-medium text-accent">Tag</span>
             </button>
           );
         })}
-        <p className="px-3 pb-2 pt-1 text-[11px] text-ink-faint">The assistant coach answers first and passes what matters to the head coach. To ask one of them yourself, tap them or start a message with @head or @assistant.</p>
+        <p className="px-3 pb-2 pt-1 text-[11px] text-ink-faint">The assistant coach answers first and passes what matters to the head coach. To ask one of them yourself, tap them or type @ in your message.</p>
           </div>
         )}
         <div className={clsx('space-y-3 px-3 pb-3 pt-3', coach.choosable && 'mt-1 border-t border-border')}>
@@ -657,6 +657,27 @@ function CoachMenu({ coach, anchor, onClose, onTag, onBuy }: { coach: AiChatView
       </div>
     </div>,
     document.body,
+  );
+}
+
+/** LP-547: `@` in the message box offers the coaches, by name. */
+const COACH_TAGGING = {
+  label: 'Coaches to tag',
+  choices: COACHES_LISTED.map((coach) => ({ id: coach as string, username: coach as string, name: AI_COACH_LABELS[coach], hint: COACH_ABOUT[coach], avatar: <CoachAvatar coach={coach} size={28} /> })),
+  tagIn: coachTagIn,
+  put: (text: string, id: string, typed: { start: number; end: number }) => tagCoachIn(text, AI_COACH_LABELS[id as AiCoach], typed),
+};
+
+/** Your own message as typed, the coach it tags in bold. */
+function OwnWords({ text }: { text: string }) {
+  const tag = coachTagIn(text);
+  if (!tag) return text;
+  const end = tag.start + tag.length;
+  return (
+    <>
+      <span className="font-semibold">{text.slice(tag.start, end)}</span>
+      {text.slice(end)}
+    </>
   );
 }
 
@@ -731,7 +752,7 @@ function Bubble({ message, onChange, onAllowed }: { message: AiChatMessage; onCh
         title={new Date(message.createdAt).toLocaleString()}
       >
         {/* LP-198: the coach's answers show their Markdown; your own words stay as typed. */}
-        {mine ? message.text : <ChatMarkdown text={message.text} />}
+        {mine ? <OwnWords text={message.text} /> : <ChatMarkdown text={message.text} />}
       </span>
       {message.cards?.map((card) =>
         card.kind === 'food' ? (
@@ -845,7 +866,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
   const [composerDraft] = useState<{ text?: string; key: number }>({ text: draft, key: 0 });
   // LP-516: a coach tapped in the header menu goes in front of what is typed, in place of another.
   const [tagged, setTagged] = useState<{ key: number; apply: (text: string) => string }>();
-  const tagCoach = (coach: AiCoach) => setTagged((now) => ({ key: (now?.key ?? 0) + 1, apply: (text) => `@${coach} ${coachMention(text).text}` }));
+  const tagCoach = (coach: AiCoach) => setTagged((now) => ({ key: (now?.key ?? 0) + 1, apply: (text) => tagCoachIn(text, AI_COACH_LABELS[coach]).text }));
   const [clearOpen, setClearOpen] = useState(false);
   const headerRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
@@ -1060,7 +1081,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
                 <ImagePlus size={20} />
               </button>
               <div className="min-w-0 flex-1">
-                <Composer key={composerDraft.key} onSend={(text) => send(text)} initial={composerDraft.text} rewrite={tagged} placeholder="Ask the AI…" maxLength={AI_CHAT_MAX_LENGTH} disabled={!!pending} canSendEmpty={attachments.length > 0} onPasteImages={pending ? undefined : (images) => void attachPhotos(images)} />
+                <Composer key={composerDraft.key} onSend={(text) => send(text)} initial={composerDraft.text} rewrite={tagged} tagging={data.coach?.choosable ? COACH_TAGGING : undefined} placeholder="Ask the AI…" maxLength={AI_CHAT_MAX_LENGTH} disabled={!!pending} canSendEmpty={attachments.length > 0} onPasteImages={pending ? undefined : (images) => void attachPhotos(images)} />
               </div>
             </div>
           </>

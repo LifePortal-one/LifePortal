@@ -16,6 +16,7 @@ import {
   type PostEngagement as Engagement,
 } from '@life-portal/shared-types';
 import { canRepost, editTagged, mentionBeingTyped, mentionMatches, mentionParts, placeTag, trimTagged, type TaggedText } from '@life-portal/shared-domain';
+import { TagOffer, TagTint } from './tag-box';
 import { api, NetworkError } from '../lib/api';
 import { revalidate, useApi } from '../lib/hooks';
 import { PostRelativeTime } from './post-header-controls';
@@ -289,14 +290,6 @@ function CommentBox({
     moveTo.current = null;
   }, [value]);
   const veil = useRef<HTMLDivElement>(null);
-  // Where the tags are, for the tint behind them.
-  const pieces: { text: string; tag: boolean }[] = [];
-  let upTo = 0;
-  for (const { start, length } of value.tags) {
-    pieces.push({ text: text.slice(upTo, start), tag: false }, { text: text.slice(start, start + length), tag: true });
-    upTo = start + length;
-  }
-  pieces.push({ text: text.slice(upTo), tag: false });
   useEffect(() => {
     const field = input.current;
     if (!field) return;
@@ -331,31 +324,22 @@ function CommentBox({
         void submit();
       }}
     >
-      {offered.length > 0 && (
-        <ul role="listbox" aria-label="People to tag" className="absolute inset-x-0 bottom-full z-20 mb-1 max-h-56 overflow-y-auto overscroll-contain rounded-xl border border-border bg-surface-raised py-1 shadow-lg">
-          {offered.map((who, at) => (
-            <li key={who.userId} role="option" aria-selected={at === marked}>
-              <button
-                type="button"
-                tabIndex={-1}
-                // The box keeps the focus, so the phone's keyboard stays up.
-                onMouseDown={(event) => event.preventDefault()}
-                onClick={() => tag(who)}
-                className={`flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm ${at === marked ? 'bg-special-solid/10' : ''}`}
-              >
-                <Avatar name={who.displayName} url={who.avatarUrl} size={28} />
-                <span className="min-w-0 flex-1 truncate">{who.displayName}</span>
-                {!NO_USERNAME.test(who.username) && <span className="max-w-[45%] truncate text-xs text-ink-muted">@{who.username}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <TagOffer
+        label="People to tag"
+        choices={offered.map((who) => ({
+          id: who.userId,
+          name: who.displayName,
+          hint: NO_USERNAME.test(who.username) ? undefined : `@${who.username}`,
+          avatar: <Avatar name={who.displayName} url={who.avatarUrl} size={28} />,
+        }))}
+        marked={marked}
+        onPick={(id) => {
+          const who = offered.find((each) => each.userId === id);
+          if (who) tag(who);
+        }}
+      />
       <div className="relative min-w-0 flex-1">
-      {/* The same words behind the box, unseen, so the tint sits exactly under each name. */}
-      <div ref={veil} aria-hidden style={{ lineHeight: '20px' }} className="field pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-sm leading-5 !text-transparent">
-        {pieces.map((piece, at) => (piece.tag ? <mark key={at} className="rounded bg-accent/25 text-transparent">{piece.text}</mark> : piece.text))}
-      </div>
+      <TagTint ref={veil} text={text} tags={value.tags} className="text-sm leading-5" lineHeight="20px" />
       <textarea
         aria-label={label}
         placeholder={placeholder}

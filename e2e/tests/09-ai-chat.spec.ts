@@ -89,13 +89,34 @@ test('the AI coach asks first, answers, and logs a proposed food only on a tap',
   await snap(page, '09-ai-coach-picker-dark');
   await page.emulateMedia({ colorScheme: 'light' });
   await page.getByRole('button', { name: 'Ask the head coach' }).click();
-  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('@head plan my week');
+  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('@Head coach plan my week');
   await expect(page.getByRole('dialog', { name: 'Your coaches' })).toBeHidden();
   // The other one takes its place rather than joining it.
   await page.getByRole('button', { name: 'Choose the coach' }).click();
   await page.getByRole('button', { name: 'Ask the assistant coach' }).click();
-  await expect(page.getByRole('textbox', { name: 'Message' })).toHaveValue('@assistant plan my week');
-  await page.getByRole('textbox', { name: 'Message' }).fill('');
+  const words = page.getByRole('textbox', { name: 'Message' });
+  await expect(words).toHaveValue('@Assistant coach plan my week');
+  // LP-547: `@` offers them by name; a backspace leaves "@Head", which still tags.
+  await words.fill('');
+  await words.pressSequentially('@hea');
+  const offer = page.getByRole('listbox', { name: 'Coaches to tag' });
+  await expect(offer.getByRole('option')).toHaveCount(1);
+  await snap(page, '09-ai-tag-offer');
+  await offer.getByRole('button', { name: /Head coach/ }).click();
+  await expect(words).toHaveValue('@Head coach ');
+  await expect(offer).toBeHidden();
+  await words.pressSequentially('how was my week, and what should I change about my dinners next week?');
+  await expect(page.locator('mark')).toHaveText('@Head coach');
+  await snap(page, '09-ai-tag-name');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '09-ai-tag-name-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await words.fill('@Head coach');
+  await words.press('Backspace');
+  await expect(words).toHaveValue('@Head');
+  await expect(page.locator('mark')).toHaveText('@Head');
+  await words.press('Backspace');
+  await expect(words).toHaveValue('');
 
   await page.getByRole('button', { name: 'Log', exact: true }).click();
   await expect(page.getByText('Logged', { exact: true })).toBeVisible();

@@ -1,4 +1,4 @@
-import { asksToLog, coachMention, coachRoleLine, chatWindow, cleanMemory } from './ai-chat';
+import { asksToLog, coachMention, coachRoleLine, coachTagIn, tagCoachIn, chatWindow, cleanMemory } from './ai-chat';
 
 const m = (role: 'user' | 'assistant', text: string) => ({ role, text });
 
@@ -57,4 +57,18 @@ describe('the two coaches (spec 058)', () => {
 describe('asksToLog (LP-519)', () => {
   it.each(['Log one banana too', 'Can you please log one more slice of bread', 'ok, add 200 g rice', 'запиши банан', 'ჩამიწერე ბანანი'])('hears an order in "%s"', (text) => expect(asksToLog(text)).toBe(true));
   it.each(['Should I log my coffee?', 'What did I log today?', 'I had a logical question', 'hi'])('hears none in "%s"', (text) => expect(asksToLog(text)).toBe(false));
+});
+
+describe('tagging a coach by name (LP-547)', () => {
+  it('finds the tag where the server does', () => {
+    expect(coachTagIn('@Head coach how?')).toEqual({ start: 0, length: 11 });
+    expect(coachTagIn(' @head, how?')).toEqual({ start: 1, length: 5 });
+    for (const text of ['@headache', 'ask @head', '@hea', '']) expect(coachTagIn(text)).toBeNull();
+    expect(coachMention('@Head coach how?')).toEqual({ coach: 'head', text: 'how?' });
+  });
+  it('puts the name in front, in place of what was typed or of another coach', () => {
+    expect(tagCoachIn('@hea', 'Head coach', { start: 0, end: 4 })).toEqual({ text: '@Head coach ', caret: 12 });
+    expect(tagCoachIn('plan it @he now', 'Head coach', { start: 8, end: 11 })).toEqual({ text: '@Head coach plan it now', caret: 20 });
+    expect(tagCoachIn('@Assistant coach plan', 'Head coach')).toEqual({ text: '@Head coach plan', caret: 16 });
+  });
 });
