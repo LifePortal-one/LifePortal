@@ -55,8 +55,9 @@ export function TagOffer({ label, choices, marked, onPick }: { label: string; ch
             className={clsx('flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm', at === marked && 'bg-special-solid/10')}
           >
             {who.avatar}
-            <span className="min-w-0 flex-1 truncate">{who.name}</span>
-            {who.hint && <span className="max-w-[55%] truncate text-xs text-ink-muted">{who.hint}</span>}
+            {/* The name is what is chosen and becomes the tag, so the hint gives way first (LP-549). */}
+            <span className="min-w-0 truncate">{who.name}</span>
+            {who.hint && <span className="ml-auto min-w-0 shrink-[1000] truncate text-xs text-ink-muted">{who.hint}</span>}
           </button>
         </li>
       ))}
