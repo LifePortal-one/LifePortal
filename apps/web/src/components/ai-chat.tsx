@@ -3,7 +3,7 @@
 import clsx from 'clsx';
 import Link from 'next/link';
 import { DropOverlay, useFileDrop } from '../lib/file-drop';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Brain, CalendarCheck, Check, ChevronDown, Globe, ImageOff, ImagePlus, Images, Repeat, Sparkles, Trash2, X } from 'lucide-react';
 import {
@@ -519,7 +519,15 @@ function CoachHeader({ coach, header, onTag }: { coach?: AiChatView['coach']; he
       <CoachAvatar coach={answering} status="available" />
       <span className="min-w-0 flex-1 text-left">
         <span className="flex items-center gap-1 font-semibold leading-tight">
-          <span className="line-clamp-2 break-words leading-tight">{AI_COACH_LABELS[answering]}</span>
+          {/* LP-550: lines break between words only; a word wider than the line ends in "…". */}
+          <span className="line-clamp-2 leading-tight">
+            {AI_COACH_LABELS[answering].split(' ').map((word, index) => (
+              <Fragment key={index}>
+                {index > 0 && ' '}
+                <span className="inline-block max-w-full truncate align-bottom">{word}</span>
+              </Fragment>
+            ))}
+          </span>
           <ChevronDown size={16} className={clsx('shrink-0 text-ink-faint transition-transform duration-200', open && 'rotate-180')} aria-hidden />
         </span>
         <span className="block truncate text-xs text-ink-muted">{status}</span>
