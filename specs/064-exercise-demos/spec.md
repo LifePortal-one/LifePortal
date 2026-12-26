@@ -33,6 +33,8 @@ The 82 common exercises are in the app since 2026-12-25. On that day the owner a
 exercises without a clip. Eight were made, each a kind of movement the common set does not have: a stretch
 (Kneeling Hip Flexor), a jump (Front Box Jump), an Olympic lift (Hang Clean), a kettlebell swing, a band, an exercise
 ball, a treadmill run and a twist. They are not in the app; the rest waits for the owner's answer to the sample.
+The owner then asked for the Full Range-Of-Motion Lat Pulldown by name (2026-12-26): two single handles, arms crossed
+overhead, so no other pulldown's clip fits it.
 
 ## What is settled so far
 

@@ -2,7 +2,7 @@
 A class with lift='cycle' gets u from 0 to 1 once through (reps times a clip); its body follows keys at given moments."""
 from kit import *
 from free import CAM
-from stations import nape
+from stations import nape,tower,haul
 import bisect
 def keys(tab,loop=True):
     """tab: [(u, {name: value})]; a name may be missing at some moments. Returns f(name,u): smooth, without overshoot"""
@@ -143,4 +143,18 @@ class RussianTwist(Two):
         p=dict(pelvis=H,pelvisR=rot(X,-30)@rot(Z,w*.08),chestR=rot(X,-38)@rot(Z,w),headR=rot(X,-14)@rot(Z,w*.7),ankle=A,footR=fR,toeR=fR,knee=V((.03,-.4,1)),clav=(0,9)); F.solve(dict(p,wrist=V((.3,0,.8)),hd=-Z,hl=X,elbow=Y)); C=F.chest; R=C.to_3x3(); G=C@V((0,F.front-.235*k,F.sh.z-.27*k)); q=other(p)
         def hand(e,M,R,off): e.update(wrist=(M@G)+R@V((.030,.075,.0+off)),hd=R@nrm(-.20,-.93,.10),hl=R@nrm(.12,-.05,-1),elbow=R@V((.7,.55,-.6)),curl=(58,72,44),thumb=REST['thumb'])
         hand(p,Matrix.Identity(3),R,.012); hand(q,_M,_M@R@_M,-.012); return s.both(F,p,q)
-MOVES={'fedb:Kneeling_Hip_Flexor':HipFlexorStretch,'fedb:Front_Box_Jump':BoxJump,'fedb:Hang_Clean':HangClean,'fedb:One-Arm_Kettlebell_Swings':KettlebellSwing,'fedb:Band_Pull_Apart':BandPullApart,'fedb:Exercise_Ball_Crunch':BallCrunch,'fedb:Running_Treadmill':TreadmillRun,'fedb:Russian_Twist':RussianTwist}
+class CrossPulldown(Two):
+    """two single handles, each held by the opposite hand: arms crossed overhead, pulled down and out in an arc"""
+    prim=['lats']; sec=['biceps','mid_back','rear_delts']; cam=CAM(146,11,1.14,6.1,-.16); lift='first'
+    def scene(s,F):
+        s.sz=SEATZ(F); gear.stool(s.sz,0); st,rb=gear.STEEL(),RB(); s.T=[tower(-.80,2.02,x=k*.72,arm=.36) for k in(-1,1)]   # the left hand holds the cable of the right tower
+        s.han=[gear.rod(.015,rb) for _ in(0,1)]; s.ro=[gear.rod(.005,rb) for _ in range(4)]; s.pose(F,0); s.gearpose(F,0)
+    def pose(s,F,t):
+        p=seat(F,s.sz,0,lerp(-3,-10,t),x=.17); p['clav']=(lerp(13,-3,t),lerp(4,-7,t)); q=other(p)
+        def way(a,m,b): return vslerp(a,m,t*2) if t<.5 else vslerp(m,b,t*2-1)
+        for e,y,y2 in((p,-.80,-.72),(q,-.48,-.30)): fk(F,e,way(nrm(-.32,y,1),nrm(1,-.34,.12),nrm(.42,-.06,-1)),way(nrm(-.95,y2,1),nrm(.20,-.34,1),nrm(-.10,-.30,1)),X)
+        D=s.both(F,p,q); s.ax=[(D['wrist.L'].to_3x3()@F.hl).normalized(),mirror(F.other['ax'])]; return D
+    def gearpose(s,F,t):
+        for i,g in((0,s.g),(1,s.g2)):
+            a,b=g-s.ax[i]*.055,g+s.ax[i]*.055; T=s.T[i]; u=(T['pul']-g).normalized(); J=g+u*.13; gear.stretch(s.han[i],a,b); gear.stretch(s.ro[2*i],a,J); gear.stretch(s.ro[2*i+1],b,J); haul(T,J)
+MOVES={'fedb:Full_Range-Of-Motion_Lat_Pulldown':CrossPulldown,'fedb:Kneeling_Hip_Flexor':HipFlexorStretch,'fedb:Front_Box_Jump':BoxJump,'fedb:Hang_Clean':HangClean,'fedb:One-Arm_Kettlebell_Swings':KettlebellSwing,'fedb:Band_Pull_Apart':BandPullApart,'fedb:Exercise_Ball_Crunch':BallCrunch,'fedb:Running_Treadmill':TreadmillRun,'fedb:Russian_Twist':RussianTwist}
