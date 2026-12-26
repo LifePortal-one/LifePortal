@@ -1026,7 +1026,7 @@ carry a lock. Only Legend's glow turns (a file of its own), only on the one larg
 `motion-safe`. `rank-journey.tsx` is the "All ranks" view: opened from an exercise's rank card
 (it names the exercise, shows the current or highest rank, progress, an "est"-labelled 1RM still
 needed from `oneRepMaxToNextGrams`, and every tier's III · II · I thresholds from `rankLadder`,
-Legend first and scrolled to the member) or from the training level ("All strength ranks": the
+Legend first and scrolled to the member, each emblem larger than the one below it, 28 to 56 px) or from the training level ("All strength ranks": the
 tiers alone, since thresholds belong to an exercise), plus how ranks differ from levels and, with
 `tournaments`, from tournaments. Both helpers are pure readings of the rank view: no scoring,
 threshold or tournament rule changed.

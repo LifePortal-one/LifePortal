@@ -49,7 +49,13 @@ test('exercises show the muscle they work, and a rank that grows', async ({ page
   await page.getByRole('button', { name: /All ranks/ }).click();
   await expect(page.getByTestId('legend-glow')).toBeVisible();
   await page.waitForTimeout(700);
+  // LP-533: in the list of all ranks, each emblem is larger than the one below it.
+  const widths = await Promise.all(TIERS.map(async (tier) => (await page.locator(`[data-rung="${tier}"] [data-tier]`).boundingBox())!.width));
+  for (const [i, width] of widths.entries()) if (i) expect(width).toBeGreaterThan(widths[i - 1]);
   await snap(page, '35-ranks-dark');
   await page.emulateMedia({ colorScheme: 'light' });
   await snap(page, '35-ranks-light');
+  await page.locator('[data-rung="Challenger"]').scrollIntoViewIfNeeded();
+  await page.locator('[data-rung="Initiate"]').scrollIntoViewIfNeeded();
+  await snap(page, '35-ranks-light-low');
 });

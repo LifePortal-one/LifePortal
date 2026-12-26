@@ -3,7 +3,7 @@
 import clsx from 'clsx';
 import { Check, Lock } from 'lucide-react';
 import { useEffect, useRef } from 'react';
-import { RANK_TIERS, type ExerciseRankView, type RankBenchmark, type WeightUnit } from '@life-portal/shared-types';
+import { RANK_TIERS, type ExerciseRankView, type RankBenchmark, type RankTier, type WeightUnit } from '@life-portal/shared-types';
 import { oneRepMaxToNextGrams, rankLabel, rankLadder, type RankLadderRung } from '@life-portal/shared-domain';
 import { formatWeight } from '../../lib/training';
 import { EstimateMark } from '../ui';
@@ -11,6 +11,9 @@ import { RankEmblem } from './rank-emblem';
 
 /** A rung, or a tier alone when there is no exercise (and so no thresholds). */
 type RankLadderRungLike = Omit<RankLadderRung, 'starts'> & { starts?: RankLadderRung['starts'] };
+
+/** The higher the rank, the larger its emblem: Initiate 28 px to Legend 56 px (LP-533). */
+const rungSize = (tier: RankTier) => 28 + RANK_TIERS.indexOf(tier) * 4;
 
 /** "1.30×" or "25": a threshold, short enough for three in a row. */
 function shortScore(score: number, benchmark: Pick<RankBenchmark, 'method'>) {
@@ -134,12 +137,14 @@ export function RankJourney({
                 aria-current={isHere ? 'step' : undefined}
                 className={clsx('flex items-center gap-3 py-2', isHere && '-mx-2 rounded-xl bg-accent/10 px-2')}
               >
-                <RankEmblem
-                  tier={rung.tier}
-                  division={rung.division}
-                  size={32}
-                  locked={!!benchmark && rung.state === 'locked'}
-                />
+                <span className="flex w-14 shrink-0 justify-center" data-rung={rung.tier}>
+                  <RankEmblem
+                    tier={rung.tier}
+                    division={rung.division}
+                    size={rungSize(rung.tier)}
+                    locked={!!benchmark && rung.state === 'locked'}
+                  />
+                </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold">{rung.tier}</p>
                   {benchmark && rung.starts && (

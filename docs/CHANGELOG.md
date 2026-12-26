@@ -12,6 +12,7 @@ User-visible changes. Newest first.
 - The eight strength ranks are redrawn: iron, bronze, silver and gold, then emerald, sapphire, amethyst
   and diamond. Each keeps to one colour and glows more the higher it is; Legend's glow turns slowly on its
   large emblem (LP-532).
+- In the list of all ranks the emblems grow with the rank, from Initiate to Legend (LP-533).
 
 ## 2026-12-26: Exercise pictures that show the muscle
 
