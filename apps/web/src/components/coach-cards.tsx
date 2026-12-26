@@ -410,14 +410,18 @@ function foodValue(key: keyof AiFoodFields, value: string | number | undefined, 
   return `${mgToG(value as number, 1)} g`;
 }
 
-/** Past tense once the change was made (directly or by Save), and while it waits, what Save will do (LP-552). */
+/**
+ * Past tense once the change was made (directly or by Save), and while it waits, what Save will do
+ * (LP-552). Undone or not saved, it says the meals were left as they were (LP-553).
+ */
 function relogText(card: AiFoodEditCard): string {
   const relog = card.relog!;
   const one = relog.entryIds.length === 1;
   const meals = one ? 'meal' : `${relog.entryIds.length} meals`;
   const day = dayText(relog.day);
   if (card.status === 'logged' && !card.undone) return `Your ${meals} of it ${day} ${one ? 'was' : 'were'} logged again with the new numbers.`;
-  return `Logs your ${meals} of it ${day} again with the new numbers.`;
+  if (card.status === 'proposed') return `Logs your ${meals} of it ${day} again with the new numbers.`;
+  return `Your ${meals} of it ${day} ${one ? 'keeps its' : 'keep their'} old numbers.`;
 }
 
 function FoodEditBody({ card }: { card: AiFoodEditCard }) {

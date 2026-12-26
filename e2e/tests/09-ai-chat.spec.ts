@@ -225,6 +225,7 @@ test('the AI coach asks first, answers, and logs a proposed food only on a tap',
   await page.emulateMedia({ colorScheme: 'light' });
   await page.getByRole('button', { name: 'Undo' }).last().click();
   await expect(page.getByText('Undone')).toBeVisible();
+  await expect(page.getByText(/keeps its old numbers\./)).toBeVisible();
 
   // What it remembers is one tap away, and empty until it saves something.
   await page.getByRole('button', { name: 'What the AI remembers' }).click();

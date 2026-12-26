@@ -10,6 +10,8 @@ User-visible changes. Newest first.
 - Numbers copied from a photo or screenshot are no longer called "the AI's estimate".
 - A food the coach already corrected says your meal of it was logged again, in the past tense, not "Also logs
   again" as if it were still waiting (LP-552).
+- Undone or not saved, that food card says your meal keeps its old numbers instead of promising to log it again
+  (LP-553).
 
 ## 2026-12-26: Tags by name
 
