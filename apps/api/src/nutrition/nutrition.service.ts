@@ -821,8 +821,12 @@ export class NutritionService {
 
   /** LP-259: which figure shows an exercise. Nobody's profile is made by asking. */
   async sexOf(userId: string): Promise<Sex | undefined> {
-    const row = await this.profiles.findOne({ userId }).select('sex').lean<{ sex?: Sex }>();
-    return row?.sex;
+    return (await this.profileRow(userId))?.sex as Sex | undefined;
+  }
+
+  /** LP-531: the stored profile, if there is one: one read per GET request for `sexOf()` and `profile()`, whichever asks first. */
+  private profileRow(userId: string) {
+    return perRequest(`nutrition-profile-row:${userId}`, async () => this.profiles.findOne({ userId }));
   }
 
   /** Created on first read with defaults, exactly as `SettingsService.get` does. */
@@ -832,7 +836,7 @@ export class NutritionService {
       await this.ensurePrivateSharing();
       // LP-372: a plain read; only an account without a profile costs a write.
       const row =
-        (await this.profiles.findOne({ userId })) ??
+        (await this.profileRow(userId)) ??
         (await this.profiles.findOneAndUpdate(
           { userId },
           { $setOnInsert: { userId, ...DEFAULT_PROFILE } },
