@@ -374,11 +374,9 @@ public class LpCameraPreviewPlugin: CAPPlugin, CAPBridgedPlugin, AVCaptureVideoD
         guard readBarcodes, Date().timeIntervalSince(lastRead) > 0.25, let pixels = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
         lastRead = Date()
         let request = VNDetectBarcodesRequest()
-        request.symbologies = [.ean13, .ean8, .upce]
+        request.symbologies = LpRetailCode.symbologies
         try? VNImageRequestHandler(cvPixelBuffer: pixels, orientation: .right, options: [:]).perform([request])
-        guard let found = request.results?.first(where: { $0.payloadStringValue != nil }), var text = found.payloadStringValue else { return }
-        // UPC-A arrives as EAN-13 with a leading zero; the web reader gives it as 12 digits.
-        if found.symbology == .ean13, text.count == 13, text.hasPrefix("0") { text.removeFirst() }
+        guard let text = LpRetailCode.codes(in: request.results ?? []).first else { return }
         DispatchQueue.main.async { self.notifyListeners("barcode", data: ["code": text]) }
     }
 }

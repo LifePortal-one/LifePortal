@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { BarcodeScanResponse, FoodWithUsage, MealGuess, MealGuessStatus, MealSlot } from '@life-portal/shared-types';
 import { perServingTotals, sameBarcode } from '@life-portal/shared-domain';
 import { api, NetworkError } from '../lib/api';
-import { barcodeReader, frameFrom } from '../lib/barcode-reader';
+import { barcodeReader, codeInPhoto, frameFrom } from '../lib/barcode-reader';
 import { acquireCamera, releaseCamera } from '../lib/camera-stream';
 import { rememberCaptureMode } from '../lib/capture';
 import { revalidate, useApi } from '../lib/hooks';
@@ -31,6 +31,8 @@ import { nativePlatform } from '../lib/native';
 const SCAN_EVERY_MS = 280;
 /** The same code is not acted on again this soon after its sheet closes. */
 const SAME_CODE_PAUSE_MS = 4000;
+/** LP-554: a photo of the packet just scanned is wanted as a photo, not as its barcode again. */
+const PHOTO_OF_SAME_CODE_MS = 60_000;
 /** How long the switch between Food and Post takes (the post page's camera animates as long). */
 const SWITCH_MS = 300;
 
@@ -231,16 +233,41 @@ export function FoodCamera({ onClose, onPost }: { onClose: () => void; onPost?: 
   const notFound = found?.kind === 'missing' || found?.kind === 'offline';
   const shutterFree = !found || notFound;
 
+  /**
+   * LP-554: a photo aimed at a barcode the camera did not read is that packet, not a meal. While the
+   * not-found card is up the photo is for the packet's text, so its barcode is not looked for.
+   */
+  async function scannedFrom(photo: Blob): Promise<boolean> {
+    if (found) return false;
+    const code = await codeInPhoto(photo);
+    const recent = lastCode.current;
+    if (!code || (recent?.code === code && Date.now() - recent.at < PHOTO_OF_SAME_CODE_MS)) return false;
+    void onCode(code);
+    return true;
+  }
+
+  const taking = useRef(false);
   async function takePhoto() {
-    if (!shutterFree) return;
+    if (!shutterFree || taking.current) return;
+    taking.current = true;
+    try {
+      await shoot();
+    } finally {
+      taking.current = false;
+    }
+  }
+
+  async function shoot() {
     if (native) {
       if (!ready || covered) return;
       const photo = await nativePreview.takePhoto().catch(() => null);
-      if (photo) setFound({ kind: 'photo', media: await prepareImage(photo) });
+      if (photo && !(await scannedFrom(photo))) setFound({ kind: 'photo', media: await prepareImage(photo) });
       return;
     }
     if (!video.current?.videoWidth) return;
-    setFound({ kind: 'photo', media: await captureFrame(video.current, false) });
+    const media = await captureFrame(video.current, false);
+    if (await scannedFrom(media.blob)) URL.revokeObjectURL(media.previewUrl);
+    else setFound({ kind: 'photo', media });
   }
   live.current.takePhoto = takePhoto;
 

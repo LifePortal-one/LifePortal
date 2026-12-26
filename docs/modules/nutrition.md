@@ -406,7 +406,11 @@ for the catalogue, for Open Food Facts' live answers and (matching only) for the
 `/log` (`components/food-camera.tsx`) is the centre button's default: a full-screen camera
 outside the tabs, like `/new`. It reads a band across the middle of the frame every ~280 ms
 (`lib/barcode-reader.ts`: `BarcodeDetector` when it has EAN-13, else zxing-wasm from
-`public/zxing/`) for EAN-13/8 and UPC-A/E. A code is looked up in the day's cached foods
+`public/zxing/`) for EAN-13/8 and UPC-A/E, and Code 128 when it holds a product number (12 or 13 digits
+with a right check digit, LP-554; the same rule in `codeFrom()`, `LpRetailCode` and `retailCodes()`). The
+shutter looks for such a number in its photo first (`codeInPhoto()`, always zxing, so older app builds read
+Code 128 too) and scans it instead of keeping the photo, unless the not-found card is up or that code was
+scanned in the last minute. A code is looked up in the day's cached foods
 (`barcode`, so the person's own food wins and works offline), then
 `POST /foods/scan` (world catalogue, US packaged foods, then Open Food Facts), which also adds a hit to the person's
 foods and opens `LogFoodModal` with it chosen. The same code is ignored for 4 s after its sheet closes, while

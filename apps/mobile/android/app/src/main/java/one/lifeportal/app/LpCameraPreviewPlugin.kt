@@ -80,7 +80,7 @@ class LpCameraPreviewPlugin : Plugin() {
     private val scanner by lazy {
         BarcodeScanning.getClient(
             BarcodeScannerOptions.Builder()
-                .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E)
+                .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E, Barcode.FORMAT_CODE_128)
                 .build(),
         )
     }
@@ -223,7 +223,7 @@ class LpCameraPreviewPlugin : Plugin() {
         lastRead = now
         scanner.process(InputImage.fromMediaImage(image, frame.imageInfo.rotationDegrees))
             .addOnSuccessListener { found ->
-                found.firstNotNullOfOrNull { it.rawValue }?.let { notifyListeners("barcode", JSObject().put("code", it)) }
+                retailCodes(found).firstOrNull()?.let { notifyListeners("barcode", JSObject().put("code", it)) }
             }
             .addOnCompleteListener { frame.close() }
     }
