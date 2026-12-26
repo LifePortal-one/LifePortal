@@ -9,6 +9,7 @@ import {
   rankLadder,
   rankLabel,
   rankLoadNote,
+  rankPlace,
   rankPosition,
   scoreSet,
   type BenchmarkVersion,
@@ -537,5 +538,13 @@ describe('rank journey (#13)', () => {
     const position = { milestone: 23, tier: 'Legend' as const, division: 'I' as const, score: 2500, progress: 1000, basis: { ...basis, bodyWeightGrams: 80_000, oneRepMaxGrams: 200_000 } };
     expect(oneRepMaxToNextGrams(position, 'men')).toBeUndefined();
     expect(oneRepMaxToNextGrams({ ...position, nextScore: 30, basis }, 'men')).toBeUndefined();
+  });
+});
+
+describe('rankPlace (LP-537)', () => {
+  it('orders by tier, then division, then a current rank before the same one held once', () => {
+    const badge = (tier: (typeof RANK_TIERS)[number], division: 'III' | 'II' | 'I', status: 'ranked' | 'inactive' = 'ranked') => ({ tier, division, status });
+    const highestFirst = [badge('Legend', 'III', 'inactive'), badge('Elite', 'I'), badge('Elite', 'II'), badge('Elite', 'II', 'inactive'), badge('Elite', 'III'), badge('Initiate', 'III', 'inactive')];
+    expect([...highestFirst].reverse().sort((a, b) => rankPlace(b) - rankPlace(a))).toEqual(highestFirst);
   });
 });

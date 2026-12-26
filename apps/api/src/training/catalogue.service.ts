@@ -33,6 +33,8 @@ export interface CatalogueQuery {
   skip?: number;
   /** LP-115: only the caller's own exercises (the post composer's Training picker). */
   own?: boolean;
+  /** LP-537: exercises to list first, the largest number first (`rankPlace`); the rest keep the usual order after them. */
+  places?: ReadonlyMap<string, number>;
 }
 
 /** "Recently used" for search ranking (contract: the last 90 days). */
@@ -145,6 +147,8 @@ export class CatalogueService {
       q,
       recent,
     );
+    const { places } = query;
+    if (places?.size) ranked.sort((a, b) => (places.get(b.id) ?? -1) - (places.get(a.id) ?? -1));
     return ranked.slice(skip, skip + limit).map(({ row, id }) => ({
       ...this.toListItem(row),
       ...(recent.has(id) ? { recent: true } : {}),
