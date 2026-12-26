@@ -565,7 +565,7 @@ function PostComments({
   const row = (comment: ShownComment, topId: string) => (
     <div id={`comment-${comment.id}`} className={`flex items-start gap-2 ${focused === comment.id ? 'comment-focus' : ''}`}>
       <Avatar name={comment.author.displayName} url={comment.author.avatarUrl} size={28} className="mt-1" />
-      <div className="min-w-0 flex-1 rounded-xl bg-special-solid/5 px-3 py-2">
+      <div className="min-w-0 flex-1 rounded-xl bg-ink/5 px-3 py-2 dark:bg-ink/10">
         {comment.author.userId ? (
           <Link href={`/people/${comment.author.userId}`} className="text-xs font-semibold hover:underline">
             {comment.author.displayName}
@@ -577,7 +577,7 @@ function PostComments({
         <p className="whitespace-pre-wrap break-words text-sm">
           {mentionParts(comment.text, comment.mentions).map((part, at) =>
             part.who ? (
-              <Link key={at} href={`/people/${part.who.userId}`} className="font-medium text-accent hover:underline">
+              <Link key={at} href={`/people/${part.who.userId}`} className="tag-link font-semibold text-accent">
                 {part.text}
               </Link>
             ) : (
@@ -585,7 +585,7 @@ function PostComments({
             ),
           )}
         </p>
-        <span className="mt-1 flex items-center gap-3 text-[10px] text-ink-faint">
+        <span className="mt-1 flex items-center gap-3 text-[10px] text-ink-muted">
           {comment.unsent ? <span>{offline ? SENT_LATER : 'Posting…'}</span> : <PostRelativeTime date={comment.createdAt} />}
           {!comment.unsent && (
             <button type="button" className="font-semibold text-ink-muted hover:text-ink" onClick={() => setReplyTo({ id: topId, name: comment.author.displayName })}>

@@ -1343,9 +1343,10 @@ html.native-camera-on [data-native-camera] {
 
 /*
  * LP-207: a link inside a sentence is underlined, so it is told apart from the words around it by
- * more than its colour (WCAG 1.4.1). Buttons styled as links keep their own look.
+ * more than its colour (WCAG 1.4.1). Buttons styled as links keep their own look. A tagged person
+ * (`tag-link`) is told apart by its @ and its weight instead (LP-555, owner).
  */
-p a:not([class*='btn']) {
+p a:not([class*='btn']):not(.tag-link) {
   text-decoration-line: underline;
   text-underline-offset: 2px;
   text-decoration-thickness: 1px;

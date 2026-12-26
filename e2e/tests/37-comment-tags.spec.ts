@@ -48,6 +48,17 @@ test('a friend is tagged in a comment, and a like says Liking… while it is sen
   await page.getByRole('button', { name: 'Post comment' }).click();
   const tag = page.getByRole('link', { name: '@Beka' });
   await expect(tag).toHaveAttribute('href', `/people/${beka.id}`);
+  // LP-555: a tag is semibold, not underlined.
+  await expect(tag).toHaveCSS('text-decoration-line', 'none');
+  // The bubble shows on a black page too (the Crisp theme).
+  await page.emulateMedia({ colorScheme: 'dark' });
+  const crisp = { surface: '0 0 0', 'surface-raised': '18 18 20', border: '46 46 50', ink: '250 250 250', 'ink-muted': '168 168 174', accent: '88 172 255' };
+  const paint = (values: Record<string, string>) =>
+    page.evaluate((all) => Object.entries(all).forEach(([role, value]) => (value ? document.documentElement.style.setProperty(`--${role}`, value) : document.documentElement.style.removeProperty(`--${role}`))), values);
+  await paint(crisp);
+  await snap(page, '37-tagged-dark');
+  await paint(Object.fromEntries(Object.keys(crisp).map((role) => [role, ''])));
+  await page.emulateMedia({ colorScheme: 'light' });
   await snap(page, '37-tagged');
 
   // With a last name, a backspace takes it and leaves the first; the tag still works.

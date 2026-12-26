@@ -1208,7 +1208,7 @@ function TaggedWords({ text, mentions }: { text: string; mentions?: CommentMenti
   if (!mentions?.length) return text;
   return mentionParts(text, mentions).map((part, at) =>
     part.who ? (
-      <Link key={at} href={`/people/${part.who.userId}`} draggable={false} className="font-semibold underline [-webkit-touch-callout:none]">
+      <Link key={at} href={`/people/${part.who.userId}`} draggable={false} className="tag-link font-semibold [-webkit-touch-callout:none]">
         {part.text}
       </Link>
     ) : (

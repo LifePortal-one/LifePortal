@@ -4,6 +4,8 @@ User-visible changes. Newest first.
 
 ## 2026-12-27: More barcodes are read
 
+- Comments sit in a grey bubble you can see on a black page, and tagged names are bold instead of underlined,
+  in comments and group chats (LP-555).
 - The food camera reads products whose number is printed as another kind of barcode (Code 128), as some
   Georgian makers do. In the phone apps it is read on its own from the next store version; until then, take a
   photo of the barcode and it is scanned (LP-554).
