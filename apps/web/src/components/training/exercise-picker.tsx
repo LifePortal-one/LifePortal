@@ -194,21 +194,20 @@ export function ExerciseSearch({
                 >
                   <ExerciseTile muscles={exercise.primaryMuscles} measure={exercise.measure} className="h-11 w-11 rounded-xl" />
                   <span className="min-w-0 flex-1">
-                    {/* Two lines for the name: beside a rank emblem one line holds a dozen letters on a small phone (LP-534). */}
+                    {/* The name may wrap rather than be cut beside a rank emblem. Below 360 px the chips move to
+                        the line under it, so the name has the whole column (LP-534). */}
                     <span className="flex items-start gap-1.5">
-                      <span className="line-clamp-2 break-words text-sm font-semibold">{exercise.name}</span>
-                      {exercise.isOwn && (
-                        <span className="mt-0.5 shrink-0 rounded-full bg-ink-faint/10 px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">yours</span>
-                      )}
-                      {exercise.recent && (
-                        <span className="mt-0.5 shrink-0 rounded-full bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">recent</span>
-                      )}
+                      <span className="line-clamp-3 break-words text-sm font-semibold min-[360px]:line-clamp-2">{exercise.name}</span>
+                      <ExerciseChips exercise={exercise} className="mt-0.5 hidden min-[360px]:flex" />
                     </span>
-                    <span className="block truncate text-xs">
-                      <span className={clsx('font-medium', style.text)}>{exercise.primaryMuscles.map(humanise).join(', ') || style.label}</span>
-                      <span className="text-ink-faint">
-                        {' · '}
-                        {humanise(exercise.equipmentType)} · {MEASURE_LABELS[exercise.measure]}
+                    <span className="flex items-center gap-1.5 text-xs">
+                      <ExerciseChips exercise={exercise} className="flex min-[360px]:hidden" />
+                      <span className="min-w-0 flex-1 truncate">
+                        <span className={clsx('font-medium', style.text)}>{exercise.primaryMuscles.map(humanise).join(', ') || style.label}</span>
+                        <span className="text-ink-faint">
+                          {' · '}
+                          {humanise(exercise.equipmentType)} · {MEASURE_LABELS[exercise.measure]}
+                        </span>
                       </span>
                     </span>
                   </span>
@@ -244,5 +243,20 @@ export function ExerciseSearch({
         />
       )}
     </div>
+  );
+}
+
+/** The "yours" and "recent" chips of an exercise row; nothing when neither applies. */
+function ExerciseChips({ exercise, className }: { exercise: { isOwn?: boolean; recent?: boolean }; className: string }) {
+  if (!exercise.isOwn && !exercise.recent) return null;
+  return (
+    <span className={clsx('shrink-0 gap-1.5', className)}>
+      {exercise.isOwn && (
+        <span className="rounded-full bg-ink-faint/10 px-1.5 py-0.5 text-[10px] font-semibold text-ink-muted">yours</span>
+      )}
+      {exercise.recent && (
+        <span className="rounded-full bg-accent/10 px-1.5 py-0.5 text-[10px] font-semibold text-accent">recent</span>
+      )}
+    </span>
   );
 }

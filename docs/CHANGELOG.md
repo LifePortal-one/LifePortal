@@ -14,7 +14,8 @@ User-visible changes. Newest first.
   large emblem (LP-532).
 - In the list of all ranks the emblems grow with the rank, from Initiate to Legend (LP-533).
 - On a small phone an exercise's name runs to two lines in the exercise list instead of being cut beside its
-  rank, and the thresholds in the list of all ranks stay on one line (LP-534).
+  rank (three below 360 px, where the "yours" and "recent" chips move to the line under it), and the
+  thresholds in the list of all ranks stay on one line (LP-534).
 
 ## 2026-12-26: Exercise pictures that show the muscle
 
