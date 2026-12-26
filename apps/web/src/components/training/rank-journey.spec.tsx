@@ -36,38 +36,26 @@ describe('RankEmblem (#13)', () => {
 
   it('is decorative unless labelled, and a labelled one is an image', () => {
     const { container, rerender } = render(<RankEmblem tier="Initiate" division="III" />);
-    expect(container.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    expect(container.querySelector('[data-tier]')?.getAttribute('aria-hidden')).toBe('true');
     rerender(<RankEmblem tier="Initiate" division="III" label="Initiate III" />);
     expect(screen.getByRole('img', { name: 'Initiate III' })).toBeTruthy();
   });
 
   it('turns only an animated Legend, and only where motion is allowed', () => {
     const { container, rerender } = render(<RankEmblem tier="Legend" division="I" animate />);
-    const rays = container.querySelector('[data-testid="legend-rays"]');
-    expect(rays?.getAttribute('class')).toContain('motion-safe:animate-');
+    const glow = container.querySelector('[data-testid="legend-glow"]');
+    expect(glow?.getAttribute('class')).toContain('motion-safe:animate-');
     rerender(<RankEmblem tier="Legend" division="I" />);
-    expect(container.querySelector('[data-testid="legend-rays"]')).toBeNull();
+    expect(container.querySelector('[data-testid="legend-glow"]')).toBeNull();
     rerender(<RankEmblem tier="Master" division="I" animate />);
     expect(container.querySelector('[class*="animate-"]')).toBeNull();
   });
 
   it('greys and fades a locked tier and draws its lock', () => {
     const { container } = render(<RankEmblem tier="Elite" division="III" locked />);
-    const svg = container.querySelector('svg');
-    expect(svg?.getAttribute('class')).toMatch(/grayscale/);
+    const emblem = container.querySelector('[data-tier]');
+    expect(emblem?.getAttribute('class')).toMatch(/grayscale/);
     expect(container.querySelectorAll('rect')).toHaveLength(1);
-  });
-
-  it('gives every tier its own silhouette', () => {
-    const shapes = new Set(
-      (['Initiate', 'Explorer', 'Challenger', 'Achiever', 'Veteran', 'Elite', 'Master', 'Legend'] as const).map((tier) => {
-        const { container, unmount } = render(<RankEmblem tier={tier} division="I" />);
-        const d = [...container.querySelectorAll('path')].find((p) => p.getAttribute('stroke-width') === '2.6')?.getAttribute('d');
-        unmount();
-        return d;
-      }),
-    );
-    expect(shapes.size).toBe(8);
   });
 });
 

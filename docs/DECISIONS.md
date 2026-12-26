@@ -5264,3 +5264,11 @@ explaining, and one component now draws it everywhere. It replaces both the grou
 muscle figures of issue #30, inside the rank emblem too: in a list the emblem moved to the end of the
 row, larger the higher the rank. The sheets are in the repository, not the bucket: two files of 90 KB,
 the same for everyone, needed offline. **Cost:** an exercise shows its first main muscle only.
+
+## 2026-12-26: Rank emblems are pictures, not SVG (LP-532)
+
+The owner wanted the higher ranks to look like luxury gemstones that glow more with every rank; cut stone
+and polished metal need real light, so they are rendered in 3D by our own scripts (`tools/ranks`) and
+shipped as nine small files, 200 KB in all, each loaded only when its rank is shown. Initiate became dark iron
+because its stone looked like Challenger's silver, and no emblem mixes in gold trim. **Cost:** a colour
+or shape change means a new render.

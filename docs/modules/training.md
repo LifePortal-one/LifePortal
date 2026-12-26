@@ -857,8 +857,8 @@ runner for cardio, a dumbbell when there is no muscle. The pictures are two shee
 then cardio), rendered by `tools/exercise-demos/muscles.py`. Whose body it is comes from `figure` in
 `GET /training/profile`: the sex in the Food profile, read each time and never stored by Training;
 without one, what the person picked under a clip, else the man. Nothing is drawn until it is known.
-A ranked exercise's row ends with its rank emblem, larger with each tier (`rankSize`) and taller than
-the row at the top; an inactive rank shows the highest ever, greyed.
+A ranked exercise's row ends with its rank emblem, larger with each tier (`rankSize`) and reaching
+out of the row at the top; an inactive rank shows the highest ever, greyed.
 
 **Tiers.** Initiate, Explorer, Challenger, Achiever, Veteran, Elite, Master, Legend, each in
 divisions III → II → I: 24 milestones. Each tier's score range is split into thirds; Legend is as
@@ -1015,13 +1015,14 @@ improvement) and reminders are built. See
 for any standards and only from sets saved before a given instant; scoring uses `strengthBest`. Population-based calibration is optional future research.
 
 **Emblems and the rank journey (#13, display only).** `rank-emblem.tsx` draws the eight tiers
-as original SVG emblems, signed off on a concept sheet: each tier has its own silhouette and glyph
-(Initiate stone circle, Explorer bronze diamond, Challenger silver heater shield, Achiever gold
-hexagon, Veteran emerald laurel shield, Elite sapphire winged octagon, Master crowned amethyst
-shield, Legend obsidian sun with rays), so tiers differ without colour. The division is the number
+as our own 3D pictures (`tools/ranks`, kept in `apps/web/src/assets/ranks`; redrawn in LP-532 on the
+owner's draft): metals, then gemstones, each in one colour with its own silhouette (Initiate iron
+coin, Explorer bronze diamond, Challenger silver shield, Achiever gold hexagon, Veteran emerald,
+Elite sapphire, Master amethyst, Legend diamond). The glow is part of the picture and grows with
+every tier, and the pictures are drawn 1.6 times the emblem's box to hold it, so tiers differ without colour. The division is the number
 of filled pips (III one, II two, I three, empty slots outlined), and the rank is always also
 written as text, so an emblem is decorative unless labelled. Locked tiers are greyed, faded and
-carry a lock. Only Legend's rays move, only on the one large emblem, and only under
+carry a lock. Only Legend's glow turns (a file of its own), only on the one large emblem, and only under
 `motion-safe`. `rank-journey.tsx` is the "All ranks" view: opened from an exercise's rank card
 (it names the exercise, shows the current or highest rank, progress, an "est"-labelled 1RM still
 needed from `oneRepMaxToNextGrams`, and every tier's III · II · I thresholds from `rankLadder`,

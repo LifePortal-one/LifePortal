@@ -67,7 +67,7 @@ export function RankJourney({
                 size={88}
                 muted={!current}
                 animate={hero.tier === 'Legend'}
-                className="mx-auto mt-2"
+                className="mx-auto mt-5"
               />
               <p className="mt-2 text-lg font-bold">{rankLabel(hero)}</p>
               <p className="text-xs text-ink-faint">

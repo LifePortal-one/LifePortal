@@ -37,4 +37,19 @@ test('exercises show the muscle they work, and a rank that grows', async ({ page
   await snap(page, '35-exercises-light');
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '35-exercises-dark');
+
+  // LP-532: the ranks, all eight, and Legend's glow turning on the one large emblem.
+  const position = { milestone: 22, tier: 'Legend', division: 'II', score: 2300, nextScore: 2400, progress: 400, basis: { setId: 's', sessionId: 'w', day: today(), reps: 5, loadGrams: 160_000, oneRepMaxGrams: 184_000, bodyWeightGrams: 80_000, bodyWeightDay: today() } };
+  await page.route(/\/api\/training\/exercises\/[0-9a-f]{24}\/rank/, (route) =>
+    route.fulfill({ json: { exerciseId: ids[8], status: 'ranked', benchmark: { version: 'v1', draft: false, method: 'e1rm', standards: 'men', referenceBodyWeightGrams: 80_000, tierStarts: [0, 550, 850, 1100, 1400, 1650, 1900, 2150], basis: 'v1' }, current: position, highest: { ...position, version: 'v1' }, windowDays: 90, excluded: { implausible: 0, noBodyWeight: 0, machine: 0 } } }),
+  );
+  await page.getByRole('button', { name: /E2E 08/ }).first().click();
+  await page.getByRole('tab', { name: 'Rank' }).or(page.getByRole('button', { name: 'Rank', exact: true })).first().click();
+  await snap(page, '35-rank-dark');
+  await page.getByRole('button', { name: /All ranks/ }).click();
+  await expect(page.getByTestId('legend-glow')).toBeVisible();
+  await page.waitForTimeout(700);
+  await snap(page, '35-ranks-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await snap(page, '35-ranks-light');
 });

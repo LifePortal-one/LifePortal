@@ -188,7 +188,7 @@ export function ExerciseSearch({
               <li key={exercise.id}>
                 <button
                   type="button"
-                  className="flex w-full items-center gap-2.5 rounded-xl px-1 py-2 text-left transition-colors enabled:hover:bg-surface disabled:cursor-default"
+                  className="flex w-full items-center gap-2.5 rounded-xl px-1 py-2.5 text-left transition-colors enabled:hover:bg-surface disabled:cursor-default"
                   onClick={() => onPick?.(exercise)}
                   disabled={!onPick}
                 >
@@ -212,8 +212,8 @@ export function ExerciseSearch({
                     </span>
                   </span>
                   {rank && (
-                    // Taller than the row at the higher ranks: it stands out of it and never stretches it.
-                    <span className="-my-4 flex w-14 shrink-0 justify-center">
+                    // The highest ranks reach out of the row, and make it just tall enough that two in a row stay apart.
+                    <span className="-my-2 flex w-14 shrink-0 justify-center">
                       <RankEmblem
                         tier={rank.tier}
                         division={rank.division}

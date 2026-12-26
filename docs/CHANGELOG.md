@@ -7,6 +7,12 @@ User-visible changes. Newest first.
 - The food camera reads a barcode held close: iPhones with a macro lens switch to it on their own, and a
   tap to focus no longer locks the distance. Needs the next version from the App Store (LP-527).
 
+## 2026-12-26: New rank emblems
+
+- The eight strength ranks are redrawn: iron, bronze, silver and gold, then emerald, sapphire, amethyst
+  and diamond. Each keeps to one colour and glows more the higher it is; Legend's glow turns slowly on its
+  large emblem (LP-532).
+
 ## 2026-12-26: Exercise pictures that show the muscle
 
 - Every exercise is marked by a close-up of the muscle it works, on the same figure as the exercise
