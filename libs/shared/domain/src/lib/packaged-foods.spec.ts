@@ -1,4 +1,4 @@
-import { barcodeForms, canonicalBarcode, sameBarcode, tidyLabelName, usPackagedFood, type UsdaBrandedFood } from './packaged-foods';
+import { barcodeForms, barcodeMarket, canonicalBarcode, sameBarcode, tidyLabelName, usPackagedFood, type UsdaBrandedFood } from './packaged-foods';
 
 describe('canonicalBarcode', () => {
   it('gives one form to the same US packet read as 12, 13 or 14 digits, or without its zeros', () => {
@@ -25,6 +25,17 @@ describe('canonicalBarcode', () => {
     expect(sameBarcode('123', '123')).toBe(true);
     expect(sameBarcode('036000291452', '7622202841606')).toBe(false);
     expect(sameBarcode(undefined, undefined)).toBe(false);
+  });
+});
+
+describe('barcodeMarket', () => {
+  it('tells a US packet from another, and from a code a shop prints itself', () => {
+    expect(barcodeMarket('049000028911')).toBe('us');
+    expect(barcodeMarket('04252614')).toBe('us');
+    expect(barcodeMarket('7622202841606')).toBe('other');
+    expect(barcodeMarket('96385074')).toBe('other');
+    expect(barcodeMarket('201234567899')).toBe('store');
+    expect(barcodeMarket('2012345678903')).toBe('store');
   });
 });
 

@@ -300,7 +300,17 @@ reported, about 415,000 of them, keyed by barcode (`_id`). It has **no `userId`*
   most, carrying on after a restart; only a whole list with the right checksum removes old rows.
 - **Per 100 g or per 100 ml** as the label's serving is measured; never converted. The newest label of a
   barcode wins, a US one before any other. A product without a valid barcode or calories is left out.
-- **Not known: the share of US scans found.** Nothing counts hits and misses yet.
+- **The share of scans found (LP-529)**, `scan-counts.ts`. Every `POST /foods/scan` adds one to
+  `barcode_scans_daily` (`day`, `market`, `outcome`, `count`); a code that is `missing` or `unusable`
+  (known, without usable numbers) also adds one to `barcode_misses` (the barcode, `count`, `lastDay`),
+  and a later find removes it. Neither holds an account; a year later Mongo deletes them. The same person's
+  same packet counts once a day per outcome, remembered in the server's memory only. `market` is
+  `barcodeMarket()`: `us` (GS1's US and Canada range), `store` (weighed food, a shop's own code: kept
+  apart, no database can know it) or `other`.
+  `GET /nutrition/scans/report` (developer only; Menu → Team integrations) answers the last 30 days:
+  **share = found ÷ (found + unusable + missing)**; `unanswered` (the source was down or the budget spent)
+  is apart. A packet already in the person's own foods opens on the phone and is not counted, so this is the
+  share of *new* packets.
 - `packaged-foods.ts` must import nothing: the job runs it with plain Node.
 
 ## The world food catalogue (spec 050)

@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { CheckCircle2, CircleAlert } from 'lucide-react';
-import type { PortalState, TeamIntegrations, WorldFoodStats } from '@life-portal/shared-types';
+import type { PortalState, ScanCoverage, ScanReport, TeamIntegrations, WorldFoodStats } from '@life-portal/shared-types';
 import { AppShell } from '../../../components/app-shell';
 import { PageHeader } from '../../../components/page-header';
 import { ErrorNote, Field, Input, Select, Spinner } from '../../../components/ui';
@@ -42,7 +42,7 @@ function Integrations() {
 function Status({ ok, children }: { ok: boolean; children: React.ReactNode }) {
   return (
     <p className={ok ? 'flex items-center gap-1.5 text-sm text-success' : 'flex items-center gap-1.5 text-sm text-ink-muted'}>
-      {ok ? <CheckCircle2 size={16} aria-hidden /> : <CircleAlert size={16} aria-hidden />}
+      {ok ? <CheckCircle2 size={16} className="shrink-0" aria-hidden /> : <CircleAlert size={16} className="shrink-0" aria-hidden />}
       {children}
     </p>
   );
@@ -274,8 +274,62 @@ function WorldFoodsCard() {
           {data.everyday.named ? 'Apply the everyday foods again' : 'Name and photograph the everyday foods'}
         </button>
       </div>
+      <ScanCoverageRows />
       <FoodPhotos />
     </section>
+  );
+}
+
+/**
+ * LP-529: the share of scanned barcodes that are found, US ones first (the goal is 99%), and the
+ * codes people scan that we do not have. Counts only: nothing here says who scanned.
+ */
+function ScanCoverageRows() {
+  const report = useApi<ScanReport>('/nutrition/scans/report');
+  const [open, setOpen] = useState(false);
+  if (!report.data) return null;
+  const { days, markets, misses } = report.data;
+  const row = (label: string, of: ScanCoverage) => (
+    <p className="text-sm text-ink-muted">
+      {label}:{' '}
+      {of.scans === 0 ? (
+        'no scans yet'
+      ) : (
+        <>
+          <strong className="tabular text-ink">{(Math.floor((of.found / of.scans) * 1000) / 10).toLocaleString()}%</strong> found, {of.found.toLocaleString()} of{' '}
+          {of.scans.toLocaleString()}
+          {of.unusable > 0 && ` · ${of.unusable.toLocaleString()} without usable numbers`}
+        </>
+      )}
+      {of.unanswered > 0 && ` · ${of.unanswered.toLocaleString()} could not be looked up`}
+    </p>
+  );
+  return (
+    <div className="space-y-2 border-t border-border pt-3">
+      <h3 className="text-sm font-semibold">Scans found, last {days} days</h3>
+      {row('US barcodes', markets.us)}
+      {row('Other countries', markets.other)}
+      {markets.store.scans > 0 && row('Printed by the shop (weighed food)', markets.store)}
+      <p className="text-xs text-ink-faint">Packets new to the person who scanned; one already in their foods opens on the phone and is not counted.</p>
+      {misses.length > 0 && (
+        <button type="button" className="btn-ghost" aria-expanded={open} onClick={() => setOpen(!open)}>
+          {open ? 'Hide the missing barcodes' : `Missing barcodes (${misses.length})`}
+        </button>
+      )}
+      {open && (
+        <ul className="space-y-1 text-sm">
+          {misses.map((miss) => (
+            <li key={miss.code} className="flex justify-between gap-3">
+              <span className="tabular select-text">{miss.code}</span>
+              <span className="text-ink-muted">
+                {miss.market === 'us' ? 'US · ' : ''}
+                {miss.count}×
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

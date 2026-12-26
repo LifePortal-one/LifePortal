@@ -39,6 +39,11 @@ export default function PrivacyPage() {
           <li><strong>Notification details,</strong> if you allow notifications: the address your phone or browser gives us to deliver them, and, if you manage pages, which of them that device is using the app as.</li>
         </ul>
         <p>
+          When a barcode is scanned and the food is not already in that person&apos;s own foods, we add one to a daily
+          total of barcodes our food database knew or did not know, and keep the barcodes it did not know with how many
+          times each was scanned, so we can add those products. Neither says who scanned. Both are kept for about a year.
+        </p>
+        <p>
           We run no third-party analytics, and the only cookie that is not needed to run the site is the optional marketing cookie in section 3, set only if you agree. On the website we count
           views of the public pages (the home page, pricing, sign-in and sign-up, support, the legal pages, portals and
           shared posts) to see where visitors come from and where signing up stops: each view adds one to a daily

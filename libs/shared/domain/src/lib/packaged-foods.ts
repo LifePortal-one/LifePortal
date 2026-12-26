@@ -60,6 +60,21 @@ export function sameBarcode(a: string | undefined, b: string | undefined): boole
   return a === b || (canonicalBarcode(a) != null && canonicalBarcode(a) === canonicalBarcode(b));
 }
 
+/**
+ * LP-529: where a barcode was given out. `us` is GS1's US (and Canada) range; `store` is a code a
+ * shop prints itself (weighed meat and cheese, its own numbering), which no database can know.
+ */
+export function barcodeMarket(code: string): 'us' | 'other' | 'store' {
+  const full = canonicalBarcode(code);
+  if (!full) return 'other';
+  // An 8-digit code has its own prefix after the added zeros.
+  const eight = full.startsWith('00000');
+  const prefix = Number((eight ? full.slice(5) : full).slice(0, 3));
+  if (eight && prefix < 100) return 'us';
+  if ((prefix >= 20 && prefix <= 29) || (prefix >= 40 && prefix <= 59) || (prefix >= 200 && prefix <= 299)) return 'store';
+  return prefix <= 139 ? 'us' : 'other';
+}
+
 /** One product of USDA's Branded Foods download, the fields read here. */
 export interface UsdaBrandedFood {
   fdcId?: number;

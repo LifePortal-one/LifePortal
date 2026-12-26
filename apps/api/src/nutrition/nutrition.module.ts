@@ -65,6 +65,7 @@ import { OpenFoodFactsProvider } from './openfoodfacts.provider';
 import { AiCoreModule } from '../ai/ai-core.module';
 import { MealScanRow, MealScanSchema, MealScansController, MealScansService } from './meal-scans';
 import { AnthropicGuesser, MealGuessController, MealGuessCountRow, MealGuessCountSchema, MealGuessRunRow, MealGuessRunSchema, MealGuessDailyRow, MealGuessDailySchema, MealGuessService, MealGuessSettingsRow, MealGuessSettingsSchema, OpenAiGuesser } from './meal-guess';
+import { BarcodeMiss, BarcodeMissSchema, BarcodeScanDaily, BarcodeScanDailySchema, ScanCountsController, ScanCountsService } from './scan-counts';
 import { UsFoodRow, UsFoodSchema, UsFoodsService } from './us-foods';
 import { WorldFoodImportRow, WorldFoodImportSchema } from './world-food-imports';
 import { WorldFoodRow, WorldFoodSchema, WorldFoodsController, WorldFoodsService } from './world-foods';
@@ -427,6 +428,8 @@ export class NutritionController {
       { name: WorldFoodRow.name, schema: WorldFoodSchema },
       { name: WorldFoodImportRow.name, schema: WorldFoodImportSchema },
       { name: UsFoodRow.name, schema: UsFoodSchema },
+      { name: BarcodeScanDaily.name, schema: BarcodeScanDailySchema },
+      { name: BarcodeMiss.name, schema: BarcodeMissSchema },
       { name: MealGuessSettingsRow.name, schema: MealGuessSettingsSchema },
       { name: MealGuessDailyRow.name, schema: MealGuessDailySchema },
       { name: MealGuessCountRow.name, schema: MealGuessCountSchema },
@@ -439,6 +442,7 @@ export class NutritionController {
     BrandsController,
     // Before the main controller for the same reason.
     MealPlansController,
+    ScanCountsController,
     WorldFoodsController,
     MealGuessController,
     MealScansController,
@@ -453,6 +457,7 @@ export class NutritionController {
     OpenFoodFactsProvider,
     WorldFoodsService,
     UsFoodsService,
+    ScanCountsService,
     MealGuessService,
     MealScansService,
     AnthropicGuesser,

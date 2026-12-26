@@ -612,6 +612,29 @@ export interface WorldFoodStats {
   };
 }
 
+/** LP-529: how one scan ended. `unusable`: the product is known, but its numbers are missing or cannot be right. */
+export const SCAN_OUTCOMES = ['off', 'usda', 'usdaBranded', 'unusable', 'missing', 'unanswered'] as const;
+export type ScanOutcome = (typeof SCAN_OUTCOMES)[number];
+export type ScanMarket = 'us' | 'other' | 'store';
+
+export interface ScanCoverage {
+  /** Scans that were answered; what the share is of. */
+  scans: number;
+  found: number;
+  /** Known, but without numbers to log. */
+  unusable: number;
+  missing: number;
+  /** Nothing could be asked just then (the source was down, or too many at once): left out of the share. */
+  unanswered: number;
+}
+
+/** Developer only (LP-529): what share of scanned barcodes are found, and the ones that are not. No person in it. */
+export interface ScanReport {
+  days: number;
+  markets: Record<ScanMarket, ScanCoverage>;
+  misses: { code: string; market: ScanMarket; count: number; lastDay: IsoDate }[];
+}
+
 export interface BarcodeLookupResponse extends FoodLookupStatus {
   result?: FoodLookupResult;
 }

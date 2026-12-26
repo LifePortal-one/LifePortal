@@ -5239,3 +5239,11 @@ Branded Foods adds about 415,000 US labels, free and in the public domain.
 - **Found by barcode only.** Searching this many names would slow every food search on the current
   database plan. What people scan becomes searchable.
 - **Cost:** no photos of its own, and nothing yet measures how many US scans are found.
+
+## 2026-12-26: Scans are counted, not who scans (LP-529)
+
+The owner's goal is to find 99% of US barcodes, and no supplier's own figure can be trusted for that, so we
+measure ours. Kept: daily totals and the barcodes we lack, each with a count. Not kept: the account, the
+time, or which codes were scanned together. Codes a shop prints itself are left out of the US share, since
+they hold a weight or price. The missing codes are also what to test a paid database with before buying
+one. Privacy policy section 2; `LEGAL_VERSION` 2027-01-16.

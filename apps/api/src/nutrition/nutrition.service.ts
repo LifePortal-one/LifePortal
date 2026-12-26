@@ -89,6 +89,7 @@ import {
 import { BrandsService } from './brands';
 import { OpenFoodFactsProvider } from './openfoodfacts.provider';
 import { WorldFoodsService, displayName, type WorldFoodRecord } from './world-foods';
+import { ScanCountsService } from './scan-counts';
 import {
   CheatMeal,
   Food,
@@ -200,6 +201,8 @@ export class NutritionService {
     @Optional() @InjectModel('MealPlanRecord') private readonly mealPlans?: Model<FollowedPlanRow>,
     /** Spec 050: the shared catalogue every lookup goes through. Optional for hand-built tests. */
     @Optional() private readonly world?: WorldFoodsService,
+    /** LP-529: how many scans are found, never whose. Optional for hand-built tests. */
+    @Optional() private readonly scanCounts?: ScanCountsService,
   ) {}
 
   /** The plans followed, as their rules need them. */
@@ -560,6 +563,7 @@ export class NutritionService {
    */
   async scanFood(userId: string, code: string): Promise<BarcodeScanResponse> {
     const { answer, row } = await this.scanBarcode(code);
+    this.scanCounts?.record(userId, code, answer, row?.source);
     return row ? { ...answer, food: await this.addWorldFood(userId, row) } : answer;
   }
 
