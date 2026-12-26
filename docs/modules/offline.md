@@ -231,7 +231,10 @@ Module-level request ids (training's `requestId`) remain; the header is the gene
 
 - Likes, reposts and comments on a post already on screen are writes kept on the device
   (`social.like`, `social.repost`, `social.comment`, `social.comment.remove`); the post shows the
-  server's figures with them applied, "Not sent yet". Comments carry a device-chosen id.
+  server's figures with them applied, and quiet words while they are on their way ("Liking…", "Posting…";
+  with no connection "Sends when you're back online", LP-540). A comment, or a like on one, marks itself, never
+  the post. The header's pill waits 4 seconds (`QUIET_MS`) before it mentions a write on its way; with no
+  connection, or anything needing attention, it shows at once. Comments carry a device-chosen id.
 - A like/unlike (or repost/undo) pair with no connection cancels out, but only for a write that
   never left the device: `api.ts` throws `NetworkError(notSent)` without fetching when the
   browser is offline, and the outbox sets `maybeSent` on any other transient failure.

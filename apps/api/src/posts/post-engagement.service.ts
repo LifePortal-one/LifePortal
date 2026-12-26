@@ -18,7 +18,7 @@ import {
   type PostLikers,
   type PostPage,
 } from '@life-portal/shared-types';
-import type { ActivityRow } from '@life-portal/shared-domain';
+import { MENTIONS_MAX, mentionedUsernames, mentionsAsNames, type ActivityRow } from '@life-portal/shared-domain';
 import type { PostAuthor } from '@life-portal/shared-types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PostsService } from './posts.service';
@@ -56,6 +56,9 @@ export class PostCommentRecord {
   @Prop() parentUserId?: string;
   /** Spec 045: written by a person on a page run with AI, not by its assistant. */
   @Prop() byPerson?: boolean;
+  /** LP-541: who the text tags, by the username written. Decided by the server when it is posted. */
+  @Prop({ type: [{ _id: false, userId: { type: String, required: true }, username: { type: String, required: true } }], default: undefined })
+  mentions?: { userId: string; username: string }[];
   createdAt!: Date;
 }
 export const PostCommentSchema =
@@ -69,6 +72,8 @@ PostCommentSchema.index({ postId: 1, deleted: 1, _id: -1 });
 PostCommentSchema.index({ userId: 1, createdAt: -1 });
 // Replies to someone's comments, for their Activity.
 PostCommentSchema.index({ parentUserId: 1, createdAt: -1 }, { sparse: true });
+// Comments that tag someone, for their Activity.
+PostCommentSchema.index({ 'mentions.userId': 1, createdAt: -1 }, { partialFilterExpression: { 'mentions.userId': { $exists: true } } });
 
 /**
  * A like on a comment or reply. Counted on read like a post's likes; the comment's author is told
@@ -91,7 +96,7 @@ const COMMENT_WINDOW_MS = 2 * 60_000;
 
 /** One thing somebody did that Activity shows, as `activity()` reads it. */
 interface Happened {
-  kind: 'postLike' | 'postComment' | 'commentReply' | 'postRepost' | 'commentLike';
+  kind: 'postLike' | 'postComment' | 'commentReply' | 'postRepost' | 'commentLike' | 'commentMention';
   userId: string;
   postId: string;
   commentId?: string;
@@ -127,6 +132,7 @@ export class PostEngagementService implements OnModuleInit {
       ...common,
     });
     this.notifications.register({ type: 'commentReply', windowMs: COMMENT_WINDOW_MS, ...common });
+    this.notifications.register({ type: 'commentMention', windowMs: COMMENT_WINDOW_MS, ...common });
     this.notifications.register({ type: 'postRepost', windowMs: LIKE_WINDOW_MS, ...common });
     // Grouped per comment: a burst of likes on one comment is one notification.
     this.notifications.register({ type: 'commentLike', windowMs: LIKE_WINDOW_MS, ...common, collapseKey: (event: { targetId: string; commentId?: string }) => event.commentId ?? event.targetId });
@@ -171,6 +177,13 @@ export class PostEngagementService implements OnModuleInit {
         $unionWith: {
           coll: this.comments.collection.name,
           pipeline: part('commentReply', { parentUserId: userId, deleted: false, ...others }, { postId: 1, commentId: { $toString: '$_id' } }),
+        },
+      },
+      {
+        $unionWith: {
+          coll: this.comments.collection.name,
+          // Not where the comment is already there as one on their post, or as an answer to them.
+          pipeline: part('commentMention', { 'mentions.userId': userId, postId: { $nin: mine }, parentUserId: { $ne: userId }, deleted: false, ...others }, { postId: 1, commentId: { $toString: '$_id' } }),
         },
       },
       { $unionWith: { coll: reposts.coll, pipeline: part('postRepost', { ...reposts.match, ...others }, { postId: '$repostOf' }) } },
@@ -360,14 +373,20 @@ export class PostEngagementService implements OnModuleInit {
     viewerId: string,
     owner: boolean,
   ): Promise<PostComment> {
-    return this.commentOf(row, (await this.social.postAuthor(row.userId)) ?? undefined, viewerId, owner);
+    const people = await this.social.authors([...new Set([row.userId, ...(row.mentions ?? []).map((who) => who.userId)])]);
+    return this.commentOf(row, people, viewerId, owner);
   }
-  private commentOf(row: PostCommentRecord & { _id: unknown }, author: PostAuthor | undefined, viewerId: string, owner: boolean): PostComment {
+  private commentOf(row: PostCommentRecord & { _id: unknown }, people: Map<string, PostAuthor>, viewerId: string, owner: boolean, hidden?: Set<string>): PostComment {
+    // A tag shows the person's name as it is now; of someone blocked either way it stays as words.
+    const mentions = (row.mentions ?? []).flatMap(({ userId, username }) => {
+      const who = hidden?.has(userId) ? undefined : people.get(userId);
+      return who ? [{ userId, username, displayName: who.displayName }] : [];
+    });
     return {
       id: String(row._id),
       text: row.text,
       createdAt: row.createdAt.toISOString(),
-      author: author ?? {
+      author: people.get(row.userId) ?? {
         userId: '',
         displayName: 'Former member',
         username: '',
@@ -375,6 +394,7 @@ export class PostEngagementService implements OnModuleInit {
       canDelete: owner || row.userId === viewerId,
       ...(row.parentId ? { parentId: row.parentId } : {}),
       ...(row.byPerson ? { byPerson: true } : {}),
+      ...(mentions.length ? { mentions } : {}),
     };
   }
   /**
@@ -390,14 +410,14 @@ export class PostEngagementService implements OnModuleInit {
       ? await Promise.all([
           this.commentLikes.aggregate<{ _id: string; n: number }>([{ $match: { commentId: { $in: ids } } }, { $group: { _id: '$commentId', n: { $sum: 1 } } }]),
           this.commentLikes.find({ commentId: { $in: ids }, userId: viewerId }).select('commentId').lean(),
-          this.social.authors([...new Set(rows.map((row) => row.userId))]),
+          this.social.authors([...new Set(rows.flatMap((row) => [row.userId, ...(row.mentions ?? []).map((who) => who.userId)]))]),
         ])
       : [[], [], new Map<string, PostAuthor>()];
     const countOf = new Map(counts.map((row) => [row._id, row.n]));
     const liked = new Set(mine.map((row) => row.commentId));
     return rows.map((row) => {
       const id = String(row._id);
-      return { ...this.commentOf(row, authors.get(row.userId), viewerId, owner), likeCount: countOf.get(id) ?? 0, liked: liked.has(id) };
+      return { ...this.commentOf(row, authors, viewerId, owner, hidden), likeCount: countOf.get(id) ?? 0, liked: liked.has(id) };
     });
   }
 
@@ -483,6 +503,13 @@ export class PostEngagementService implements OnModuleInit {
     const actor = await this.social.own(userId);
     // Spec 045: a person writing as a page run with AI is marked as such.
     const byPerson = !!options.byHand && (await this.social.postAuthor(userId))?.aiManaged === true;
+    // LP-541: a tag counts only for a friend of the writer who can open this post; any other stays words.
+    const names = new Set(mentionedUsernames(value));
+    const tagged = names.size
+      ? (await this.posts.friendsWhoCanRead(userId, postId)).filter((who) => names.has(who.username.toLowerCase())).slice(0, MENTIONS_MAX)
+      : [];
+    const mentions = tagged.map(({ userId, username }) => ({ userId, username }));
+    const said = mentionsAsNames(value, tagged);
     const filter = { postId, userId, requestId };
     let created = false;
     // Spec 031: a comment written offline carries the id the device gave it. A retry finds its
@@ -491,7 +518,7 @@ export class PostEngagementService implements OnModuleInit {
     try {
       const result = await this.comments.updateOne(
         filter,
-        { $setOnInsert: { ...filter, ...withId(id), text: value, deleted: false, ...(byPerson ? { byPerson: true } : {}), ...(parent ? { parentId: parent.id, parentUserId: parent.userId } : {}) } },
+        { $setOnInsert: { ...filter, ...withId(id), text: value, deleted: false, ...(byPerson ? { byPerson: true } : {}), ...(mentions.length ? { mentions } : {}), ...(parent ? { parentId: parent.id, parentUserId: parent.userId } : {}) } },
         { upsert: true },
       );
       // A retried requestId returns the original comment and must not notify again.
@@ -505,7 +532,7 @@ export class PostEngagementService implements OnModuleInit {
       throw new NotFoundException('Comment no longer available.');
     if (created) {
       const commentId = String(row._id);
-      this.notifyOwner(post, userId, actor.displayName, { type: 'postComment', commentText: value, commentId });
+      this.notifyOwner(post, userId, actor.displayName, { type: 'postComment', commentText: said, commentId });
       // The person answered hears about it too, unless they are the post's owner (told above).
       if (parent && parent.userId !== userId && parent.userId !== post.ownerId)
         void this.notifications.notify({
@@ -514,11 +541,29 @@ export class PostEngagementService implements OnModuleInit {
           actorId: userId,
           actorName: actor.displayName,
           targetId: post.id,
-          commentText: value,
+          commentText: said,
           commentId,
         });
+      // Whoever is tagged, unless this very comment already told them above.
+      for (const who of mentions) {
+        if (who.userId === post.ownerId || who.userId === parent?.userId) continue;
+        void this.notifications.notify({
+          type: 'commentMention',
+          recipientId: who.userId,
+          actorId: userId,
+          actorName: actor.displayName,
+          targetId: post.id,
+          commentText: said,
+          commentId,
+        });
+      }
     }
     return this.commentDto(row, userId, isOwner);
+  }
+
+  /** LP-541: who `userId` may tag in a comment on this post. */
+  taggable(userId: string, postId: string): Promise<PostAuthor[]> {
+    return this.posts.friendsWhoCanRead(userId, postId);
   }
 
   /**
@@ -626,6 +671,7 @@ export class PostEngagementService implements OnModuleInit {
   private async retractComment(ownerId: string, postId: string, row: PostCommentRecord & { _id: unknown }) {
     const commentId = String(row._id);
     void this.notifications.retract({ type: 'postComment', recipientId: ownerId, actorId: row.userId, targetId: postId, commentId });
+    for (const who of row.mentions ?? []) void this.notifications.retract({ type: 'commentMention', recipientId: who.userId, actorId: row.userId, targetId: postId, commentId });
     if (row.parentId) {
       const parent = await this.comments.findOne({ _id: row.parentId }).select('userId').lean();
       if (parent) void this.notifications.retract({ type: 'commentReply', recipientId: parent.userId, actorId: row.userId, targetId: postId, commentId });

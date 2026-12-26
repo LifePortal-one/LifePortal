@@ -3,7 +3,7 @@ import type { PostAuthor, PostComment, PostEngagement } from '@life-portal/share
 /**
  * Likes, reposts and comments made with no connection (spec 031, issue #20 S1), as the post shows
  * them: the server's last answer with this device's waiting writes applied. Pure. A waiting
- * change is marked `unsent` and is never presented as seen by anyone else: the server notifies
+ * change is marked (`sending`, `unsent`) and is never presented as seen by anyone else: the server notifies
  * the author only when it accepts the write.
  */
 
@@ -27,7 +27,8 @@ export function socialMetaOf(meta: unknown): SocialWriteMeta | undefined {
     : undefined;
 }
 
-export type ShownEngagement = PostEngagement & { unsent?: boolean };
+/** `sending` (LP-540): the like or repost of this post on its way. A comment marks itself, never the post. */
+export type ShownEngagement = PostEngagement & { sending?: 'like' | 'unlike' | 'repost' | 'unrepost' };
 
 /** One flag (liked or reposted) after the writes: the last one wins, and the count follows it. */
 function toggle(base: boolean, count: number, writes: SocialWrite[]): { on: boolean; count: number } {
@@ -46,6 +47,8 @@ export function overlayEngagement(base: PostEngagement, postId: string, writes: 
   const repost = toggle(base.reposted, base.repostCount, waiting.filter((write) => write.meta.op === 'repost'));
   const added = waiting.filter((write) => write.meta.op === 'comment').length;
   const removed = waiting.filter((write) => write.meta.op === 'comment.remove').length;
+  const last = [...waiting].reverse().find((write) => write.meta.op === 'like' || write.meta.op === 'repost')?.meta;
+  const sending = last?.op === 'like' ? (last.on ? 'like' : 'unlike') : last?.op === 'repost' ? (last.on ? 'repost' : 'unrepost') : undefined;
   return {
     ...base,
     liked: like.on,
@@ -53,7 +56,7 @@ export function overlayEngagement(base: PostEngagement, postId: string, writes: 
     reposted: repost.on,
     repostCount: repost.count,
     commentCount: Math.max(0, base.commentCount + added - removed),
-    ...(waiting.length ? { unsent: true } : {}),
+    ...(sending ? { sending } : {}),
   };
 }
 

@@ -48,7 +48,7 @@ beforeEach(() => {
   });
   comments.mutate.mockResolvedValue(undefined);
 });
-it('queues a like and shows it as not sent yet', async () => {
+it('queues a like', async () => {
   const view = render(<PostEngagement post={post} />);
   fireEvent.click(screen.getByRole('button', { name: 'Like' }));
   await waitFor(() =>

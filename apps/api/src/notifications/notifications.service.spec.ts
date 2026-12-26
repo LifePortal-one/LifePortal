@@ -321,6 +321,7 @@ describe('NotificationsService preferences and activity', () => {
       postComment: true,
       commentReply: true,
       commentLike: true,
+      commentMention: true,
       pageInvite: true,
       postLike: false,
       postRepost: true,

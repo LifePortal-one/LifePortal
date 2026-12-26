@@ -174,6 +174,7 @@ Current types:
 | `friendAccepted` | SocialService | none | actor | `/people/:actor` |
 | `postComment` | PostEngagementService | 2 min | post | `/posts/:id` |
 | `commentReply` | PostEngagementService | 2 min | post | `/posts/:id` |
+| `commentMention` | PostEngagementService | 2 min | post | `/posts/:id?comment=:commentId` |
 | `commentLike` | PostEngagementService | 15 min | comment | `/posts/:id?comment=:commentId` |
 | `postLike` | PostEngagementService | 15 min | post | `/posts/:id` |
 | `postRepost` | PostEngagementService | 15 min | post | `/posts/:id` |

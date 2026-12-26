@@ -6,7 +6,7 @@ const like = (on: boolean, settled = false, postId = 'p1'): SocialWrite => ({ me
 
 describe('likes, reposts and comments made offline (spec 031)', () => {
   it('shows a waiting like at once, marked not sent, and only for its post', () => {
-    expect(overlayEngagement(base, 'p1', [like(true)])).toMatchObject({ liked: true, likeCount: 4, unsent: true });
+    expect(overlayEngagement(base, 'p1', [like(true)])).toMatchObject({ liked: true, likeCount: 4, sending: 'like' });
     expect(overlayEngagement(base, 'p2', [like(true)])).toBe(base);
   });
 
@@ -18,7 +18,9 @@ describe('likes, reposts and comments made offline (spec 031)', () => {
 
   it('leaves an acknowledged write to the refetched figures', () => {
     expect(overlayEngagement({ ...base, liked: true, likeCount: 4 }, 'p1', [like(true, true)])).toMatchObject({ liked: true, likeCount: 4 });
-    expect(overlayEngagement(base, 'p1', [like(true, true)]).unsent).toBeUndefined();
+    expect(overlayEngagement(base, 'p1', [like(true, true)]).sending).toBeUndefined();
+    // LP-540: a comment, or a like on one, says nothing about the post itself.
+    expect(overlayEngagement(base, 'p1', [{ meta: { op: 'comment.like', postId: 'p1', commentId: 'c1', on: true } }]).sending).toBeUndefined();
   });
 
   it('counts reposts and comments the same way', () => {
@@ -27,7 +29,7 @@ describe('likes, reposts and comments made offline (spec 031)', () => {
       { meta: { op: 'comment', postId: 'p1', commentId: 'c2', text: 'Nice', createdAt: '2026-11-14T10:00:00Z' } },
       { meta: { op: 'comment.remove', postId: 'p1', commentId: 'c1' } },
     ]);
-    expect(shown).toMatchObject({ reposted: true, repostCount: 1, commentCount: 1, unsent: true });
+    expect(shown).toMatchObject({ reposted: true, repostCount: 1, commentCount: 1, sending: 'repost' });
   });
 
   it('adds a waiting comment as yours and not sent, and hides one being removed', () => {

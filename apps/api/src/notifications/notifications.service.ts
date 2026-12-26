@@ -641,7 +641,7 @@ export class NotificationsService {
 /** What on screen a new Activity item can change (LP-376), so the app reads only that again. */
 function activityKind(type: NotificationType): 'friend' | 'post' | 'other' {
   if (type === 'friendRequest' || type === 'friendAccepted') return 'friend';
-  if (type === 'postLike' || type === 'postRepost' || type === 'postComment' || type === 'commentReply' || type === 'commentLike') return 'post';
+  if (type === 'postLike' || type === 'postRepost' || type === 'postComment' || type === 'commentReply' || type === 'commentLike' || type === 'commentMention') return 'post';
   return 'other';
 }
 

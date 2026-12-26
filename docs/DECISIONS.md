@@ -5272,3 +5272,10 @@ and polished metal need real light, so they are rendered in 3D by our own script
 shipped as nine small files, 200 KB in all, each loaded only when its rank is shown. Initiate became dark iron
 because its stone looked like Challenger's silver, and no emblem mixes in gold trim. **Cost:** a colour
 or shape change means a new render.
+
+## 2026-12-26: Only friends who can open the post can be tagged (LP-541)
+
+The owner's rule for tags in comments: friends only, or people who allow it. The server decides from the
+text, never from ids a client sends, and checks each friend against the post's audience, so a tag never
+points someone at a post they cannot open. Pages have no friends and there is no follower list to choose
+from (nobody's following is shown anywhere), so a page tags nobody for now.

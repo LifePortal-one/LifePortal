@@ -162,6 +162,10 @@ export function notificationText(
       const preview = options.showCommentPreviews && event.commentText ? clip(event.commentText, PREVIEW_LIMIT) : '';
       return { title, body: preview ? `replied to your comment: ${preview}` : 'replied to your comment' };
     }
+    case 'commentMention': {
+      const preview = options.showCommentPreviews && event.commentText ? clip(event.commentText, PREVIEW_LIMIT) : '';
+      return { title, body: preview ? `tagged you in a comment: ${preview}` : 'tagged you in a comment' };
+    }
     case 'postRepost':
       return { title, body: `reposted ${postName(event.postTitle)}` };
     case 'pageInvite':

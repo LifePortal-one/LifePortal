@@ -283,6 +283,10 @@ class PostsController {
   ) {
     return this.engagement.list(userId, id, before, limit ? Number(limit) : undefined);
   }
+  /** LP-541: who the viewer may tag in a comment here. */
+  @Get(':id/taggable') async taggable(@CurrentUser('userId') userId: string, @Param('id') id: string) {
+    return { people: await this.engagement.taggable(userId, id) };
+  }
   /** The thread a comment sits in, for a notification that points at it. */
   @Get(':id/comments/:commentId') commentThread(
     @CurrentUser('userId') userId: string,

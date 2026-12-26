@@ -1,7 +1,7 @@
 'use client';
 
 import clsx from 'clsx';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { dismissLostWrites, outbox, outboxItems, useOfflineNotices, useOutbox } from '../lib/offline/runtime';
 import type { OutboxItem } from '../lib/offline/types';
@@ -14,6 +14,9 @@ import { finishOtherAndRetry, isSessionConflict, saveMovedWorkout } from '../lib
 import { useWorkoutDay } from '../lib/training';
 import { movedToToday, tooOldStart } from '../lib/offline/too-old';
 import { Modal, Textarea } from './ui';
+
+/** LP-540: how long a write may be on its way before the pill says so. */
+const QUIET_MS = 4000;
 
 /**
  * The header's sync pill (spec 027, issue #16). It says only what is true: nothing at all while
@@ -31,12 +34,20 @@ export function SyncStatus({ short = false }: { short?: boolean }) {
   // Spec 034: writes the browser deleted, and other accounts' writes (a count only).
   const notices = useOfflineNotices();
   const noticed = notices.lost > 0 || notices.otherAccounts > 0;
-  if (!items.length && !noticed && !open) return null;
-
   const auth = items.some((item) => item.state === 'auth');
   const attention = items.filter(
     (item) => item.state === 'error' || item.state === 'conflict' || item.state === 'held' || item.state === 'incompatible',
   ).length;
+  // LP-540: with a connection, a like or a set is sent in a moment; the pill would only flash.
+  const passing = items.length > 0 && !snapshot.offline && !auth && !attention && !noticed;
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!passing) return setLate(false);
+    const timer = window.setTimeout(() => setLate(true), QUIET_MS);
+    return () => window.clearTimeout(timer);
+  }, [passing]);
+  if (!items.length && !noticed && !open) return null;
+
   const [label, shortLabel] = notices.lost
     ? [`${notices.lost} change${notices.lost === 1 ? '' : 's'} lost`, `${notices.lost} lost`]
     : auth
@@ -55,7 +66,7 @@ export function SyncStatus({ short = false }: { short?: boolean }) {
 
   return (
     <>
-      {(items.length > 0 || noticed) && (
+      {(items.length > 0 || noticed) && !(passing && !late) && (
         <button
           type="button"
           onClick={() => setOpen(true)}

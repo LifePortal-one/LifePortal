@@ -129,6 +129,10 @@ export class SocialGraphService {
       .lean<{ acceptedAt?: Date }[]>();
     return rows.map((row) => row.acceptedAt?.toISOString().slice(0, 10));
   }
+  /** Everyone `userId` is friends with, none blocked either way (LP-541). */
+  async friendIds(userId: string): Promise<string[]> {
+    return (await this.mine(userId)).filter((row) => row.state === 'accepted' && !row.blockedBy?.length).map(otherIn(userId));
+  }
   /** Accepted, unblocked friendships: the count on your own profile. */
   async friendCount(userId: string): Promise<number> {
     return (await this.mine(userId)).filter((row) => row.state === 'accepted' && !row.blockedBy?.length).length;

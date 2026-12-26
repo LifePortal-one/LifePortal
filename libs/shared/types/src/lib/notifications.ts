@@ -9,6 +9,8 @@ export const NOTIFICATION_TYPES = [
   'postComment',
   'commentReply',
   'commentLike',
+  /** LP-541: a friend tagged the recipient in a comment. */
+  'commentMention',
   'pageInvite',
   'postLike',
   'postRepost',

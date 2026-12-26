@@ -528,6 +528,35 @@ export class PostsService {
     const { row } = await this.read(viewerId, id);
     return { id: String(row._id), ownerId: row.userId, title: row.title || row.publication?.label || '', linkOnly: !!row.linkKey };
   }
+  /**
+   * LP-541: the viewer's friends who can open this post too, so tagging one never points at a post
+   * they cannot see. The same rules as opening it, from three reads whatever the number of friends.
+   */
+  async friendsWhoCanRead(viewerId: string, id: string): Promise<PostAuthor[]> {
+    const { row } = await this.read(viewerId, id);
+    const friends = await this.graph.friendIds(viewerId);
+    if (!friends.length) return [];
+    const [connections, features, authors] = await Promise.all([this.graph.betweenMany(row.userId, friends), this.access.forUsers(friends), this.social.authors(friends)]);
+    return friends
+      .filter((friend) => {
+        const on = features.get(friend);
+        const connection = connections.get(friend);
+        return (
+          !!on?.social && !!on.nutrition && !!on.foodPosts &&
+          canReadFoodPost({
+            own: friend === row.userId,
+            audience: row.audience,
+            friends: connection?.state === 'accepted',
+            blocked: !!connection?.blockedBy.length,
+            enabled: true,
+            granted: !!row.linkKey && !!row.linkViewers?.includes(friend),
+            held: !!row.heldAt,
+          })
+        );
+      })
+      .flatMap((friend) => authors.get(friend) ?? [])
+      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+  }
   private async read(viewerId: string, id: string) {
     await this.requireEnabled(viewerId);
     this.id(id);

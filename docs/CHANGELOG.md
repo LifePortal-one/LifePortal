@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-26: Tag friends in comments
+
+- Type @ in a comment to tag a friend: they are told, and their name opens their profile. Only friends who
+  can see the post can be tagged; notifications about tags have their own switch (LP-541).
+- A like on its way says "Liking…" in quiet grey instead of an orange "Not sent yet", and liking a comment
+  no longer marks the whole post. The "Syncing" note at the top shows only when something has waited more
+  than 4 seconds, or there is no connection (LP-540).
+
 ## 2026-12-26: The chat says when its emoji changes
 
 - Changing what a double tap sends in a chat leaves a line in it for everyone there: "Ana changed the

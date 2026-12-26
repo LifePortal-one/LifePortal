@@ -63,7 +63,7 @@ Authenticated `/api/posts` routes require **social + nutrition + foodPosts**, ev
 - `GET /:id/comments?before=` lists 20 comments newest first, with `nextCursor` (a comment ID) when more exist. Comments by someone blocked in either direction are left out. Authors who have left show as "Former member".
 - `POST /:id/comments {text, requestId, id?}` adds a comment; a retried `requestId` returns the original. `id` (spec 031) is the id the device chose, refused with `ID_TAKEN` if any comment has it. `DELETE /:id/comments/:commentId` is allowed for the comment's author and the post's owner; removing one already removed succeeds (spec 031).
 - A post the caller cannot read now answers 404 with `code: 'POST_GONE'`, one answer for every reason (spec 031), so a device drops a like or repost it queued offline.
-- **Offline (spec 031, issue #20 S1):** likes, reposts and comments are outbox writes (`social.*`), shown at once as "Not sent yet" (`lib/social-offline.ts`, `lib/offline/social-overlay.ts`). Toggling twice offline sends nothing. Notifications come from the server when it accepts the write. Nothing about posts is kept on the device for reading (S3 is deferred by the owner).
+- **Offline (spec 031, issue #20 S1):** likes, reposts and comments are outbox writes (`social.*`), shown at once with quiet words ("Liking…", LP-540) (`lib/social-offline.ts`, `lib/offline/social-overlay.ts`). Toggling twice offline sends nothing. Notifications come from the server when it accepts the write. Nothing about posts is kept on the device for reading (S3 is deferred by the owner).
 - **Post drafts (spec 032, issue #20 S2).** A post written with no connection is kept as one `social.post` outbox item: photos only, at most 4 and 50 MB. It is published when the connection is back by uploading its photos (links asked for then), previewing its food and calling `POST /posts` with its `requestId`. `MediaService.reserve` answers `MEDIA_GONE` for a photo it no longer has, so the draft uploads it again. See `docs/modules/offline.md`.
 - **Own posts offline (spec 033, issue #20 S3).** The person's own posts, the first page of their profile and their profile header (without widgets) are kept on the device for reading. Other people's posts and photos never are: this was the owner's choice (a) on #20, and changing it is a privacy decision.
 - Every engagement route first runs the same read authorization as `GET /:id`, so a viewer who cannot read a post cannot like it, comment on it or see its counts.
@@ -452,6 +452,20 @@ Removing a comment removes its replies. A reply notifies the post's owner as any
 and the person answered with `commentReply` (push, a preference of its own, and an Activity row
 when the reply is under someone else's post). The assistant's `comment_on_post` takes `replyTo`.
 Tested in `integration/replies.integration.ts`.
+
+## Tags in comments (LP-541, 2026-12-26)
+
+`@username` in a comment or reply tags that person. **Only a friend of the writer who can open the post
+can be tagged** (`PostsService.friendsWhoCanRead`): anyone else's name stays plain words, and nobody is told.
+The server reads the tags from the text when the comment is stored (at most `MENTIONS_MAX`, 10) and keeps
+`post_comments.mentions [{userId, username}]`; the client sends nothing extra, so a tag typed by hand or
+offline works the same. `PostComment.mentions` carries them, without anyone blocked either way, and the web
+draws each as a link with the person's current name (`mentionParts`; notifications read the same, `mentionsAsNames`). `GET /:id/taggable` answers `{people}` for the list
+that opens at `@` in the comment box. A page has no friends, so it tags nobody. The username is kept as
+written: after a rename the link still leads to the person. Deleting an account removes its tags.
+
+A tag notifies with `commentMention` (2 minutes per post, its own switch, "Tags"; an Activity row), unless the
+same comment already told them as the post's owner or as the person answered.
 
 ## Comment likes (2026-11-26)
 

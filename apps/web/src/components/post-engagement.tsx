@@ -8,12 +8,13 @@ import {
   COMMENTS_MORE,
   REPLIES_MORE,
   type PortalState,
+  type PostAuthor,
   type FoodPost,
   type PostComment,
   type PostCommentsPage,
   type PostEngagement as Engagement,
 } from '@life-portal/shared-types';
-import { canRepost } from '@life-portal/shared-domain';
+import { canRepost, mentionBeingTyped, mentionMatches, mentionParts } from '@life-portal/shared-domain';
 import { api, NetworkError } from '../lib/api';
 import { revalidate, useApi } from '../lib/hooks';
 import { PostRelativeTime } from './post-header-controls';
@@ -25,11 +26,22 @@ import { PostShareSheet } from './post-share-sheet';
 import { PostLikersSheet } from './post-likers';
 import { usePostMetrics } from '../lib/feed-metrics';
 import { useAuth } from '../lib/auth-context';
-import { overlayComments, overlayEngagement, type ShownComment } from '../lib/offline/social-overlay';
+import { overlayComments, overlayEngagement, type ShownComment, type ShownEngagement } from '../lib/offline/social-overlay';
 import { socialWrites, useOffline, useSocialWrites } from '../lib/social-offline';
 import { useInView } from '../lib/in-view';
 import { useLiveConnected } from '../lib/live';
 import { engagementKey, onTheMinute } from '../lib/engagement';
+
+/** LP-540: what is on its way, in quiet words; orange "Not sent yet" read as an error. */
+const SENDING: Record<NonNullable<ShownEngagement['sending']>, string> = {
+  like: 'Liking…',
+  unlike: 'Removing like…',
+  repost: 'Reposting…',
+  unrepost: 'Removing repost…',
+};
+/** The username an account starts with, which says nothing to a reader. */
+const NO_USERNAME = /^user-[0-9a-f]{24}$/;
+const SENT_LATER = 'Sends when you’re back online';
 
 export function PostEngagement({
   post,
@@ -77,12 +89,13 @@ export function PostEngagement({
   const canSend = messagingAvailable(portal.data?.access);
   const recordMetric = usePostMetrics();
   // Spec 031: likes, reposts and comments are kept on the device and sent when there is a
-  // connection; the figures shown include them, marked as not sent until the server has them.
+  // connection; the figures shown include them, quietly marked until the server has them.
   const writes = useSocialWrites();
   const offline = useOffline();
   // Spec 033: with no connection (a kept own post, say) the counts are just absent, not an error.
   const statsFailed = !!stats.error && !stats.data && !(stats.error instanceof NetworkError);
   const value = stats.data ? overlayEngagement(stats.data, post.id, writes) : undefined;
+  const sending = value?.sending && (offline ? SENT_LATER : SENDING[value.sending]);
   async function toggle(op: 'like' | 'repost') {
     if (!value || busy) return;
     setBusy(true);
@@ -122,7 +135,7 @@ export function PostEngagement({
             ) : (
               ''
             )}
-            {value.unsent && <span className="ml-2 text-warning">Not sent yet</span>}
+            {sending && <span className={value.likeCount ? 'ml-2 text-ink-faint' : 'text-ink-faint'}>{sending}</span>}
           </span>
           <span className="flex shrink-0 items-center gap-3">
             {/* LP-536: a number for everyone; nobody is told who copied it. */}
@@ -150,7 +163,7 @@ export function PostEngagement({
           onClick={() => void like()}
           data-haptic className={`flex min-h-11 items-center justify-center gap-2 rounded-lg text-sm transition hover:bg-special-solid/10 disabled:opacity-50 ${value?.liked ? 'text-danger' : 'text-ink-muted'}`}
         >
-          <Heart size={18} className={value?.liked ? 'fill-current' : ''} />
+          <Heart size={18} className={`transition-opacity ${value?.liked ? 'fill-current' : ''} ${value?.sending === 'like' ? 'opacity-60' : ''}`} />
           Like
         </button>
         <button
@@ -173,8 +186,8 @@ export function PostEngagement({
           Share
         </button>
       </div>
-      {value?.unsent && !(value.likeCount || value.commentCount) && (
-        <p className="mb-1 text-xs text-warning">Not sent yet</p>
+      {sending && !(value?.likeCount || value?.commentCount || value?.copyCount) && (
+        <p className="mb-1 text-xs text-ink-faint">{sending}</p>
       )}
       {(error || statsFailed) && (
         <ErrorNote message={error || (stats.error as Error).message} />
@@ -217,13 +230,15 @@ export function PostEngagement({
   );
 }
 
-/** A comment or reply box: grows with its text, sends on Enter, keeps its own draft. */
+/** A comment or reply box: grows with its text, sends on Enter, keeps its own draft. `@` offers friends to tag (LP-541). */
 function CommentBox({
+  postId,
   label,
   placeholder,
   autoFocus = false,
   onSend,
 }: {
+  postId: string;
   label: string;
   placeholder: string;
   autoFocus?: boolean;
@@ -234,6 +249,34 @@ function CommentBox({
   const [pending, setPending] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const locked = useRef(false);
+  const [caret, setCaret] = useState(0);
+  /** Where the tag was that Escape closed: it stays closed until another is started. */
+  const [closedAt, setClosedAt] = useState<number | null>(null);
+  const [marked, setMarked] = useState(0);
+  const typed = mentionBeingTyped(text, caret);
+  const typing = typed && typed.start !== closedAt ? typed : null;
+  // Asked for at the first `@`, then kept for this post.
+  const [asked, setAsked] = useState(false);
+  useEffect(() => {
+    if (typing) setAsked(true);
+    else setClosedAt((at) => (typed ? at : null));
+    setMarked(0);
+  }, [typing?.start, typing?.query, !!typed]);
+  const taggable = useApi<{ people: PostAuthor[] }>(asked ? `/posts/${postId}/taggable` : null, { onReturn: 'keep' });
+  const offered = typing ? mentionMatches(taggable.data?.people ?? [], typing.query) : [];
+  function tag(who: PostAuthor) {
+    if (!typing) return;
+    const before = `${text.slice(0, typing.start)}@${who.username} `;
+    const next = (before + text.slice(caret).replace(/^ /, '')).slice(0, 1000);
+    setText(next);
+    const at = Math.min(before.length, next.length);
+    setCaret(at);
+    // After React has written the text, or the caret jumps to its end.
+    requestAnimationFrame(() => {
+      input.current?.focus();
+      input.current?.setSelectionRange(at, at);
+    });
+  }
   useEffect(() => {
     const field = input.current;
     if (!field) return;
@@ -256,12 +299,32 @@ function CommentBox({
   }
   return (
     <form
-      className="flex items-end gap-2"
+      className="relative flex items-end gap-2"
       onSubmit={(event) => {
         event.preventDefault();
         void submit();
       }}
     >
+      {offered.length > 0 && (
+        <ul role="listbox" aria-label="Friends to tag" className="absolute inset-x-0 bottom-full z-20 mb-1 max-h-56 overflow-y-auto overscroll-contain rounded-xl border border-border bg-surface-raised py-1 shadow-lg">
+          {offered.map((who, at) => (
+            <li key={who.userId} role="option" aria-selected={at === marked}>
+              <button
+                type="button"
+                tabIndex={-1}
+                // The box keeps the focus, so the phone's keyboard stays up.
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => tag(who)}
+                className={`flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm ${at === marked ? 'bg-special-solid/10' : ''}`}
+              >
+                <Avatar name={who.displayName} url={who.avatarUrl} size={28} />
+                <span className="min-w-0 flex-1 truncate">{who.displayName}</span>
+                {!NO_USERNAME.test(who.username) && <span className="max-w-[45%] truncate text-xs text-ink-muted">@{who.username}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <textarea
         aria-label={label}
         placeholder={placeholder}
@@ -272,8 +335,23 @@ function CommentBox({
         value={text}
         disabled={pending}
         className="field min-w-0 flex-1 resize-none overflow-y-auto text-sm leading-5"
-        onChange={(event) => setText(event.target.value)}
+        onChange={(event) => {
+          setText(event.target.value);
+          setCaret(event.target.selectionStart);
+        }}
+        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+        onBlur={() => typed && setClosedAt(typed.start)}
         onKeyDown={(event) => {
+          if (offered.length && !event.nativeEvent.isComposing) {
+            const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : 0;
+            if (step) setMarked((at) => (at + step + offered.length) % offered.length);
+            else if (event.key === 'Enter' || event.key === 'Tab') tag(offered[marked] ?? offered[0]);
+            else if (event.key === 'Escape') setClosedAt(typing?.start ?? null);
+            if (step || ['Enter', 'Tab', 'Escape'].includes(event.key)) {
+              event.preventDefault();
+              return;
+            }
+          }
           if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
             event.preventDefault();
             void submit();
@@ -405,7 +483,7 @@ function PostComments({
   async function send(text: string, parentId?: string): Promise<boolean> {
     setError('');
     try {
-      // Spec 031: kept on the device with its own id and shown at once, marked as not sent.
+      // Spec 031: kept on the device with its own id and shown at once, marked as on its way.
       await socialWrites.comment(postId, text, parentId);
       if (!offline) recordMetric?.('comment');
       onChanged();
@@ -457,9 +535,19 @@ function PostComments({
           <span className="text-xs font-semibold">{comment.author.displayName}</span>
         )}
         {comment.byPerson && <ByPersonMark className="ml-1.5" />}
-        <p className="whitespace-pre-wrap break-words text-sm">{comment.text}</p>
+        <p className="whitespace-pre-wrap break-words text-sm">
+          {mentionParts(comment.text, comment.mentions).map((part, at) =>
+            part.who ? (
+              <Link key={at} href={`/people/${part.who.userId}`} className="font-medium text-accent hover:underline">
+                @{part.who.displayName}
+              </Link>
+            ) : (
+              part.text
+            ),
+          )}
+        </p>
         <span className="mt-1 flex items-center gap-3 text-[10px] text-ink-faint">
-          {comment.unsent ? <span className="text-warning">Not sent yet</span> : <PostRelativeTime date={comment.createdAt} />}
+          {comment.unsent ? <span>{offline ? SENT_LATER : 'Posting…'}</span> : <PostRelativeTime date={comment.createdAt} />}
           {!comment.unsent && (
             <button type="button" className="font-semibold text-ink-muted hover:text-ink" onClick={() => setReplyTo({ id: topId, name: comment.author.displayName })}>
               Reply
@@ -578,6 +666,7 @@ function PostComments({
                         </button>
                       </p>
                       <CommentBox
+                        postId={postId}
                         label="Write a reply"
                         placeholder="Write a reply…"
                         autoFocus
@@ -601,7 +690,7 @@ function PostComments({
       ) : (
         (error || result.error) && <ErrorNote message={error || (result.error as Error).message} />
       )}
-      <CommentBox label="Write a comment" placeholder="Write a comment…" onSend={(text) => send(text, undefined)} />
+      <CommentBox postId={postId} label="Write a comment" placeholder="Write a comment…" onSend={(text) => send(text, undefined)} />
     </section>
   );
 }

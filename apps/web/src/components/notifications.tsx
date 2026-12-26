@@ -303,6 +303,7 @@ const TYPE_LABELS: { type: NotificationType; label: string; hint: string }[] = [
   },
   { type: 'postComment', label: 'Comments', hint: 'On your posts' },
   { type: 'commentReply', label: 'Replies', hint: 'To your comments' },
+  { type: 'commentMention', label: 'Tags', hint: 'A friend tagged you in a comment' },
   {
     type: 'commentLike',
     label: 'Comment likes',
@@ -620,6 +621,8 @@ function activityText(item: ActivityItem): string {
       return `${who} commented on ${post}`;
     case 'commentReply':
       return `${who} replied to your comment`;
+    case 'commentMention':
+      return `${who} tagged you in a comment`;
     case 'commentLike':
       return `${who} liked your comment`;
     case 'pageInvite':

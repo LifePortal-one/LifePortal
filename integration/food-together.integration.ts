@@ -16,7 +16,8 @@ afterAll(() => api?.close());
 
 const today = new Date().toISOString().slice(0, 10);
 const newId = () => String(new Types.ObjectId());
-const own = (commands: string[]) => commands.filter((command) => !command.endsWith('.createIndexes') && !/^(users|auth|feature|acc)/.test(command));
+// `barcode_*`: the scan counts, written after the answer (LP-529), so they land in or out of the count by chance.
+const own = (commands: string[]) => commands.filter((command) => !command.endsWith('.createIndexes') && !/^(users|auth|feature|acc|barcode_)/.test(command));
 
 const food = async (who: Account, name: string, energyKcal = 100) =>
   (await api.call<Food>(who, 'POST', '/nutrition/foods', { name, unit: 'g', servingSize: 100, entryMode: 'per_100', energyKcal, proteinMg: 5_000, fatMg: 2_000, carbMg: 10_000 })).body;
