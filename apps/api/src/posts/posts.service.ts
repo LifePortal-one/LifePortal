@@ -529,32 +529,33 @@ export class PostsService {
     return { id: String(row._id), ownerId: row.userId, title: row.title || row.publication?.label || '', linkOnly: !!row.linkKey };
   }
   /**
-   * LP-541: the viewer's friends who can open this post too, so tagging one never points at a post
-   * they cannot see. The same rules as opening it, from three reads whatever the number of friends.
+   * LP-541: which of `asked` can open this post, as the viewer can, so tagging one never points at a
+   * post they cannot see. The same rules as opening it, from three reads whatever their number.
+   * `asked` gets the post's owner.
    */
-  async friendsWhoCanRead(viewerId: string, id: string): Promise<PostAuthor[]> {
+  async whoCanRead(viewerId: string, id: string, asked: (ownerId: string) => Promise<string[]>): Promise<PostAuthor[]> {
     const { row } = await this.read(viewerId, id);
-    const friends = await this.graph.friendIds(viewerId);
-    if (!friends.length) return [];
-    const [connections, features, authors] = await Promise.all([this.graph.betweenMany(row.userId, friends), this.access.forUsers(friends), this.social.authors(friends)]);
-    return friends
-      .filter((friend) => {
-        const on = features.get(friend);
-        const connection = connections.get(friend);
+    const people = (await asked(row.userId)).filter((person) => person !== viewerId);
+    if (!people.length) return [];
+    const [connections, features, authors] = await Promise.all([this.graph.betweenMany(row.userId, people), this.access.forUsers(people), this.social.authors(people)]);
+    return people
+      .filter((person) => {
+        const on = features.get(person);
+        const connection = connections.get(person);
         return (
           !!on?.social && !!on.nutrition && !!on.foodPosts &&
           canReadFoodPost({
-            own: friend === row.userId,
+            own: person === row.userId,
             audience: row.audience,
             friends: connection?.state === 'accepted',
             blocked: !!connection?.blockedBy.length,
             enabled: true,
-            granted: !!row.linkKey && !!row.linkViewers?.includes(friend),
+            granted: !!row.linkKey && !!row.linkViewers?.includes(person),
             held: !!row.heldAt,
           })
         );
       })
-      .flatMap((friend) => authors.get(friend) ?? [])
+      .flatMap((person) => authors.get(person) ?? [])
       .sort((a, b) => a.displayName.localeCompare(b.displayName));
   }
   private async read(viewerId: string, id: string) {

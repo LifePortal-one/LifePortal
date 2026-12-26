@@ -18,7 +18,7 @@ import {
   type PostLikers,
   type PostPage,
 } from '@life-portal/shared-types';
-import { MENTIONS_MAX, mentionedUsernames, mentionsAsNames, type ActivityRow } from '@life-portal/shared-domain';
+import { isNameTag, MENTIONS_MAX, mentionedUsernames, mentionsAsNames, withoutPlaced, type PlacedTag, type ActivityRow } from '@life-portal/shared-domain';
 import type { PostAuthor } from '@life-portal/shared-types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PostsService } from './posts.service';
@@ -28,6 +28,8 @@ import { SocialGraphService } from '../social-graph/social-graph.module';
 
 /** LP-40: likers per page of the list. */
 const LIKERS_PAGE = 50;
+/** LP-544: the most recent commenters a page may choose from. */
+const PAGE_TAGGABLE_MAX = 200;
 
 @Schema({ collection: 'post_likes', timestamps: true })
 export class PostLikeRecord {
@@ -56,9 +58,12 @@ export class PostCommentRecord {
   @Prop() parentUserId?: string;
   /** Spec 045: written by a person on a page run with AI, not by its assistant. */
   @Prop() byPerson?: boolean;
-  /** LP-541: who the text tags, by the username written. Decided by the server when it is posted. */
-  @Prop({ type: [{ _id: false, userId: { type: String, required: true }, username: { type: String, required: true } }], default: undefined })
-  mentions?: { userId: string; username: string }[];
+  /**
+   * LP-541: who the text tags: at `start`, `length` long, by name (LP-544), or by the username written.
+   * Checked by the server when it is posted.
+   */
+  @Prop({ type: [{ _id: false, userId: { type: String, required: true }, username: { type: String, required: true }, start: Number, length: Number }], default: undefined })
+  mentions?: { userId: string; username: string; start?: number; length?: number }[];
   createdAt!: Date;
 }
 export const PostCommentSchema =
@@ -378,9 +383,9 @@ export class PostEngagementService implements OnModuleInit {
   }
   private commentOf(row: PostCommentRecord & { _id: unknown }, people: Map<string, PostAuthor>, viewerId: string, owner: boolean, hidden?: Set<string>): PostComment {
     // A tag shows the person's name as it is now; of someone blocked either way it stays as words.
-    const mentions = (row.mentions ?? []).flatMap(({ userId, username }) => {
+    const mentions = (row.mentions ?? []).flatMap(({ userId, username, start, length }) => {
       const who = hidden?.has(userId) ? undefined : people.get(userId);
-      return who ? [{ userId, username, displayName: who.displayName }] : [];
+      return who ? [{ userId, username, displayName: who.displayName, ...(start !== undefined && length ? { start, length } : {}) }] : [];
     });
     return {
       id: String(row._id),
@@ -480,7 +485,7 @@ export class PostEngagementService implements OnModuleInit {
       ...(rows.length > size ? { nextCursor: String(page[page.length - 1]._id) } : {}),
     };
   }
-  async add(userId: string, postId: string, text: string, requestId: string, id?: string, parentId?: string, options: { byHand?: boolean } = {}) {
+  async add(userId: string, postId: string, text: string, requestId: string, id?: string, parentId?: string, options: { byHand?: boolean; tags?: PlacedTag[] } = {}) {
     const post = await this.posts.assertReadable(userId, postId);
     refuseOnMessagePost(post);
     const isOwner = post.ownerId === userId;
@@ -503,12 +508,21 @@ export class PostEngagementService implements OnModuleInit {
     const actor = await this.social.own(userId);
     // Spec 045: a person writing as a page run with AI is marked as such.
     const byPerson = !!options.byHand && (await this.social.postAuthor(userId))?.aiManaged === true;
-    // LP-541: a tag counts only for a friend of the writer who can open this post; any other stays words.
-    const names = new Set(mentionedUsernames(value));
-    const tagged = names.size
-      ? (await this.posts.friendsWhoCanRead(userId, postId)).filter((who) => names.has(who.username.toLowerCase())).slice(0, MENTIONS_MAX)
-      : [];
-    const mentions = tagged.map(({ userId, username }) => ({ userId, username }));
+    // LP-541: a tag counts only for someone the writer may tag here; any other stays words.
+    const placed = options.tags ?? [];
+    const allowed = placed.length || mentionedUsernames(value).length ? await this.taggable(userId, postId) : [];
+    const byPlace = new Map<number, PostAuthor & { start: number; length: number }>();
+    let from = 0;
+    for (const { userId: id, start, length } of [...placed].sort((a, b) => a.start - b.start)) {
+      const who = start >= from ? allowed.find((each) => each.userId === id) : undefined;
+      // The words there must be their name, so a tag never says one person and leads to another.
+      if (!who || !isNameTag(value.slice(start, start + length), who.displayName)) continue;
+      byPlace.set(start, { ...who, start, length });
+      from = start + length;
+    }
+    const names = new Set(mentionedUsernames(withoutPlaced(value, [...byPlace.values()])));
+    const tagged: (PostAuthor & { start?: number; length?: number })[] = [...byPlace.values(), ...allowed.filter((who) => names.has(who.username.toLowerCase()))].slice(0, MENTIONS_MAX);
+    const mentions = tagged.map((who) => ({ userId: who.userId, username: who.username, ...(who.start !== undefined ? { start: who.start, length: who.length } : {}) }));
     const said = mentionsAsNames(value, tagged);
     const filter = { postId, userId, requestId };
     let created = false;
@@ -545,7 +559,7 @@ export class PostEngagementService implements OnModuleInit {
           commentId,
         });
       // Whoever is tagged, unless this very comment already told them above.
-      for (const who of mentions) {
+      for (const who of new Map(mentions.map((each) => [each.userId, each])).values()) {
         if (who.userId === post.ownerId || who.userId === parent?.userId) continue;
         void this.notifications.notify({
           type: 'commentMention',
@@ -561,9 +575,25 @@ export class PostEngagementService implements OnModuleInit {
     return this.commentDto(row, userId, isOwner);
   }
 
-  /** LP-541: who `userId` may tag in a comment on this post. */
+  /**
+   * LP-541: who `userId` may tag in a comment on this post, if they can open it too. A person: their
+   * friends. A page (LP-544), which has none: whoever is already here, its author and who commented.
+   */
   taggable(userId: string, postId: string): Promise<PostAuthor[]> {
-    return this.posts.friendsWhoCanRead(userId, postId);
+    return this.posts.whoCanRead(userId, postId, async (ownerId) => {
+      if (!(await this.social.pagesAmong([userId])).size) return this.graph.friendIds(userId);
+      const [rows, blocked] = await Promise.all([
+        this.comments.aggregate<{ _id: string }>([
+          { $match: { postId, deleted: false } },
+          { $group: { _id: '$userId', last: { $max: '$_id' } } },
+          { $sort: { last: -1 } },
+          { $limit: PAGE_TAGGABLE_MAX },
+        ]),
+        this.graph.blockedUserIds(userId),
+      ]);
+      const hidden = new Set(blocked);
+      return [...new Set([ownerId, ...rows.map((row) => row._id)])].filter((id) => !hidden.has(id));
+    });
   }
 
   /**

@@ -1,20 +1,21 @@
 'use client';
 import { Avatar } from './avatar';
 import Link from 'next/link';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Heart, MessageCircle, Send, Trash2 } from 'lucide-react';
 import {
   COMMENTS_FIRST,
   COMMENTS_MORE,
   REPLIES_MORE,
   type PortalState,
+  type CommentMention,
   type PostAuthor,
   type FoodPost,
   type PostComment,
   type PostCommentsPage,
   type PostEngagement as Engagement,
 } from '@life-portal/shared-types';
-import { canRepost, mentionBeingTyped, mentionMatches, mentionParts } from '@life-portal/shared-domain';
+import { canRepost, editTagged, mentionBeingTyped, mentionMatches, mentionParts, placeTag, trimTagged, type TaggedText } from '@life-portal/shared-domain';
 import { api, NetworkError } from '../lib/api';
 import { revalidate, useApi } from '../lib/hooks';
 import { PostRelativeTime } from './post-header-controls';
@@ -39,6 +40,8 @@ const SENDING: Record<NonNullable<ShownEngagement['sending']>, string> = {
   repost: 'Reposting…',
   unrepost: 'Removing repost…',
 };
+/** The longest comment, as the API takes it. */
+const COMMENT_MAX = 1000;
 /** The username an account starts with, which says nothing to a reader. */
 const NO_USERNAME = /^user-[0-9a-f]{24}$/;
 const SENT_LATER = 'Sends when you’re back online';
@@ -230,7 +233,7 @@ export function PostEngagement({
   );
 }
 
-/** A comment or reply box: grows with its text, sends on Enter, keeps its own draft. `@` offers friends to tag (LP-541). */
+/** A comment or reply box: grows with its text, sends on Enter, keeps its own draft. `@` offers people to tag (LP-541). */
 function CommentBox({
   postId,
   label,
@@ -243,17 +246,20 @@ function CommentBox({
   placeholder: string;
   autoFocus?: boolean;
   /** Resolves true when the text was taken, so the box clears. */
-  onSend: (text: string) => Promise<boolean>;
+  onSend: (text: string, mentions: CommentMention[]) => Promise<boolean>;
 }) {
-  const [text, setText] = useState('');
+  /** LP-544: the text with the names of who is tagged in it, and where each is. */
+  const [value, setValue] = useState<TaggedText>({ text: '', tags: [], caret: 0 });
+  const { text, caret } = value;
   const [pending, setPending] = useState(false);
   const input = useRef<HTMLTextAreaElement>(null);
   const locked = useRef(false);
-  const [caret, setCaret] = useState(0);
   /** Where the tag was that Escape closed: it stays closed until another is started. */
   const [closedAt, setClosedAt] = useState<number | null>(null);
   const [marked, setMarked] = useState(0);
-  const typed = mentionBeingTyped(text, caret);
+  const found = mentionBeingTyped(text, caret);
+  // A tag already made ("@Ana", its last name taken off) is not one being typed.
+  const typed = found && !value.tags.some((tag) => tag.start === found.start) ? found : null;
   const typing = typed && typed.start !== closedAt ? typed : null;
   // Asked for at the first `@`, then kept for this post.
   const [asked, setAsked] = useState(false);
@@ -266,17 +272,31 @@ function CommentBox({
   const offered = typing ? mentionMatches(taggable.data?.people ?? [], typing.query) : [];
   function tag(who: PostAuthor) {
     if (!typing) return;
-    const before = `${text.slice(0, typing.start)}@${who.username} `;
-    const next = (before + text.slice(caret).replace(/^ /, '')).slice(0, 1000);
-    setText(next);
-    const at = Math.min(before.length, next.length);
-    setCaret(at);
-    // After React has written the text, or the caret jumps to its end.
-    requestAnimationFrame(() => {
-      input.current?.focus();
-      input.current?.setSelectionRange(at, at);
-    });
+    const next = placeTag(value, typing.start, who);
+    if (next.text.length > COMMENT_MAX) return;
+    change(next);
+    input.current?.focus();
   }
+  /** Text this box changed itself: the caret would jump to its end without being put back. */
+  const moveTo = useRef<number | null>(null);
+  function change(next: TaggedText) {
+    moveTo.current = next.caret;
+    setValue(next);
+  }
+  useLayoutEffect(() => {
+    if (moveTo.current === null) return;
+    input.current?.setSelectionRange(moveTo.current, moveTo.current);
+    moveTo.current = null;
+  }, [value]);
+  const veil = useRef<HTMLDivElement>(null);
+  // Where the tags are, for the tint behind them.
+  const pieces: { text: string; tag: boolean }[] = [];
+  let upTo = 0;
+  for (const { start, length } of value.tags) {
+    pieces.push({ text: text.slice(upTo, start), tag: false }, { text: text.slice(start, start + length), tag: true });
+    upTo = start + length;
+  }
+  pieces.push({ text: text.slice(upTo), tag: false });
   useEffect(() => {
     const field = input.current;
     if (!field) return;
@@ -291,7 +311,13 @@ function CommentBox({
     locked.current = true;
     setPending(true);
     try {
-      if (await onSend(text.trim())) setText('');
+      const said = trimTagged(value);
+      const names = new Map((taggable.data?.people ?? []).map((who) => [who.userId, who]));
+      const mentions = said.tags.flatMap(({ userId, start, length }) => {
+        const who = names.get(userId);
+        return who ? [{ userId, start, length, username: who.username, displayName: who.displayName }] : [];
+      });
+      if (await onSend(said.text, mentions)) setValue({ text: '', tags: [], caret: 0 });
     } finally {
       locked.current = false;
       setPending(false);
@@ -306,7 +332,7 @@ function CommentBox({
       }}
     >
       {offered.length > 0 && (
-        <ul role="listbox" aria-label="Friends to tag" className="absolute inset-x-0 bottom-full z-20 mb-1 max-h-56 overflow-y-auto overscroll-contain rounded-xl border border-border bg-surface-raised py-1 shadow-lg">
+        <ul role="listbox" aria-label="People to tag" className="absolute inset-x-0 bottom-full z-20 mb-1 max-h-56 overflow-y-auto overscroll-contain rounded-xl border border-border bg-surface-raised py-1 shadow-lg">
           {offered.map((who, at) => (
             <li key={who.userId} role="option" aria-selected={at === marked}>
               <button
@@ -325,21 +351,33 @@ function CommentBox({
           ))}
         </ul>
       )}
+      <div className="relative min-w-0 flex-1">
+      {/* The same words behind the box, unseen, so the tint sits exactly under each name. */}
+      <div ref={veil} aria-hidden style={{ lineHeight: '20px' }} className="field pointer-events-none absolute inset-0 overflow-hidden whitespace-pre-wrap break-words text-sm leading-5 !text-transparent">
+        {pieces.map((piece, at) => (piece.tag ? <mark key={at} className="rounded bg-accent/25 text-transparent">{piece.text}</mark> : piece.text))}
+      </div>
       <textarea
         aria-label={label}
         placeholder={placeholder}
         ref={input}
         rows={1}
         style={{ minHeight: 40, maxHeight: 118, lineHeight: '20px' }}
-        maxLength={1000}
+        maxLength={COMMENT_MAX}
         value={text}
         disabled={pending}
-        className="field min-w-0 flex-1 resize-none overflow-y-auto text-sm leading-5"
-        onChange={(event) => {
-          setText(event.target.value);
-          setCaret(event.target.selectionStart);
+        className="field relative block resize-none overflow-y-auto !bg-transparent text-sm leading-5"
+        onScroll={(event) => {
+          if (veil.current) veil.current.scrollTop = event.currentTarget.scrollTop;
         }}
-        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+        onChange={(event) => {
+          const next = editTagged(value, event.target.value, event.target.selectionStart);
+          if (next.text === event.target.value) setValue(next);
+          else change(next);
+        }}
+        onSelect={(event) => {
+          const at = event.currentTarget.selectionStart;
+          setValue((now) => (now.caret === at ? now : { ...now, caret: at }));
+        }}
         onBlur={() => typed && setClosedAt(typed.start)}
         onKeyDown={(event) => {
           if (offered.length && !event.nativeEvent.isComposing) {
@@ -358,6 +396,7 @@ function CommentBox({
           }
         }}
       />
+      </div>
       <button type="submit" aria-label={`Post ${label.toLowerCase().includes('reply') ? 'reply' : 'comment'}`} title="Send" disabled={pending || !text.trim()} className="btn-primary h-10 px-3">
         <Send size={17} />
       </button>
@@ -480,11 +519,11 @@ function PostComments({
     .map((top) => ({ top, replies: shown.filter((row) => row.parentId === top.id).sort(byId) }));
   const next = cursor === null ? result.data?.nextCursor : cursor || undefined;
 
-  async function send(text: string, parentId?: string): Promise<boolean> {
+  async function send(text: string, parentId?: string, mentions?: CommentMention[]): Promise<boolean> {
     setError('');
     try {
       // Spec 031: kept on the device with its own id and shown at once, marked as on its way.
-      await socialWrites.comment(postId, text, parentId);
+      await socialWrites.comment(postId, text, parentId, mentions);
       if (!offline) recordMetric?.('comment');
       onChanged();
       requestNotificationOffer('comment');
@@ -539,7 +578,7 @@ function PostComments({
           {mentionParts(comment.text, comment.mentions).map((part, at) =>
             part.who ? (
               <Link key={at} href={`/people/${part.who.userId}`} className="font-medium text-accent hover:underline">
-                @{part.who.displayName}
+                {part.text}
               </Link>
             ) : (
               part.text
@@ -670,8 +709,8 @@ function PostComments({
                         label="Write a reply"
                         placeholder="Write a reply…"
                         autoFocus
-                        onSend={async (text) => {
-                          const sent = await send(text, top.id);
+                        onSend={async (text, mentions) => {
+                          const sent = await send(text, top.id, mentions);
                           if (sent) setReplyTo(null);
                           return sent;
                         }}
@@ -690,7 +729,7 @@ function PostComments({
       ) : (
         (error || result.error) && <ErrorNote message={error || (result.error as Error).message} />
       )}
-      <CommentBox postId={postId} label="Write a comment" placeholder="Write a comment…" onSend={(text) => send(text, undefined)} />
+      <CommentBox postId={postId} label="Write a comment" placeholder="Write a comment…" onSend={(text, mentions) => send(text, undefined, mentions)} />
     </section>
   );
 }

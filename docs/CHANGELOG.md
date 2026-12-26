@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-26: Tags by name
+
+- Tagging someone shows their name in the comment box, tinted, instead of a username. Backspace into the
+  last name to drop it and tag by first name only (LP-544).
+- Pages can tag the post's author and people who commented on it (LP-544).
+
 ## 2026-12-26: Tag friends in comments
 
 - Type @ in a comment to tag a friend: they are told, and their name opens their profile. Only friends who

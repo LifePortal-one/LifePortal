@@ -365,11 +365,16 @@ export interface PostEngagement {
   /** LP-536: how many accounts have a copy of the post's training plan or workout. Absent for none; never who. */
   copyCount?: number;
 }
-/** LP-541: someone tagged in a comment: the username written in it, and the name to show there. */
+/**
+ * LP-541: someone tagged in a comment. `start` and `length` (LP-544): where their name is in the text;
+ * without them the tag is `@username` there, and `displayName` is what to show for it.
+ */
 export interface CommentMention {
   userId: string;
   username: string;
   displayName: string;
+  start?: number;
+  length?: number;
 }
 export interface PostComment {
   id: string;
@@ -384,7 +389,7 @@ export interface PostComment {
   replies?: PostComment[];
   /** Spec 045: written by a person on a page run with AI. */
   byPerson?: boolean;
-  /** LP-541: the people tagged in the text as `@username`, each a friend of the writer who can open the post. */
+  /** LP-541: the people tagged in the text, each someone the writer may tag here. */
   mentions?: CommentMention[];
   /** How many people liked it, and whether the viewer did. Who liked it is never listed. */
   likeCount?: number;
