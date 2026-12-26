@@ -55,9 +55,11 @@ export function TagOffer({ label, choices, marked, onPick }: { label: string; ch
             className={clsx('flex min-h-11 w-full items-center gap-2 px-3 text-left text-sm', at === marked && 'bg-special-solid/10')}
           >
             {who.avatar}
-            {/* The name is what is chosen and becomes the tag, so the hint gives way first (LP-549). */}
-            <span className="min-w-0 truncate">{who.name}</span>
-            {who.hint && <span className="ml-auto min-w-0 shrink-[1000] truncate text-xs text-ink-muted">{who.hint}</span>}
+            {/* The name is what is chosen and becomes the tag, so the hint gives way first (LP-549).
+                Beside a hint the name never shrinks (a shrink factor still took a fraction of a
+                pixel, enough for "…" at 360 px) and stops at three quarters of the row. */}
+            <span className={clsx('truncate', who.hint ? 'max-w-[75%] shrink-0' : 'min-w-0')}>{who.name}</span>
+            {who.hint && <span className="min-w-0 flex-1 basis-0 truncate text-right text-xs text-ink-muted">{who.hint}</span>}
           </button>
         </li>
       ))}
