@@ -73,6 +73,8 @@ export interface AiFoodCard extends AiDoneCard {
     servingSize: number;
     /** Where the numbers come from: copied from a label, or the AI's own estimate. */
     source: 'label' | 'estimate';
+    /** LP-551: only a portion's numbers were printed; those per 100 were worked out from `servingSize`. */
+    portion?: true;
   };
   log?: { day: IsoDate; slot: MealSlot; amount: number; energyKcal: number; proteinMg: number };
   /** `logged` here means added (and logged, when the card had an amount). */
@@ -227,7 +229,7 @@ export interface AiFoodFields {
  * Logged meals keep the numbers they were logged with; `relog` lists that day's meals of this food
  * to log again with the corrected numbers (each deleted and logged again, as by hand).
  */
-export interface AiFoodEditCard {
+export interface AiFoodEditCard extends AiDoneCard {
   id: string;
   kind: 'foodEdit';
   foodId: Id;
@@ -238,7 +240,8 @@ export interface AiFoodEditCard {
   changes: AiFoodFields;
   /** The same fields as they are now. */
   before: AiFoodFields;
-  relog?: { day: IsoDate; entryIds: Id[] };
+  /** `amount` (LP-551): the one meal's right amount, when that was wrong too. */
+  relog?: { day: IsoDate; entryIds: Id[]; amount?: number; amountBefore?: number };
   /** Filled while saving: each re-logged meal's new id, so a retry never logs one twice. */
   relogged?: Record<string, Id>;
   status: 'proposed' | 'logged' | 'dismissed';

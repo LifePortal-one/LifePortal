@@ -21,6 +21,7 @@ import {
   type AiChatView,
   type AiCard,
   type AiEntryEditCard,
+  type AiFoodEditCard,
   type AiFoodCard,
   type AiFoodLook,
   type AiLogCard,
@@ -33,7 +34,7 @@ import {
   type MealGuessProvider,
   type MealSlot,
 } from '@life-portal/shared-types';
-import { asksToLog, chatWindow, cleanJpeg, coachMention, coachRoleLine, cleanMemory, meaningfulWords, mgToG } from '@life-portal/shared-domain';
+import { asksToLog, chatWindow, cleanJpeg, coachMention, coachRoleLine, cleanMemory, labelDoubt, type LabelDoubt, meaningfulWords, mgToG, portionWeight, settleReading } from '@life-portal/shared-domain';
 import { RequireModule } from '../access/access.module';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { StorageService } from '../storage/storage.module';
@@ -51,7 +52,7 @@ import { AnthropicChat, OpenAiChat, type ChatProvider, type ChatTool } from './c
 import { CoachTrainingTools, MAX_CARDS_PER_ANSWER, TRAINING_TOOLS, TRAINING_TOOL_NAMES } from './coach-training';
 import { CARD_TOOLS, CoachCardTools } from './coach-cards';
 import { ProgressPhotosService } from '../training/progress-photos';
-import { cardAnswer, DECIDED, directly, doneState, EDIT_TOOLS, editCardText } from './coach-edits';
+import { BASIS, cardAnswer, DECIDED, directly, doneState, doubtLeft, doubtText, EDIT_TOOLS, editCardText, perHundred, PORTION_NOTE, REREAD } from './coach-edits';
 import { NotificationsService } from '../notifications/notifications.service';
 
 // ---------------------------------------------------------------- collections
@@ -102,7 +103,7 @@ class AiLogCardRow {
   /** LP-519: the person had decided, so it was done with the answer; `undone` when they took it back. */
   @Prop({ type: Boolean }) direct?: true;
   @Prop({ type: Boolean }) undone?: true;
-  /** LP-519: a deleted meal as it was, for Undo. Never leaves the API. */
+  /** LP-519: a deleted meal as it was (LP-551: or a corrected food and its meals), for Undo. Never leaves the API. */
   @Prop({ type: Object }) before?: Record<string, unknown>;
   @Prop({ type: String, required: true, default: 'proposed' }) status!: AiLogCard['status'];
 }
@@ -195,12 +196,15 @@ const SYSTEM = [
   // LP-322: the coach hedged ("may already be logged") over a card the history said was logged.
   'Each earlier card in the conversation says what happened to it; trust that. A logged card is in the diary, with its "entry:<id>": to swap it for another food, propose_meal_change deleting that entry AND propose_log the new food, both in this answer, never asking first. A card not tapped saved nothing; do not offer it again unless asked. One answer may carry up to 5 cards, so propose everything the message asks for instead of one at a time.',
   // LP-519 (owner): someone who asked for it does not expect one more button.
-  'When the person has decided, do it: "log a banana", "I had two eggs", "I weigh 81.4", "make it 150 g", "delete the coffee". Call the tool with decided true: it is done with your answer, the card shows the result and offers Undo. A guessed amount is no reason to wait, since they can correct you: say what you assumed. Use decided false only while they are still considering ("should I have a banana?", "what if I had pasta?") or when it is your own idea; then a card waits for their tap. This is for propose_log, propose_food with an amount, propose_weigh_in and propose_meal_change; everything else always waits for a tap.',
+  'When the person has decided, do it: "log a banana", "I had two eggs", "I weigh 81.4", "make it 150 g", "delete the coffee". Call the tool with decided true: it is done with your answer, the card shows the result and offers Undo. A guessed amount is no reason to wait, since they can correct you: say what you assumed. Use decided false only while they are still considering ("should I have a banana?", "what if I had pasta?") or when it is your own idea; then a card waits for their tap. This is for propose_log, propose_food with an amount, propose_weigh_in, propose_meal_change and propose_food_change (when they told you its numbers are wrong; never to delete a food); everything else always waits for a tap.',
   'To log something, find the foods with search_foods and call propose_log. Prefer the person\'s own foods (refs starting with "own:") over the world database.',
   // LP-518: "one more loaf of bread" became the whole 200 g of an earlier lunch, and "one is 35 g" got a question back.
   'Amounts: when they give one, use it. Otherwise work out what one person really ate, from what they said and common portions (a slice of bread about 35 g, peanut butter on it about 15 g, an egg about 55 g, a handful of nuts about 30 g), and count them: two slices are twice one. A food\'s "serving" of exactly 100 is usually just a default, not a portion. Take a word by its sense: someone who had "a loaf of bread" with a spread means a slice or a small piece. "One more" of something is one piece of it, not the whole earlier meal: copy an earlier meal\'s amounts only when they ask for that same meal again. Say in a few words what you assumed. Use your best amount instead of asking; ask only when you cannot tell what the food was.',
-  'When they correct you, the next thing they see is it put right, not a question. If it is in the diary, change those entries with propose_meal_change (decided true), never log it a second time; if the card was only waiting or was undone, call propose_log again with what they said. Put right whatever else follows from it (less bread means less spread). Never ask for something they have just told you.',
-  'When the food the person wants is not in their foods or the database (search_foods first), or they ask you to add one, call propose_food. From a nutrition label in a photo, copy the printed values per 100 exactly (source "label"); otherwise give your best estimate (source "estimate") and say it is one. Include the amount eaten when they want it logged too. Never propose a food they already have: log that one.',
+  'When they correct you, the next thing they see is it put right, not a question. If it is in the diary, change those entries with propose_meal_change (decided true), or with propose_food_change (decided true, relogDay, and relogAmount if the amount was wrong too) when the food\'s own numbers were wrong; never log it a second time; if the card was only waiting or was undone, call propose_log again with what they said. Put right whatever else follows from it (less bread means less spread). Never ask for something they have just told you.',
+  'When the food the person wants is not in their foods or the database (search_foods first), or they ask you to add one, call propose_food. Numbers printed in a photo or screenshot (a pack, a menu, a restaurant\'s app or website, in any language) are source "label": copy them exactly; otherwise give your best estimate (source "estimate") and say it is one. Include the amount eaten when they want it logged too. Never propose a food they already have: log that one.',
+  // LP-551: it swapped protein and fat, made up the weight, and fixed one number per message.
+  'Reading numbers from a photo: go row by row and tie each number to the words printed on its own row, never to the order you expect (menus and apps list protein, fat and carbohydrate in any order; in Georgian ცილა or ცილები is protein, ცხიმი or ცხიმები is fat, ნახშირწყლები is carbohydrate, კკალ is kcal, კლჯ or კჯ is kilojoules (about 4.2 times as large: never enter it as kcal, never work out a weight from it), ნაჯერი is saturated, შაქარი is sugar, მარილი is salt; the saturated row belongs to the fat row it stands under), and keep the per-100 and the per-portion columns apart. Never make up a weight: when it is not printed but both columns are, a portion weighs portion kcal ÷ kcal per 100 × 100; when only the portion\'s numbers are printed (the heading or the selected, underlined tab says which: პორცია or პორციაში is a portion, 100 გრამ პროდუქტში is per 100 g; a tab that is not selected says nothing about the numbers shown), give them as printed with basis portion and never convert them yourself; if no weight is printed, estimate it and say it is your guess, without asking first: someone who ate it had one portion unless they say otherwise. When you must ask something before saving, write the numbers you read in your answer, because the photo is not shown to you again.',
+  'When they say you misread a photo, everything you read from it is in doubt, not only the number they named: call look_at_photo and ask for every row with its printed words in every column, compare them all with what you saved, and put right everything that is wrong, the amount included, in one card. Never say you looked again unless look_at_photo answered in this turn.',
   'For training, look before you speak: get_training for their workouts and plans, get_workout for one workout\'s sets, get_exercise for one exercise\'s history, records and rank. Weights are in kg in the tools; speak in the unit the person uses.',
   'You never save a plan yourself. To propose a training plan, find all its exercises with ONE search_exercises call (names separated by ";"), then call propose_workout_plan in the next step; do not search exercise by exercise (prefer ones they already do and equipment they have; ask about days a week, equipment and goal if you do not know), then call propose_workout_plan; to propose a meal plan, find foods with search_foods and call propose_meal_plan, aiming each day at their targets. The app shows a card and the person taps Save: say that a card is ready, not that it is saved. Starting weights come from their own history, never guessed high; when there is none, leave the weight at 0.',
   // LP-521: it said it could not set weekdays, put them in the name and reordered the workouts.
@@ -210,7 +214,7 @@ const SYSTEM = [
   // LP-521: "I can't open the ones saved in the app".
   'You can look at their progress photos (photos of their body they keep in Training) when they ask you to or ask how their body looks: get_progress_photos lists them, look_at_progress_photos looks at up to four. Choose the newest of the angles that show what they ask about, or an old and a new one of the same angle for progress. The first time a card asks them to allow it: say in one line to tap Allow and you will look, and answer the rest of their message now. Never bring the photos up yourself. Speak of what you see kindly and in words, never as a body-fat figure or a rating.',
   'More cards, all saved only on their tap: propose_programme pairs a training plan and a meal plan under one name (new or theirs; use it when they want both, not two cards); propose_recipe saves a recipe to their recipes; propose_weigh_in records a weight they told you; propose_targets sets their own daily kcal, protein, fat, carbs or target weight (say why first, and only when they ask or agree); propose_exercise adds an exercise of their own when search_exercises finds nothing close. Logging a past workout is not something you can do: tell them to add it in Training.',
-  'You can also change what they could change by hand, each as a card saved only on their tap. propose_food_change edits one of their own foods (any number per 100, fibre, sugar, saturated fat and salt included, its name, brand or serving) or deletes it: read it with get_food first and fill in only what changes. Logged meals keep the numbers they were logged with, so a corrected food counts from then on; when they want a day\'s meals corrected too, give relogDay and say the card also logs those meals again. propose_meal_change corrects a logged meal\'s amount, meal or day, or deletes it (entry refs come from get_day). propose_profile changes their sex, height, birth date, activity level or goal. Foods from the world database cannot be changed: only their own.',
+  'You can also change what they could change by hand, each as a card. propose_food_change edits one of their own foods (any number per 100, fibre, sugar, saturated fat and salt included, its name, brand or serving) or deletes it: read it with get_food first and fill in only what changes. Logged meals keep the numbers they were logged with, so a corrected food counts from then on; when they want a day\'s meals corrected too, give relogDay (the card logs those meals again), and relogAmount when the amount was wrong too. propose_meal_change corrects a logged meal\'s amount, meal or day, or deletes it (entry refs come from get_day). propose_profile changes their sex, height, birth date, activity level or goal. Foods from the world database cannot be changed: only their own.',
   'A meal plan can carry rules, the same ones the plan editor makes: limits or targets for the day or a meal (at least 1.8 g protein per kg, at most 2,200 kcal a day, about 30% of calories from fat at dinner) or checked on each food (each snack under 10 g sugar per 100 g). Once they follow the plan, Food shows them as targets and notes; they are advice, nothing is refused. A plan may be rules alone, with no days. Add rules when they ask for rules, limits or targets, or one or two that carry the plan\'s point; prefer per kg for protein when you know their weight.',
   'You can change a plan they have: read it (get_plan with the "plan:<id>" from get_training, or get_meal_plans), then propose the whole plan as it should be after the change with its id in replacePlanId / replaceMealPlanId, keeping the ids of the workouts or days you keep and saying what changed in changes. Change only what they asked. Saving that card changes their plan (what you did not touch, such as alternatives, supersets, food options and rules, is kept); ready-made plans cannot be changed, only proposed again as a new plan of theirs. Without a replace id a saved plan is a new plan. "Save and start" also starts its first workout; "Save and follow" follows a meal plan from today.',
   'Training safety: progress gradually; for pain, injury, dizziness, a heart condition or anything that worries them, say plainly that a doctor or physiotherapist should advise before they train.',
@@ -277,7 +281,9 @@ const NUTRITION_TOOLS: ChatTool[] = [
         name: { type: 'string', description: 'The product or dish, without the brand.' },
         brand: { type: 'string', description: 'The brand, or empty.' },
         unit: { type: 'string', enum: ['g', 'ml'] },
-        energyKcal: { type: 'number', description: 'Per 100 g or ml.' },
+        printed: { type: 'string', description: 'For source "label", filled in first: every row as printed, its own words then its numbers, e.g. "ცხიმი 7.8 g / 18 g; ცილა 12 g / 28 g". Empty for an estimate.' },
+        basis: BASIS,
+        energyKcal: { type: 'number', description: 'Per 100 g or ml (or for the portion, by basis), like every number below.' },
         proteinG: { type: 'number', description: 'Per 100.' },
         carbG: { type: 'number', description: 'Per 100.' },
         fatG: { type: 'number', description: 'Per 100.' },
@@ -285,14 +291,16 @@ const NUTRITION_TOOLS: ChatTool[] = [
         satFatG: { type: 'number', description: 'Per 100, or -1 when unknown.' },
         fibreG: { type: 'number', description: 'Per 100, or -1 when unknown.' },
         saltG: { type: 'number', description: 'Per 100, or -1 when unknown.' },
+        portionKcal: { type: 'number', description: 'The kcal printed for one whole portion, when printed beside the per-100 numbers; otherwise 0.' },
         servingSize: { type: 'number', description: 'One serving or pack in g or ml, or 0 when unknown.' },
-        source: { type: 'string', enum: ['label', 'estimate'] },
+        source: { type: 'string', enum: ['label', 'estimate'], description: 'label: the numbers are printed in a photo or screenshot. estimate: they are yours.' },
+        reread: REREAD,
         logAmount: { type: 'number', description: 'Grams or ml eaten to log as well, or 0 to only add the food.' },
         day: { type: 'string', description: 'YYYY-MM-DD for the log, or empty.' },
         slot: { type: 'string', enum: [...MEAL_SLOTS] },
         decided: DECIDED,
       },
-      required: ['name', 'brand', 'unit', 'energyKcal', 'proteinG', 'carbG', 'fatG', 'sugarG', 'satFatG', 'fibreG', 'saltG', 'servingSize', 'source', 'logAmount', 'day', 'slot', 'decided'],
+      required: ['name', 'brand', 'unit', 'printed', 'basis', 'energyKcal', 'proteinG', 'carbG', 'fatG', 'sugarG', 'satFatG', 'fibreG', 'saltG', 'portionKcal', 'servingSize', 'source', 'reread', 'logAmount', 'day', 'slot', 'decided'],
       additionalProperties: false,
     },
   },
@@ -322,7 +330,7 @@ const NUTRITION_TOOLS: ChatTool[] = [
   },
   {
     name: 'look_at_photo',
-    description: 'Look again at a photo the person sent earlier in this conversation (its id is in "[photo <id> ...]"; one of several is "<id>:<number>") to answer one question. Costs the person one photo: only when your earlier reply does not answer it.',
+    description: 'Look again at a photo the person sent earlier in this conversation (its id is in "[photo <id> ...]"; one of several is "<id>:<number>") to answer one question. Costs the person one photo: when your earlier reply does not answer it, or they say you misread it (then ask for every row with its printed words and numbers).',
     parameters: { type: 'object', properties: { messageId: { type: 'string' }, question: { type: 'string' } }, required: ['messageId', 'question'], additionalProperties: false },
   },
   {
@@ -770,8 +778,8 @@ export class AiChatService implements OnModuleInit {
     }
     const card = claimed.cards!.find((each) => each.id === cardId)!;
     try {
-      if (card.kind === 'weighIn' || card.kind === 'entryEdit') {
-        await this.cardTools.undo(userId, { ...card.payload, id: card.id, kind: card.kind, status: 'logged' } as AiWeighInCard | AiEntryEditCard, card.before);
+      if (card.kind === 'weighIn' || card.kind === 'entryEdit' || card.kind === 'foodEdit') {
+        await this.cardTools.undo(userId, { ...card.payload, id: card.id, kind: card.kind, status: 'logged' } as AiWeighInCard | AiEntryEditCard | AiFoodEditCard, card.before);
       } else {
         for (const entryId of card.entryIds ?? []) await this.nutrition.removeEntry(userId, entryId);
         // The food it made for this goes too (kept, archived, when another meal uses it).
@@ -1012,7 +1020,7 @@ export class AiChatService implements OnModuleInit {
         ...(food.per100.satFatMg != null ? { satFatMg: food.per100.satFatMg } : {}),
         ...(food.per100.fibreMg != null ? { fibreMg: food.per100.fibreMg } : {}),
         ...(food.per100.sodiumMg != null ? { sodiumMg: food.per100.sodiumMg } : {}),
-        notes: food.source === 'label' ? 'Added by the AI coach from a label in a photo. Check it against the pack.' : 'Added by the AI coach: these numbers are the AI\'s estimate, not from a label.',
+        notes: food.portion ? PORTION_NOTE : food.source === 'label' ? 'Added by the AI coach from numbers printed in a photo. Check them against it.' : 'Added by the AI coach: these numbers are the AI\'s estimate, not from a label.',
       } as never);
       const entry = card.log ? await this.nutrition.createEntry(userId, { day: card.log.day, slot: card.log.slot, foodId: made.id, amount: card.log.amount, note: ENTRY_NOTE }) : undefined;
       await this.messages.updateOne({ _id: messageId, userId, 'cards.id': card.id }, { $set: { 'cards.$.foodId': made.id, ...(entry ? { 'cards.$.entryIds': [entry.id] } : {}) } });
@@ -1058,7 +1066,14 @@ export class AiChatService implements OnModuleInit {
         return this.serialize(claimed);
       }
       // LP-519: kept before it is deleted, so Undo can put the very same meal back.
-      const before = card.direct && full.kind === 'entryEdit' && full.remove ? await this.nutrition.entryCopy(userId, full.entryId) : undefined;
+      const before = !card.direct
+        ? undefined
+        : full.kind === 'entryEdit' && full.remove
+          ? await this.nutrition.entryCopy(userId, full.entryId)
+          : // LP-551: and a corrected food with the meals it logs again. The first copy stands on a retry.
+            full.kind === 'foodEdit' && !card.before
+            ? ((await this.cardTools.edits.copy(userId, full)) as unknown as Record<string, unknown> | undefined)
+            : undefined;
       if (before) await this.messages.updateOne({ _id: messageId, userId, 'cards.id': card.id }, { $set: { 'cards.$.before': before } });
       const today = full.kind === 'weighIn' ? full.day : new Date().toISOString().slice(0, 10);
       // LP-308: a food card in this conversation may have logged this meal again under a new id.
@@ -1161,7 +1176,7 @@ export class AiChatService implements OnModuleInit {
         : card.kind === 'trainingPlan' || card.kind === 'mealPlan'
         ? `[${card.kind === 'trainingPlan' ? 'training plan' : 'meal plan'} card ${card.replaces ? `changing their plan "${card.replaces.name}" (id ${card.replaces.id})${card.changes ? `: ${card.changes}` : ''}` : `"${(card.plan as { name: string }).name}"`}; ${card.status === 'logged' ? 'the person saved it' : cardState(card.status)}]`
         : card.kind === 'food'
-        ? `[new food card: ${card.food?.name}${card.food?.brand ? ` (${card.food.brand})` : ''}, ${card.food?.per100.energyKcal} kcal per 100 ${card.food?.unit}${card.log ? `, log ${card.log.amount} ${card.food?.unit} for ${card.log.slot} on ${card.log.day}` : ''}; ${card.status === 'logged' ? `the person added it${card.foodId ? ` as own:${card.foodId}` : ''}${card.log ? `, and logged it${entryRefs(card.entryIds)}` : ''}` : cardState(card.status)}]`
+        ? `[new food card: ${card.food?.name}${card.food?.brand ? ` (${card.food.brand})` : ''}, ${card.food?.per100.energyKcal} kcal, protein ${mgToG(card.food?.per100.proteinMg ?? 0, 1)} g, carbohydrate ${mgToG(card.food?.per100.carbMg ?? 0, 1)} g, fat ${mgToG(card.food?.per100.fatMg ?? 0, 1)} g per 100 ${card.food?.unit}${card.food?.portion ? `, worked out from the numbers printed for a portion, taken as ${card.food.servingSize} ${card.food.unit} (if that weight was wrong: propose_food_change with basis portion, servingSizeG, relogDay and relogAmount, no numbers; never only the amount)` : ''}${card.log ? `, log ${card.log.amount} ${card.food?.unit} for ${card.log.slot} on ${card.log.day}` : ''}; ${card.status === 'logged' ? `the person added it${card.foodId ? ` as own:${card.foodId}` : ''}${card.log ? `, and logged it${entryRefs(card.entryIds)}` : ''}` : cardState(card.status)}]`
         : `[log card for ${card.slot} on ${card.day}: ${card.items.map((item) => `${item.name} ${item.amount} ${item.unit}`).join(', ')}; ${card.status === 'logged' ? `${card.direct ? 'logged when they asked' : 'the person tapped Log'}: it is in their diary${entryRefs(card.entryIds)}` : (doneState(card) ?? cardState(card.status))}]`,
     );
     // LP-102: a scan brought in; the next message lists what was seen (items numbered from 0 in that order).
@@ -1457,8 +1472,23 @@ export class AiChatService implements OnModuleInit {
       const value = Number(args[key]);
       return Number.isFinite(value) && value >= 0 ? Math.min(max, value) : undefined;
     };
+    // LP-551: a menu that prints only a portion's numbers is converted here, never by the model, and what
+    // arithmetic alone settles (kilojoules, a portion called "per 100") is put right without asking it again.
+    let portion = args['basis'] === 'portion';
+    if (portion || args['source'] === 'label') {
+      const raw = (key: string) => number(key, 10_000) ?? 0;
+      const settled = settleReading({
+        numbers: { energyKcal: raw('energyKcal'), proteinG: raw('proteinG'), carbG: raw('carbG'), fatG: raw('fatG') },
+        basis: portion ? 'portion' : 'per100',
+        servingSize: raw('servingSize'),
+        portionKcal: raw('portionKcal'),
+      });
+      portion = settled.basis === 'portion';
+      args = { ...args, servingSize: settled.servingSize, portionKcal: settled.portionKcal, ...(raw('energyKcal') ? { energyKcal: settled.numbers.energyKcal } : {}), ...((settled.guessed && Number(args['logAmount']) > 0) || (portion && args['decided'] === true && args['day'] && !(Number(args['logAmount']) > 0)) ? { logAmount: settled.servingSize } : {}) };
+      if (portion) args = perHundred(args, settled.servingSize);
+    }
     const energyKcal = number('energyKcal', 900);
-    const [protein, carb, fat] = [number('proteinG', 100), number('carbG', 100), number('fatG', 100)];
+    let [protein, carb, fat] = [number('proteinG', 100), number('carbG', 100), number('fatG', 100)];
     if (energyKcal == null || protein == null || carb == null || fat == null) return 'No card was made: energy, protein, carbohydrate and fat per 100 are all needed.';
     if (protein + carb + fat > 100.5) return 'No card was made: protein, carbohydrate and fat add up to more than 100 g per 100. Check the numbers.';
     const mg = (grams: number) => Math.round(grams * 1000);
@@ -1471,8 +1501,27 @@ export class AiChatService implements OnModuleInit {
     const same = own.find((food) => food.name.toLowerCase() === name.toLowerCase() && (food.brand ?? '').toLowerCase() === brand.toLowerCase());
     if (same) return `No card was made: the person already has this food (own:${same.id}). Use propose_log with it.`;
     const amount = Math.round(Number(args['logAmount']) || 0);
-    const servingSize = Math.round(number('servingSize', 5000) || 0) || (amount >= 1 ? Math.min(5000, amount) : 100);
+    let servingSize = Math.round(number('servingSize', 5000) || 0) || (amount >= 1 ? Math.min(5000, amount) : 100);
     const source = args['source'] === 'label' ? 'label' : 'estimate';
+    let doubt: LabelDoubt | undefined;
+    let turned = '';
+    if (source === 'label') {
+      const optionalG = (key: string) => number(key, 100);
+      doubt = labelDoubt({ energyKcal, proteinG: protein, carbG: carb, fatG: fat, sugarG: optionalG('sugarG'), satFatG: optionalG('satFatG'), fibreG: optionalG('fibreG') });
+      if (doubt && args['reread'] !== true) return doubtText(doubt);
+      // Read twice and still swapped: calories that fit only one way round outweigh a small model's word.
+      if (doubt?.kind === 'swapped') {
+        ({ proteinG: protein, carbG: carb, fatG: fat } = doubt.fits);
+        turned = ` ${doubt.a} and ${doubt.b} were put the other way round than you gave them, because the printed calories fit only so (per 100: protein ${protein.toFixed(1)} g, carbohydrate ${carb.toFixed(1)} g, fat ${fat.toFixed(1)} g). Say that in a few words and ask them to check it against the photo.`;
+        doubt = undefined;
+      }
+      const weight = portion ? undefined : portionWeight(Number(args['portionKcal']), energyKcal);
+      const said = Math.round(number('servingSize', 5000) || 0) || amount;
+      if (weight && said && args['reread'] !== true && Math.abs(said - weight) > Math.max(5, weight * 0.1)) {
+        return `No card was made: at ${energyKcal} kcal per 100, a portion of ${Number(args['portionKcal'])} kcal weighs about ${weight} ${unit}, not ${said}. Read both numbers again, then call again with servingSize ${weight} (and logAmount for how much they ate: ${weight} for one portion), or with reread true if the photo prints another weight.`;
+      }
+      if (weight && !said) servingSize = weight;
+    }
     const per100 = {
       energyKcal: Math.round(energyKcal),
       proteinMg: mg(protein),
@@ -1490,9 +1539,12 @@ export class AiChatService implements OnModuleInit {
       const slot = (MEAL_SLOTS as readonly string[]).includes(String(args['slot'])) ? (args['slot'] as MealSlot) : 'uncategorized';
       log = { day, slot, amount, energyKcal: Math.round((per100.energyKcal * amount) / 100), proteinMg: Math.round((per100.proteinMg * amount) / 100) };
     }
-    const card: AiFoodCard = { id: randomUUID(), kind: 'food', food: { name, ...(brand ? { brand } : {}), unit, per100, servingSize, source }, ...(log ? { log } : {}), status: 'proposed', ...(log ? directly(args) : {}) };
+    const card: AiFoodCard = { id: randomUUID(), kind: 'food', food: { name, ...(brand ? { brand } : {}), unit, per100, servingSize, source, ...(portion ? { portion: true as const } : {}) }, ...(log ? { log } : {}), status: 'proposed', ...(log && !doubt ? directly(args) : {}) };
+    // A second try at the same food in one answer replaces the first card.
+    const again = cards.findIndex((each) => each.kind === 'food' && each.food.name.toLowerCase() === name.toLowerCase());
+    if (again >= 0) cards.splice(again, 1);
     cards.push(card);
-    return cardAnswer(card, `add ${name}${brand ? ` (${brand})` : ''}, ${per100.energyKcal} kcal per 100 ${unit} (${source === 'label' ? 'from the label' : 'your estimate'})${log ? `, and to log ${log.amount} ${unit} (${log.energyKcal} kcal) for ${log.slot} on ${log.day}` : ''}`, 'Add');
+    return cardAnswer(card, `add ${name}${brand ? ` (${brand})` : ''}, ${per100.energyKcal} kcal per 100 ${unit} (${source === 'label' ? 'from the photo\'s printed numbers' : 'your estimate'})${log ? `, and to log ${log.amount} ${unit} (${log.energyKcal} kcal) for ${log.slot} on ${log.day}` : ''}`, 'Add') + turned + doubtLeft(doubt) + (portion ? ` The photo prints one portion's numbers: ${Math.round((per100.energyKcal * servingSize) / 100)} kcal a portion, taken as ${servingSize} ${unit} (a figure about 4.2 times the kcal is kilojoules). Say these, not other figures: if the weight is not printed, say it is your guess and that a photo of the per-100 numbers would settle it.` : '');
   }
 
   private serialize(row: { _id: unknown; role: 'user' | 'assistant'; text: string; cards?: AiLogCardRow[]; onStandard?: boolean; coach?: 'head' | 'assistant'; headResting?: { until?: string }; passedOn?: boolean; scanId?: string; review?: boolean; sources?: { url: string; title: string }[]; createdAt: Date }): AiChatMessage {

@@ -175,6 +175,9 @@ const toWeighIn = (row: unknown): WeighInDto => plainRow<WeighInDto>(row);
 /** What `FoodSchema` fills in on a document; a plain row of an older food may lack them. */
 const FOOD_DEFAULTS = { unit: 'g', entryMode: 'per_serving', favourite: false, source: 'manual', archived: false, visibility: 'private', privacyVersion: 1 } as const;
 
+/** LP-551: what the coach's food correction can change (`AiFoodFields`, as stored). */
+const COACH_FOOD_FIELDS = ['name', 'brand', 'servingSize', 'energyKcalPer100', 'proteinMgPer100', 'carbMgPer100', 'fatMgPer100', 'fibreMgPer100', 'sugarMgPer100', 'satFatMgPer100', 'sodiumMgPer100'] as const;
+
 @Injectable()
 export class NutritionService {
   private readonly logger = new Logger(NutritionService.name);
@@ -1540,6 +1543,18 @@ export class NutritionService {
   async putBackEntry(userId: string, copy: Record<string, unknown>): Promise<void> {
     if (await this.entries.exists({ userId, _id: copy['_id'] as string })) return;
     await this.entries.create({ ...copy, userId } as never);
+  }
+
+  /** LP-551: the fields of a food the coach's correction may change, for its Undo. */
+  async foodCopy(userId: string, id: string): Promise<Record<string, unknown> | undefined> {
+    const food = await this.foods.findOne({ userId, _id: id }).lean();
+    return food ? Object.fromEntries(COACH_FOOD_FIELDS.flatMap((key) => (food[key] === undefined || food[key] === null ? [] : [[key, food[key]]]))) : undefined;
+  }
+
+  /** LP-551: puts those fields back as they were; one that was not filled in is empty again. */
+  async putBackFood(userId: string, id: string, copy: Record<string, unknown>): Promise<void> {
+    const gone = COACH_FOOD_FIELDS.filter((key) => copy[key] === undefined);
+    await this.foods.updateOne({ userId, _id: id }, { $set: copy, ...(gone.length ? { $unset: Object.fromEntries(gone.map((key) => [key, ''])) } : {}) });
   }
 
   /** LP-519: how these foods of the person look (photo, brand, macros), for the coach's cards. */

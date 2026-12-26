@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-26: The AI coach reads nutrition photos better
+
+- Screenshots reach the coach sharp enough to read, and numbers that do not add up (protein and fat read
+  for each other, a made-up weight) are read again before anything is logged (LP-551).
+- Tell the coach it got a food wrong and it puts the food, the meal and the amount right at once, with Undo.
+- Numbers copied from a photo or screenshot are no longer called "the AI's estimate".
+
 ## 2026-12-26: Tags by name
 
 - Tagging someone shows their name in the comment box, tinted, instead of a username. Backspace into the

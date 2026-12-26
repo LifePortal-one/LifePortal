@@ -142,8 +142,8 @@ export function CoachMoreCard({ message, card, onChange, onAllowed }: { message:
   };
   const programmeFollowable = card.kind === 'programme' && Boolean(card.mealPlan || card.mealPlanRef);
   const removes = (card.kind === 'foodEdit' || card.kind === 'entryEdit') && card.remove === true;
-  const direct = (card.kind === 'weighIn' || card.kind === 'entryEdit') && card.direct === true;
-  const undone = (card.kind === 'weighIn' || card.kind === 'entryEdit') && card.undone === true;
+  const direct = (card.kind === 'weighIn' || card.kind === 'entryEdit' || card.kind === 'foodEdit') && card.direct === true;
+  const undone = (card.kind === 'weighIn' || card.kind === 'entryEdit' || card.kind === 'foodEdit') && card.undone === true;
   const [saveLabel, savedLabel] = removes ? REMOVE : SAVE[card.kind];
   return (
     <div className={clsx('mt-2 w-full max-w-sm rounded-2xl border border-border bg-surface p-3 text-sm text-ink', card.status === 'dismissed' && 'opacity-60')}>
@@ -428,6 +428,7 @@ function FoodEditBody({ card }: { card: AiFoodEditCard }) {
         {rows.map(([key, label]) => (
           <Change key={key} label={numbers && key !== 'name' && key !== 'brand' && key !== 'servingSize' ? `${label} / 100 ${card.unit}` : label} before={foodValue(key, card.before[key], card.unit) ?? 'not set'} after={foodValue(key, card.changes[key], card.unit)!} text={key === 'name' || key === 'brand'} />
         ))}
+        {card.relog?.amount && <Change label="Amount eaten" before={`${card.relog.amountBefore} ${card.unit}`} after={`${card.relog.amount} ${card.unit}`} />}
         {(card.relog || numbers) && (
           <li className="pt-0.5 text-[11px] text-ink-faint">
             {card.relog

@@ -30,7 +30,7 @@ import { CatalogueService } from '../training/catalogue.service';
 import { PlansService } from '../training/plans.service';
 import { ProgrammesService } from '../programmes/programmes.module';
 import { CoachTrainingTools, MAX_CARDS_PER_ANSWER, TRAINING_TOOLS } from './coach-training';
-import { cardAnswer, CoachEdits, DECIDED, directly } from './coach-edits';
+import { cardAnswer, CoachEdits, DECIDED, directly, type FoodEditCopy } from './coach-edits';
 import type { ChatTool } from './chat-providers';
 import type { CreateSavedMealDto, UpdateProfileDto } from '../nutrition/nutrition.dto';
 
@@ -292,7 +292,8 @@ export class CoachCardTools {
    * LP-519: takes back what a weigh-in or meal-change card did. `copy` is the meal as it was before
    * the card deleted it. Refused when the person has changed it since: theirs is the newer word.
    */
-  async undo(userId: string, card: AiWeighInCard | AiEntryEditCard, copy?: Record<string, unknown>): Promise<void> {
+  async undo(userId: string, card: AiWeighInCard | AiEntryEditCard | AiFoodEditCard, copy?: Record<string, unknown>): Promise<void> {
+    if (card.kind === 'foodEdit') return this.edits.undoFood(userId, card, copy as unknown as FoodEditCopy | undefined);
     if (card.kind === 'weighIn') {
       const now = (await this.nutrition.recentWeighIns(userId, 90)).find((row) => row.day === card.day);
       if (!now) return;

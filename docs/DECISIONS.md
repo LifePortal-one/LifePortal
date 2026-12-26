@@ -5285,3 +5285,14 @@ from (nobody's following is shown anywhere), so a page tags nobody for now.
 Many people never chose a username, so a tag by username read "@user-6afc…" while writing. The app now
 writes the name and sends where it is; the server checks the name is that person's. Pages may tag the
 post's author and commenters (the owner said yes), which reveals nothing about who follows them.
+
+## 2026-12-26: The server checks what the coach reads, and a food correction is done when asked (LP-551)
+
+A small model read the fat row of a Georgian screenshot as protein. Words in the brief make that rarer but
+not impossible, so the arithmetic is checked by the server: fat has 9 kcal a gram and protein 4, so a swap
+shows. A doubt sends the model back once, and `reread` gets past it, because fibre, alcohol and rounding move real
+labels; but rows still swapped after that are turned round by the server, since the model that insisted was
+wrong every time we tried. What arithmetic alone settles (kilojoules, a portion called "per 100") is fixed
+without asking. Correcting a food's numbers when the person says they are wrong now follows LP-519 (done at once,
+with Undo) like a logged meal; deleting a food still waits for a tap. **Cost:** a tall screenshot is about
+2.5 times the image tokens it was.

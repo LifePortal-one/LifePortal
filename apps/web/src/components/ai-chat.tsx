@@ -223,7 +223,7 @@ function FoodCard({ message, card, onChange }: { message: AiChatMessage; card: A
         Per 100 {food.unit}: {food.per100.energyKcal.toLocaleString()} kcal · P {mgToG(food.per100.proteinMg, 1)} g · C {mgToG(food.per100.carbMg, 1)} g · F {mgToG(food.per100.fatMg, 1)} g
       </p>
       <p className={clsx('mt-0.5 text-[11px]', food.source === 'label' ? 'text-ink-faint' : 'text-warning')}>
-        {food.source === 'label' ? 'Copied from the label: check it against the pack.' : 'The AI’s estimate, not from a label.'}
+        {food.source === 'label' ? 'Copied from your photo: check the numbers.' : 'The AI’s estimate, not from a label.'}
       </p>
       {log && (
         <p className="mt-1.5 flex justify-between gap-3 border-t border-border pt-1.5">

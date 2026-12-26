@@ -504,11 +504,11 @@ const MEAL_PHOTO_EDGE = 1024;
  * Spec 052: a meal photo for the meal guess, re-drawn at 1024 px (which strips its location) and
  * returned as base64 JPEG. It is sent once and never stored.
  */
-export async function mealPhotoBase64(blob: Blob, edge = MEAL_PHOTO_EDGE): Promise<string> {
+export async function mealPhotoBase64(blob: Blob, edge: number | ((width: number, height: number) => number) = MEAL_PHOTO_EDGE): Promise<string> {
   const image = await decode(blob);
   const width = 'naturalWidth' in image ? image.naturalWidth : image.width;
   const height = 'naturalHeight' in image ? image.naturalHeight : image.height;
-  const result = await drawJpeg(image, width, height, edge);
+  const result = await drawJpeg(image, width, height, typeof edge === 'number' ? edge : edge(width, height));
   if ('close' in image) image.close();
   const bytes = new Uint8Array(await result.blob.arrayBuffer());
   let binary = '';

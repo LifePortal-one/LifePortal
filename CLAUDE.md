@@ -456,8 +456,8 @@ that a figure you expect to be non-zero actually is.
 - **Every AI call goes through `AiCoreService.grant()` and `record()`** (spec 053). A feature
   never picks a model or counts its own allowance; the tier is derived from `entitlements`, never
   stored; people see photos and percentages, never tokens or model names. The AI coach (spec 054)
-  writes to the diary only what the person clearly asked for (`decided`, LP-519): a log, a weigh-in or a
-  change to a logged meal, through the card's own claim and always with Undo; anything else, and
+  writes to the diary only what the person clearly asked for (`decided`, LP-519): a log, a weigh-in, a
+  change to a logged meal or a correction to a food's numbers (LP-551), through the card's own claim and always with Undo; anything else, and
   anything they are still considering, waits for a tap. Its
   tools must keep answering errors as text, never throwing. It looks at progress photos only when asked and
   only with the permission kept per company (LP-521). See `docs/modules/ai.md`.

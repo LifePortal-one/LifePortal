@@ -417,7 +417,10 @@ person's Training screens show them and nothing of anyone else's.
   ones from a recipe, saved meal or the cheat list, which keep their links and are named to the
   coach), at most 12, and Save logs each again (`createEntry`, a fresh snapshot, same day, slot,
   amount, note and plan line) and then deletes the old one, keeping `relogged.<old id>` on the card
-  so a retry only finishes the delete. `propose_meal_change` (`entryEdit`: amount, slot or day,
+  so a retry only finishes the delete. LP-551: `relogAmount` corrects the amount in the same card (one plain
+  meal only), and `decided` does the correction at once, never a delete of a food: `before` keeps the
+  food's fields and the meals, and Undo puts both back, refused (409) when either was changed since.
+  `propose_meal_change` (`entryEdit`: amount, slot or day,
   through `updateEntry`, which never re-prices; or `remove`; LP-308: Save follows the
   conversation's `relogged.<old id>` to the meal a food card logged again in its place, keeps the
   new `entryId` on the card, says "This meal is no longer in your diary" without an id when the
@@ -498,8 +501,8 @@ person's Training screens show them and nothing of anyone else's.
 
 ### Photos in the coach (LP-83)
 
-`POST /ai/chat/messages { text, photo?, thumb? }`: a JPEG re-drawn on the phone (1024 px, no
-location) and a 256 px copy. Checked with `cleanJpeg()`; `grant('photo')` must pass as well as
+`POST /ai/chat/messages { text, photo?, thumb? }`: a JPEG re-drawn on the phone (1024 px; a tall
+screenshot keeps 768 px across, up to 2048 px long, LP-551, `coachPhotoEdge()`; no location) and a 256 px copy. Checked with `cleanJpeg()`; `grant('photo')` must pass as well as
 `grant('chat')`, and a sent photo is `record('photo')` with no cost (its cost is in the chat
 call). It goes to the model with that message only; later turns carry
 `[photo <id> sent with this message; your reply after it describes it; look_at_photo can look again]`.
@@ -514,21 +517,50 @@ the person's photos, and all of them must fit the month's and the day's allowanc
 403 `AI_PHOTOS_LEFT` says how many do). The first is stored in `photo`, `thumb` as before, the rest
 in `morePhotos` (files `chat-<messageId>-2.jpg`…), with `photoCount`, which outlives the files.
 Answers carry `photos` when there are several; later turns name each `photo <id>:<number>`, which
-`look_at_photo` takes. The API takes 2 MB a request, so the phone draws them all smaller (768, 640,
+`look_at_photo` takes. The API takes 2 MB a request, so the phone draws them all smaller (1024, 768, 640,
 512 px) when they would not fit (`lib/coach-photos.ts`). They open in the chats' full-screen viewer.
 
 ### New foods from the coach (LP-100)
 
 `propose_food { name, brand, unit, energyKcal, proteinG, carbG, fatG, sugarG, satFatG, fibreG,
-saltG, servingSize, source: label|estimate, logAmount, day, slot }` (-1 for an unknown optional
+saltG, printed, basis, portionKcal, servingSize, source: label|estimate, reread, logAmount, day, slot }` (-1 for an unknown optional
 value, 0 for no serving or no log). Checked: a name, kcal ≤ 900 and protein + carbohydrate + fat ≤
 100 g per 100, and no own food with the same name and brand (the model is told to log that one).
 It makes an `AiFoodCard` (`kind: 'food'`, stored in the same `cards` array with `food`, `log`,
 `foodId`); salt becomes sodium (÷ 2.5). Nothing is saved until the person taps Add: the same
 `…/cards/:cardId/log` route claims the card, `NutritionService.createFood()` makes the food (its
-brand resolved by `BrandsService` as always; notes say "from a label" or "the AI's estimate"),
+brand resolved by `BrandsService` as always; notes say "numbers printed in a photo" or "the AI's estimate"),
 then logs `log.amount` when there is one. A failure puts the card back. Later turns read the
 card as `[new food card: …; added as own:<id>]`.
+
+**Numbers read from a photo** (LP-551, owner 2026-12-26: it swapped protein and fat and made up 200 g).
+`label` means printed in any photo or screenshot. The model first copies every row with its own words
+(`printed`, checked by nobody and not stored: writing it binds each number to its row). Then the server
+checks, in `libs/shared/domain/src/lib/label-check.ts`:
+
+- `labelDoubt()`: sugar above carbohydrate or saturated fat above fat; calories that fit (within 2.5%)
+  only when protein and fat, or carbohydrate and fat, change places; or calories more than 25% away from
+  4 × protein + 4 × carbohydrate + 9 × fat (fibre counted either way); or energy about 4.2 times that,
+  which is kilojoules taken for kcal. Under 6% or 8 kcal off is never a doubt.
+- `settleReading()` runs first and puts right what arithmetic alone settles, since sending a small model back
+  made it give up: kilojoules become kcal, numbers "per 100" with more than 100 g of nutrients are a
+  portion's, and a portion with no weight (or one lighter than its nutrients) gets a typical one, 230 kcal per 100 g.
+- `portionWeight()` = portion kcal ÷ kcal per 100 × 100 (527 at 224 is 235 g). A serving or logged amount
+  more than 10% from it is refused with the right weight; with none given it becomes the serving.
+
+A menu that prints only a portion's numbers (often with no weight) is given as printed with `basis:
+portion` and `servingSize`; `perHundred()` converts, and the card's `food.portion` tells later
+turns so. The coach says when the weight is its guess; `propose_food_change` with `basis: portion`, a new
+`servingSizeG` and no numbers corrects only the weight, and the portion keeps its printed numbers.
+A food made this way carries `PORTION_NOTE`: a new `servingSizeG` alone is then read so by itself, with that
+day's one whole-portion meal logged again at the new weight, and `propose_meal_change` on such a meal answers
+with that instruction unless `ateOtherThanPortion`.
+
+A doubt makes no card and tells the model to read the rows again; `reread: true` gets past it, for a label
+that really is printed that way, but then the card waits for a tap and the coach says why. Swapped rows are the
+exception for a new food: in trials a small model insisted on them, always wrongly, so the server puts them
+the way the calories fit and the coach says it did. `propose_food_change` runs `labelDoubt()` too when `printed` is given. Told
+it misread, the coach is briefed to call `look_at_photo` for every row and put everything right in one card.
 
 ### The Claude 5.6 models (LP-492, owner 2026-12-22)
 

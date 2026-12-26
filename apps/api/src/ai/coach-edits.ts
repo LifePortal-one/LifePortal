@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { NotFoundException } from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import {
   ACTIVITY_LEVELS,
   MEAL_SLOTS,
@@ -14,7 +14,7 @@ import {
   type MealSlot,
   type NutritionFacts,
 } from '@life-portal/shared-types';
-import { addDays, mgToG } from '@life-portal/shared-domain';
+import { addDays, labelDoubt, mgToG, type LabelDoubt } from '@life-portal/shared-domain';
 import type { NutritionService } from '../nutrition/nutrition.service';
 import type { UpdateFoodDto, UpdateProfileDto } from '../nutrition/nutrition.dto';
 import type { ChatTool } from './chat-providers';
@@ -30,6 +30,58 @@ export const DECIDED = {
     'true when the person told you to do it, said they ate it or weighed it, or corrected you: it is done at once and the card offers Undo. Also true when you worked out the amount yourself. false only while they are still considering (a question, "should I", "maybe", "what if"), sent a photo without saying they ate it, or it was your idea: then they tap a button.',
 };
 export const directly = (args: Record<string, unknown>): { direct?: true } => (args['decided'] === true ? { direct: true } : {});
+
+/** LP-551: how the coach gets past a doubt about numbers it copied, once it has looked at them again. */
+export const REREAD = {
+  type: 'boolean',
+  description: 'false. true only after a tool told you the numbers look misread, you read every row again, and they are printed that way.',
+};
+/** LP-551: what the numbers given are for. */
+export const BASIS = {
+  type: 'string',
+  enum: ['per100', 'portion'],
+  description: 'portion: only a portion\'s numbers are printed; give them exactly as printed, with what the portion weighs, and the app converts them. per100: they are per 100 g or ml.',
+};
+const NUMBERS = ['energyKcal', 'proteinG', 'carbG', 'fatG', 'sugarG', 'satFatG', 'fibreG', 'saltG'];
+/**
+ * LP-551: the note on a food whose numbers were printed for a portion. It is also how the coach's tools
+ * know that a new weight for it must keep the portion's numbers; a person who rewrites the note loses only that.
+ */
+export const PORTION_NOTE = 'Added by the AI coach from the numbers printed for a portion in a photo; per 100 is worked out from the portion\'s weight. Check them against it.';
+/** What one serving of a food holds, in the tools' own fields. */
+function portionNumbers(food: NutritionFacts & { servingSize: number }): Record<string, number> {
+  const of = (key: string, value: number | undefined, scale = 1000) => (value === undefined ? [] : [[key, (value * food.servingSize) / 100 / scale]]);
+  return Object.fromEntries([
+    ...of('energyKcal', food.energyKcalPer100, 1),
+    ...of('proteinG', food.proteinMgPer100),
+    ...of('carbG', food.carbMgPer100),
+    ...of('fatG', food.fatMgPer100),
+    ...of('sugarG', food.sugarMgPer100),
+    ...of('satFatG', food.satFatMgPer100),
+    ...of('fibreG', food.fibreMgPer100),
+    ...of('saltG', food.sodiumMgPer100 === undefined ? undefined : food.sodiumMgPer100 * 2.5),
+  ]);
+}
+/** A tool's numbers for a portion of this weight, turned into per 100; unknown ones (-1) stay so. */
+export function perHundred(args: Record<string, unknown>, weight: number): Record<string, unknown> {
+  return { ...args, ...Object.fromEntries(NUMBERS.flatMap((key) => (Number(args[key]) > 0 ? [[key, (Number(args[key]) * 100) / weight]] : []))) };
+}
+/** LP-551: why numbers copied from a photo made no card, in the coach's terms. */
+export function doubtText(doubt: LabelDoubt): string {
+  const why =
+    doubt.kind === 'swapped'
+      ? `the calories only fit if ${doubt.a} and ${doubt.b} change places (per 100, protein ${doubt.fits.proteinG.toFixed(1)} g, carbohydrate ${doubt.fits.carbG.toFixed(1)} g, fat ${doubt.fits.fatG.toFixed(1)} g fits), so you most likely took one row's words for the other's`
+      : doubt.kind === 'part'
+        ? `${doubt.part} cannot be more than ${doubt.whole}`
+        : doubt.kind === 'kilojoules'
+          ? `the energy you gave is in kilojoules (kJ, კლჯ), about 4.2 times the kcal: use the figure printed in kcal`
+          : `protein, carbohydrate and fat come to about ${doubt.energyKcal} kcal per 100, far from the energy you gave (a per-portion number among the per-100 ones?)`;
+  return `No card was made: ${why}. Read every row again by its printed words (a photo sent with this message is still in front of you; look_at_photo for an earlier one) and call again with the right numbers, or with the same ones and reread true if they really are printed that way.`;
+}
+
+/** LP-551: it read again and stands by numbers that do not add up: the person looks before anything is saved. */
+export const doubtLeft = (doubt: LabelDoubt | undefined): string =>
+  !doubt ? '' : ` It was not done at once, because ${doubt.kind === 'swapped' ? `the calories fit better with ${doubt.a} and ${doubt.b} the other way round` : 'the numbers do not add up'}: tell them that in a few words and ask them to check it against the photo before they tap.`;
 
 /** What a tool answers about its card: what the model may then say differs. */
 export function cardAnswer(card: { direct?: true }, what: string, button: 'Log' | 'Add' | 'Save'): string {
@@ -70,7 +122,7 @@ export const EDIT_TOOLS: ChatTool[] = [
     name: 'propose_food_change',
     strict: false,
     description:
-      'Show a card that changes one of the person\'s own foods: fill in only what changes (numbers per 100 g or ml, in grams; salt, not sodium), or set remove to delete it (a food that was logged is archived instead). Read it with get_food first. Meals already logged keep the numbers they were logged with; to correct one day\'s meals of this food too, give relogDay: Save then logs those meals again with the new numbers. Nothing changes until the person taps Save.',
+      'Change one of the person\'s own foods, as a card: fill in only what changes (numbers per 100 g or ml, in grams; salt, not sodium), or set remove to delete it (a food that was logged is archived instead). Read it with get_food first. When only how much they ate was wrong, use propose_meal_change alone, not this. Meals already logged keep the numbers they were logged with; to correct one day\'s meals of this food too, give relogDay: those meals are logged again with the new numbers. With decided true it is done at once and the card offers Undo (never a delete); otherwise nothing changes until the person taps Save.',
     parameters: {
       type: 'object',
       properties: {
@@ -78,7 +130,9 @@ export const EDIT_TOOLS: ChatTool[] = [
         remove: { type: 'boolean', description: 'Delete the food instead of changing it.' },
         name: { type: 'string' },
         brand: { type: 'string' },
-        servingSizeG: { type: 'number', description: 'One serving in g or ml.' },
+        servingSizeG: { type: 'number', description: 'What one serving of the food is, in g or ml. Never how much they ate.' },
+        printed: { type: 'string', description: 'When the numbers come from a photo, filled in first: every row as printed, its own words then its numbers.' },
+        basis: { ...BASIS, description: `${BASIS.description} With portion, servingSizeG is its weight; when only that weight was wrong, give it with relogDay and relogAmount and no numbers, and the portion keeps its own. Leave out for per 100.` },
         energyKcal: { type: 'number', description: 'Per 100.' },
         proteinG: { type: 'number', description: 'Per 100.' },
         carbG: { type: 'number', description: 'Per 100.' },
@@ -88,8 +142,11 @@ export const EDIT_TOOLS: ChatTool[] = [
         satFatG: { type: 'number', description: 'Per 100.' },
         saltG: { type: 'number', description: 'Per 100.' },
         relogDay: { type: 'string', description: 'YYYY-MM-DD: also correct that day\'s logged meals of this food. Leave out otherwise.' },
+        relogAmount: { type: 'number', description: 'With relogDay, when the amount was wrong too: the right grams or ml.' },
+        reread: REREAD,
+        decided: DECIDED,
       },
-      required: ['ref'],
+      required: ['ref', 'decided'],
       additionalProperties: false,
     },
   },
@@ -104,6 +161,7 @@ export const EDIT_TOOLS: ChatTool[] = [
         entry: { type: 'string', description: 'An "entry:<id>" from get_day.' },
         remove: { type: 'boolean', description: 'Delete the meal.' },
         amount: { type: 'number', description: 'Grams or ml eaten.' },
+        ateOtherThanPortion: { type: 'boolean', description: 'true only after this tool told you to: they ate more or less than one portion.' },
         slot: { type: 'string', enum: [...MEAL_SLOTS] },
         day: { type: 'string', description: 'YYYY-MM-DD, to move it to another day.' },
         decided: DECIDED,
@@ -166,6 +224,11 @@ const grams = (value: unknown, max: number): number | undefined => {
   return value !== undefined && value !== null && value !== '' && Number.isFinite(n) && n >= 0 && n <= max ? n : undefined;
 };
 const MAX_RELOG = 12;
+/** A food and its meals as they were before a direct correction. Never leaves the API. */
+export interface FoodEditCopy {
+  food: Record<string, unknown>;
+  entries: Record<string, unknown>[];
+}
 
 export class CoachEdits {
   constructor(private readonly nutrition: NutritionService) {}
@@ -224,6 +287,20 @@ export class CoachEdits {
       return `A card is shown to delete their food "${food.name}" (archived instead if it was ever logged; logged meals keep it). Nothing changes until the person taps Save.`;
     }
 
+    // A new weight for a food known only by its portion keeps the portion's numbers, asked for or not,
+    // and today's one meal of a whole portion follows it.
+    const newServing = grams(args['servingSizeG'], 5000);
+    if (newServing && Math.round(newServing) !== food.servingSize && food.notes === PORTION_NOTE && !NUMBERS.some((key) => args[key] !== undefined)) {
+      const day = typeof args['relogDay'] === 'string' && DAY.test(args['relogDay']) ? args['relogDay'] : today;
+      const meals = (await this.nutrition.listEntries(userId, { day })).filter((entry) => entry.foodId === food.id);
+      args = { ...args, basis: 'portion', relogDay: meals.length ? day : args['relogDay'], ...(args['relogAmount'] === undefined && meals.length === 1 && meals[0].amount === food.servingSize ? { relogAmount: newServing } : {}) };
+    }
+    if (args['basis'] === 'portion') {
+      const weight = grams(args['servingSizeG'], 5000) || food.servingSize;
+      // Only the portion's weight was wrong: its numbers stay, so those per 100 change.
+      if (!NUMBERS.some((key) => args[key] !== undefined)) args = { ...args, ...portionNumbers(food) };
+      args = perHundred(args, weight);
+    }
     const changes: AiFoodFields = {};
     const name = typeof args['name'] === 'string' ? args['name'].replace(/\s+/g, ' ').trim().slice(0, 160) : '';
     if (name.length >= 2 && name !== food.name) changes.name = name;
@@ -251,6 +328,17 @@ export class CoachEdits {
     if (changes.energyKcal === food.energyKcalPer100) delete changes.energyKcal;
     if (!Object.keys(changes).length) return 'No card was made: nothing would change (fill in only what is different, per 100 g or ml).';
     card.changes = changes;
+    // LP-551: numbers copied from a photo are checked as they will be saved, like a new food's.
+    let doubt: LabelDoubt | undefined;
+    if (typeof args['printed'] === 'string' && args['printed'].trim()) {
+      const g = (key: FactKey) => {
+        const value = changes[key] ?? per100(food, key);
+        return value === undefined ? undefined : value / 1000;
+      };
+      doubt = labelDoubt({ energyKcal: changes.energyKcal ?? food.energyKcalPer100, proteinG: g('proteinMg') ?? 0, carbG: g('carbMg') ?? 0, fatG: g('fatMg') ?? 0, fibreG: g('fibreMg'), sugarG: g('sugarMg'), satFatG: g('satFatMg') });
+      if (doubt && args['reread'] !== true) return doubtText(doubt);
+    }
+    if (!doubt) Object.assign(card, directly(args));
 
     const notes: string[] = [];
     const relogDay = typeof args['relogDay'] === 'string' && DAY.test(args['relogDay']) ? args['relogDay'] : '';
@@ -262,12 +350,19 @@ export class CoachEdits {
         const plain = meals.filter((entry) => !entry.savedMealId && !entry.mealLogId && !entry.cheatMealId);
         if (plain.length < meals.length) notes.push(`${meals.length - plain.length} meal(s) of it on ${relogDay} came from a recipe, a saved meal or the cheat list and are left as logged.`);
         if (plain.length) card.relog = { day: relogDay, entryIds: plain.slice(0, MAX_RELOG).map((entry) => entry.id) };
-        else if (!meals.length) notes.push(`It was not logged on ${relogDay}.`);
+        const amount = Math.round(Number(args['relogAmount']));
+        if (args['relogAmount'] !== undefined && amount >= 1 && amount <= 20_000) {
+          if (card.relog?.entryIds.length === 1) {
+            if (amount !== plain[0].amount) Object.assign(card.relog, { amount, amountBefore: plain[0].amount });
+          } else notes.push('relogAmount was not used: it needs exactly one plain meal of it on that day (use propose_meal_change).');
+        }
+        if (!meals.length) notes.push(`It was not logged on ${relogDay}.`);
       }
-    }
+    } else if (args['relogAmount'] !== undefined) notes.push('The amount was not changed: use propose_meal_change for it.');
     cards.push(card);
     const list = (Object.keys(changes) as (keyof AiFoodFields)[]).map((key) => `${LABEL[key]} ${fieldText(key, before[key], food.unit)} → ${fieldText(key, changes[key], food.unit)}`);
-    return `A card is shown changing their food "${food.name}": ${list.join(', ')}${card.relog ? `; Save also logs again its ${card.relog.entryIds.length} meal(s) on ${card.relog.day} with the new numbers` : '; meals already logged keep their numbers'}. Nothing changes until the person taps Save.${notes.length ? ` ${notes.join(' ')}` : ''}`;
+    const what = `${list.join(', ')}${card.relog ? `; its ${card.relog.entryIds.length} meal(s) on ${card.relog.day} are logged again with the new numbers${card.relog.amount ? ` and ${card.relog.amount} ${food.unit} instead of ${card.relog.amountBefore}` : ''}` : '; meals already logged keep their numbers'}`;
+    return `${cardAnswer(card, `change their food "${food.name}": ${what}`, 'Save')}${doubtLeft(doubt)}${notes.length ? ` ${notes.join(' ')}` : ''}`;
   }
 
   private async mealChange(userId: string, today: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {
@@ -297,6 +392,14 @@ export class CoachEdits {
       return cardAnswer(card, `delete ${entry.facts.name} ${entry.amount} ${entry.unit} (${kcal} kcal) from ${entry.slot} on ${entry.day}`, 'Save');
     }
     const amount = Math.round(Number(args['amount']));
+    if (cards.some((each) => each.kind === 'foodEdit' && each.relog?.amount && each.relog.entryIds.includes(entry.id)) && args['remove'] !== true && !args['slot'] && !args['day']) return 'No card was made: the food card in this answer already corrects this meal.';
+    // LP-551: "the portion weighs 235 g" is about the food; as an amount it would change the calories printed for it.
+    if (args['amount'] !== undefined && args['ateOtherThanPortion'] !== true && amount !== entry.amount && entry.foodId) {
+      const food = await this.nutrition.ownFood(userId, entry.foodId);
+      if (food?.notes === PORTION_NOTE && entry.amount === food.servingSize) {
+        return `No card was made: this food's numbers were printed for one portion, taken as ${food.servingSize} ${food.unit}. If they told you what the portion weighs, use propose_food_change with ref own:${food.id}, servingSizeG ${amount} and relogDay ${entry.day}: the meal and the food are both put right and keep the portion's calories. If they ate more or less than one portion, call this again with ateOtherThanPortion true.`;
+      }
+    }
     if (args['amount'] !== undefined && Number.isFinite(amount) && amount >= 1 && amount <= 20_000 && amount !== entry.amount) card.changes.amount = amount;
     const slot = (MEAL_SLOTS as readonly string[]).includes(String(args['slot'])) ? (args['slot'] as MealSlot) : undefined;
     if (slot && slot !== entry.slot) card.changes.slot = slot;
@@ -382,7 +485,7 @@ export class CoachEdits {
           if (!old || old.foodId !== card.foodId) continue;
           const made = await this.nutrition.createEntry(
             userId,
-            { day: old.day, slot: old.slot, foodId: card.foodId, amount: old.amount, ...(old.note ? { note: old.note } : {}) },
+            { day: old.day, slot: old.slot, foodId: card.foodId, amount: card.relog?.amount ?? old.amount, ...(old.note ? { note: old.note } : {}) },
             old.planEntryId ? { planEntryId: old.planEntryId } : undefined,
           );
           done[entryId] = made.id;
@@ -408,6 +511,47 @@ export class CoachEdits {
     }
   }
 
+  /** LP-551: the food and the meals a direct card is about to change, for its Undo. */
+  async copy(userId: string, card: AiFoodEditCard): Promise<FoodEditCopy | undefined> {
+    const food = await this.nutrition.foodCopy(userId, card.foodId);
+    if (!food) return undefined;
+    const entries = await Promise.all((card.relog?.entryIds ?? []).map((id) => this.nutrition.entryCopy(userId, id)));
+    return { food, entries: entries.filter((entry): entry is Record<string, unknown> => !!entry) };
+  }
+
+  /**
+   * LP-551: takes back a food correction the coach made when asked: the meals as they were, then the
+   * food. Refused when either was changed since. The food goes last, so a retry after a failure passes
+   * the same check; a meal already put back is skipped.
+   */
+  async undoFood(userId: string, card: AiFoodEditCard, copy?: FoodEditCopy): Promise<void> {
+    const food = await this.nutrition.ownFood(userId, card.foodId);
+    if (!food || !copy) throw new NotFoundException('This food can no longer be put back. You can edit it in Food.');
+    const value = (key: keyof AiFoodFields) => (key === 'name' ? food.name : key === 'brand' ? (food.brand ?? '') : key === 'servingSize' ? food.servingSize : per100(food, key));
+    // A brand may be saved under its known spelling, so it is not compared.
+    if ((Object.keys(card.changes) as (keyof AiFoodFields)[]).some((key) => key !== 'brand' && value(key) !== card.changes[key])) {
+      throw new ConflictException('This food was changed since. You can edit it in Food.');
+    }
+    const back: { entry: Record<string, unknown>; madeId: string }[] = [];
+    for (const entry of copy.entries) {
+      const oldId = String(entry['_id']);
+      const madeId = card.relogged?.[oldId];
+      if (!madeId) continue;
+      const made = await this.nutrition.getEntry(userId, madeId);
+      // Deleted by the person since: it stays deleted. Gone because an earlier try put the old one back: done.
+      if (!made) continue;
+      if (made.amount !== (card.relog?.amount ?? entry['amount']) || made.slot !== entry['slot'] || made.day !== entry['day']) {
+        throw new ConflictException('This meal was changed since. You can edit it in Food.');
+      }
+      back.push({ entry, madeId });
+    }
+    for (const { entry, madeId } of back) {
+      await this.nutrition.putBackEntry(userId, entry);
+      await this.nutrition.removeEntry(userId, madeId);
+    }
+    await this.nutrition.putBackFood(userId, card.foodId, copy.food);
+  }
+
   /** LP-308: the meal as it is now, following food cards that logged it again (a few steps at most). */
   private async currentEntry(userId: string, entryId: string, successor: (entryId: string) => Promise<string | undefined>): Promise<string | undefined> {
     let id: string | undefined = entryId;
@@ -426,7 +570,7 @@ export function editCardText(card: AiFoodEditCard | AiEntryEditCard | AiProfileC
     case 'foodEdit':
       return card.remove
         ? `[card deleting their food "${card.name}" (own:${card.foodId}); ${state}]`
-        : `[card changing their food "${card.name}" (own:${card.foodId}): ${(Object.keys(card.changes) as (keyof AiFoodFields)[]).map((key) => `${LABEL[key]} → ${fieldText(key, card.changes[key], card.unit)}`).join(', ')}${card.relog ? `, logging again ${card.relog.entryIds.length} meal(s) on ${card.relog.day}` : ''}; ${state}]`;
+        : `[card changing their food "${card.name}" (own:${card.foodId}): ${(Object.keys(card.changes) as (keyof AiFoodFields)[]).map((key) => `${LABEL[key]} → ${fieldText(key, card.changes[key], card.unit)}`).join(', ')}${card.relog ? `, logging again ${card.relog.entryIds.length} meal(s) on ${card.relog.day}${card.relog.amount ? ` as ${card.relog.amount} ${card.unit}` : ''}` : ''}; ${state}]`;
     case 'entryEdit':
       return card.remove
         ? `[card deleting ${card.name} ${card.amount} ${card.unit} from ${card.slot} on ${card.day}; ${state}]`

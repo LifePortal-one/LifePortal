@@ -194,13 +194,37 @@ test('the AI coach asks first, answers, and logs a proposed food only on a tap',
   });
   await box.fill('Add it as a new food, brand Nikora');
   await page.getByRole('button', { name: 'Send' }).click();
-  await expect(page.getByText('Copied from the label: check it against the pack.')).toBeVisible();
+  await expect(page.getByText('Copied from your photo: check the numbers.')).toBeVisible();
   await snap(page, '09-ai-food-card');
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '09-ai-food-card-dark');
   await page.emulateMedia({ colorScheme: 'light' });
   await page.getByRole('button', { name: 'Add and log' }).click();
   await expect(page.getByText('Added and logged')).toBeVisible();
+
+  // LP-551: told it was wrong, the coach corrects the food and the amount in one card, with Undo.
+  const fix = {
+    id: 'card-3', kind: 'foodEdit' as const, foodId: '6b0000000000000000000014', name: 'Double burger', unit: 'g' as const, status: 'logged' as const, direct: true as const,
+    changes: { servingSize: 235, proteinMg: 12000, fatMg: 7800 }, before: { name: 'Double burger', servingSize: 200, proteinMg: 7800, fatMg: 12000 },
+    relog: { day, entryIds: ['6b0000000000000000000015'], amount: 235, amountBefore: 200 },
+  };
+  const fixReply: AiChatMessage = { id: '6b0000000000000000000017', role: 'assistant', text: 'You are right: protein and fat were swapped. Both are corrected.', cards: [fix], createdAt: new Date().toISOString() };
+  await page.unroute('**/api/ai/chat/messages?*');
+  await page.route('**/api/ai/chat/messages?*', async (route) => {
+    await route.fulfill({ json: { messages: [{ id: '6b0000000000000000000016', role: 'user', text: 'You read it wrong', createdAt: new Date().toISOString() }, fixReply] } });
+  });
+  await page.route('**/api/ai/chat/messages/*/cards/card-3/undo', async (route) => {
+    await route.fulfill({ json: { ...fixReply, cards: [{ ...fix, status: 'dismissed', undone: true }] } });
+  });
+  await box.fill('You read it wrong');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Amount eaten')).toBeVisible();
+  await snap(page, '09-ai-food-fix');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '09-ai-food-fix-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await page.getByRole('button', { name: 'Undo' }).last().click();
+  await expect(page.getByText('Undone')).toBeVisible();
 
   // What it remembers is one tap away, and empty until it saves something.
   await page.getByRole('button', { name: 'What the AI remembers' }).click();

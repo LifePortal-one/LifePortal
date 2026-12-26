@@ -326,7 +326,7 @@ export class OpenAiChat implements ChatProvider {
       { role: 'developer', content: turn.context },
       ...turn.history.map((entry) =>
         entry.images?.length && entry.role === 'user'
-          ? { role: 'user', content: [{ type: 'input_text', text: entry.text }, ...entry.images.map((data) => ({ type: 'input_image', image_url: `data:image/jpeg;base64,${data}`, detail: 'auto' }))] }
+          ? { role: 'user', content: [{ type: 'input_text', text: entry.text }, ...entry.images.map((data) => ({ type: 'input_image', image_url: `data:image/jpeg;base64,${data}`, detail: 'high' }))] }
           : { role: entry.role, content: entry.text },
       ),
     ];

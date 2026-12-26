@@ -339,7 +339,8 @@ describe('the AI chat', () => {
     const sent = (await api.call<AiChatSendResult>(eka, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'Please log as new food, brand Nikora, name Tsimbiruli Pelmeni' })).body;
     // The scan brought in is in the history the model reads.
     expect(turns.at(-1)!.history.map((message) => message.text).join('\n')).toContain(`[the photo of scan ${scanId};`);
-    expect(seen[0]).toContain('more than 100 g');
+    // More than 100 g in 100 g is a portion's numbers, whose calories then do not fit.
+    expect(seen[0]).toContain('No card was made');
     expect(seen[1]).toContain('Nothing is saved until the person taps Add');
     const card = sent.messages[1].cards![0];
     expect(card).toMatchObject({ kind: 'food', status: 'proposed', food: { name: 'Tsimbiruli pelmeni', brand: 'Nikora', source: 'label', per100: { energyKcal: 214, proteinMg: 9200, sugarMg: 600, satFatMg: 4600, sodiumMg: 400 } }, log: { day: TODAY, slot: 'dinner', amount: 400, energyKcal: 856 } });
@@ -350,7 +351,7 @@ describe('the AI chat', () => {
     const added = (await api.call<AiChatMessage>(eka, 'POST', `/ai/chat/messages/${sent.messages[1].id}/cards/${card.id}/log`)).body;
     expect(added.cards![0]).toMatchObject({ status: 'logged', foodId: expect.any(String) });
     const foods = (await api.call<{ id: string; name: string; brand?: string; notes?: string; servingSize: number }[]>(eka, 'GET', '/nutrition/foods?q=tsimbiruli')).body;
-    expect(foods).toEqual([expect.objectContaining({ name: 'Tsimbiruli pelmeni', brand: 'Nikora', servingSize: 400, notes: expect.stringContaining('from a label') })]);
+    expect(foods).toEqual([expect.objectContaining({ name: 'Tsimbiruli pelmeni', brand: 'Nikora', servingSize: 400, notes: expect.stringContaining('numbers printed in a photo') })]);
     const entries = (await api.call<{ id: string; amount: number; slot: string; facts: { name: string } }[]>(eka, 'GET', `/nutrition/entries?day=${TODAY}`)).body;
     expect(entries).toEqual([expect.objectContaining({ amount: 400, slot: 'dinner', facts: expect.objectContaining({ name: 'Tsimbiruli pelmeni' }) })]);
     // A second tap adds nothing more.

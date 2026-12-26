@@ -2,7 +2,7 @@
  * LP-519: what the person clearly asked for is done with the answer, through the real API and
  * Mongo, and Undo takes it back exactly. The provider is stubbed; its tools run for real.
  */
-import type { AiChatMessage, AiChatSendResult, AiChatView, AiLogCard } from '@life-portal/shared-types';
+import type { AiChatMessage, AiChatSendResult, AiChatView, AiFoodCard, AiLogCard } from '@life-portal/shared-types';
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { AiChatService } from '../apps/api/src/ai/ai-chat';
 import { NutritionService } from '../apps/api/src/nutrition/nutrition.service';
@@ -43,7 +43,7 @@ const say = async (text: string) => {
   return sent.body.messages[1];
 };
 const undo = (message: AiChatMessage, index = 0) => api.call<AiChatMessage>(ana, 'POST', `/ai/chat/messages/${message.id}/cards/${message.cards![index].id}/undo`);
-const entries = async () => (await api.call<{ id: string; amount: number; slot: string; facts: { energyKcalPer100: number } }[]>(ana, 'GET', `/nutrition/entries?day=${TODAY}`)).body;
+const entries = async () => (await api.call<{ id: string; foodId: string; amount: number; slot: string; facts: { energyKcalPer100: number } }[]>(ana, 'GET', `/nutrition/entries?day=${TODAY}`)).body;
 const log = (amount: number, decided: boolean) => async (execute: Execute) => execute('propose_log', { day: TODAY, slot: 'breakfast', items: [{ ref: `own:${oats}`, amount }], decided });
 
 describe('the coach does what was decided (LP-519)', () => {
@@ -129,6 +129,76 @@ describe('the coach does what was decided (LP-519)', () => {
     await undo(reply);
     expect(await entries()).toHaveLength(before);
     expect(await api.db.collection('foods').countDocuments({ userId: ana.id, name: 'Granny pie' })).toBe(0);
+  });
+
+  it('questions numbers read from the wrong rows and a made-up weight, then puts food and amount right in one go, with Undo (LP-551)', async () => {
+    const before = await entries();
+    const said: string[] = [];
+    const burger = { name: 'Test burger', brand: '', unit: 'g', printed: 'ცხიმი 7.8 g / 18 g; ცილა 12 g / 28 g', energyKcal: 224, proteinG: 12, carbG: 26, fatG: 7.8, sugarG: 2.7, satFatG: 2, fibreG: -1, saltG: 1.4, portionKcal: 527, servingSize: 235, source: 'label', reread: false, logAmount: 235, day: TODAY, slot: 'lunch', decided: true };
+    script = async (execute) => {
+      said.push(await execute('propose_food', { ...burger, proteinG: 7.8, fatG: 12 }));
+      said.push(await execute('propose_food', { ...burger, servingSize: 200, logAmount: 200 }));
+      // It insists (reread): the calories decide, and the coach says so.
+      said.push(await execute('propose_food', { ...burger, proteinG: 7.8, fatG: 12, name: 'Insisted burger', reread: true }));
+      return 'Please check protein and fat.';
+    };
+    const doubted = await say('Log this burger');
+    expect(doubted.cards![0]).toMatchObject({ status: 'logged', food: { per100: { proteinMg: 12_000, fatMg: 7_800 } } });
+    expect(said[2]).toMatch(/protein and fat were put the other way round/);
+    await undo(doubted);
+    script = async (execute) => execute('propose_food', { ...burger, printed: '', source: 'estimate', proteinG: 7.8, fatG: 12, servingSize: 200, logAmount: 200 });
+    const logged = await say('Log it anyway');
+    expect(said[0]).toMatch(/No card was made: .*protein and fat change places/);
+    expect(said[1]).toMatch(/No card was made: .*about 235 g, not 200/);
+    const card = logged.cards![0] as AiFoodCard;
+    expect(card).toMatchObject({ status: 'logged', log: { amount: 200 } });
+    const wrong = (await entries()).find((each) => each.foodId === card.foodId)!;
+
+    script = async (execute) => execute('propose_food_change', { ref: `own:${card.foodId}`, printed: burger.printed, proteinG: 12, fatG: 7.8, fibreG: 1, servingSizeG: 235, relogDay: TODAY, relogAmount: 235, decided: true });
+    const fixed = await say('You got it completely wrong');
+    expect(fixed.cards![0]).toMatchObject({ kind: 'foodEdit', status: 'logged', direct: true, relog: { amount: 235, amountBefore: 200 } });
+    expect(JSON.stringify(fixed)).not.toContain('proteinMgPer100');
+    const food = () => api.db.collection('foods').findOne({ userId: ana.id, name: 'Test burger' });
+    expect(await food()).toMatchObject({ proteinMgPer100: 12_000, fatMgPer100: 7_800, fibreMgPer100: 1_000, servingSize: 235 });
+    const right = (await entries()).filter((each) => each.foodId === card.foodId);
+    expect(right).toMatchObject([{ amount: 235, slot: 'lunch', facts: { proteinMgPer100: 12_000, fatMgPer100: 7_800 } }]);
+
+    // Changed by hand since: Undo leaves everything alone.
+    await api.call(ana, 'PATCH', `/nutrition/entries/${right[0].id}`, { amount: 240 });
+    expect((await undo(fixed)).status).toBe(409);
+    await api.call(ana, 'PATCH', `/nutrition/entries/${right[0].id}`, { amount: 235 });
+    expect((await undo(fixed)).body.cards![0]).toMatchObject({ status: 'dismissed', undone: true });
+    const back = await food();
+    expect(back).toMatchObject({ proteinMgPer100: 7_800, fatMgPer100: 12_000, servingSize: 200 });
+    expect(back!['fibreMgPer100']).toBeUndefined();
+    expect((await entries()).filter((each) => each.foodId === card.foodId)).toMatchObject([{ id: wrong.id, amount: 200, facts: { proteinMgPer100: 7_800 } }]);
+    await undo(logged);
+    expect(await entries()).toHaveLength(before.length);
+
+    // Only a portion's numbers printed, called per 100 and in kilojoules, as a small model does: the app converts them, and a corrected weight keeps them.
+    script = async (execute) => {
+      said.push(await execute('propose_food', { ...burger, name: 'Portion burger', basis: 'per100', energyKcal: 2216, proteinG: 28, carbG: 62, fatG: 18, sugarG: 6.4, satFatG: 4.8, fibreG: 0.4, saltG: 3.4, portionKcal: 527, servingSize: 200, logAmount: 200 }));
+      return 'Logged; 200 g is my guess.';
+    };
+    const portion = (await say('Log this one')).cards![0] as AiFoodCard;
+    expect(said.at(-1)).toContain('say it is your guess');
+    expect(portion).toMatchObject({ status: 'logged', food: { servingSize: 200, per100: { energyKcal: 264, proteinMg: 14_000, carbMg: 31_000, fatMg: 9_000 } }, log: { amount: 200, energyKcal: 528, proteinMg: 28_000 } });
+    // The model's instincts here, changing the amount and then only the serving, are both put right.
+    const eaten = (await entries()).find((each) => each.foodId === portion.foodId)!;
+    script = async (execute) => {
+      said.push(await execute('propose_meal_change', { entry: `entry:${eaten.id}`, amount: 235, decided: true }));
+      await execute('propose_food_change', { ref: `own:${portion.foodId}`, servingSizeG: 235, decided: true });
+      said.push(await execute('propose_meal_change', { entry: `entry:${eaten.id}`, amount: 235, decided: true }));
+      return 'Corrected.';
+    };
+    expect((await say('It weighs 235 g')).cards).toHaveLength(1);
+    expect(said.at(-2)).toMatch(/No card was made: .*servingSizeG 235/);
+    expect(said.at(-1)).toMatch(/already corrects this meal/);
+    expect((await entries()).find((each) => each.foodId === portion.foodId)).toMatchObject({ amount: 235, facts: { energyKcalPer100: 225, proteinMgPer100: 11_915 } });
+
+    // Deleting a food always waits for a tap.
+    script = async (execute) => execute('propose_food_change', { ref: `own:${oats}`, remove: true, decided: true });
+    expect((await say('Delete the oats food')).cards![0].status).toBe('proposed');
   });
 
   it('never does a plan or target by itself, and a failed write leaves a card to tap', async () => {
