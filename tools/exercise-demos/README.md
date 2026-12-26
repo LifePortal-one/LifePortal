@@ -11,6 +11,8 @@ runs in the app. Rendered files are never committed.
   `render.py <sex> <exercise> frames 0:72:72 640 16` renders a clip's frames with transparency.
 - `exercises.py` (the pilot), `free.py` (free weights) and `stations.py` (cables, machines, body weight) hold one
   class per exercise, similar ones built on each other; `library.py` lists them all by catalogue seed key.
+- `variations.py` (free weights), `variations2.py` (cables, bars, dips) and `variations3.py` (legs, rows, abs) build
+  the second hundred on those classes; mostly a changed grip, bench or stance, or one side at a time.
 - `moves.py` holds movements that go through stages or work one side: keys at given moments, smoothly joined
   (`lift='cycle'`), left and right posed apart (`Two`), and one side glowing (`only`). Clips there may have `n` frames.
 - `sheet.py` draws many exercises on one sheet, to look at before rendering; `worker.sh` renders and encodes a
