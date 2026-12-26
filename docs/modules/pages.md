@@ -114,8 +114,10 @@ followed. The owner sees an "Official" switch on any page's profile.
 - **Notifications.** A page has no devices. `PagesService` registers a resolver with
   `NotificationsService`; a notification for a page is sent to its managers' devices (not to the
   manager who caused it), titled "<page> (page)" with the actor in the body
-  (`pageNotification()`), and its link carries `?as=<pageId>`. The web app (`useActAsLink` in
-  `identity-switcher.tsx`) switches identity on such a link under the menu's rules. The badge
+  (`pageNotification()`), and its link carries `?as=<pageId>`. The web app (`ActAsLinks` in
+  `identity-switcher.tsx`) switches identity on such a link under the menu's rules. The shell mounts it
+  outside its header, because a chat has none (LP-535); it covers the screen while it switches, waits up
+  to 5 seconds for unsent changes, and says so when they stay unsent. The badge
   count on the device stays the device owner's own. Each manager chooses per page: always, or
   only while using the app as it (spec 045, see notifications.md).
 - **Blocking.** `PUT /social/connections/:id` is open to a page for `block` and `unblock` only

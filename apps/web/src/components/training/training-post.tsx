@@ -20,6 +20,7 @@ import {
 import { copyNeedsPlanChoice, formatDay } from '@life-portal/shared-domain';
 import { api, ApiError, NetworkError } from '../../lib/api';
 import { useApi } from '../../lib/hooks';
+import { engagementChanged, engagementKey } from '../../lib/engagement';
 import { PLANS_KEY, PROFILE_KEY, RECORD_LABELS, formatDuration, formatRecordValue, formatWeight } from '../../lib/training';
 import { Field, Input, Modal, Select } from '../ui';
 import { ExerciseTile } from './exercise-tile';
@@ -355,7 +356,10 @@ export function CopyTrainingSheet({ postId, training, onClose, onCopied }: { pos
       await Promise.all([
         mutate((key) => typeof key === 'string' && (key.startsWith('/training/plans') || key.startsWith('/training/exercises'))),
         preview.mutate(),
+        // LP-536: the post's own count of copies.
+        mutate(engagementKey(postId)),
       ]);
+      engagementChanged(postId);
       setDone(result);
       onCopied?.(result);
     } catch (caught) {

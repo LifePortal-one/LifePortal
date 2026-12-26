@@ -231,23 +231,26 @@ export class PostEngagementService implements OnModuleInit {
   }
   private async countsOf(userId: string, ids: string[]): Promise<Map<string, PostEngagement>> {
     if (!ids.length) return new Map();
-    type Count = { of: 'likes' | 'comments' | 'reposts'; postId: string; n: number; mine: boolean };
+    type Count = { of: 'likes' | 'comments' | 'reposts' | 'copies'; postId: string; n: number; mine: boolean };
     const count = (of: Count['of'], match: Record<string, unknown>, post: string): PipelineStage.FacetPipelineStage[] => [
       { $match: match },
       { $group: { _id: post, n: { $sum: 1 }, mine: { $max: { $eq: ['$userId', userId] } } } },
       { $project: { _id: 0, of: { $literal: of }, postId: '$_id', n: 1, mine: 1 } },
     ];
     const reposts = this.posts.repostsOf(ids);
+    const copies = this.posts.trainingCopiesOf(ids);
     const rows = await this.likes.aggregate<Count>([
       ...count('likes', { postId: { $in: ids } }, '$postId'),
       { $unionWith: { coll: this.comments.collection.name, pipeline: count('comments', { postId: { $in: ids }, deleted: false }, '$postId') } },
       { $unionWith: { coll: reposts.coll, pipeline: count('reposts', reposts.match, '$repostOf') } },
+      ...(copies ? [{ $unionWith: { coll: copies.coll, pipeline: [...copies.pipeline, { $set: { of: 'copies' } }] } }] : []),
     ]);
     const found = new Map(rows.map((row) => [`${row.of}:${row.postId}`, row]));
     return new Map(
       ids.map((id) => {
         const likes = found.get(`likes:${id}`);
         const reposted = found.get(`reposts:${id}`);
+        const copied = found.get(`copies:${id}`)?.n;
         return [
           id,
           {
@@ -256,6 +259,7 @@ export class PostEngagementService implements OnModuleInit {
             liked: !!likes?.mine,
             repostCount: reposted?.n ?? 0,
             reposted: !!reposted?.mine,
+            ...(copied ? { copyCount: copied } : {}),
           },
         ];
       }),

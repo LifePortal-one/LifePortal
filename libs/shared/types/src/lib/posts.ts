@@ -362,6 +362,8 @@ export interface PostEngagement {
   /** Whether the viewer has reposted this post, and how many members have. */
   reposted: boolean;
   repostCount: number;
+  /** LP-536: how many accounts have a copy of the post's training plan or workout. Absent for none; never who. */
+  copyCount?: number;
 }
 export interface PostComment {
   id: string;

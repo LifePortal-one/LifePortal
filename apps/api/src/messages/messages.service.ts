@@ -45,6 +45,7 @@ import {
 import {
   canMessage,
   isViewing,
+  hasVideo,
   messagePreview,
   pairKey,
   UNREAD_LINES,
@@ -424,8 +425,8 @@ export class MessagesService implements OnModuleInit {
     if (!isValidObjectId(row.replyToId)) return {};
     const original = await this.messages
       .findOne({ _id: row.replyToId, conversationId: row.conversationId })
-      .select('senderId kind text unsentAt')
-      .lean<Pick<MessageRow, 'senderId' | 'kind' | 'text' | 'unsentAt'>>();
+      .select('senderId kind text unsentAt media.kind')
+      .lean<Pick<MessageRow, 'senderId' | 'kind' | 'text' | 'unsentAt' | 'media'>>();
     if (!original) return {};
     const mine = original.senderId === viewerId;
     const kind = original.kind === 'post' || original.kind === 'media' ? original.kind : 'text';
@@ -434,7 +435,7 @@ export class MessagesService implements OnModuleInit {
         id: String(row.replyToId),
         mine,
         ...(people && !mine ? { name: this.person(people, original.senderId).displayName } : {}),
-        text: messagePreview({ kind, text: original.text, unsent: !!original.unsentAt, fromMe: false }),
+        text: messagePreview({ kind, video: hasVideo(original.media), text: original.text, unsent: !!original.unsentAt, fromMe: false }),
         ...(original.unsentAt ? { unsent: true as const } : {}),
       },
     };
@@ -638,6 +639,7 @@ export class MessagesService implements OnModuleInit {
               actorName: actor.displayName,
               targetId: id,
               messageKind: stored.kind === 'event' || stored.kind === 'challenge' ? 'text' : stored.kind,
+              messageVideo: hasVideo(stored.media),
               ...(stored.text ? { messageText: stored.text } : {}),
               ...(row.kind === 'group' && row.title ? { groupTitle: row.title } : {}),
               ...unread,
@@ -1136,7 +1138,7 @@ export class MessagesService implements OnModuleInit {
         message.kind === 'post'
           ? 'Shared a post'
           : message.kind === 'media'
-            ? (message.media ?? []).some((item) => item.kind === 'video') ? 'Video' : 'Photo'
+            ? hasVideo(message.media) ? 'Video' : 'Photo'
             : (message.text ?? '');
       const sender = people?.get(message.senderId)?.displayName;
       return sender ? `${sender}: ${text}` : text;
@@ -1251,7 +1253,7 @@ export class MessagesService implements OnModuleInit {
               ? eventText(last.senderId, last.event, userId, people)
               : last.kind === 'challenge'
                 ? `${fromMe ? 'You' : firstName(this.person(people, last.senderId).displayName)} ${last.card === 'standings' ? 'shared the standings' : 'started a challenge'}`
-                : `${fromMe ? 'You' : firstName(this.person(people, last.senderId).displayName)}: ${messagePreview({ kind: last.kind as 'text' | 'post' | 'media', text: last.text, unsent: !!last.unsentAt, fromMe: false })}`;
+                : `${fromMe ? 'You' : firstName(this.person(people, last.senderId).displayName)}: ${messagePreview({ kind: last.kind as 'text' | 'post' | 'media', video: hasVideo(last.media), text: last.text, unsent: !!last.unsentAt, fromMe: false })}`;
           return {
             id,
             other: { userId: '', displayName: title, username: '' },
@@ -1266,6 +1268,7 @@ export class MessagesService implements OnModuleInit {
           other: this.person(people, this.other(row, userId)),
           preview: messagePreview({
             kind: last.kind as 'text' | 'post' | 'media',
+            video: hasVideo(last.media),
             text: last.text,
             unsent: !!last.unsentAt,
             fromMe: last.senderId === userId,

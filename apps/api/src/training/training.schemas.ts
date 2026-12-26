@@ -242,6 +242,9 @@ TrainingPlanSchema.index(
   { unique: true, partialFilterExpression: { requestId: { $exists: true } } },
 );
 TrainingPlanSchema.index({ userId: 1, 'workouts.exercises.exerciseId': 1 });
+// LP-536: how many copies a post has: whole plans, and single workouts (their id is the post's).
+TrainingPlanSchema.index({ postImportKey: 1 }, { partialFilterExpression: { postImportKey: { $exists: true } } });
+TrainingPlanSchema.index({ 'workouts.id': 1 });
 TrainingPlanSchema.index({ userId: 1, postImportKey: 1 }, { partialFilterExpression: { postImportKey: { $exists: true } } });
 
 class SessionPlanDoc {

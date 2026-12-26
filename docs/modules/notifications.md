@@ -261,7 +261,7 @@ See [pages](pages.md).
   reloads the app), stored on `push_devices.actingAs` only if its person manages that page. For a
   manager who chose "only while", only devices with `actingAs` equal to the page get it.
 - **Your own notification opens as you.** Its link carries `as=me`, so a tap while acting as a
-  page switches back (`useActAsLink`). A page's link carries `as=<pageId>` as before.
+  page switches back (`ActAsLinks`). A page's link carries `as=<pageId>` as before.
 - Web: Menu → Manage pages → the page (`/settings/pages/:id`), "Notifications".
 - Tested in `integration/page-notifications.integration.ts`.
 

@@ -108,7 +108,7 @@ export function PostEngagement({
       ref={box}
       className={`mt-3 ${commentsOpen || error || statsFailed ? '' : '-mb-4 sm:-mb-5'}`}
     >
-      {value?.likeCount || value?.commentCount ? (
+      {value?.likeCount || value?.commentCount || value?.copyCount ? (
         <div
           className="mb-2 flex items-center justify-between text-xs text-ink-muted"
           aria-live="polite"
@@ -124,16 +124,20 @@ export function PostEngagement({
             )}
             {value.unsent && <span className="ml-2 text-warning">Not sent yet</span>}
           </span>
-          {value.commentCount > 0 && (
-            <button
-              type="button"
-              className="hover:underline"
-              onClick={() => setCommentsOpen((open) => !open)}
-            >
-              {value.commentCount.toLocaleString()}{' '}
-              {value.commentCount === 1 ? 'comment' : 'comments'}
-            </button>
-          )}
+          <span className="flex shrink-0 items-center gap-3">
+            {/* LP-536: a number for everyone; nobody is told who copied it. */}
+            {value.copyCount ? <span>{`${value.copyCount.toLocaleString()} ${value.copyCount === 1 ? 'copy' : 'copies'}`}</span> : null}
+            {value.commentCount > 0 && (
+              <button
+                type="button"
+                className="hover:underline"
+                onClick={() => setCommentsOpen((open) => !open)}
+              >
+                {value.commentCount.toLocaleString()}{' '}
+                {value.commentCount === 1 ? 'comment' : 'comments'}
+              </button>
+            )}
+          </span>
         </div>
       ) : null}
       <div

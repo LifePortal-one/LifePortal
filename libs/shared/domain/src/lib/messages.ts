@@ -43,10 +43,17 @@ export function pageMayReply(lastFromPerson: Date | null | undefined, now: Date)
 
 const PREVIEW_LIMIT = 80;
 
+/** LP-538: whether what was sent is called a video: any video in it makes it one. */
+export function hasVideo(media: readonly { kind: string }[] | undefined): boolean {
+  return (media ?? []).some((item) => item.kind === 'video');
+}
+
 /** One line for the inbox: "You: …", "Shared a post", "Message unsent". */
 export function messagePreview(input: {
   kind: 'text' | 'post' | 'media';
   text?: string;
+  /** For `media`: it holds a video (`hasVideo`). */
+  video?: boolean;
   unsent: boolean;
   fromMe: boolean;
 }): string {
@@ -55,7 +62,7 @@ export function messagePreview(input: {
     : input.kind === 'post'
       ? 'Shared a post'
       : input.kind === 'media'
-        ? `Photo${input.text?.trim() ? `: ${input.text.replace(/\s+/g, ' ').trim()}` : ''}`
+        ? `${input.video ? 'Video' : 'Photo'}${input.text?.trim() ? `: ${input.text.replace(/\s+/g, ' ').trim()}` : ''}`
         : (input.text ?? '').replace(/\s+/g, ' ').trim();
   const line = input.fromMe ? `You: ${body}` : body;
   return line.length > PREVIEW_LIMIT ? `${line.slice(0, PREVIEW_LIMIT - 1).trimEnd()}…` : line;

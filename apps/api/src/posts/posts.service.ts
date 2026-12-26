@@ -1085,6 +1085,10 @@ export class PostsService {
   repostsOf(ids: readonly string[]): { coll: string; match: Record<string, unknown> } {
     return { coll: this.posts.collection.name, match: { repostOf: { $in: ids } } };
   }
+  /** LP-536: the copies of these posts' training, for the same read; nothing without Training. */
+  trainingCopiesOf(ids: readonly string[]) {
+    return this.trainingPublications?.copiesOfPosts(ids);
+  }
   async updateAudience(
     userId: string,
     id: string,
