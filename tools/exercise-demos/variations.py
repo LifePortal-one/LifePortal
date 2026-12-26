@@ -168,7 +168,7 @@ class OneOverhead(Solo,Arms):
 # ================================================= benches
 class Decline(Press):
     """head lower than the hips, the feet hooked behind a roller"""
-    inc=-20; cam=CAM(58,24,.62,5.0,.06); low=-.17; y0=-.30
+    inc=-20; cam=CAM(140,30,.66,4.9,.0); low=-.17; y0=-.30
     def bz(s,F): return .62
     def legs(s,F,p):
         k=p["pelvis"]+V((.10,-F.thigh*.96,F.thigh*.10)); a=math.radians(28); A=k+V((0,-math.sin(a)*.6,-math.cos(a)))*F.shin*.94; p.update(ankle=A,footR=rot(X,-6),toeR=rot(X,-6),knee=V((.05,-.6,1))); return p
@@ -178,7 +178,7 @@ def hook(s,F):
     """knee and foot rollers at the end of a decline bench"""
     p=s.body(F); F.solve(dict(p,wrist=V((.3,0,.8)),hd=-Z,hl=X,elbow=Y)); k=F.kneep; A=p['ankle']; u=(k-A).normalized(); n=V((0,-u.z,u.y)); n=n if n.y<0 else -n; c=V((0,k.y,k.z))-n*.095-u*.05; f=V((0,A.y,A.z))+n*.085+u*.075; pa=[gear.cyl(q-X*.23,q+X*.23,.045,PD(),None,.01) for q in(c,f)]; fr=FR(); b=V((0,s.y0-.12,.50)); gear.stretch(gear.rod(.024,fr),c,b); gear.stretch(gear.rod(.020,fr),c,V((0,c.y-.02,.05))); gear.box((0,c.y-.02,.03),(.5,.08,.06),fr); gear.stretch(gear.rod(.014,fr),c+X*.21,f+X*.21); gear.stretch(gear.rod(.014,fr),c-X*.21,f-X*.21)
 class DeclineDB(DBBench):
-    inc=-20; cam=CAM(58,24,.62,4.8,.06); y0=-.30; bz=Decline.bz; legs=Decline.legs
+    inc=-20; cam=CAM(114,30,.62,4.4,.0); y0=-.30; bz=Decline.bz; legs=Decline.legs
     def body(s,F): return s.legs(F,DBBench.body(s,F))
     def scene(s,F): DBBench.scene(s,F); hook(s,F)
 class DeclineFly(Fly):
