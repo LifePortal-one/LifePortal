@@ -28,6 +28,7 @@ import { tap } from 'rxjs';
 import { IDEMPOTENCY_HEADER } from '../idempotency/idempotency.interceptor';
 import { LiveHub } from '../live/live';
 import { PROGRESS_RANGES, type ProgressRange, type SetInput, type SetPatch } from '@life-portal/shared-types';
+import { rankPlace } from '@life-portal/shared-domain';
 import { RequireModule } from '../access/access.module';
 import { WorkoutPhotosController, WorkoutPhotosService } from './workout-photos';
 import { PROGRESS_MODELS, ProgressPhotosController, ProgressPhotosService } from './progress-photos';
@@ -174,16 +175,20 @@ export class TrainingController {
 
   @ForPages()
   @Get('exercises')
-  exercises(
+  async exercises(
     @CurrentUser('userId') userId: string,
+    @Today() today: string,
     @Query('q') q?: string,
     @Query('muscle') muscle?: string,
     @Query('equipment') equipment?: string,
     @Query('limit') limit?: string,
     @Query('skip') skip?: string,
     @Query('own') own?: string,
+    @Query('sort') sort?: string,
   ) {
-    return this.catalogue.list(userId, { q, muscle, equipment, limit: toInt(limit), skip: toInt(skip), own: own === '1' || own === 'true' });
+    // LP-537: `sort=rank` lists the highest strength ranks first; 403 without `trainingRanks`, as `/ranks`.
+    const places = sort === 'rank' ? new Map((await this.ranks.badges(userId, today)).map((badge) => [badge.exerciseId, rankPlace(badge)])) : undefined;
+    return this.catalogue.list(userId, { q, muscle, equipment, limit: toInt(limit), skip: toInt(skip), own: own === '1' || own === 'true', places });
   }
 
   /**

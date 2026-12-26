@@ -516,6 +516,14 @@ service then ranks every match in memory (`rankExercises`, capped at 2,000 rows,
 within each tier, exercises the caller logged in the last 90 days first (`recent: true`, from
 `workout_sets.distinct('exerciseId')` on `(userId, exerciseId, loggedAt)`), then by name.
 
+**Highest rank first (LP-537).** `sort=rank` (needs `trainingRanks`, 403 otherwise) puts the caller's
+ranked exercises before all others, by `rankPlace`: tier, then division, then a current rank before
+the same one held once (inactive counts by its highest ever, as its emblem shows). Exercises without a
+rank follow in the order above. It is sorted on the server, before the limit, because a ranked exercise
+may be far down the list; the ranks are the ones `/ranks` answers. The picker offers it ("Sort by",
+beside the equipment filter) once the person has a rank, online only, and the choice is remembered on
+the device (`lp.training.exerciseSort`), for every picker.
+
 Offline, the picker searches the device copy with `matchesExerciseSearch`: every word of the
 query must appear in the row's `searchName`, which `/exercises/offline` includes since #23, so
 aliases work offline too. A copy saved before that has no `searchName`, so its name is searched
@@ -559,7 +567,7 @@ All under `/api/training`. Full contract: `specs/020-training-logging/contracts/
 | Method | Path | Notes |
 | --- | --- | --- |
 | `GET`/`PUT` | `/profile` | Upserted on first read. |
-| `GET` | `/exercises?q=&muscle=&equipment=&limit=&skip=&own=` | Shared + own, not archived, by name. `own=1` (LP-115): only the caller's own, for the post composer's Training picker. |
+| `GET` | `/exercises?q=&muscle=&equipment=&limit=&skip=&own=&sort=&today=` | Shared + own, not archived, by name. `sort=rank` (LP-537): highest strength rank first, see Search. `own=1` (LP-115): only the caller's own, for the post composer's Training picker. |
 | `GET` | `/exercises/offline` | Spec 028: up to 1000 exercises for the device copy — own, used in the last 90 days, and in visible non-archived plans; recent first. Declared before `/exercises/:id`. |
 | `GET` | `/exercises/:id` | Includes attribution on shared rows, signed `image.url` on own ones. |
 | `GET` | `/exercises/:id/history?before=` | Sessions newest first, 20 a page, each with sets (with record marks), best set, volume, 1RM; `records` over every set. |

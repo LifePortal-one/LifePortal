@@ -1,6 +1,7 @@
 import {
   RANK_DIVISIONS,
   RANK_TIERS,
+  type ExerciseRankBadge,
   type ExerciseRankView,
   type Measure,
   type RankBasis,
@@ -544,6 +545,11 @@ export function milestoneStarts(tierStarts: readonly number[]): number[] {
     for (let d = 0; d < 3; d++) out.push(Math.round(start + (width * d) / 3));
   });
   return out;
+}
+
+/** LP-537: a list's order by rank: the higher the milestone the larger, and a rank held now before the same one held once. */
+export function rankPlace({ tier, division, status }: Pick<ExerciseRankBadge, 'tier' | 'division' | 'status'>): number {
+  return (RANK_TIERS.indexOf(tier) * 3 + RANK_DIVISIONS.indexOf(division)) * 2 + (status === 'ranked' ? 1 : 0);
 }
 
 /** Where a score sits: its milestone, the next one's start and the progress to it. */

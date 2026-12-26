@@ -101,6 +101,15 @@ describe('CatalogueService: search', () => {
     expect((await f.catalogue.list(ME, { q: 'press', limit: 1, skip: 1 }, NOW)).map((e) => e.name)).toEqual(['Incline press']);
   });
 
+  it('lists the given exercises first, before the limit, and the rest in the usual order (LP-537)', async () => {
+    const f = fixture();
+    const [a, , c, d] = ['A press', 'B press', 'C press', 'D press'].map((name) => f.shared(name));
+    f.sets.docs.push({ _id: new Types.ObjectId(), userId: ME, exerciseId: c, loggedAt: new Date(NOW - DAY) });
+    const places = new Map([[String(d), 40], [String(a), 0]]);
+    expect((await f.catalogue.list(ME, { places }, NOW)).map((e) => e.name)).toEqual(['D press', 'A press', 'C press', 'B press']);
+    expect((await f.catalogue.list(ME, { places, limit: 1 }, NOW)).map((e) => e.name)).toEqual(['D press']);
+  });
+
   it('matches a private exercise by its alias', async () => {
     const f = fixture();
     await f.catalogue.create(ME, { ...own, aliases: ['Hammer row'] });

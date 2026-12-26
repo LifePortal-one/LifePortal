@@ -56,3 +56,39 @@ it('lists only the caller’s own exercises with own=1 (LP-115: the post compose
   expect(all.body.some((item) => !item.isOwn)).toBe(true);
   expect(all.body.map((item) => item.name)).not.toContain('Their cable fly');
 });
+
+it('lists the highest strength ranks first with sort=rank, wherever they are in the catalogue (LP-537)', async () => {
+  const me = await api.account('ranked');
+  const at = (days: number, minutes = 0) => new Date(Date.now() - days * 86_400_000 + minutes * 60_000).toISOString();
+  await api.call(me, 'PUT', '/training/profile', { rankStandards: 'men' });
+  await api.call(me, 'PUT', '/nutrition/weigh-ins', { day: at(200).slice(0, 10), weightGrams: 80_000 });
+  await api.call(me, 'PUT', '/nutrition/weigh-ins', { day: at(5).slice(0, 10), weightGrams: 80_000 });
+  const today = at(0).slice(0, 10);
+  const lift = async (seedKey: string, days: number, weightGrams: number) => {
+    const row = await api.db.collection('exercises').findOne({ seedKey });
+    const exerciseId = String(row?._id);
+    const session = await api.call<{ id: string }>(me, 'POST', '/training/sessions', { requestId: randomUUID(), day: at(days).slice(0, 10), startedAt: at(days) });
+    const added = await api.call<{ id: string }>(me, 'POST', `/training/sessions/${session.body.id}/exercises`, { requestId: randomUUID(), exerciseId });
+    expect((await api.call(me, 'POST', `/training/sessions/${session.body.id}/exercises/${added.body.id}/sets`, { requestId: randomUUID(), reps: 5, weightGrams, loggedAt: at(days, 5) })).status).toBeLessThan(300);
+    await api.call(me, 'POST', `/training/sessions/${session.body.id}/finish`, { endedAt: at(days, 10) });
+    return exerciseId;
+  };
+  const squat = await lift('fedb:Barbell_Squat', 2, 60_000);
+  const bench = await lift('fedb:Barbell_Bench_Press_-_Medium_Grip', 3, 120_000);
+  const ids = async (query: string) => {
+    const answer = await api.call<ExerciseListItem[]>(me, 'GET', `/training/exercises?${query}&today=${today}`);
+    expect(answer.status).toBe(200);
+    return answer.body.map((item) => item.id);
+  };
+  expect(await ids('sort=rank&limit=2')).toEqual([bench, squat]);
+  expect((await ids('sort=rank&muscle=quadriceps&limit=5'))[0]).toBe(squat);
+  // The usual order is by name among the recent ones, and is what everything else still gets.
+  const usual = await ids('limit=50');
+  const sorted = await ids('sort=rank&limit=50');
+  expect(sorted.slice(2)).toEqual(usual.filter((id) => id !== bench && id !== squat).slice(0, 48));
+
+  const without = await api.account('unranked');
+  await api.db.collection('users').updateOne({ email: without.email }, { $set: { featureOverrides: { trainingRanks: false } } });
+  expect((await api.call(without, 'GET', '/training/exercises?sort=rank')).status).toBe(403);
+  expect((await api.call(without, 'GET', '/training/exercises')).status).toBe(200);
+});

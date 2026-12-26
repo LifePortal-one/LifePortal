@@ -54,6 +54,23 @@ function searchOffline(
 /** An exercise's rank in a list: the higher the rank, the larger its emblem (LP-531). */
 const rankSize = (tier: RankTier) => 40 + RANK_TIERS.indexOf(tier) * 2;
 
+const SORT_KEY = 'lp.training.exerciseSort';
+/** LP-537: the order is remembered on this device. */
+function sortChosen(): 'recent' | 'rank' {
+  try {
+    return window.localStorage.getItem(SORT_KEY) === 'rank' ? 'rank' : 'recent';
+  } catch {
+    return 'recent';
+  }
+}
+function rememberSort(sort: 'recent' | 'rank') {
+  try {
+    window.localStorage.setItem(SORT_KEY, sort);
+  } catch {
+    // Private browsing: it lasts as long as the screen.
+  }
+}
+
 /** Muscles as filter chips, grouped by colour so a row of push muscles reads as one. */
 const MUSCLE_CHIPS = [...MUSCLES].sort(
   (a, b) => GROUP_ORDER.indexOf(muscleGroup(a)) - GROUP_ORDER.indexOf(muscleGroup(b)),
@@ -62,7 +79,8 @@ const MUSCLE_CHIPS = [...MUSCLES].sort(
 /**
  * Searches the catalogue (shared exercises plus the person's own). The server ranks: names that
  * start with the query first, then exercises used in the last 90 days, then by name. Filters
- * narrow by main muscle and equipment; "Create exercise" covers what the catalogue lacks.
+ * narrow by main muscle and equipment; someone with strength ranks can list the highest first
+ * instead (LP-537); "Create exercise" covers what the catalogue lacks.
  *
  * Picking is the whole choice (#14): an exercise's name says its equipment ("Butterfly
  * (Machine)"), and equipment is a filter and a label here, never a second question.
@@ -79,12 +97,22 @@ export function ExerciseSearch({
   const [query, setQuery] = useState('');
   const [muscle, setMuscle] = useState('');
   const [equipment, setEquipment] = useState('');
+  const [sort, setSort] = useState(sortChosen);
   const [creating, setCreating] = useState(false);
   const q = useDebounced(query.trim());
   const params = new URLSearchParams({ limit: '50' });
   if (q) params.set('q', q);
   if (muscle) params.set('muscle', muscle);
   if (equipment) params.set('equipment', equipment);
+  // Strength ranks (#5b) mark the rows of ranked exercises. Decoration: the list never waits for it.
+  const portal = useApi<PortalState>('/portal');
+  const today = useWorkoutDay()();
+  const canRank = !!portal.data?.access.trainingRanks;
+  // Sorted by the server, which sees every match: a rank may be beyond the 50 listed here.
+  if (sort === 'rank' && canRank) {
+    params.set('sort', 'rank');
+    params.set('today', today);
+  }
   const search = useApi<ExerciseListItem[]>(`/training/exercises?${params}`);
   // Read whenever the picker is open, so the device copy is fresh for the next offline workout.
   const saved = useApi<ExerciseListItem[]>(OFFLINE_EXERCISES_KEY, { shouldRetryOnError: false });
@@ -93,10 +121,7 @@ export function ExerciseSearch({
   const error = offline ? (saved.data ? undefined : search.error) : search.error;
   const isLoading = search.isLoading && !data;
   const canCreate = allowCreate && !offline;
-  // Strength ranks (#5b) mark the rows of ranked exercises. Decoration: the list never waits for it.
-  const portal = useApi<PortalState>('/portal');
-  const today = useWorkoutDay()();
-  const ranks = useApi<ExerciseRankBadge[]>(portal.data?.access.trainingRanks ? `/training/ranks?today=${today}` : null, {
+  const ranks = useApi<ExerciseRankBadge[]>(canRank ? `/training/ranks?today=${today}` : null, {
     shouldRetryOnError: false,
   });
   const rankOf = new Map((ranks.data ?? []).map((rank) => [rank.exerciseId, rank]));
@@ -143,14 +168,34 @@ export function ExerciseSearch({
           );
         })}
       </div>
-      <Select value={equipment} onChange={(event) => setEquipment(event.target.value)} aria-label="Equipment">
-        <option value="">All equipment</option>
-        {EQUIPMENT_TYPES.map((item) => (
-          <option key={item} value={item}>
-            {humanise(item)}
-          </option>
-        ))}
-      </Select>
+      <div className="flex gap-2">
+        <div className="flex-1">
+          <Select value={equipment} onChange={(event) => setEquipment(event.target.value)} aria-label="Equipment">
+            <option value="">All equipment</option>
+            {EQUIPMENT_TYPES.map((item) => (
+              <option key={item} value={item}>
+                {humanise(item)}
+              </option>
+            ))}
+          </Select>
+        </div>
+        {!offline && !!ranks.data?.length && (
+          <div className="flex-1">
+            <Select
+              value={sort}
+              onChange={(event) => {
+                const next = event.target.value === 'rank' ? 'rank' : 'recent';
+                setSort(next);
+                rememberSort(next);
+              }}
+              aria-label="Sort by"
+            >
+              <option value="recent">Recent first</option>
+              <option value="rank">Highest rank</option>
+            </Select>
+          </div>
+        )}
+      </div>
       {offline && saved.data && (
         <p className="text-xs text-warning">
           No connection: showing the exercises saved on this device (yours, recent and in your plans). Others are
