@@ -162,6 +162,12 @@ it('tags the group’s members, and only them (LP-548)', async () => {
   expect(told.mock.calls.filter(([event]) => event.tagged).map(([event]) => event.recipientId).sort()).toEqual([beka.id, cara.id].sort());
   told.mockRestore();
 
+  // A forward keeps no tag, even where the forwarded name's first word is a member's username.
+  const other = (await api.call<{ id: string }>(ana, 'POST', '/messages/groups', { title: 'Tags two', memberIds: [beka.id, cara.id] })).body.id;
+  const forwarded = await api.call<MessagesPage['messages'][number]>(ana, 'POST', `/messages/conversations/${id}/messages/${sent.body.id}/forward`, { requestId: randomUUID(), to: other });
+  expect(forwarded.body).toMatchObject({ text });
+  expect(forwarded.body.mentions).toBeUndefined();
+
   // A reaction to an old message keeps its writer's name in the open chat.
   const since = new Date(Date.now() - 1000).toISOString();
   await api.call(beka, 'PUT', `/messages/conversations/${id}/messages/${sent.body.id}/reaction`, { emoji: '🔥' });

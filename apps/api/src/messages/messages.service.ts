@@ -564,7 +564,8 @@ export class MessagesService implements OnModuleInit {
     id: string,
     dto: { requestId: string; text?: string; postId?: string; mediaIds?: string[]; replyToId?: string; tags?: PlacedTag[] },
     /** `preparedMedia` (LP-85): copies already made for a forward or a shared scan. */
-    options: { byHand?: boolean; preparedMedia?: AttachedMedia[] } = {},
+    /** `untagged` (LP-548): a forward's words are only words, so no tag is looked for in them. */
+    options: { byHand?: boolean; preparedMedia?: AttachedMedia[]; untagged?: boolean } = {},
   ): Promise<ChatMessage> {
     const row = await this.mine(userId, id);
     const filter = { conversationId: id, senderId: userId, requestId: dto.requestId };
@@ -604,7 +605,7 @@ export class MessagesService implements OnModuleInit {
     if (media?.length && this.chatMatcher) await this.checkChatMedia(userId, id, dto.requestId, media);
     const text = dto.text?.trim() || undefined;
     // LP-548: a group's members can be tagged; anyone else, and in a direct chat, stays words.
-    const tagged = text?.includes('@') && row.kind === 'group' && !dto.postId ? resolveTags(text, dto.tags ?? [], [...(await this.people(otherIds)).values()]) : [];
+    const tagged = text?.includes('@') && row.kind === 'group' && !dto.postId && !options.untagged ? resolveTags(text, dto.tags ?? [], [...(await this.people(otherIds)).values()]) : [];
     const mentions = tagged.map((who) => ({ userId: who.userId, username: who.username, ...(who.start !== undefined ? { start: who.start, length: who.length } : {}) }));
     const byPerson = !!options.byHand && (await this.social.postAuthor(userId))?.aiManaged === true;
     const result = await this.messages
@@ -681,9 +682,9 @@ export class MessagesService implements OnModuleInit {
     if (source.kind === 'media' && source.media?.length) {
       await this.mayWrite(userId, toId);
       const copies = await this.mediaFiles.copyForMessage(userId, requestId, source.media);
-      return this.send(userId, toId, { requestId, ...(source.text ? { text: source.text } : {}) }, { preparedMedia: copies });
+      return this.send(userId, toId, { requestId, ...(source.text ? { text: source.text } : {}) }, { preparedMedia: copies, untagged: true });
     }
-    return this.send(userId, toId, { requestId, text: source.text ?? '' });
+    return this.send(userId, toId, { requestId, text: source.text ?? '' }, { untagged: true });
   }
 
   /**
