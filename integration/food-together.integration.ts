@@ -161,9 +161,13 @@ it('an earlier meal comes with what is needed to log it again, and repeats after
 it('a scanned packet is looked up and added in one request, and only once', async () => {
   const ana = await api.account('scan');
   const bar = await product('Scan bar');
+  // LP-543: the private-sharing baseline runs once after a start (ensurePrivateSharing), so another
+  // account pays for it here, not this count, even when this test runs on its own.
+  await api.call(await api.account('scan-warm'), 'GET', '/nutrition/profile');
   const first = await api.counted(() => api.call<BarcodeScanResponse>(ana, 'POST', '/nutrition/foods/scan', { code: bar.barcode }));
   expect(first.result.body).toMatchObject({ available: true, result: { worldId: bar.id }, food: { name: 'Scan bar', barcode: bar.barcode, useCount: 0, perServing: { energyKcal: 180 } } });
-  expect(own(first.commands).length).toBeLessThanOrEqual(6);
+  // LP-543: at most 6, and a failure names every command counted.
+  expect(own(first.commands).length <= 6 || own(first.commands)).toBe(true);
   const { food: added } = first.result.body;
   await api.call(ana, 'POST', '/nutrition/entries', { day: today, slot: 'snack', foodId: added!.id, amount: 40 });
   const second = (await api.call<BarcodeScanResponse>(ana, 'POST', '/nutrition/foods/scan', { code: bar.barcode })).body;

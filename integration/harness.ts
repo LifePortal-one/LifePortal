@@ -167,7 +167,8 @@ export async function startApi(env: Record<string, string> = {}): Promise<TestAp
     const client = db.getClient();
     client.on('commandStarted', heard);
     try {
-      for (const from = Date.now(); Date.now() - last < 150 && Date.now() - from < 5_000; ) await new Promise((resolve) => setTimeout(resolve, 25));
+      // LP-543: what earlier requests left running (a slow CI runner) settles first: 400 ms of quiet, at most 5 s.
+      for (const from = Date.now(); Date.now() - last < 400 && Date.now() - from < 5_000; ) await new Promise((resolve) => setTimeout(resolve, 25));
       commands = [];
       const result = await work();
       return { result, commands: [...commands] };
