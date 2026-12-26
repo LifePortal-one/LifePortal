@@ -256,11 +256,11 @@ export class MessagesService implements OnModuleInit {
     return row.memberIds.filter((id) => id !== userId);
   }
 
-  /** When `from` last wrote to `to` (an unsent message counts: it was written). */
+  /** When `from` last wrote to `to` (an unsent message counts: it was written; a chat's line does not). */
   private async lastWrote(from: string, to: string): Promise<Date | null> {
     const row = await this.conversations.findOne({ kind: 'direct', pair: pairKey(from, to) }).select('_id').lean();
     if (!row) return null;
-    const last = await this.messages.findOne({ conversationId: String(row._id), senderId: from }).sort({ createdAt: -1 }).select('createdAt').lean();
+    const last = await this.messages.findOne({ conversationId: String(row._id), senderId: from, kind: { $ne: 'event' } }).sort({ createdAt: -1 }).select('createdAt').lean();
     return last?.createdAt ?? null;
   }
 
@@ -403,7 +403,7 @@ export class MessagesService implements OnModuleInit {
       ...(row.replyToId && !row.unsentAt ? await this.quote(row, viewerId, people) : {}),
       createdAt: row.createdAt.toISOString(),
     };
-    if (row.kind === 'event' && row.event) return { ...base, kind: 'event', text: eventText(row.senderId, row.event, viewerId, people ?? new Map()) };
+    if (row.kind === 'event' && row.event) return { ...base, kind: 'event', text: eventText(row.senderId, row.event, viewerId, people ?? (mine ? new Map() : await this.people([row.senderId]))) };
     if (row.kind === 'challenge' && row.challengeId) {
       const challenge = await this.challengeCard?.(viewerId, row.challengeId).catch(() => undefined);
       return challenge ? { ...base, kind: 'challenge', challenge, card: row.card ?? 'invite' } : { ...base, kind: 'event', text: 'This challenge is no longer here.' };
@@ -749,13 +749,19 @@ export class MessagesService implements OnModuleInit {
     }
   }
 
-  /** LP-266: what a double tap sends in this chat; either member changes it for both. */
+  /**
+   * LP-266: what a double tap sends in this chat; either member changes it for both. A change leaves
+   * a line saying who changed it and to what (LP-539), so only someone who may write here makes one.
+   */
   async setQuickReaction(userId: string, id: string, emoji: string): Promise<{ quickReaction: string }> {
     const row = await this.mine(userId, id);
     const clean = emoji.trim();
     if (!isReactionEmoji(clean)) throw new BadRequestException('A quick reaction is one emoji.');
+    if (clean === (row.quickReaction ?? DEFAULT_QUICK_REACTION)) return { quickReaction: clean };
+    const reason = await this.cannotSendIn(userId, row);
+    if (reason) throw new ForbiddenException(CANNOT_SEND[reason]);
     await this.conversations.updateOne({ _id: id }, { $set: { quickReaction: clean } });
-    this.live?.publish(row.memberIds, { type: 'chat', conversationId: id });
+    await this.event(row, userId, { type: 'quickReaction', emoji: clean });
     return { quickReaction: clean };
   }
 
@@ -943,7 +949,7 @@ export class MessagesService implements OnModuleInit {
     return row;
   }
 
-  /** A line in the group ("Ana added Beka"), from `actorId`, told to the others like a message. */
+  /** A line in the chat ("Ana added Beka"), from `actorId`, told to the others like a message. */
   private async event(row: ConversationRow, actorId: string, event: GroupEvent, notifyIds: string[] = []): Promise<void> {
     const id = String(row._id);
     // Stored like any message (an upsert, so the database gives the id), which keeps the order
@@ -1266,7 +1272,7 @@ export class MessagesService implements OnModuleInit {
         return {
           id,
           other: this.person(people, this.other(row, userId)),
-          preview: messagePreview({
+          preview: last.kind === 'event' && last.event ? eventText(last.senderId, last.event, userId, people) : messagePreview({
             kind: last.kind as 'text' | 'post' | 'media',
             video: hasVideo(last.media),
             text: last.text,
@@ -1319,7 +1325,7 @@ function cleanEmoji(value?: string): string {
 /** LP-468: why a group gift's chat cannot be changed from Messages. */
 const GIFT_CHAT = 'This chat follows its group gift: people join or leave the gift itself.';
 
-/** Spec 057: a group's line, worded for the reader ("You added Beka and Cara"). */
+/** Spec 057: a chat's line, worded for the reader ("You added Beka and Cara"). */
 export function eventText(actorId: string, event: GroupEvent, viewerId: string, people: Map<string, ChatPerson>): string {
   const name = (id: string) => (id === viewerId ? 'you' : people.get(id)?.displayName ?? 'someone');
   const actor = actorId === viewerId ? 'You' : people.get(actorId)?.displayName ?? 'Someone';
@@ -1338,6 +1344,8 @@ export function eventText(actorId: string, event: GroupEvent, viewerId: string, 
       return `${actor} named the group ${event.title ?? ''}`.trim();
     case 'joined':
       return `${actor} joined`;
+    case 'quickReaction':
+      return `${actor} changed the double-tap emoji to ${event.emoji ?? DEFAULT_QUICK_REACTION}`;
   }
 }
 

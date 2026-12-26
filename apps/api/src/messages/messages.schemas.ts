@@ -71,10 +71,11 @@ export class Message {
   /** Spec 057, slice 3: posted by the app (the weekly standings, the results), not by a person. */
   @Prop() auto?: boolean;
   /**
-   * Spec 057: a group's line (`kind: 'event'`): what happened, by `senderId`, to `targetIds`.
+   * Spec 057: a chat's line (`kind: 'event'`): what happened, by `senderId`, to `targetIds`. A direct
+   * chat has only `quickReaction` (LP-539), with the new `emoji`.
    * Worded for each reader on read ("You added Beka").
    */
-  @Prop({ type: Object }) event?: { type: 'created' | 'added' | 'removed' | 'left' | 'renamed' | 'joined'; targetIds?: string[]; title?: string };
+  @Prop({ type: Object }) event?: { type: 'created' | 'added' | 'removed' | 'left' | 'renamed' | 'joined' | 'quickReaction'; targetIds?: string[]; title?: string; emoji?: string };
   @Prop({ maxlength: 2000 }) text?: string;
   @Prop() postId?: string;
   /** LP-488: the message of the same conversation this one answers. */

@@ -83,6 +83,12 @@ describe('message reactions', () => {
     expect(delivered.quickReaction).toBe('❤️');
     expect((await api.call(beka, 'PUT', `/messages/conversations/${conversation}/quick-reaction`, { emoji: '🔥' })).status).toBe(200);
     expect((await view()).quickReaction).toBe('🔥');
+    // LP-539: the change is a line in the chat, worded for each reader; choosing the same again is not.
+    expect((await api.call(beka, 'PUT', `/messages/conversations/${conversation}/quick-reaction`, { emoji: '🔥' })).status).toBe(200);
+    const lines = async (who: typeof ana) => (await api.call<{ messages: ChatMessage[] }>(who, 'GET', `/messages/conversations/${conversation}/messages`)).body.messages.filter((m) => m.kind === 'event').map((m) => m.text);
+    expect(await lines(beka)).toEqual(['You changed the double-tap emoji to 🔥']);
+    expect(await lines(ana)).toEqual([expect.stringMatching(/^(?!Someone|You).+ changed the double-tap emoji to 🔥$/)]);
+    expect((await api.call<{ preview: string }[]>(ana, 'GET', '/messages/conversations')).body[0].preview).toMatch(/^(?!Someone|You).+ changed the double-tap emoji to 🔥$/);
     expect((await api.call(beka, 'PUT', `/messages/conversations/${conversation}/quick-reaction`, { emoji: 'fire' })).status).toBe(400);
 
     // Shared: photos, videos and posts only; a text is not there.

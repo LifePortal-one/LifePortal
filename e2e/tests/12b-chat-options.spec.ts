@@ -39,6 +39,15 @@ test('delivered, double tap to react, and the chat options', async ({ page }) =>
   await expect(options.getByText('Reacts with 👍, for both of you to change')).toBeVisible();
   expect((await call<{ quickReaction: string }>(beka, 'GET', `/messages/conversations/${id}`)).quickReaction).toBe('👍');
 
+  // LP-539: the chat says so.
+  await expect(page.getByText('You changed the double-tap emoji to 👍')).toBeVisible();
+
   await options.getByRole('button', { name: 'Shared photos and posts' }).click();
   await expect(page.getByText('No photos, videos or posts in this chat yet.')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByText('You changed the double-tap emoji to 👍')).toBeVisible();
+  await snap(page, '12b-chat-emoji-line');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '12b-chat-emoji-line-dark');
 });

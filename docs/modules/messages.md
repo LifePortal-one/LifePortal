@@ -54,7 +54,7 @@ otherwise. Every response is `private, no-store`, and the service worker never c
 | `GET /unread` | `{count}`: conversations with unread messages (the Messages tab count) |
 | `POST /conversations {userId}` | Get-or-create with a friend. 403 otherwise, and nothing is created |
 | `GET /conversations/:id` | The other person, `canSend` (and why not), `muted`, `otherLastReadAt`, `otherDeliveredAt` (direct), `quickReaction` |
-| `PUT /conversations/:id/quick-reaction {emoji}` | LP-266: what a double tap sends, for both members; one emoji (400 otherwise). Tells the others live |
+| `PUT /conversations/:id/quick-reaction {emoji}` | LP-266: what a double tap sends, for both members; one emoji (400 otherwise), by someone who may write here. A change leaves an event line (LP-539) and tells the others live |
 | `GET /conversations/:id/shared?before=` | LP-266: photos, videos and posts shared in the chat, newest first, 30 a page; read like the chat itself (links signed per read, posts re-checked) |
 | `GET /conversations/:id/messages?before=` | 30 per page, oldest first within the page |
 | `POST /conversations/:id/sync {after?, since?}` | The poll: messages after `after`, IDs unsent since `since`, the other member's read time, `canSend`, `serverTime`. **Records that the caller has read and is viewing the conversation** |
@@ -267,6 +267,9 @@ group is a conversation of `kind: 'group'` with `title` (40), `emoji` and `admin
   conversation routes as for a direct chat.
 - **Writing** needs only membership and the switches (`cannotSendIn`); friendship was checked when
   someone was added.
+- **A changed double-tap emoji** (`quickReaction`, with `emoji`; LP-539) is the one event line a direct chat
+  has: "Ana changed the double-tap emoji to 🔥". It sends no notification, choosing the same emoji again
+  writes nothing, and it never counts as a person having written to a page (the 7-day reply window).
 - **Event lines** (`kind: 'event'`, `event: {type, targetIds?, title?}`) record created, added,
   removed, left and renamed. Stored like messages (upserted, so ids keep their order) and worded
   for each reader on read (`eventText`: "You added Beka").

@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-26: The chat says when its emoji changes
+
+- Changing what a double tap sends in a chat leaves a line in it for everyone there: "Ana changed the
+  double-tap emoji to 🔥" (LP-539).
+
 ## Next iPhone version: Barcodes up close
 
 - The food camera reads a barcode held close: iPhones with a macro lens switch to it on their own, and a
