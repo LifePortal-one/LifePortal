@@ -252,6 +252,7 @@ export class AccountService {
     }
     // LP-541: tags of this account in other people's comments: the text stays theirs, the link goes.
     await this.store.updateMany('post_comments', { 'mentions.userId': userId }, { $pull: { mentions: { userId } } });
+    await this.store.updateMany('messages', { 'mentions.userId': userId }, { $pull: { mentions: { userId } } });
     // Likes other people gave this account's comments go with the comments.
     const commentIds = (await this.store.find('post_comments', { userId })).map((row) => String(row['_id']));
     if (commentIds.length) await this.store.deleteMany('post_comment_likes', { commentId: { $in: commentIds } });

@@ -1,4 +1,5 @@
 import { Transform, Type } from 'class-transformer';
+import { TagDto } from '../common/tag.dto';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -227,12 +228,6 @@ export class ReportPostDto {
 export class UpdatePostAudienceDto {
   @IsIn(AUDIENCES) audience!: Audience;
 }
-/** LP-544: a tag by its place in the text. The server checks that the name there is the person's. */
-export class CommentTagDto {
-  @IsMongoId() userId!: string;
-  @IsInt() @Min(0) @Max(1000) start!: number;
-  @IsInt() @Min(2) @Max(1000) length!: number;
-}
 export class AddPostCommentDto {
   @Transform(({ value }: { value: unknown }) =>
     typeof value === 'string' ? value.trim() : value,
@@ -246,7 +241,7 @@ export class AddPostCommentDto {
   @ValidateIf((_, v: unknown) => v !== undefined) @IsMongoId() parentId?: string;
   /** Spec 031: the id the device chose, so it can show and withdraw the comment before sync. */
   @IsOptional() @IsMongoId() id?: string;
-  @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => CommentTagDto) tags?: CommentTagDto[];
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => TagDto) tags?: TagDto[];
 }
 
 /** Spec 045: posts seen on screen or opened, for page insights. */

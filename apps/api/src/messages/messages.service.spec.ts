@@ -267,7 +267,7 @@ describe('reading', () => {
     await expect(f.service.unsend('ben', CONV, 'e'.repeat(24))).rejects.toThrow('Message not found.');
     expect(f.messages.updateOne).toHaveBeenCalledWith(
       { _id: 'e'.repeat(24), conversationId: CONV, senderId: 'ben' },
-      { $set: { unsentAt: NOW }, $unset: { text: '', postId: '', media: '' } },
+      { $set: { unsentAt: NOW }, $unset: { text: '', mentions: '', postId: '', media: '' } },
     );
   });
 

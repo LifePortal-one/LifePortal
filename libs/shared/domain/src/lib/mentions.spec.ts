@@ -1,4 +1,4 @@
-import { editTagged, isNameTag, mentionsAsNames, mentionBeingTyped, mentionedUsernames, mentionMatches, mentionParts, placeTag, trimTagged, withoutPlaced } from './mentions';
+import { editTagged, isNameTag, mentionsAsNames, mentionBeingTyped, mentionedUsernames, mentionMatches, mentionParts, placeTag, resolveTags, trimTagged, withoutPlaced } from './mentions';
 
 describe('tags in a comment', () => {
   it('finds each username once, and not an email address', () => {
@@ -67,4 +67,14 @@ describe('tags by name (LP-544)', () => {
   it('is trimmed with its text', () => {
     expect(trimTagged({ text: '  @Ana ', tags: [{ userId: 'a', start: 2, length: 4 }] })).toEqual({ text: '@Ana', tags: [{ userId: 'a', start: 0, length: 4 }] });
   });
+});
+
+it('resolves tags by place, then by username, only among those allowed', () => {
+  const [ana, beka] = [{ userId: 'a', username: 'ana', displayName: 'Ana B' }, { userId: 'b', username: 'beka', displayName: 'Beka' }];
+  const place = { userId: 'a', start: 3, length: 4 };
+  expect(resolveTags('Hi @Ana and @beka @cy', [place], [ana, beka])).toEqual([{ ...ana, start: 3, length: 4 }, beka]);
+  expect(resolveTags('Hi @Ana', [place], [beka])).toEqual([]);
+  // Another's name in that place, and a second tag over the first, do not count.
+  expect(resolveTags('Hi @Bob', [place], [ana])).toEqual([]);
+  expect(resolveTags('Hi @Ana', [place, place], [ana])).toHaveLength(1);
 });

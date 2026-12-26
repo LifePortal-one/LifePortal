@@ -77,6 +77,9 @@ export class Message {
    */
   @Prop({ type: Object }) event?: { type: 'created' | 'added' | 'removed' | 'left' | 'renamed' | 'joined' | 'quickReaction'; targetIds?: string[]; title?: string; emoji?: string };
   @Prop({ maxlength: 2000 }) text?: string;
+  /** LP-548: in a group, the members the text tags; as a comment's `mentions` (docs/modules/posts.md). */
+  @Prop({ type: [{ _id: false, userId: { type: String, required: true }, username: { type: String, required: true }, start: Number, length: Number }], default: undefined })
+  mentions?: { userId: string; username: string; start?: number; length?: number }[];
   @Prop() postId?: string;
   /** LP-488: the message of the same conversation this one answers. */
   @Prop() replyToId?: string;
@@ -97,3 +100,5 @@ MessageSchema.index({ conversationId: 1, senderId: 1, requestId: 1 }, { unique: 
 MessageSchema.index({ conversationId: 1, _id: -1 });
 MessageSchema.index({ senderId: 1, createdAt: -1 });
 MessageSchema.index({ conversationId: 1, reactedAt: 1 }, { sparse: true });
+// Deleting an account takes its tags out of other people's messages.
+MessageSchema.index({ 'mentions.userId': 1 }, { partialFilterExpression: { 'mentions.userId': { $exists: true } } });

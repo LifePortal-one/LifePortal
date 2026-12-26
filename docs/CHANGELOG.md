@@ -8,6 +8,8 @@ User-visible changes. Newest first.
   last name to drop it and tag by first name only (LP-544).
 - Pages can tag the post's author and people who commented on it (LP-544).
 - In the AI coach's chat, typing @ offers the coaches, and the tag is their name, tinted (LP-547).
+- Group chats: type @ to tag someone in the group. They are told "tagged you", unless they muted it (LP-548).
+- A reaction to an older group message no longer turns its writer into "Former member" on screen (LP-548).
 - A comment waiting to be sent is signed with your own name and photo, not "You", so nothing changes
   when it is sent (LP-545).
 

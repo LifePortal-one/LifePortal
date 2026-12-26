@@ -15,7 +15,7 @@ import {
   useState,
 } from 'react';
 import { ArrowLeft, Bell, BellOff, ChevronDown, Forward, ImagePlus, Loader2, MessageCircle, Reply, Send, Trophy, Users, X } from 'lucide-react';
-import {
+import { type CommentMention, type ChatPerson,
   MAX_MESSAGE_LENGTH,
   MAX_MESSAGE_MEDIA,
   MAX_VIDEO_SECONDS,
@@ -33,8 +33,8 @@ import {
   type SyncResult,
   DEFAULT_QUICK_REACTION,
 } from '@life-portal/shared-types';
-import { editTagged, hasVideo, mentionBeingTyped, mentionMatches, messagePreview, seenLabel, timeSeparators } from '@life-portal/shared-domain';
-import { TagOffer, TagTint, type TagChoice } from './tag-box';
+import { editTagged, hasVideo, mentionBeingTyped, mentionMatches, mentionParts, messagePreview, placeTag, seenLabel, timeSeparators, trimTagged, type PlacedTag } from '@life-portal/shared-domain';
+import { TagOffer, TagTint, usernameHint, type TagChoice } from './tag-box';
 import { api, ApiError } from '../lib/api';
 import { prepareImage, prepareLibraryVideo, uploadMedia, type PreparedMedia } from '../lib/media';
 import { keptCopyNow, loadKeptCopy, revalidate, useApi } from '../lib/hooks';
@@ -367,6 +367,8 @@ interface Pending {
   body: { text: string } | { postId: string } | { media: PreparedMedia[]; text?: string; uploaded?: string[] };
   /** LP-488: the message it answers. */
   replyToId?: string;
+  /** LP-548: where the group's members are tagged in the text. */
+  tags?: PlacedTag[];
   status: 'sending' | 'failed';
   /** LP-509: how much of its photos and videos is up, 0 to 1; only while they are going up. */
   progress?: number;
@@ -676,7 +678,7 @@ export function Conversation({ id }: { id: string }) {
           uploads.current.delete(item.requestId);
           body = { mediaIds: uploaded, ...(media.text ? { text: media.text } : {}) };
         }
-        const stored = await api.post<ChatMessage>(`/messages/conversations/${id}/messages`, { requestId: item.requestId, ...body, ...(item.replyToId ? { replyToId: item.replyToId } : {}) });
+        const stored = await api.post<ChatMessage>(`/messages/conversations/${id}/messages`, { requestId: item.requestId, ...body, ...(item.replyToId ? { replyToId: item.replyToId } : {}), ...(item.tags ? { tags: item.tags } : {}) });
         setMessages((current) => mergeMessages(current ?? [], [stored]));
         setPending((list) =>
           list.filter((p) => p.requestId !== item.requestId),
@@ -934,10 +936,12 @@ export function Conversation({ id }: { id: string }) {
             <AttachingComposer
               focusKey={replying?.id}
               onTyping={() => typingIn(id)}
-              onSend={(text, media) => {
+              members={group?.members.filter((member) => member.userId && member.userId !== myId)}
+              onSend={(text, media, tags) => {
                 void send({
                   requestId: crypto.randomUUID(),
                   body: media.length ? { media, ...(text ? { text } : {}) } : { text },
+                  ...(tags.length ? { tags } : {}),
                   ...(replying ? { replyToId: replying.id } : {}),
                   status: 'sending',
                   createdAt: new Date().toISOString(),
@@ -1194,13 +1198,32 @@ function Bubble({
   );
 }
 
+/** A person `@` offers in a group. */
+function tagChoice(who: ChatPerson): TagChoice & { username: string } {
+  return { id: who.userId, username: who.username, name: who.displayName, hint: usernameHint(who.username), avatar: <Avatar name={who.displayName} url={who.avatarUrl} size={28} /> };
+}
+
+/** LP-548: a message's words, each member tagged in them a link to their profile. */
+function TaggedWords({ text, mentions }: { text: string; mentions?: CommentMention[] }) {
+  if (!mentions?.length) return text;
+  return mentionParts(text, mentions).map((part, at) =>
+    part.who ? (
+      <Link key={at} href={`/people/${part.who.userId}`} draggable={false} className="font-semibold underline [-webkit-touch-callout:none]">
+        {part.text}
+      </Link>
+    ) : (
+      part.text
+    ),
+  );
+}
+
 /** What a message shows: its words, photo, shared post, or that it was unsent. */
 function BubbleBody({ message, onOpenPhoto }: { message: ChatMessage; onOpenPhoto?: (index: number, from: DOMRect) => void }) {
   const mine = message.mine;
   if (message.kind === 'unsent')
     return <span className="rounded-2xl border border-border px-3.5 py-2 text-sm italic text-ink-faint">Message unsent</span>;
   if (message.kind === 'post' && message.post) return <SharedPost post={message.post} mine={mine} />;
-  if (message.kind === 'media' && message.media) return <MediaBubble media={message.media} text={message.text} mine={mine} onOpen={onOpenPhoto} />;
+  if (message.kind === 'media' && message.media) return <MediaBubble media={message.media} text={message.text} mentions={message.mentions} mine={mine} onOpen={onOpenPhoto} />;
   return (
     <span
       className={clsx(
@@ -1209,7 +1232,7 @@ function BubbleBody({ message, onOpenPhoto }: { message: ChatMessage; onOpenPhot
       )}
       title={new Date(message.createdAt).toLocaleString()}
     >
-      {message.text}
+      <TaggedWords text={message.text ?? ''} mentions={message.mentions} />
       {message.byPerson && (
         <span className="mt-1 block">
           <ByPersonMark />
@@ -1235,7 +1258,7 @@ export function Composer({
   rewrite,
   tagging,
 }: {
-  onSend: (text: string) => void;
+  onSend: (text: string, tags: PlacedTag[]) => void;
   /** LP-498: pictures pasted into the box, to attach; absent where none can be added now. */
   onPasteImages?: (images: File[]) => void;
   /** LP-516: a new `key` changes what is typed (a coach's tag put in front) and takes the focus. */
@@ -1244,8 +1267,9 @@ export function Composer({
   tagging?: {
     label: string;
     choices: (TagChoice & { username: string })[];
-    tagIn: (text: string) => { start: number; length: number } | null;
-    put: (text: string, id: string, typed: { start: number; end: number }) => { text: string; caret: number };
+    /** The coach's chat: its one tag is read from the text. Without these, a tag is a name with its place. */
+    tagIn?: (text: string) => { start: number; length: number } | null;
+    put?: (text: string, id: string, typed: { start: number; end: number }) => { text: string; caret: number };
   };
   /** LP-488: a new value takes the focus (a reply was chosen), so the keyboard comes up. */
   focusKey?: string | null;
@@ -1273,9 +1297,11 @@ export function Composer({
   const [marked, setMarked] = useState(0);
   /** Where the tag was that Escape or leaving the box closed, until another is started. */
   const [closedAt, setClosedAt] = useState<number | null>(null);
-  const tag = tagging?.tagIn(text) ?? null;
+  const [placed, setPlaced] = useState<PlacedTag[]>([]);
+  const only = tagging?.tagIn?.(text);
+  const tags = tagging?.tagIn ? (only ? [{ ...only, userId: '' }] : []) : placed;
   const found = tagging ? mentionBeingTyped(text, caret) : null;
-  const typed = found && found.start !== tag?.start ? found : null;
+  const typed = found && !tags.some((tag) => tag.start === found.start) ? found : null;
   const offered = tagging && typed && typed.start !== closedAt ? mentionMatches(tagging.choices.map((each) => ({ ...each, displayName: each.name })), typed.query) : [];
   useEffect(() => {
     if (!typed) setClosedAt(null);
@@ -1283,14 +1309,17 @@ export function Composer({
   }, [typed?.start, typed?.query]);
   // Text this box changed itself: the caret would jump to its end without being put back.
   const moveTo = useRef<number | null>(null);
-  const change = (next: { text: string; caret: number }) => {
+  const change = (next: { text: string; caret: number; tags?: PlacedTag[] }) => {
     moveTo.current = next.caret;
     setText(next.text);
+    setPlaced(next.tags ?? []);
     setCaret(next.caret);
   };
   const pick = (id: string) => {
     if (!tagging || !typed) return;
-    const next = tagging.put(text, id, { start: typed.start, end: caret });
+    const who = tagging.choices.find((each) => each.id === id);
+    if (!who) return;
+    const next = tagging.put ? tagging.put(text, id, { start: typed.start, end: caret }) : placeTag({ text, tags, caret }, typed.start, { userId: id, displayName: who.name });
     if (next.text.length > maxLength) return;
     change(next);
     area.current?.focus();
@@ -1300,8 +1329,9 @@ export function Composer({
   const trimmed = text.trim();
   const submit = () => {
     if ((!trimmed && !canSendEmpty) || trimmed.length > maxLength || disabled) return;
-    onSend(trimmed);
+    onSend(trimmed, trimTagged({ text, tags }).tags);
     setText('');
+    setPlaced([]);
     area.current?.focus();
   };
   // Grows with its content up to about five lines.
@@ -1330,11 +1360,11 @@ export function Composer({
     >
       {tagging && <TagOffer label={tagging.label} choices={offered} marked={marked} onPick={pick} />}
       <div className="relative min-w-0 flex-1">
-      {tag && <TagTint ref={tint} text={text} tags={[tag]} className="py-2.5" />}
+      {tags.length > 0 && <TagTint ref={tint} text={text} tags={tags} className="py-2.5" />}
       <textarea
         ref={area}
         rows={1}
-        className={clsx('field relative block max-h-36 min-h-11 resize-none py-2.5', tag && '!bg-transparent')}
+        className={clsx('field relative block max-h-36 min-h-11 resize-none py-2.5', tags.length > 0 && '!bg-transparent')}
         onScroll={(event) => {
           if (tint.current) tint.current.scrollTop = event.currentTarget.scrollTop;
         }}
@@ -1347,9 +1377,10 @@ export function Composer({
         onChange={(event) => {
           const { value, selectionStart } = event.target;
           // A backspace at the end of a tag takes its last word: "@Head coach" is then "@Head".
-          const next = editTagged({ text, tags: tag ? [{ ...tag, userId: '' }] : [] }, value, selectionStart);
+          const next = editTagged({ text, tags }, value, selectionStart);
           if (next.text === value) {
             setText(value);
+            setPlaced(next.tags);
             setCaret(selectionStart);
           } else change(next);
           if (value.trim()) onTyping?.();
@@ -1428,7 +1459,7 @@ export function Composer({
  * LP-84: photos and short videos in a message, laid out like a post's (one large, or a grid of
  * up to four with "+n"), with the caption under them. A photo opens large; a video plays in place.
  */
-function MediaBubble({ media, text, mine, onOpen }: { media: PostMedia[]; text?: string; mine: boolean; onOpen?: (index: number, from: DOMRect) => void }) {
+function MediaBubble({ media, text, mentions, mine, onOpen }: { media: PostMedia[]; text?: string; mentions?: CommentMention[]; mine: boolean; onOpen?: (index: number, from: DOMRect) => void }) {
   const shown = media.slice(0, 4);
   const photos = media.filter((item) => item.kind === 'image');
   return (
@@ -1450,7 +1481,7 @@ function MediaBubble({ media, text, mine, onOpen }: { media: PostMedia[]; text?:
         )}
       </div>
       {text && (
-        <span className={clsx('block whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[15px]', mine ? 'rounded-br-md bg-info-solid text-white' : 'rounded-bl-md bg-surface-raised text-ink')}>{text}</span>
+        <span className={clsx('block whitespace-pre-wrap break-words rounded-2xl px-3.5 py-2 text-[15px]', mine ? 'rounded-br-md bg-info-solid text-white' : 'rounded-bl-md bg-surface-raised text-ink')}><TaggedWords text={text} mentions={mentions} /></span>
       )}
     </div>
   );
@@ -1468,7 +1499,7 @@ interface Attaching {
  * The composer with a button for photos and short videos (LP-84). Photos are re-drawn on the
  * phone like a post's (which drops their location); a video may be up to 30 seconds and 60 MB.
  */
-function AttachingComposer({ onSend, onTyping, focusKey }: { onSend: (text: string, media: PreparedMedia[]) => void; onTyping?: () => void; focusKey?: string | null }) {
+function AttachingComposer({ onSend, members, onTyping, focusKey }: { onSend: (text: string, media: PreparedMedia[], tags: PlacedTag[]) => void; /** LP-548: who `@` offers, in a group. */ members?: ChatPerson[]; onTyping?: () => void; focusKey?: string | null }) {
   // LP-509: each file has its place in the row at once, with a spinner until it is ready, and can be
   // taken out at any time, so one that takes long never locks the rest.
   const [items, setItems] = useState<Attaching[]>([]);
@@ -1566,8 +1597,9 @@ function AttachingComposer({ onSend, onTyping, focusKey }: { onSend: (text: stri
             focusKey={focusKey}
             onTyping={onTyping}
             onPasteImages={canAttach ? (images) => void pick(images) : undefined}
-            onSend={(text) => {
-              onSend(text, items.flatMap((item) => item.media ?? []));
+            tagging={members && { label: 'People to tag', choices: members.map(tagChoice) }}
+            onSend={(text, tags) => {
+              onSend(text, items.flatMap((item) => item.media ?? []), tags);
               setItems([]);
               setProblem(null);
             }}

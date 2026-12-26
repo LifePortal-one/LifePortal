@@ -1,4 +1,4 @@
-import type { PostMedia } from './posts';
+import type { CommentMention, PostMedia } from './posts';
 /** Direct messages between friends. See docs/modules/messages.md. */
 
 export const MAX_MESSAGE_LENGTH = 2000;
@@ -49,6 +49,8 @@ export interface ChatMessage {
    */
   kind: 'text' | 'post' | 'media' | 'unsent' | 'event' | 'challenge';
   text?: string;
+  /** LP-548: in a group, the members tagged in `text`, as in a comment. */
+  mentions?: CommentMention[];
   post?: SharedPostCard;
   /** Signed, expiring links, for the two members only. */
   media?: PostMedia[];

@@ -17,7 +17,7 @@ import {
   type SocialProfile,
 } from '@life-portal/shared-types';
 import { canRepost, editTagged, mentionBeingTyped, mentionMatches, mentionParts, placeTag, trimTagged, type TaggedText } from '@life-portal/shared-domain';
-import { TagOffer, TagTint } from './tag-box';
+import { TagOffer, TagTint, usernameHint } from './tag-box';
 import { api, NetworkError } from '../lib/api';
 import { revalidate, useApi } from '../lib/hooks';
 import { PostRelativeTime } from './post-header-controls';
@@ -47,8 +47,6 @@ const SENDING: Record<NonNullable<ShownEngagement['sending']>, string> = {
 };
 /** The longest comment, as the API takes it. */
 const COMMENT_MAX = 1000;
-/** The username an account starts with, which says nothing to a reader. */
-const NO_USERNAME = /^user-[0-9a-f]{24}$/;
 const SENT_LATER = 'Sends when you’re back online';
 
 export function PostEngagement({
@@ -333,7 +331,7 @@ function CommentBox({
         choices={offered.map((who) => ({
           id: who.userId,
           name: who.displayName,
-          hint: NO_USERNAME.test(who.username) ? undefined : `@${who.username}`,
+          hint: usernameHint(who.username),
           avatar: <Avatar name={who.displayName} url={who.avatarUrl} size={28} />,
         }))}
         marked={marked}

@@ -69,6 +69,8 @@ export interface NotificationEvent {
   /** For `media`: it holds a video. */
   messageVideo?: boolean;
   messageText?: string;
+  /** LP-548: this message tags the recipient, in a group. */
+  tagged?: boolean;
   /** LP-264: the emoji of a `messageReaction`. */
   reaction?: string;
   /** Spec 057: the group a message was written in ("Ana in Gym crew"). */

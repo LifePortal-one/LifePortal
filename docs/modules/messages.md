@@ -260,6 +260,13 @@ group is a conversation of `kind: 'group'` with `title` (40), `emoji` and `admin
   their own friends and removes anyone but the admin) or **closed** (only the admin adds and
   removes); only the admin renames; anyone leaves. An admin who leaves hands it to the longest-standing member; the last
   one out deletes it with its messages and photos.
+- **Tags** (LP-548): `@` offers the other members, by name, exactly as in comments
+  ([posts](posts.md), "Tags in comments": the same `resolveTags`, box and list). `messages.mentions
+  [{userId, username, start?, length?}]` holds them, checked by the server against the group's members;
+  `ChatMessage.mentions` adds each one's name now, without anyone blocked either way. Only in a group:
+  in a direct chat, and in a forwarded copy, the words are only words. The tagged person's `message`
+  notification says "tagged you: …" (`tagged`), even with several unread; a muted chat stays quiet.
+  Unsending removes the tags, and so does deleting the tagged account.
 - **Routes**: `POST /messages/groups {title, emoji?, memberIds}`, `PATCH /messages/groups/:id
   {title?, emoji?, open?}` (admin), `POST /messages/groups/:id/members {userIds}` (admin, or
   anyone in an open group), `DELETE /messages/groups/:id/members/:userId` (admin, anyone in an

@@ -46,8 +46,11 @@ import {
   canMessage,
   isViewing,
   hasVideo,
+  mentionsAsNames,
   messagePreview,
   pairKey,
+  resolveTags,
+  type PlacedTag,
   UNREAD_LINES,
 } from '@life-portal/shared-domain';
 import { AccessService } from '../access/access.module';
@@ -409,12 +412,19 @@ export class MessagesService implements OnModuleInit {
       return challenge ? { ...base, kind: 'challenge', challenge, card: row.card ?? 'invite' } : { ...base, kind: 'event', text: 'This challenge is no longer here.' };
     }
     if (row.unsentAt) return { ...base, kind: 'unsent' };
+    const named = row.mentions?.length ? (people ?? (await this.people(row.mentions.map((who) => who.userId)))) : undefined;
+    // With the name each has now; someone gone stays as the words written.
+    const mentions = (row.mentions ?? []).flatMap(({ userId, username, start, length }) => {
+      const who = named?.get(userId);
+      return who ? [{ userId, username, displayName: who.displayName, ...(start !== undefined && length ? { start, length } : {}) }] : [];
+    });
+    const words = mentions.length ? { mentions } : {};
     if (row.kind === 'post' && row.postId)
       return { ...base, kind: 'post', post: await this.card(viewerId, row.postId) };
     // LP-84: only the two members ever reach this (`mine()`); links are signed per read.
     if (row.kind === 'media')
-      return { ...base, kind: 'media', media: await this.mediaFiles.sign(row.media), ...(row.text ? { text: row.text } : {}) };
-    return { ...base, kind: 'text', text: row.text ?? '' };
+      return { ...base, kind: 'media', media: await this.mediaFiles.sign(row.media), ...(row.text ? { text: row.text, ...words } : {}) };
+    return { ...base, kind: 'text', text: row.text ?? '', ...words };
   }
 
   /**
@@ -504,11 +514,11 @@ export class MessagesService implements OnModuleInit {
     const otherLastReadAt = row.kind === 'group' ? undefined : this.member(row, otherIds[0] ?? userId)?.lastReadAt;
     const otherDeliveredAt = row.kind === 'group' ? undefined : this.member(row, otherIds[0] ?? userId)?.deliveredAt;
     const { people, shown } = await this.forGroup(row, userId, fresh);
-    const changed = (await this.forGroup(row, userId, reacted)).shown;
+    const changed = await this.forGroup(row, userId, reacted);
     return {
       messages: await Promise.all(shown.map((m) => this.dto(m, userId, people))),
       unsentIds: unsent.map((m) => String(m._id)),
-      ...(changed.length ? { reacted: await Promise.all(changed.map((m) => this.dto(m, userId, people))) } : {}),
+      ...(changed.shown.length ? { reacted: await Promise.all(changed.shown.map((m) => this.dto(m, userId, changed.people))) } : {}),
       ...(otherLastReadAt ? { otherLastReadAt: otherLastReadAt.toISOString() } : {}),
       ...(otherDeliveredAt ? { otherDeliveredAt: otherDeliveredAt.toISOString() } : {}),
       quickReaction: row.quickReaction ?? DEFAULT_QUICK_REACTION,
@@ -552,7 +562,7 @@ export class MessagesService implements OnModuleInit {
   async send(
     userId: string,
     id: string,
-    dto: { requestId: string; text?: string; postId?: string; mediaIds?: string[]; replyToId?: string },
+    dto: { requestId: string; text?: string; postId?: string; mediaIds?: string[]; replyToId?: string; tags?: PlacedTag[] },
     /** `preparedMedia` (LP-85): copies already made for a forward or a shared scan. */
     options: { byHand?: boolean; preparedMedia?: AttachedMedia[] } = {},
   ): Promise<ChatMessage> {
@@ -593,6 +603,9 @@ export class MessagesService implements OnModuleInit {
         : undefined;
     if (media?.length && this.chatMatcher) await this.checkChatMedia(userId, id, dto.requestId, media);
     const text = dto.text?.trim() || undefined;
+    // LP-548: a group's members can be tagged; anyone else, and in a direct chat, stays words.
+    const tagged = text?.includes('@') && row.kind === 'group' && !dto.postId ? resolveTags(text, dto.tags ?? [], [...(await this.people(otherIds)).values()]) : [];
+    const mentions = tagged.map((who) => ({ userId: who.userId, username: who.username, ...(who.start !== undefined ? { start: who.start, length: who.length } : {}) }));
     const byPerson = !!options.byHand && (await this.social.postAuthor(userId))?.aiManaged === true;
     const result = await this.messages
       .updateOne(
@@ -604,6 +617,7 @@ export class MessagesService implements OnModuleInit {
             ...(media ? { media, ...(text ? { text } : {}) } : dto.postId ? { postId: dto.postId } : { text }),
             ...(byPerson ? { byPerson: true } : {}),
             ...(dto.replyToId ? { replyToId: dto.replyToId } : {}),
+            ...(mentions.length ? { mentions } : {}),
             createdAt: now,
           },
         },
@@ -640,7 +654,8 @@ export class MessagesService implements OnModuleInit {
               targetId: id,
               messageKind: stored.kind === 'event' || stored.kind === 'challenge' ? 'text' : stored.kind,
               messageVideo: hasVideo(stored.media),
-              ...(stored.text ? { messageText: stored.text } : {}),
+              ...(stored.text ? { messageText: mentionsAsNames(stored.text, tagged) } : {}),
+              ...(mentions.some((who) => who.userId === otherId) ? { tagged: true } : {}),
               ...(row.kind === 'group' && row.title ? { groupTitle: row.title } : {}),
               ...unread,
             }),
@@ -699,7 +714,7 @@ export class MessagesService implements OnModuleInit {
     if (!isValidObjectId(messageId)) throw new NotFoundException('Message not found.');
     const result = await this.messages.updateOne(
       { _id: messageId, conversationId: id, senderId: userId },
-      { $set: { unsentAt: this.now() }, $unset: { text: '', postId: '', media: '' } },
+      { $set: { unsentAt: this.now() }, $unset: { text: '', mentions: '', postId: '', media: '' } },
     );
     if (!result.matchedCount) throw new NotFoundException('Message not found.');
     // LP-84: an unsent photo is gone for both: its files too.
@@ -931,8 +946,10 @@ export class MessagesService implements OnModuleInit {
   private async forGroup(row: ConversationRow, viewerId: string, rows: MessageRow[]): Promise<{ people?: Map<string, ChatPerson>; shown: MessageRow[] }> {
     if (row.kind !== 'group') return { shown: rows };
     const blocked = new Set(await this.graph.blockedUserIds(viewerId));
-    const shown = rows.filter((message) => message.kind === 'event' || !blocked.has(message.senderId));
-    const people = await this.people([...new Set(shown.flatMap((message) => [message.senderId, ...(message.event?.targetIds ?? [])]))]);
+    const shown = rows
+      .filter((message) => message.kind === 'event' || !blocked.has(message.senderId))
+      .map((message) => (message.mentions?.some((who) => blocked.has(who.userId)) ? { ...message, mentions: message.mentions.filter((who) => !blocked.has(who.userId)) } : message));
+    const people = await this.people([...new Set(shown.flatMap((message) => [message.senderId, ...(message.event?.targetIds ?? []), ...(message.mentions ?? []).map((who) => who.userId)]))]);
     return { people, shown };
   }
 

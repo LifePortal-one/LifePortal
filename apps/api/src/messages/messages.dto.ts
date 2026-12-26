@@ -1,4 +1,5 @@
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
+import { TagDto } from '../common/tag.dto';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -12,6 +13,7 @@ import {
   Matches,
   MaxLength,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 import { GROUP_LIMITS, MAX_MESSAGE_LENGTH, MAX_MESSAGE_MEDIA } from '@life-portal/shared-types';
 
@@ -35,6 +37,8 @@ export class SendMessageDto {
   mediaIds?: string[];
   /** LP-488: the message of this conversation it answers. */
   @IsOptional() @IsMongoId() replyToId?: string;
+  /** LP-548: in a group, where its members' names are in the text. */
+  @IsOptional() @IsArray() @ArrayMaxSize(50) @ValidateNested({ each: true }) @Type(() => TagDto) tags?: TagDto[];
 }
 
 export class SyncDto {

@@ -77,6 +77,23 @@ export function mentionMatches<T extends { displayName: string; username: string
     .slice(0, limit);
 }
 
+/**
+ * Who a text tags, of those its writer may tag: by place first, where the words are really that
+ * person's name (so a tag never says one person and leads to another), then by `@username`.
+ */
+export function resolveTags<T extends { userId: string; username: string; displayName: string }>(text: string, placed: readonly PlacedTag[], allowed: readonly T[]): (T & { start?: number; length?: number })[] {
+  const byPlace: (T & { start: number; length: number })[] = [];
+  let from = 0;
+  for (const { userId, start, length } of [...placed].sort((a, b) => a.start - b.start)) {
+    const who = start >= from ? allowed.find((each) => each.userId === userId) : undefined;
+    if (!who || !isNameTag(text.slice(start, start + length), who.displayName)) continue;
+    byPlace.push({ ...who, start, length });
+    from = start + length;
+  }
+  const names = new Set(mentionedUsernames(withoutPlaced(text, byPlace)));
+  return [...byPlace, ...allowed.filter((who) => names.has(who.username.toLowerCase()))].slice(0, MENTIONS_MAX);
+}
+
 export interface TaggedText {
   text: string;
   tags: PlacedTag[];

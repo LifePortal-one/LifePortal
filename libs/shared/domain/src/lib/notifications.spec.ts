@@ -346,6 +346,10 @@ describe('notificationText for several unread messages (owner, 2026-12-06)', () 
   it('counts them, never shows them, with previews off', () => {
     expect(notificationText({ ...base, unreadLines: ['hi', 'and you?'], unreadCount: 2 }, { showCommentPreviews: false }).body).toBe('sent you 2 messages');
     expect(notificationText({ ...base, groupTitle: 'Gym crew', unreadCount: 3 }, { showCommentPreviews: false }).body).toBe('3 new messages');
+    // LP-548: a tag says so, whatever else is unread; the words only with previews on.
+    const tagged = { ...base, groupTitle: 'Gym crew', tagged: true, messageText: '@Beka come', unreadCount: 3, unreadLines: ['a', 'b', 'c'] };
+    expect(notificationText(tagged, { showCommentPreviews: false }).body).toBe('tagged you in a message');
+    expect(notificationText(tagged, { showCommentPreviews: false, showMessagePreviews: true }).body).toBe('tagged you: @Beka come');
   });
   it('is the single message as before when only one is unread', () => {
     expect(notificationText({ ...base, unreadLines: ['and you?'], unreadCount: 1 }, { showCommentPreviews: false, showMessagePreviews: true }).body).toBe('and you?');

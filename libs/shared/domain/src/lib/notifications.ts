@@ -109,7 +109,7 @@ export function notificationText(
     NotificationEvent,
     'type' | 'actorName' | 'postTitle' | 'commentText' | 'messageKind' | 'messageVideo' | 'messageText'
   > &
-    Partial<Pick<NotificationEvent, 'pageName' | 'groupTitle' | 'reaction' | 'unreadLines' | 'unreadCount'>> &
+    Partial<Pick<NotificationEvent, 'pageName' | 'groupTitle' | 'tagged' | 'reaction' | 'unreadLines' | 'unreadCount'>> &
     Partial<Pick<NotificationEvent, 'targetId' | 'badgeTier' | 'count'>>,
   options: {
     showCommentPreviews: boolean;
@@ -136,6 +136,11 @@ export function notificationText(
       // Spec 057: in a group, the title names the group too ("Ana in Gym crew").
       const heading = event.groupTitle ? `${title} in ${clip(event.groupTitle, PREVIEW_LIMIT)}` : title;
       if (event.messageKind === 'event') return { title: heading, body: event.messageText ? clip(event.messageText, PREVIEW_LIMIT) : 'added you to a group' };
+      // LP-548: a tag says so on its own, before any list of unread messages.
+      if (event.tagged) {
+        const said = options.showMessagePreviews && event.messageText ? clip(event.messageText, PREVIEW_LIMIT) : '';
+        return { title: heading, body: said ? `tagged you: ${said}` : 'tagged you in a message' };
+      }
       const base = event.messageKind === 'post' ? 'shared a post' : event.messageKind === 'media' ? `${event.groupTitle ? 'sent' : 'sent you'} a ${event.messageVideo ? 'video' : 'photo'}` : event.groupTitle ? 'sent a message' : 'sent you a message';
       const unread = event.unreadCount ?? 0;
       // Owner, 2026-12-06: several unread messages show together, like other messengers: the

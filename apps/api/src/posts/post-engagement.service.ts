@@ -18,7 +18,7 @@ import {
   type PostLikers,
   type PostPage,
 } from '@life-portal/shared-types';
-import { isNameTag, MENTIONS_MAX, mentionedUsernames, mentionsAsNames, withoutPlaced, type PlacedTag, type ActivityRow } from '@life-portal/shared-domain';
+import { mentionedUsernames, mentionsAsNames, resolveTags, type PlacedTag, type ActivityRow } from '@life-portal/shared-domain';
 import type { PostAuthor } from '@life-portal/shared-types';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PostsService } from './posts.service';
@@ -511,17 +511,7 @@ export class PostEngagementService implements OnModuleInit {
     // LP-541: a tag counts only for someone the writer may tag here; any other stays words.
     const placed = options.tags ?? [];
     const allowed = placed.length || mentionedUsernames(value).length ? await this.taggable(userId, postId) : [];
-    const byPlace = new Map<number, PostAuthor & { start: number; length: number }>();
-    let from = 0;
-    for (const { userId: id, start, length } of [...placed].sort((a, b) => a.start - b.start)) {
-      const who = start >= from ? allowed.find((each) => each.userId === id) : undefined;
-      // The words there must be their name, so a tag never says one person and leads to another.
-      if (!who || !isNameTag(value.slice(start, start + length), who.displayName)) continue;
-      byPlace.set(start, { ...who, start, length });
-      from = start + length;
-    }
-    const names = new Set(mentionedUsernames(withoutPlaced(value, [...byPlace.values()])));
-    const tagged: (PostAuthor & { start?: number; length?: number })[] = [...byPlace.values(), ...allowed.filter((who) => names.has(who.username.toLowerCase()))].slice(0, MENTIONS_MAX);
+    const tagged = resolveTags(value, placed, allowed);
     const mentions = tagged.map((who) => ({ userId: who.userId, username: who.username, ...(who.start !== undefined ? { start: who.start, length: who.length } : {}) }));
     const said = mentionsAsNames(value, tagged);
     const filter = { postId, userId, requestId };

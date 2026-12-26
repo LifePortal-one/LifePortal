@@ -27,6 +27,11 @@ export function TagTint({ text, tags, className, lineHeight, ref }: { text: stri
   );
 }
 
+/** The username an account starts with, which says nothing to a reader. */
+const NO_USERNAME = /^user-[0-9a-f]{24}$/;
+/** `@name` beside a person offered, for those who chose one. */
+export const usernameHint = (username: string) => (NO_USERNAME.test(username) ? undefined : `@${username}`);
+
 export interface TagChoice {
   id: string;
   name: string;

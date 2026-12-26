@@ -129,3 +129,50 @@ it('pages back through a long chat, direct and group alike, without repeating or
     expect(seen).toEqual(Array.from({ length: 45 }, (_, index) => `Line ${index + 1}`));
   }
 });
+
+it('tags the group’s members, and only them (LP-548)', async () => {
+  const [ana, beka, cara, dato] = await Promise.all(['tana', 'tbeka', 'tcara', 'tdato'].map((name) => api.account(name)));
+  for (const who of [ana, beka, cara, dato]) await api.call(who, 'GET', '/social/me');
+  for (const who of [beka, cara, dato]) await befriend(ana, who);
+  const { id } = (await api.call<{ id: string }>(ana, 'POST', '/messages/groups', { title: 'Tags', memberIds: [beka.id, cara.id] })).body;
+  const nameOf = async (who: Account) => (await api.call<{ displayName: string; username: string }>(who, 'GET', '/social/me')).body;
+  const [bekaName, caraName] = [(await nameOf(beka)).displayName, (await nameOf(cara)).username];
+  const { NotificationsService } = await import('../apps/api/src/notifications/notifications.service');
+  const told = jest.spyOn(api.app.get(NotificationsService), 'notify');
+  const label = `@${bekaName}`;
+  const write = (text: string, tags: object[], conversation = id) =>
+    api.call<MessagesPage['messages'][number]>(ana, 'POST', `/messages/conversations/${conversation}/messages`, { requestId: randomUUID(), text, tags });
+
+  const text = `${label} and @${caraName} come`;
+  const sent = await write(text, [{ userId: beka.id, start: 0, length: label.length }]);
+  expect(sent.body.mentions).toEqual([
+    expect.objectContaining({ userId: beka.id, displayName: bekaName, start: 0, length: label.length }),
+    expect.objectContaining({ userId: cara.id, username: caraName }),
+  ]);
+  expect((await lines(cara, id)).at(-1)?.mentions).toHaveLength(2);
+
+  // A friend who is not in the group, or words that are not the name: only words.
+  expect((await write('@Dato hi', [{ userId: dato.id, start: 0, length: 5 }])).body.mentions).toBeUndefined();
+  expect((await write('@Someone hi', [{ userId: beka.id, start: 0, length: 8 }])).body.mentions).toBeUndefined();
+  // Nor in a chat of two.
+  const direct = (await api.call<{ id: string }>(ana, 'POST', '/messages/conversations', { userId: beka.id })).body.id;
+  expect((await write(label, [{ userId: beka.id, start: 0, length: label.length }], direct)).body.mentions).toBeUndefined();
+
+  for (let tries = 0; told.mock.calls.length < 7 && tries < 50; tries += 1) await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(told.mock.calls.filter(([event]) => event.tagged).map(([event]) => event.recipientId).sort()).toEqual([beka.id, cara.id].sort());
+  told.mockRestore();
+
+  // A reaction to an old message keeps its writer's name in the open chat.
+  const since = new Date(Date.now() - 1000).toISOString();
+  await api.call(beka, 'PUT', `/messages/conversations/${id}/messages/${sent.body.id}/reaction`, { emoji: '🔥' });
+  const after = (await lines(cara, id)).at(-1)!.id;
+  const synced = (await api.call<SyncResult>(cara, 'POST', `/messages/conversations/${id}/sync`, { after, since })).body;
+  expect(synced.reacted?.[0].sender?.userId).toBe(ana.id);
+
+  // Unsent, or their account deleted: the tag is gone.
+  const { AccountService } = await import('../apps/api/src/account/account.service');
+  await api.app.get(AccountService).erase(cara.id);
+  expect((await lines(beka, id)).find((line) => line.id === sent.body.id)?.mentions).toHaveLength(1);
+  await api.call(ana, 'DELETE', `/messages/conversations/${id}/messages/${sent.body.id}`);
+  expect((await lines(beka, id)).find((line) => line.id === sent.body.id)?.mentions).toBeUndefined();
+});
