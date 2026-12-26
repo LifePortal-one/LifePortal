@@ -138,10 +138,10 @@ class WoodChop(Two):
 class CableKick(Two):
     """a strap at the left ankle; the leg goes back"""
     prim=['glutes']; sec=['hamstrings']; only=1; cam=CAM(82,7,.86,5.2,-.18); lift='first'
-    def scene(s,F): F.only=1; k=size(F); s.T=tower(-1.05,.16,arm=.24,top=1.75); s.st=gear.rod(.052,RB(),48); s.hz=1.02*k; gear.cyl((-.30,-.62,s.hz),(.30,-.62,s.hz),.016,ST()); [gear.stretch(gear.rod(.016,FR()),(e*.17,-1.0,s.hz),(e*.17,-.62,s.hz)) for e in(1,-1)]; s.pose(F,0); s.gearpose(F,0)
+    def scene(s,F): F.only=1; k=size(F); s.T=tower(-1.05,.16,arm=.24,top=1.75); s.st=gear.rod(.052,RB(),48); s.hz=1.02*k; s.by=by=-.62*min(1,k); gear.cyl((-.30,by,s.hz),(.30,by,s.hz),.016,ST()); [gear.stretch(gear.rod(.016,FR()),(e*.17,-1.0,s.hz),(e*.17,by,s.hz)) for e in(1,-1)]; s.pose(F,0); s.gearpose(F,0)
     def pose(s,F,t):
         ln=lerp(18,26,t); H=V((0,-.02,F.ankle.z+(F.thigh+F.shin)*.985)); p=dict(pelvis=H,pelvisR=rot(X,ln*.7),chestR=rot(X,ln),headR=rot(X,ln*.4),knee=V((0,-1,0)),clav=(0,6)); q=other(p,**foot(F,.10,F.ankle.y,0,0,6)); a=lerp(-20,34,t); h=H+p['pelvisR']@V((F.hip.x,0,0)); d=V((0,math.sin(math.radians(a)),-math.cos(math.radians(a)))); s.d=d; A=h+d*(F.thigh+F.shin)*.99; A.z=max(A.z,.125); p.update(ankle=A,footR=rot(X,a+4),toeR=rot(X,a+4)); s.A=A
-        for e in(p,q): e.update(grip=V((F.sh.x+.02,-.62,s.hz)),hl=X,elbow=V((.6,.6,-.8)),r=.016,curl=FLAT,hd=nrm(0,-1,-.2)); 
+        for e in(p,q): e.update(grip=V((F.sh.x+.02,s.by,s.hz)),hl=X,elbow=V((.6,.6,-.8)),r=.016,curl=FLAT,hd=nrm(0,-1,-.2)); 
         fit(F,q); return s.both(F,p,q)
     def gearpose(s,F,t): c=s.A-s.d*.045; gear.stretch(s.st,c-s.d*.025,c+s.d*.025); haul(s.T,c-Y*.055)
 # ================================================= pull-ups and dips

@@ -146,7 +146,8 @@ def muscle(F,name,p,arm):
         rr=(abs(dx)**2.6+abs(dz)**2.4)**(1/2.5)
         return (1-ss(.45,.85,arm))*(1-ss(F.sh.y-.03,F.sh.y-.005,p.y))*(1-ss(.84,1.08,rr))*ss(.002,.012,p.x)
     if name=='abs':
-        z0,z1=hz+.03,shz-.19; u=(p.z-z0)/(z1-z0); w=.040+.022*min(1,max(0,u))
+        z0,z1=hz+(.092 if F.sh.z<1.36 else .03),shz-.19;   # hers ends at the waistband
+        u=(p.z-z0)/(z1-z0); w=.040+.022*min(1,max(0,u))
         lines=max(math.exp(-((u-c)/.03)**2) for c in(.45,.65,.85)); mid=math.exp(-(p.x/.006)**2)
         return notarm*(1-ss(ym-.06,ym-.03,p.y))*win(0,1,u,.05)*(1-ss(w,w+.018,p.x))*(1-.45*max(lines,mid))
     if name=='obliques': return notarm*win(hz+.09-.5*max(0,.13-p.x),shz-.21+.6*max(0,p.x-.10),p.z,.03)*ss(.075,.095,p.x)*(1-ss(ym+.03,ym+.06,p.y))

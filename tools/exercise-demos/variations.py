@@ -196,7 +196,7 @@ class SmithFrame:
             s.fix=True
             for o in s.rl: o.location.y+=s.barp.y
 class SmithPress(SmithFrame,Press):
-    cam=CAM(54,20,.94,6.2,.06); plate=.20
+    cam=CAM(54,30,.90,6.0,.06); plate=.20
     def smith(s,F): s.rails(F)
     def pose(s,F,t):
         p=s.body(F); S=shoulder(F,p); gx=F.sh.x+s.gx; L=reach(F)*.985; c=F.chest@V((0,F.front-.018,F.sh.z+s.low)); g=V((gx,c.y,lerp(S.z+math.sqrt(L*L-s.gx**2-(S.y-c.y)**2),c.z,t))); bar(F,p,g,X,V(s.flare),-6); return s.done(F,p)
@@ -216,7 +216,7 @@ class SqueezePress(DBBench):
         for _ in range(5): F.solve(p); v=(F.wrp-F.elp).normalized(); v=v+Y*0; v=V((v.x,0,v.z)).normalized(); p['hd']=v
         return s.done(F,p)
 class OneBench(Solo,DBBench):
-    cam=CAM(50,28,.60,4.5,.10); lift='up'; prim=['chest']; sec=['triceps','front_delts']
+    cam=CAM(112,30,.62,4.6,.02); lift='up'; prim=['chest']; sec=['triceps','front_delts']
     def rest(s,F,p):
         p.pop('grip',None); F.solve(dict(p,wrist=V((.3,0,.8)),hd=-Z,hl=X,elbow=Y)); w=F.chest@V((.10,F.belly-.045,F.sh.z-.33)); p.update(wrist=w+V((.02,0,0)),hd=nrm(-.75,-.45,-.22),hl=nrm(.45,-.85,.1),elbow=V((1,.1,-.6)),curl=(14,20,12),thumb=REST['thumb'],clav=(0,0)); return p
 def short(s,F):

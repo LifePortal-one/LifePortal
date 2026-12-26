@@ -123,10 +123,12 @@ class GluteKick(AllFours):
 class Roller(Two):
     """kneeling, a wheel rolls out until the body is long"""
     floor=-.012; prim=['abs','obliques']; sec=['lats','front_delts']; cam=CAM(70,10,.36,5.2,-.08); lift='up'
-    def scene(s,F): gear.mat_floor(); rb=RB(); s.wh=gear.rod(.095,rb,96); s.w2=gear.rod(.055,AC(),64); s.ax_=gear.rod(.016,rb)
+    def scene(s,F): gear.mat_floor(); s.pose(F,0); rb=RB(); s.wh=gear.rod(.095,rb,96); s.w2=gear.rod(.055,AC(),64); s.ax_=gear.rod(.016,rb)
     def pose(s,F,t):
-        k=size(F); kz=.062; a=math.radians(lerp(2,50,t)); H=V((0,.42*k-F.thigh*math.sin(a),kz+F.thigh*.985*math.cos(a))); ln=lerp(62,86,t); p=dict(pelvis=H,pelvisR=rot(X,lerp(40,66,t)),chestR=rot(X,ln),headR=rot(X,lerp(56,68,t)),ankle=V((.10,.42*k+F.shin*.99,kz+.012)),footR=rot(X,84),toeR=rot(X,84),knee=V((0,-1,-.5)),clav=(lerp(0,8,t),lerp(8,4,t)))
-        S=shoulder(F,p); L=reach(F)*.985; z=.097; g=V((.105,S.y-math.sqrt(max(.0001,L*L-(S.z-z)**2-(S.x-.105)**2)),z)); s.c=V((0,g.y,z)); p.update(grip=g,hl=X,elbow=V((.8,.4,.3)),r=.016,curl=FLAT,hd=(g-S).normalized())
+        k=size(F); kz=.062; a=math.radians(lerp(2,50,t)); H=V((0,.42*k-F.thigh*math.sin(a),kz+F.thigh*.985*math.cos(a))); ln=lerp(getattr(s,'l0',62),86,t); p=dict(pelvis=H,pelvisR=rot(X,lerp(40,66,t)),chestR=rot(X,ln),headR=rot(X,lerp(56,68,t)),ankle=V((.10,.42*k+F.shin*.99,kz+.012)),footR=rot(X,84),toeR=rot(X,84),knee=V((0,-1,-.5)),clav=(lerp(0,8,t),lerp(8,4,t)))
+        S=shoulder(F,p); L=reach(F)*.985; z=.097
+        if t==0 and S.z-z>L*.97 and ln<80: s.l0=ln+2; return s.pose(F,t)   # shorter arms start lower
+        g=V((.105,S.y-math.sqrt(max(.0001,L*L-(S.z-z)**2-(S.x-.105)**2)),z)); s.c=V((0,g.y,z)); p.update(grip=g,hl=X,elbow=V((.8,.4,.3)),r=.016,curl=FLAT,hd=(g-S).normalized())
         for _ in range(4): F.solve(p); v=(F.wrp-F.elp).normalized(); p['hd']=V((0,v.y,v.z)).normalized()
         q=other(p); q['grip']=p['grip'].copy(); return s.both(F,p,q)
     def gearpose(s,F,t): c=s.c; gear.stretch(s.wh,c-X*.022,c+X*.022); gear.stretch(s.w2,c-X*.026,c+X*.026); gear.stretch(s.ax_,c-X*.165,c+X*.165)
