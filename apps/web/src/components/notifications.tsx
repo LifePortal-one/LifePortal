@@ -303,7 +303,7 @@ const TYPE_LABELS: { type: NotificationType; label: string; hint: string }[] = [
   },
   { type: 'postComment', label: 'Comments', hint: 'On your posts' },
   { type: 'commentReply', label: 'Replies', hint: 'To your comments' },
-  { type: 'commentMention', label: 'Tags', hint: 'A friend tagged you in a comment' },
+  { type: 'commentMention', label: 'Tags', hint: 'Someone tagged you in a comment' },
   {
     type: 'commentLike',
     label: 'Comment likes',
