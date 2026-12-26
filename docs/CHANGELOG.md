@@ -8,6 +8,8 @@ User-visible changes. Newest first.
   for each other, a made-up weight) are read again before anything is logged (LP-551).
 - Tell the coach it got a food wrong and it puts the food, the meal and the amount right at once, with Undo.
 - Numbers copied from a photo or screenshot are no longer called "the AI's estimate".
+- A food the coach already corrected says your meal of it was logged again, in the past tense, not "Also logs
+  again" as if it were still waiting (LP-552).
 
 ## 2026-12-26: Tags by name
 

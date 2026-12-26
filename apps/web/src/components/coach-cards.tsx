@@ -410,6 +410,16 @@ function foodValue(key: keyof AiFoodFields, value: string | number | undefined, 
   return `${mgToG(value as number, 1)} g`;
 }
 
+/** Past tense once the change was made (directly or by Save), and while it waits, what Save will do (LP-552). */
+function relogText(card: AiFoodEditCard): string {
+  const relog = card.relog!;
+  const one = relog.entryIds.length === 1;
+  const meals = one ? 'meal' : `${relog.entryIds.length} meals`;
+  const day = dayText(relog.day);
+  if (card.status === 'logged' && !card.undone) return `Your ${meals} of it ${day} ${one ? 'was' : 'were'} logged again with the new numbers.`;
+  return `Logs your ${meals} of it ${day} again with the new numbers.`;
+}
+
 function FoodEditBody({ card }: { card: AiFoodEditCard }) {
   if (card.remove) {
     return (
@@ -431,9 +441,7 @@ function FoodEditBody({ card }: { card: AiFoodEditCard }) {
         {card.relog?.amount && <Change label="Amount eaten" before={`${card.relog.amountBefore} ${card.unit}`} after={`${card.relog.amount} ${card.unit}`} />}
         {(card.relog || numbers) && (
           <li className="pt-0.5 text-[11px] text-ink-faint">
-            {card.relog
-              ? `Also logs again your ${card.relog.entryIds.length === 1 ? 'meal' : `${card.relog.entryIds.length} meals`} of it ${dayText(card.relog.day)} with the new numbers.`
-              : 'Meals you already logged keep the numbers they were logged with.'}
+            {card.relog ? relogText(card) : 'Meals you already logged keep the numbers they were logged with.'}
           </li>
         )}
       </ul>
