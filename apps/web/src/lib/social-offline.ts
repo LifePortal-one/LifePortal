@@ -9,6 +9,7 @@ import { enqueueWrite, outbox, outboxItems, outboxSyncing, subscribeOutbox, useO
 import { moduleWrites } from './offline/settling';
 import { cancelledBy, socialMetaOf, type SocialWrite, type SocialWriteMeta } from './offline/social-overlay';
 import type { OutboxItem, WriteMethod } from './offline/types';
+import type { CommentMention } from '@life-portal/shared-types';
 
 /**
  * Likes, reposts and comments that work without a connection (spec 031, issue #20 S1), on the
@@ -105,12 +106,14 @@ export const socialWrites = {
   },
 
   /** A comment with the id chosen here; shown at once as not sent. */
-  async comment(postId: string, text: string, parentId?: string): Promise<string> {
+  async comment(postId: string, text: string, parentId?: string, mentions: CommentMention[] = []): Promise<string> {
     const commentId = newObjectId();
     const requestId = crypto.randomUUID();
+    // LP-544: only where each tag is; the server checks who it is.
+    const tags = mentions.map(({ userId, start, length }) => ({ userId, start, length }));
     await write(
-      { op: 'comment', postId, commentId, text, createdAt: new Date().toISOString(), ...(parentId ? { parentId } : {}) },
-      { method: 'POST', path: `/posts/${postId}/comments`, body: { text, requestId, id: commentId, ...(parentId ? { parentId } : {}) } },
+      { op: 'comment', postId, commentId, text, createdAt: new Date().toISOString(), ...(parentId ? { parentId } : {}), ...(mentions.length ? { mentions } : {}) },
+      { method: 'POST', path: `/posts/${postId}/comments`, body: { text, requestId, id: commentId, ...(parentId ? { parentId } : {}), ...(tags.length ? { tags } : {}) } },
       `Comment · ${short(text)}`,
       requestId,
     );

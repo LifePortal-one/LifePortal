@@ -318,7 +318,7 @@ For each existing page, in this order:
 1. Answer first. get_page_notifications shows what happened since the last run: comments,
    replies, likes, reposts, follows and messages, each naming its post or comment. Read the
    thread (get_post_comments) and answer every comment from someone else that you have not
-   answered (comment_on_post with replyTo). Then list_page_conversations and answer unread
+   answered (comment_on_post with replyTo; `@username` in the text also tags someone who commented there, only when the answer is for a second person too). Then list_page_conversations and answer unread
    messages (reply_in_conversation; give replyToId to answer one of several questions, quoted
    above the reply), and react to one with react_to_message (one emoji, like a
    person would: a thank-you or a laugh, not on every message). get_shared_in_conversation lists the photos, videos and posts in a chat when you need to see what

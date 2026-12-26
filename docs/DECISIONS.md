@@ -5279,3 +5279,9 @@ The owner's rule for tags in comments: friends only, or people who allow it. The
 text, never from ids a client sends, and checks each friend against the post's audience, so a tag never
 points someone at a post they cannot open. Pages have no friends and there is no follower list to choose
 from (nobody's following is shown anywhere), so a page tags nobody for now.
+
+## 2026-12-26: A tag is a name with a place, and pages tag who is in the post (LP-544)
+
+Many people never chose a username, so a tag by username read "@user-6afc…" while writing. The app now
+writes the name and sends where it is; the server checks the name is that person's. Pages may tag the
+post's author and commenters (the owner said yes), which reveals nothing about who follows them.

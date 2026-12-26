@@ -309,7 +309,7 @@ class PostsController {
     @Param('id') id: string,
     @Body() dto: AddPostCommentDto,
   ) {
-    return this.engagement.add(user.userId, id, dto.text, dto.requestId, dto.id, dto.parentId, { byHand: !!user.actorId && user.actorId !== user.userId });
+    return this.engagement.add(user.userId, id, dto.text, dto.requestId, dto.id, dto.parentId, { tags: dto.tags, byHand: !!user.actorId && user.actorId !== user.userId });
   }
   @Put(':id/comments/:commentId/like') likeComment(
     @CurrentUser('userId') userId: string,

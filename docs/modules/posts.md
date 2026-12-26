@@ -455,14 +455,22 @@ Tested in `integration/replies.integration.ts`.
 
 ## Tags in comments (LP-541, 2026-12-26)
 
-`@username` in a comment or reply tags that person. **Only a friend of the writer who can open the post
-can be tagged** (`PostsService.friendsWhoCanRead`): anyone else's name stays plain words, and nobody is told.
-The server reads the tags from the text when the comment is stored (at most `MENTIONS_MAX`, 10) and keeps
-`post_comments.mentions [{userId, username}]`; the client sends nothing extra, so a tag typed by hand or
-offline works the same. `PostComment.mentions` carries them, without anyone blocked either way, and the web
-draws each as a link with the person's current name (`mentionParts`; notifications read the same, `mentionsAsNames`). `GET /:id/taggable` answers `{people}` for the list
-that opens at `@` in the comment box. A page has no friends, so it tags nobody. The username is kept as
-written: after a rename the link still leads to the person. Deleting an account removes its tags.
+A comment or reply can tag people. **A person tags their friends; a page, which has none, tags the post's
+author and whoever commented there (LP-544). Always only those who can open the post**
+(`PostEngagementService.taggable`, `PostsService.whoCanRead`): anyone else stays plain words, and nobody is told.
+
+- **Written in the app**, a tag is the person's name in the text, "@Ana Beridze", sent with its place:
+  `tags: [{userId, start, length}]`. The server keeps it only when the words there are that person's name or
+  its first whole words (`isNameTag`), so a tag never says one person and leads to another. In the box
+  (`CommentBox`) the names are tinted; a backspace at the end of one takes its last word, leaving a tag by
+  first name, then the whole tag (`editTagged`); any other change inside makes it plain words.
+- **Typed by hand, or by an assistant**, `@username` tags too, and shows the person's current name.
+
+`post_comments.mentions [{userId, username, start?, length?}]` (at most `MENTIONS_MAX`, 10) is stored with the
+comment; `PostComment.mentions` carries them with `displayName`, without anyone blocked either way, and the
+web draws each as a link to the profile (`mentionParts`; notifications read the same, `mentionsAsNames`).
+`GET /:id/taggable` answers `{people}` for the list that opens at `@`. A tag by name keeps the words written
+after a rename; the link still leads to the person. Deleting an account removes its tags.
 
 A tag notifies with `commentMention` (2 minutes per post, its own switch, "Tags"; an Activity row), unless the
 same comment already told them as the post's owner or as the person answered.

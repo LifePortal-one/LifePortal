@@ -5,7 +5,7 @@ test('a friend is tagged in a comment, and a like says Liking… while it is sen
   const ana = await account('Ana');
   const beka = await account('Beka');
   await call(ana, 'GET', '/social/me');
-  const { username } = await call<{ username: string }>(beka, 'GET', '/social/me');
+  await call(beka, 'GET', '/social/me');
   await call(ana, 'PUT', `/social/connections/${beka.id}`, { action: 'request' });
   await call(beka, 'PUT', `/social/connections/${ana.id}`, { action: 'accept' });
   const post = await call<{ id: string }>(beka, 'POST', '/posts', { requestId: crypto.randomUUID(), title: 'Late night snack', caption: 'One bar', audience: 'public' });
@@ -31,17 +31,38 @@ test('a friend is tagged in a comment, and a like says Liking… while it is sen
   const box = page.getByLabel('Write a comment');
   await box.click();
   await box.pressSequentially('Look @bek');
-  const offer = page.getByRole('listbox', { name: 'Friends to tag' });
+  const offer = page.getByRole('listbox', { name: 'People to tag' });
   await expect(offer.getByText('Beka')).toBeVisible();
   await snap(page, '37-tag-offer');
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '37-tag-offer-dark');
   await page.emulateMedia({ colorScheme: 'light' });
   await offer.getByRole('button').first().click();
-  await expect(box).toHaveValue(`Look @${username} `);
+  // LP-544: the name, never the username.
+  await expect(box).toHaveValue('Look @Beka ');
   await box.pressSequentially('nice');
+  await snap(page, '37-tag-name');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '37-tag-name-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
   await page.getByRole('button', { name: 'Post comment' }).click();
   const tag = page.getByRole('link', { name: '@Beka' });
   await expect(tag).toHaveAttribute('href', `/people/${beka.id}`);
   await snap(page, '37-tagged');
+
+  // With a last name, a backspace takes it and leaves the first; the tag still works.
+  await call(beka, 'PUT', '/social/me', { username: `beka-${crypto.randomUUID().slice(0, 8)}`, displayName: 'Beka Gelashvili', bio: '', discoverable: true });
+  await page.reload();
+  await page.getByRole('button', { name: 'Comment', exact: true }).click();
+  await box.click();
+  await box.pressSequentially('@gel');
+  await offer.getByRole('button').first().click();
+  await expect(box).toHaveValue('@Beka Gelashvili ');
+  await box.press('Backspace');
+  await box.press('Backspace');
+  await expect(box).toHaveValue('@Beka');
+  await expect(offer).toBeHidden();
+  await box.pressSequentially(' hi');
+  await page.getByRole('button', { name: 'Post comment' }).click();
+  await expect(page.locator('p', { hasText: '@Beka hi' }).getByRole('link', { name: '@Beka', exact: true })).toBeVisible();
 });

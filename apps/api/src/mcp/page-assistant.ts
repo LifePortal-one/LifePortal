@@ -1317,7 +1317,7 @@ export class PageAssistantService {
           return {
             comments: page.comments.map((comment) => ({
               id: comment.id,
-              author: { id: comment.author.userId, name: comment.author.displayName, isPage: comment.author.isPage === true },
+              author: { id: comment.author.userId, name: comment.author.displayName, username: comment.author.username, isPage: comment.author.isPage === true },
               text: comment.text,
               createdAt: comment.createdAt,
               replyCount: comment.replyCount ?? 0,
@@ -1479,7 +1479,7 @@ export class PageAssistantService {
       {
         name: 'comment_on_post',
         description:
-          'Comment on a post as the acting page. The comment is shown as the page’s, marked as run with AI.',
+          'Comment on a post as the acting page. The comment is shown as the page’s, marked as run with AI. `@username` in the text (from get_post_comments) tags someone who commented there or wrote the post (LP-544): they are told, and people see their name. To answer one person, replyTo is enough.',
         shape: { pageId, postId: id, text: z.string().min(1).max(1000), replyTo: id.optional().describe('A comment id from get_post_comments, to answer that comment.'), requestId },
         run: (personId, args) =>
           this.counted(personId, args, 'comment', 'comment_on_post', async (page) => {

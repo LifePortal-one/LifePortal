@@ -1,4 +1,4 @@
-import type { PostAuthor, PostComment, PostEngagement } from '@life-portal/shared-types';
+import type { CommentMention, PostAuthor, PostComment, PostEngagement } from '@life-portal/shared-types';
 
 /**
  * Likes, reposts and comments made with no connection (spec 031, issue #20 S1), as the post shows
@@ -10,7 +10,7 @@ import type { PostAuthor, PostComment, PostEngagement } from '@life-portal/share
 export type SocialWriteMeta =
   | { op: 'like'; postId: string; on: boolean }
   | { op: 'repost'; postId: string; on: boolean }
-  | { op: 'comment'; postId: string; commentId: string; text: string; createdAt: string; parentId?: string }
+  | { op: 'comment'; postId: string; commentId: string; text: string; createdAt: string; parentId?: string; mentions?: CommentMention[] }
   | { op: 'comment.remove'; postId: string; commentId: string }
   | { op: 'comment.like'; postId: string; commentId: string; on: boolean };
 
@@ -80,6 +80,7 @@ export function overlayComments(
         createdAt: meta.createdAt,
         canDelete: true,
         ...(meta.parentId ? { parentId: meta.parentId } : {}),
+        ...(meta.mentions?.length ? { mentions: meta.mentions } : {}),
         ...(settled ? {} : { unsent: true }),
       });
     }

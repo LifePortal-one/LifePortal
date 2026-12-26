@@ -18,8 +18,8 @@ const post = async (who: Account, audience: string) =>
   (await api.call<FoodPost>(who, 'POST', '/posts', { requestId: randomUUID(), title: '', caption: 'Talk here', audience })).body;
 const say = async (who: Account, postId: string, text: string) =>
   (await api.call<PostComment>(who, 'POST', `/posts/${postId}/comments`, { text, requestId: randomUUID() })).body;
-const taggable = async (who: Account, postId: string) =>
-  (await api.call<{ people: PostAuthor[] }>(who, 'GET', `/posts/${postId}/taggable`)).body.people.map((row) => row.userId).sort();
+const taggable = async (who: Account, postId: string, headers?: Record<string, string>) =>
+  (await api.call<{ people: PostAuthor[] }>(who, 'GET', `/posts/${postId}/taggable`, undefined, headers)).body.people.map((row) => row.userId).sort();
 const tagsOf = async (who: Account) => (await api.call<ActivityPage>(who, 'GET', '/notifications/activity')).body.items.filter((row) => row.type === 'commentMention');
 
 it('tags friends who can open the post, and nobody else', async () => {
@@ -55,4 +55,32 @@ it('tags friends who can open the post, and nobody else', async () => {
   // A deleted comment takes its row in Activity with it.
   await api.call(beka, 'DELETE', `/posts/${open.id}/comments/${comment.id}`);
   expect(await tagsOf(cy)).toEqual([]);
+});
+
+it('tags by name where the name is really theirs, and lets a page tag who is in the post (LP-544)', async () => {
+  const [ana, beka, cy, dato] = await Promise.all(['nana', 'bela', 'cira', 'duda'].map((name) => api.account(name)));
+  for (const who of [ana, beka, cy, dato]) await nameOf(who);
+  await befriend(ana, beka);
+  const open = await post(cy, 'public');
+  const { displayName } = (await api.call<PostAuthor>(beka, 'GET', '/social/me')).body;
+  const write = async (who: Account, text: string, tags: object[], headers?: Record<string, string>) =>
+    api.call<PostComment>(who, 'POST', `/posts/${open.id}/comments`, { text, tags, requestId: randomUUID() }, headers);
+
+  const label = `@${displayName}`;
+  const good = await write(ana, `Hey ${label}`, [{ userId: beka.id, start: 4, length: label.length }]);
+  expect(good.body.mentions).toEqual([expect.objectContaining({ userId: beka.id, start: 4, length: label.length })]);
+  expect(await tagsOf(beka)).toHaveLength(1);
+  // Other words, or someone who is no friend: only words.
+  expect((await write(ana, 'Hey @Somebody', [{ userId: beka.id, start: 4, length: 9 }])).body.mentions).toBeUndefined();
+  expect((await write(ana, '@Cira', [{ userId: cy.id, start: 0, length: 5 }])).body.mentions).toBeUndefined();
+
+  // Ana's page: the author and who commented, not Dato, who only reads.
+  const page = (await api.call<{ id: string }>(ana, 'POST', '/pages', { name: 'Tag gym', username: `tag-gym-${randomUUID().slice(0, 6)}`, bio: '' })).body;
+  const as = { 'x-lp-act-as': page.id };
+  await write(beka, 'Hello', []);
+  expect(await taggable(ana, open.id, as)).toEqual([ana.id, beka.id, cy.id].sort());
+  expect((await write(ana, `Thanks ${label}`, [{ userId: beka.id, start: 7, length: label.length }], as)).body.mentions).toHaveLength(1);
+  // Someone who blocked the page is not offered to it.
+  await api.call(beka, 'PUT', `/social/connections/${page.id}`, { action: 'block' });
+  expect(await taggable(ana, open.id, as)).toEqual([ana.id, cy.id].sort());
 });
