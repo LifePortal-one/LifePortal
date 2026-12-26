@@ -17,13 +17,22 @@ export function lastDoneLabel(lastDoneDay: string | undefined, today: string): s
 }
 
 /**
- * The Workout tab with nothing open (spec 023 US3): up to three plans used in the last 28 days,
- * each offering its next workout in one tap. Nothing shows for someone who has not used a plan.
+ * LP-530: the current plan (the one last switched to), or undefined. One plan at a time: the
+ * server derives it, and Home's Play starts the same one.
+ */
+export function useCurrentPlan(): PlanListItem | undefined {
+  const today = useWorkoutDay()();
+  return useApi<PlanListItem[]>(`/training/plans/suggested?today=${today}`).data?.[0];
+}
+
+/**
+ * The Workout tab with nothing open (spec 023 US3): the current plan's next workout in one tap.
+ * Nothing shows for someone who has not used a plan in the last 28 days.
  */
 export function SuggestedPlans() {
   const workoutDay = useWorkoutDay();
   const today = workoutDay();
-  const { data } = useApi<PlanListItem[]>(`/training/plans/suggested?today=${today}`);
+  const current = useCurrentPlan();
   const [starting, setStarting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { data: list } = useApi<PlanList>(PLANS_KEY);
@@ -43,11 +52,11 @@ export function SuggestedPlans() {
     }
   };
 
-  const plans = (data ?? []).filter((plan) => plan.nextWorkout);
+  const plans = current?.nextWorkout ? [current] : [];
   if (!plans.length) return null;
   return (
     <section>
-      <h2 className="mb-2 px-1 text-sm font-bold">Next from your plans</h2>
+      <h2 className="mb-2 px-1 text-sm font-bold">Next from your plan</h2>
       <ul className="space-y-2">
         {plans.map((plan) => {
           const style = GROUP_STYLES[planGroup(plan.id, list?.shared.findIndex((item) => item.id === plan.id))];

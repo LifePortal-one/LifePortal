@@ -607,6 +607,16 @@ export interface PlanInput {
   workouts: PlanWorkoutInput[];
 }
 
+/**
+ * LP-530: one stretch of training from a plan, first to last workout. Derived from the workouts on
+ * every read, never stored.
+ */
+export interface PlanUse {
+  from: string;
+  to: string;
+  workouts: number;
+}
+
 export interface PlanListItem {
   id: string;
   name: string;
@@ -618,6 +628,8 @@ export interface PlanListItem {
   lastDoneDay?: string;
   nextWorkout?: { id: string; name: string };
   trainingDays?: TrainingDays;
+  /** LP-530: when it was trained, newest first; absent when never. */
+  uses?: PlanUse[];
 }
 
 export interface PlanExerciseDetail {
@@ -665,6 +677,8 @@ export interface PlanDetail {
   /** Spec 036: the whole plan was copied from someone's post. */
   sharedBy?: { label: string; postId?: string; authorId?: string };
   trainingDays?: TrainingDays;
+  /** LP-530: when it was trained, newest first; absent when never. */
+  uses?: PlanUse[];
   workouts: PlanWorkoutDetail[];
 }
 

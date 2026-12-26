@@ -13,7 +13,7 @@ import {
   type PlanTarget,
   type NextPlanWorkout,
 } from '@life-portal/shared-types';
-import { addDays, lastDoneOption, planProgress, recentPlanIds, slotOptions, validatePlan, type ChosenNext, type PlanSessionRef } from '@life-portal/shared-domain';
+import { addDays, lastDoneOption, planProgress, planUses, recentPlanIds, slotOptions, validatePlan, type ChosenNext, type PlanSessionRef } from '@life-portal/shared-domain';
 import plansFile from './catalogue/plans.json';
 import type { PlansFile } from './plan.seeder';
 import { Exercise, TrainingPlan, WorkoutExercise, WorkoutSession, WorkoutSet } from './training.schemas';
@@ -122,11 +122,16 @@ export class PlansService {
         ...item,
         ...(days.length ? { lastDoneDay: days[days.length - 1] } : {}),
         ...(next ? { nextWorkout: { id: next.id, name: next.name } } : {}),
+        ...(days.length ? { uses: planUses(id, sessions) } : {}),
       };
     });
   }
 
-  /** Up to three plans the caller used in the 28 days up to `today`, most recent first. */
+  /**
+   * LP-530: the current plan, in a list of one, or an empty list. It is the plan last switched to,
+   * by a workout, "Use this plan" or a chosen next workout, in the 28 days up to `today`; so
+   * switching to a plan ends the one before it. Still a list because apps read it as one.
+   */
   suggested(userId: string, today: string): Promise<PlanListItem[]> {
     return perRequest(`plans-suggested:${userId}:${today}`, () => this.readSuggested(userId, today));
   }
@@ -137,7 +142,9 @@ export class PlansService {
     const every = await this.allRefs(userId);
     const since = addDays(today, -27);
     const sessions = every.filter((each) => each.day >= since);
-    const trained = recentPlanIds(sessions, today, 28, 10).filter(isValidObjectId);
+    const choice = await this.profile?.planChoice(userId);
+    const switched = choice && choice.day >= since ? [{ planId: choice.planId, planWorkoutId: '', day: choice.day, startedAt: new Date(choice.at).getTime() }] : [];
+    const trained = recentPlanIds([...sessions, ...switched], today, 28, 10).filter(isValidObjectId);
     const choseNext = ((await this.profile?.planChosenDay(userId)) ?? '') >= since;
     if (!trained.length && !choseNext) return [];
     const listed = alreadyAsked<PlanRow[]>(visiblePlansKey(userId));
@@ -155,11 +162,11 @@ export class PlansService {
     const chosen = rows.flatMap((row) =>
       row.nextUp && row.nextUp.day >= since ? [{ planId: String(row._id), planWorkoutId: row.nextUp.workoutId, day: row.nextUp.day, startedAt: new Date(row.nextUp.at).getTime() }] : [],
     );
-    // Plans deleted or archived since drop out; look at a few more so three can still show.
-    const ids = recentPlanIds([...sessions, ...chosen], today, 28, 10);
+    // Plans deleted or archived since drop out; look at a few more so one can still show.
+    const ids = recentPlanIds([...sessions, ...switched, ...chosen], today, 28, 10);
     if (!ids.length) return [];
     const byId = new Map(rows.map((row) => [String(row._id), row]));
-    const ordered = ids.flatMap((id) => byId.get(id) ?? []).slice(0, 3);
+    const ordered = ids.flatMap((id) => byId.get(id) ?? []).slice(0, 1);
     return this.withProgress(userId, ordered, every);
   }
 
@@ -211,11 +218,13 @@ export class PlansService {
       .select('name measure equipmentType archived')
       .lean<ExerciseRow[]>();
     const byId = new Map(exercises.map((exercise) => [String(exercise._id), exercise]));
+    const every = await this.allRefs(userId);
     const progress = planProgress(
       row.workouts.map((workout) => workout.id),
-      await this.sessionRefs(userId, { planIds: [String(row._id)] }),
+      every.filter((session) => session.planId === String(row._id)),
       chosenNext(row),
     );
+    const uses = planUses(String(row._id), every);
     return {
       id: String(row._id),
       name: row.name,
@@ -225,6 +234,7 @@ export class PlansService {
       ...(row.copiedFrom ? { copiedFrom: { planId: row.copiedFrom.planId, name: row.copiedFrom.name } } : {}),
       ...(row.sharedBy ? { sharedBy: sharedBy(row.sharedBy) } : {}),
       ...(row.trainingDays?.length ? { trainingDays: [...row.trainingDays] } : {}),
+      ...(uses.length ? { uses } : {}),
       workouts: row.workouts.map((workout) => ({
         id: workout.id,
         revision: workout.revision ?? 0,
@@ -327,6 +337,14 @@ export class PlansService {
       { runValidators: true },
     );
     return this.detail(userId, id);
+  }
+
+  /** LP-530: "Use this plan": makes any plan the caller can see their current one. */
+  async use(userId: string, id: string, day: string, now = new Date()): Promise<{ id: string }> {
+    const row = await this.readable(userId, id);
+    if (!row.workouts.length) throw new BadRequestException('This plan has no workouts yet.');
+    await this.profile?.choosePlan(userId, { planId: String(row._id), day, at: now });
+    return { id };
   }
 
   /** LP-521: makes a workout of an own plan the next one, until the plan is trained again. */

@@ -273,7 +273,7 @@ describe('PlansService: progress', () => {
     expect((await f.service.list(ME)).shared[0].nextWorkout?.id).toBe('fb:b');
   });
 
-  it('suggests recently used plans, leaving out old, deleted and other people’s', async () => {
+  it('suggests only the plan used last, leaving out old, deleted and other people’s', async () => {
     const f = fixture();
     expect(await f.service.suggested(ME, '2026-11-12')).toEqual([]);
     const mine = await f.service.create(ME, { requestId: randomUUID(), ...f.input() });
@@ -287,7 +287,18 @@ describe('PlansService: progress', () => {
     expect(suggested.map((p) => p.name)).toEqual(['My plan']);
     expect(suggested[0].nextWorkout).toEqual({ id: mine.workouts[1].id, name: 'Day 2' });
     session(f, f.shared, 'fb:b', '2026-10-16');
-    expect((await f.service.suggested(ME, '2026-11-12')).map((p) => p.name)).toEqual(['My plan', 'Full body']);
+    // LP-530: another plan used within the 28 days is not offered beside the current one.
+    expect((await f.service.suggested(ME, '2026-11-12')).map((p) => p.name)).toEqual(['My plan']);
+  });
+
+  it('LP-530: lists when a plan was used', async () => {
+    const f = fixture();
+    session(f, f.shared, 'fb:a', '2026-11-01');
+    session(f, f.shared, 'fb:b', '2026-11-04');
+    session(f, f.shared, 'fb:b', '2026-11-05', OTHER);
+    const uses = [{ from: '2026-11-01', to: '2026-11-04', workouts: 2 }];
+    expect((await f.service.list(ME)).shared[0].uses).toEqual(uses);
+    expect((await f.service.detail(ME, f.shared)).uses).toEqual(uses);
   });
 
   it('names the next workout of the most recently used plan for Home’s Play (issue #7)', async () => {

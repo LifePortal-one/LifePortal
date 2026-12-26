@@ -139,9 +139,8 @@ session for it; the next workout is the one after the most recent session from t
 `day`, then `startedAt`), wrapping, or the first when none was done or the latest one names a
 workout no longer in the plan. `PlanListItem` carries `lastDoneDay` (the plan's latest) and
 `nextWorkout {id, name}`; `PlanDetail` workouts carry `lastDoneDay` and `isNext`.
-`GET /plans/suggested?today=` lists up to three plans with a session in the 28 days up to and
-including `today` (`recentPlanIds`), most recent first, leaving out deleted and archived plans;
-the Workout tab shows them, with nothing open, as "Start <next workout> · <plan>", above the
+`GET /plans/suggested?today=` lists the **current plan** alone (LP-530, below), or nothing;
+the Workout tab shows it, with nothing open, as "Start <next workout> · <plan>", above the
 "Ready when you are" card (Start empty, Choose a plan). Queries use
 the `{userId, 'plan.planId', day}` index.
 
@@ -225,6 +224,20 @@ The plan view lists a slot's options under it (`PlanOptions`) with "Next" from `
 since `at`, then the order carries on from what was done. Choosing counts as using the plan, so a plan not
 trained yet can be the one Home offers (`readSuggested`); `training_profiles.planChosenDay`, the last day of
 any choice, saves everyone else that read. A workout removed from the plan stops counting.
+
+### The current plan and when plans were used (LP-530, owner 2026-12-26)
+
+One plan is current at a time: the one last **switched to** in the 28 days up to today. A switch is a
+workout started from the plan, "Use this plan" on its page (`PUT /plans/:id/use`, any plan the person can
+see, stored as the event `training_profiles.planChoice {planId, day, at}`), or a chosen next workout
+(above). The newest of these wins, so nothing has to be switched off and there is no "active" flag to go
+stale. If the current plan is deleted, the one used before it is current again.
+
+`uses` on `PlanListItem` and `PlanDetail` says when a plan was trained: `{from, to, workouts}`, newest
+first, derived by `planUses()` from the workouts. A period ends after a break of more than 28 days, or of
+more than 14 days in which another plan was trained; a one-off from another plan does not end it.
+`planUseText()` words it ("Since 3 Nov 2026 · 8 weeks · 21 workouts"). Workouts of a deleted plan stay in
+history, but its periods are no longer listed.
 
 ### Training days (LP-480, owner 2026-12-20)
 
@@ -565,7 +578,8 @@ All under `/api/training`. Full contract: `specs/020-training-logging/contracts/
 | `POST` | `/sessions/:id/exercises/:weId/sets` | Optional `id` and `loggedAt` (spec 028; clamped between the workout's start and now). Validated against the snapshot's measure. Returns `SavedSet` `{set, records, lift}`; bodyweight and assisted sets carry `effectiveLoad` when a weigh-in exists. `lift` (LP-403): the records and loads of every set of that exercise in this workout, and their best estimate. |
 | `PATCH`/`DELETE` | `/sets/:setId` | `null` clears an optional field. PATCH returns `{set, records, lift}`, as above. |
 | `GET` | `/plans` | `{shared, own}`; shared in seed-file order, archived left out (spec 023). |
-| `GET` | `/plans/suggested` | `?today=YYYY-MM-DD` (400 otherwise): up to 3 `PlanListItem`s used in the 28 days to `today`, most recent first. Declared before `/plans/:id`. |
+| `GET` | `/plans/suggested` | `?today=YYYY-MM-DD` (400 otherwise): the current plan as a list of one `PlanListItem`, or `[]` (LP-530). Declared before `/plans/:id`. |
+| `PUT` | `/plans/:id/use` | `?today=`: makes a readable plan the current one → `{id}`. Not for pages (LP-530). |
 | `GET` | `/plans/:id` | Workouts with each exercise's name, measure and targets. Archived shared plans still readable. |
 | `POST` | `/plans` | `{requestId, name, description?, workouts}` → the new own plan; a retried `requestId` returns it. 409 `PLAN_LIMIT` at 100. |
 | `PUT` | `/plans/:id` | Replaces an own plan whole, keeping sent ids (see Plans). Shared or someone else's → 404. |
@@ -1032,8 +1046,7 @@ threshold or tournament rule changed.
 - **Play starts your plan (issue #7).** With nothing open, `TrainingSummary.nextPlanWorkout` is
   `PlansService.nextUp`: the next workout (the usual `planProgress` rule, wrapping the cycle) of
   the first `suggested()` plan, i.e. the plan used most recently in the last 28 days, deleted and
-  archived ones left out. There is no stored "active program"; the plan you train from is the
-  active one. The card's action is then `start-workout` with `plan {planId, planWorkoutId}` and
+  archived ones left out. There is no stored "active program": see "The current plan" (LP-530). The card's action is then `start-workout` with `plan {planId, planWorkoutId}` and
   the label "Start <workout> · <plan>", and Play sends both to `POST /sessions`, which copies the
   exercises and targets. With no such plan the action has no `plan` and Play starts an empty
   workout, as before. If the plan start answers 404 or 400 (deleted after Home loaded, or a

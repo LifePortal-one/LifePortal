@@ -294,6 +294,12 @@ export class TrainingController {
     return this.plans.replace(userId, id, dto);
   }
 
+  /** LP-530: switches to this plan; the one before it stops being the current one. */
+  @Put('plans/:id/use')
+  usePlan(@CurrentUser('userId') userId: string, @Param('id') id: string, @Today() today: string) {
+    return this.plans.use(userId, id, today);
+  }
+
   @ForPages()
   @Post('plans/:id/copy')
   copyPlan(@CurrentUser('userId') userId: string, @Param('id') id: string, @Body() dto: CopyPlanDto) {

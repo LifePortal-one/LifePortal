@@ -53,6 +53,7 @@ describe('colour roles', () => {
     'components/food-day.tsx': 4,
     'components/post-share-sheet.tsx': 6,
     'components/training/plan-suggestions.tsx': 1,
+    'components/training/plans.tsx': 2, // LP-530: the current-plan mark and "Use this plan", white on the plan's gradient
     'components/training/workout-session.tsx': 1,
   };
   const LITERAL_ALLOWED = new Set([

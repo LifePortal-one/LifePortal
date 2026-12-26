@@ -34,6 +34,15 @@ export class TrainingProfileService {
     return (await this.row(userId))?.planChosenDay;
   }
 
+  /** LP-530: the last plan switched to with "Use this plan". */
+  async planChoice(userId: string): Promise<{ planId: string; day: string; at: Date } | undefined> {
+    return (await this.row(userId))?.planChoice;
+  }
+
+  async choosePlan(userId: string, choice: { planId: string; day: string; at: Date }): Promise<void> {
+    await this.profiles.updateOne({ userId }, { $set: { planChoice: choice }, $setOnInsert: { userId, ...DEFAULTS } }, { upsert: true });
+  }
+
   async markPlanChosen(userId: string, day: string): Promise<void> {
     await this.profiles.updateOne({ userId }, { $set: { planChosenDay: day }, $setOnInsert: { userId, ...DEFAULTS } }, { upsert: true });
   }

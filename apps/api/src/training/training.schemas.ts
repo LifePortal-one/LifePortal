@@ -140,6 +140,8 @@ export class TrainingProfile {
   @Prop() shareRanks?: boolean;
   /** LP-521: the last day a plan's next workout was chosen; without it Home looks for no choice. */
   @Prop() planChosenDay?: string;
+  /** LP-530: the plan switched to with "Use this plan", and when. An event: the current plan is derived. */
+  @Prop({ type: Object }) planChoice?: { planId: string; day: string; at: Date };
 }
 
 export const TrainingProfileSchema = SchemaFactory.createForClass(TrainingProfile);

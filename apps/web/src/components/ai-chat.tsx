@@ -266,6 +266,7 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
     const next = await api.post<AiChatMessage>(`/ai/chat/messages/${message.id}/cards/${card.id}/log`);
     onChange(next);
     void revalidate(training ? '/training/plans' : '/nutrition/meal-plans');
+    if (training) void revalidate('/dashboard');
     const saved = next.cards?.find((each) => each.id === card.id);
     return saved?.kind === 'trainingPlan' ? saved.planId : saved?.kind === 'mealPlan' ? saved.mealPlanId : undefined;
   };
@@ -321,6 +322,7 @@ function PlanCard({ message, card, onChange }: { message: AiChatMessage; card: A
       .then((next) => {
         onChange(next);
         if (what === 'log') void revalidate(training ? '/training' : '/nutrition/meal-plans');
+        if (what === 'log' && training) void revalidate('/dashboard');
       })
       .catch((caught: unknown) => setError(errorText(caught, 'That plan could not be saved.')))
       .finally(() => setPending(false));

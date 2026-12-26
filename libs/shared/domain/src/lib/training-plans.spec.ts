@@ -4,6 +4,8 @@ import {
   openTargets,
   planProgress,
   prefillFor,
+  planUses,
+  planUseText,
   recentPlanIds,
   startingRowCount,
   startingSet,
@@ -353,5 +355,33 @@ describe('starting a workout from last time (#32)', () => {
     expect(startingSet('bodyweight_reps', 0, pullUps, undefined)?.values).toEqual({ reps: 8, assistGrams: 20_000 });
     const run = [{ type: 'working' as const, distanceMeters: 5_000, durationSeconds: 1_500 }];
     expect(startingSet('distance_duration', 0, run, undefined)?.values).toEqual({ distanceMeters: 5_000, durationSeconds: 1_500 });
+  });
+});
+
+describe('planUses (LP-530)', () => {
+  const session = (planId: string, day: string) => ({ planId, planWorkoutId: 'w', day, startedAt: 0 });
+
+  it('joins workouts into periods, newest first, and ends one after a long break', () => {
+    const sessions = [session('p', '2026-11-20'), session('p', '2026-09-01'), session('p', '2026-09-29'), session('p', '2026-11-18')];
+    expect(planUses('p', sessions)).toEqual([
+      { from: '2026-11-18', to: '2026-11-20', workouts: 2 },
+      { from: '2026-09-01', to: '2026-09-29', workouts: 2 },
+    ]);
+    expect(planUses('other', sessions)).toEqual([]);
+  });
+
+  it('ends a period when another plan was trained for more than two weeks, not for a one-off', () => {
+    const switched = [session('p', '2026-11-01'), session('q', '2026-11-05'), session('p', '2026-11-16')];
+    expect(planUses('p', switched)).toHaveLength(2);
+    expect(planUses('p', [session('p', '2026-11-01'), session('q', '2026-11-05'), session('p', '2026-11-15')])).toHaveLength(1);
+    expect(planUses('p', [session('p', '2026-11-01'), session('p', '2026-11-16')])).toHaveLength(1);
+  });
+
+  it('says how long, up to today only for the current plan still in use', () => {
+    const use = { from: '2026-11-03', to: '2026-12-22', workouts: 21 };
+    expect(planUseText(use, '2026-12-26')).toBe('3 Nov 2026 – 22 Dec 2026 · 7 weeks · 21 workouts');
+    expect(planUseText(use, '2026-12-28', true)).toBe('Since 3 Nov 2026 · 8 weeks · 21 workouts');
+    expect(planUseText(use, '2027-03-01', true)).toBe('3 Nov 2026 – 22 Dec 2026 · 7 weeks · 21 workouts');
+    expect(planUseText({ from: '2026-11-03', to: '2026-11-03', workouts: 1 }, '2026-12-26')).toBe('3 Nov 2026 · 1 day · 1 workout');
   });
 });

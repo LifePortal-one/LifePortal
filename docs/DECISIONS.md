@@ -5247,3 +5247,11 @@ measure ours. Kept: daily totals and the barcodes we lack, each with a count. No
 time, or which codes were scanned together. Codes a shop prints itself are left out of the US share, since
 they hold a weight or price. The missing codes are also what to test a paid database with before buying
 one. Privacy policy section 2; `LEGAL_VERSION` 2027-01-16.
+
+## 2026-12-26: One current training plan, derived from the last switch (LP-530)
+
+The Workout tab offered up to three recently used plans, so after a switch the old one stayed beside the
+new one for four weeks. Now only the plan last switched to is offered. It is derived from events (a
+workout, "Use this plan", a chosen next workout) rather than kept as an "active" flag on plans: offline
+starts count without another write, and two plans can never both be active. **Cost:** a one-off workout
+from another plan makes that one current until the usual plan is trained or chosen again.

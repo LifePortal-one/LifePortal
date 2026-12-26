@@ -4,14 +4,14 @@ import { OPEN_PLAN_EVENT } from '../../lib/training-workout';
 import { actingPageId } from '../../lib/identity';
 import { useEffect, useRef, useState } from 'react';
 import { mutate } from '../../lib/mutate';
-import { ChevronLeft, ChevronRight, Copy, Pencil, Play, Plus, Repeat, Trash2 } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Copy, Pencil, Play, Plus, Repeat, Trash2 } from 'lucide-react';
 import type { PlanDetail as PlanDetailData, PlanList, PlanListItem, PlanTarget, WeightUnit } from '@life-portal/shared-types';
 import clsx from 'clsx';
-import { nextOption, supersetRuns, trainingDaysText } from '@life-portal/shared-domain';
+import { nextOption, planUseText, supersetRuns, trainingDaysText } from '@life-portal/shared-domain';
 import { EmptyState, ErrorNote, Spinner } from '../ui';
 import { GROUP_STYLES, planGroup, usePlanStyle } from '../../lib/training-colors';
 import { api, ApiError } from '../../lib/api';
-import { useApi } from '../../lib/hooks';
+import { revalidate, useApi } from '../../lib/hooks';
 import {
   PLANS_KEY,
   describeTarget,
@@ -22,7 +22,7 @@ import {
 } from '../../lib/training';
 import { StartCancelled, trainingWrites, useCurrentSession } from '../../lib/training-offline';
 import { hasUnsavedPlanEdit, PlanEditor } from './plan-editor';
-import { lastDoneLabel } from './plan-suggestions';
+import { lastDoneLabel, useCurrentPlan } from './plan-suggestions';
 import { ShareTrainingLink } from './share-training';
 
 type View = { kind: 'list' } | { kind: 'plan'; id: string } | { kind: 'edit'; id?: string };
@@ -181,6 +181,7 @@ function PlansList({ onOpen, onNew }: { onOpen: (id: string) => void; onNew: () 
 /** Plans as colourful cards: ready-made ones take colours in order, own ones from their id. */
 function PlanCards({ plans, shared = false, onOpen }: { plans: PlanListItem[]; shared?: boolean; onOpen: (id: string) => void }) {
   const today = useWorkoutDay()();
+  const currentId = useCurrentPlan()?.id;
   return (
     <ul className="grid gap-3 sm:grid-cols-2">
       {plans.map((plan, index) => {
@@ -210,11 +211,12 @@ function PlanCards({ plans, shared = false, onOpen }: { plans: PlanListItem[]; s
                 </span>
                 <ChevronRight className="h-5 w-5 shrink-0 text-white/80" />
               </span>
-              {plan.description && !plan.lastDoneDay && (
+              {plan.description && !plan.lastDoneDay && plan.id !== currentId && (
                 <span className="relative mt-2 line-clamp-2 text-xs text-white/85">{plan.description}</span>
               )}
-              {plan.lastDoneDay && (
+              {(plan.lastDoneDay || plan.id === currentId) && (
                 <span className="relative mt-3 flex flex-wrap items-center gap-2 text-xs">
+                  {plan.id === currentId && <CurrentMark />}
                   {plan.nextWorkout && (
                     <span className="max-w-full truncate rounded-full bg-white/25 px-2 py-0.5 font-semibold">
                       Next: {plan.nextWorkout.name}
@@ -223,11 +225,23 @@ function PlanCards({ plans, shared = false, onOpen }: { plans: PlanListItem[]; s
                   <span className="text-white/85">{lastDoneLabel(plan.lastDoneDay, today)}</span>
                 </span>
               )}
+              {plan.uses?.[0] && (
+                <span className="relative mt-2 text-xs text-white/85">{planUseText(plan.uses[0], today, plan.id === currentId)}</span>
+              )}
             </button>
           </li>
         );
       })}
     </ul>
+  );
+}
+
+/** LP-530: the one plan being followed. */
+function CurrentMark() {
+  return (
+    <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2 py-0.5 text-xs font-semibold text-slate-900">
+      <Check className="h-3 w-3 shrink-0" aria-hidden /> Current plan
+    </span>
   );
 }
 
@@ -245,7 +259,7 @@ function PlanView({
   onDeleted: () => void;
 }) {
   const { data, error, isLoading } = useApi<PlanDetailData>(planKey(id));
-  const [busy, setBusy] = useState<'copy' | 'delete' | null>(null);
+  const [busy, setBusy] = useState<'copy' | 'delete' | 'use' | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
   // A copy is for changing, so it opens straight in the editor.
@@ -256,6 +270,22 @@ function PlanView({
       const created = await api.post<PlanDetailData>(`/training/plans/${id}/copy`, { requestId: crypto.randomUUID() });
       await Promise.all([mutate(PLANS_KEY), mutate(planKey(created.id), created, { revalidate: false })]);
       onEdit(created.id);
+    } catch (caught) {
+      setActionError(caught instanceof ApiError ? caught.message : 'Could not reach the server. Try again.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  // LP-530: switching to this plan ends the one before it.
+  const currentPlan = useCurrentPlan();
+  const isCurrent = currentPlan?.id === id;
+  const use = async () => {
+    setBusy('use');
+    setActionError(null);
+    try {
+      await api.put(`/training/plans/${id}/use?today=${workoutDay()}`);
+      await Promise.all([revalidate('/training/plans'), revalidate('/training/summary'), revalidate('/dashboard')]);
     } catch (caught) {
       setActionError(caught instanceof ApiError ? caught.message : 'Could not reach the server. Try again.');
     } finally {
@@ -341,7 +371,18 @@ function PlanView({
                 </div>
               </div>
               {data.description && <p className="mt-3 text-sm text-white/90">{data.description}</p>}
+              {isCurrent && <p className="mt-3"><CurrentMark /></p>}
               <div className="mt-4 flex flex-wrap items-center gap-2">
+                {!asPage && !isCurrent && data.workouts.length > 0 && (
+                  <button
+                    type="button"
+                    className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-white px-3 text-sm font-semibold text-slate-900 hover:bg-white/90 disabled:opacity-60"
+                    disabled={busy !== null}
+                    onClick={() => void use()}
+                  >
+                    <Check className="h-4 w-4" /> {busy === 'use' ? 'Switching…' : 'Use this plan'}
+                  </button>
+                )}
                 <button
                   type="button"
                   className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-white/20 px-3 text-sm font-medium hover:bg-white/30 disabled:opacity-60"
@@ -398,6 +439,16 @@ function PlanView({
               for you to fill in.
             </p>
           )}
+          {data.uses?.length ? (
+            <section className="card p-4">
+              <h3 className="text-sm font-semibold">When you used it</h3>
+              <ul className="mt-1 space-y-1 text-sm text-ink-muted">
+                {data.uses.map((each, index) => (
+                  <li key={each.from}>{planUseText(each, workoutDay(), isCurrent && index === 0)}</li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
           {data.workouts.map((workout, index) => {
             const next = workout.isNext && data.workouts.length > 1;
             return (

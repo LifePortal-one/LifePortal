@@ -7,6 +7,13 @@ User-visible changes. Newest first.
 - The food camera reads a barcode held close: iPhones with a macro lens switch to it on their own, and a
   tap to focus no longer locks the distance. Needs the next version from the App Store (LP-527).
 
+## 2026-12-26: One current training plan
+
+- Training offers the next workout of one plan, the current one. Switching to a plan, yourself or through
+  the coach, ends the one before it (LP-530).
+- A plan's page has "Use this plan", and shows when you used it: the dates, how long and how many
+  workouts, from the workouts you have already done (LP-530).
+
 ## 2026-12-26: How many barcodes the scanner finds
 
 - Menu → Team integrations shows the share of scanned barcodes we find, US ones apart, and the barcodes

@@ -6,12 +6,13 @@ import {
   type Measure,
   type PlanInput,
   type PlanTarget,
+  type PlanUse,
   type PlannedExercise,
   type SetType,
   type SetValues,
   type WeightUnit,
 } from '@life-portal/shared-types';
-import { addDays } from './dates';
+import { addDays, diffDays, formatDay } from './dates';
 import { SET_LIMITS, setFieldsFor } from './training';
 import { formatDistance, formatDuration, formatWeight } from './training-format';
 import { isSupersetKey } from './training-workout';
@@ -371,4 +372,43 @@ export function recentPlanIds(
     if (ids.length === max) break;
   }
   return ids;
+}
+
+/** LP-530: a longer break than this ends a plan's period of use. The same 28 days "recent" means. */
+const USE_BREAK_DAYS = 28;
+/** A break longer than this also ends it when another plan was trained meanwhile; a one-off does not. */
+const SWITCH_BREAK_DAYS = 14;
+
+/**
+ * LP-530: when a plan was trained, as periods, newest first. `sessions` are the person's workouts
+ * from every plan, so that a switch to another one and back shows as two periods.
+ */
+export function planUses(planId: string, sessions: readonly PlanSessionRef[]): PlanUse[] {
+  const days = sessions.filter((session) => session.planId === planId).map((session) => session.day).sort();
+  const others = sessions.filter((session) => session.planId !== planId).map((session) => session.day);
+  const uses: PlanUse[] = [];
+  for (const day of days) {
+    const last = uses[uses.length - 1];
+    const gap = last ? diffDays(last.to, day) : 0;
+    const ended = gap > USE_BREAK_DAYS || (gap > SWITCH_BREAK_DAYS && others.some((other) => other > last.to && other < day));
+    if (last && !ended) {
+      last.to = day;
+      last.workouts++;
+    } else uses.push({ from: day, to: day, workouts: 1 });
+  }
+  return uses.reverse();
+}
+
+/**
+ * `Since 3 Nov 2026 · 8 weeks · 21 workouts` for the period still going, else
+ * `3 Nov 2026 – 24 Dec 2026 · 8 weeks · 21 workouts`. Weeks are rounded to the nearest.
+ */
+export function planUseText(use: PlanUse, today: string, current = false): string {
+  const going = current && diffDays(use.to, today) <= USE_BREAK_DAYS;
+  const end = going && today > use.to ? today : use.to;
+  const days = diffDays(use.from, end) + 1;
+  const weeks = Math.round(days / 7);
+  const long = days < 14 ? `${days} ${days === 1 ? 'day' : 'days'}` : `${weeks} weeks`;
+  const when = going ? `Since ${formatDay(use.from)}` : use.from === use.to ? formatDay(use.from) : `${formatDay(use.from)} – ${formatDay(use.to)}`;
+  return `${when} · ${long} · ${use.workouts} ${use.workouts === 1 ? 'workout' : 'workouts'}`;
 }
