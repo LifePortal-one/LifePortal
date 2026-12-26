@@ -14,6 +14,8 @@ User-visible changes. Newest first.
 
 - Changing what a double tap sends in a chat leaves a line in it for everyone there: "Ana changed the
   double-tap emoji to 🔥" (LP-539).
+- "Delivered" and "Seen" stay right under your last message, above a line like "You changed the double-tap
+  emoji" that comes after it (LP-542).
 
 ## Next iPhone version: Barcodes up close
 

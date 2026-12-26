@@ -877,6 +877,10 @@ export function Conversation({ id }: { id: string }) {
             />
               </>
             )}
+            {/* LP-542: the receipt belongs to the last own message, above any chat lines after it. */}
+            {seen && message.id === lastMine?.id && (
+              <p className="pr-1 text-right text-[11px] text-ink-faint">{seen}</p>
+            )}
           </div>
         ))}
         {shownPending.map((item) => (
@@ -913,9 +917,6 @@ export function Conversation({ id }: { id: string }) {
             </button>
           </div>
         ))}
-        {seen && (
-          <p className="pr-1 text-right text-[11px] text-ink-faint">{seen}</p>
-        )}
       </div>
 
       {error && <ErrorNote message={error} />}

@@ -47,6 +47,10 @@ test('delivered, double tap to react, and the chat options', async ({ page }) =>
 
   await page.reload();
   await expect(page.getByText('You changed the double-tap emoji to 👍')).toBeVisible();
+  // LP-542: the receipt stays under the message it belongs to, above the line.
+  const receipt = await page.getByText('Delivered', { exact: true }).boundingBox();
+  const line = await page.getByText('You changed the double-tap emoji to 👍').boundingBox();
+  expect(receipt!.y).toBeLessThan(line!.y);
   await snap(page, '12b-chat-emoji-line');
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '12b-chat-emoji-line-dark');
