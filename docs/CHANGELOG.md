@@ -4,6 +4,9 @@ User-visible changes. Newest first.
 
 ## 2026-12-27: More barcodes are read
 
+- 103 more exercises show how they are done in their **About** tab: one-arm and alternating dumbbells, more
+  presses, curls, rows, pull-ups, dips, squats, lunges and stomach work, and the first stretch, jump and
+  treadmill run (LP-259).
 - Comments sit in a grey bubble you can see on a black page, and tagged names are bold instead of underlined,
   in comments and group chats (LP-555).
 - The food camera reads products whose number is printed as another kind of barcode (Code 128), as some

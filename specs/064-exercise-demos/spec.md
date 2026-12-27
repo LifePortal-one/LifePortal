@@ -34,8 +34,8 @@ exercises without a clip. Eight were made, each a kind of movement the common se
 (Kneeling Hip Flexor), a jump (Front Box Jump), an Olympic lift (Hang Clean), a kettlebell swing, a band, an exercise
 ball, a treadmill run and a twist. The owner then asked for the next hundred (2026-12-26): those eight and 95 variations of the common exercises
 (alternating and one-arm dumbbells, preacher and spider curls, decline and Smith presses, pullovers, cables,
-pull-ups and dips, squats, lunges, abs). They are uploaded in groups as they finish rendering, so the app shows
-each one from the moment its four files are stored. Going past this hundred needs another yes.
+pull-ups and dips, squats, lunges, abs). All 103 are in the app since 2026-12-27, looked at for both figures and
+scanned for jumps in the motion before upload. Going past this hundred needs another yes.
 The owner then asked for the Full Range-Of-Motion Lat Pulldown by name (2026-12-26): two single handles, arms crossed
 overhead, so no other pulldown's clip fits it.
 
