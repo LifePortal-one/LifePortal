@@ -167,12 +167,16 @@ class WeightPullUp(PullUp):
         c=s.w+V((0,-.20,-.36)); s.pl.matrix_world=Matrix.Translation(c).to_4x4()
         for i,k in((0,1),(1,-1)): gear.stretch(s.ch[i],s.w+V((k*.13,-.075,.03)),c+Z*.05)
 class BandPullUp(PullUp):
-    """an elastic band from the bar carries the knees"""
-    sec=['biceps','mid_back']; cam=CAM(112,4,1.36,6.3,.0)
-    def scene(s,F): PullUp.scene(s,F); m=gear.mat('Band',(.62,.10,.07),.5); s.bd=[gear.rod(.011,m) for _ in(0,1)]; s.bt=gear.rod(.012,m)
-    def pose(s,F,t): D=PullUp.pose(s,F,t); s.k=F.kneep.copy(); s.a=(F.ankle*0+F.kneep); return D
+    """an elastic band from the bar, down the front of the body and under the knees, carries part of the weight"""
+    sec=['biceps','mid_back']; cam=CAM(112,4,1.36,6.3,.0); y0=.15
+    def scene(s,F): PullUp.scene(s,F); m=gear.mat('Band',(.62,.10,.07),.5); s.bd=[gear.rod(.011,m) for _ in range(4)]; s.bt=gear.rod(.011,m)
+    def legs(s,F,p,t): k=p['pelvis']+V((.075,-F.thigh*.50,-F.thigh*.85)); p.update(ankle=k+V((-.01,F.shin*.80,-F.shin*.58)),footR=rot(X,66),knee=V((.02,-1,-.2)))
+    def pose(s,F,t): D=PullUp.pose(s,F,t); s.k=F.kneep.copy(); return D
     def move(s,F,t):
-        c=V((0,s.k.y+.045,s.k.z-.055)); [gear.stretch(s.bd[i],V((k*.035,0,s.bz)),V((k*.105,c.y,c.z))) for i,k in((0,1),(1,-1))]; gear.stretch(s.bt,c-X*.145,c+X*.145)
+        k=s.k; r=k.x+.03
+        for i,q in((0,1),(1,-1)):
+            f=V((q*r*.8,k.y-.075,k.z-.015)); u=V((q*r,k.y+.01,k.z-.085)); gear.stretch(s.bd[i],V((q*.03,-.018,s.bz)),f); gear.stretch(s.bd[i+2],f,u)
+        gear.stretch(s.bt,V((-r,k.y+.01,k.z-.085)),V((r,k.y+.01,k.z-.085)))
 class ScapPull(PullUp):
     """arms stay straight; only the shoulder blades pull down"""
     prim=['mid_back','neck_traps']; sec=['lats']; cam=CAM(150,5,1.36,6.4,.0)

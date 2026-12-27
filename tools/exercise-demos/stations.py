@@ -275,13 +275,13 @@ class Preacher(Machine):
     def gearpose(s,F,t): n=V((0,s.bn.y,s.bn.z)).normalized(); s.bar.matrix_world=Matrix.Translation((0,s.g.y,s.g.z))@Matrix((X,n.cross(X),n)).transposed().to_4x4()
 # ================================================= body weight
 class PullUp(Bare):
-    prim=['lats']; sec=['biceps','mid_back']; cam=CAM(140,4,1.36,6.3,.0); lift='first'; gx=.17; l=X; pole=(.8,.25,-1); bz=2.32; top=.075
+    prim=['lats']; sec=['biceps','mid_back']; cam=CAM(140,4,1.36,6.3,.0); lift='first'; gx=.17; l=X; pole=(.8,.25,-1); bz=2.32; top=.075; y0=.02
     def scene(s,F):
         measure(F); gear.cyl((-.72,0,s.bz),(.72,0,s.bz),.016,ST()); [(gear.box((k*.74,0,s.bz/2),(.07,.07,s.bz+.06),FR()),gear.box((k*.74,0,.03),(.08,.70,.06),FR())) for k in(1,-1)]
     def legs(s,F,p,t): k=p['pelvis']+V((.10,-F.thigh*.30,-F.thigh*.95)); p.update(ankle=k+V((-.02,F.shin*.72,-F.shin*.68)),footR=rot(X,62),knee=V((.02,-1,-.2)))
     def pose(s,F,t):
-        ln=lerp(-3,-12,t); p=dict(pelvis=V((0,0,1.2)),pelvisR=rot(X,ln*.5),chestR=rot(X,ln),headR=rot(X,ln*.2-4),clav=(lerp(16,-2,t),lerp(0,-6,t))); s.legs(F,p,t); S=shoulder(F,p); gx=F.sh.x+s.gx; L=reach(F)*.985; z0=math.sqrt(L*L-s.gx**2-.02**2); z1=s.top
-        want=V((0,lerp(.02,.135,t),s.bz-lerp(z0,z1,t))); d=V((0,want.y-S.y,want.z-S.z)); p['pelvis']+=d; s.legs(F,p,t); bar(F,p,(gx,0,s.bz),s.l,V(s.pole),0); return s.done(F,p)
+        ln=lerp(-3,-12,t); p=dict(pelvis=V((0,0,1.2)),pelvisR=rot(X,ln*.5),chestR=rot(X,ln),headR=rot(X,ln*.2-4),clav=(lerp(16,-2,t),lerp(0,-6,t))); s.legs(F,p,t); S=shoulder(F,p); gx=F.sh.x+s.gx; L=reach(F)*.985; z0=math.sqrt(L*L-s.gx**2-s.y0**2); z1=s.top
+        want=V((0,lerp(s.y0,.135,t),s.bz-lerp(z0,z1,t))); d=V((0,want.y-S.y,want.z-S.z)); p['pelvis']+=d; s.legs(F,p,t); bar(F,p,(gx,0,s.bz),s.l,V(s.pole),0); return s.done(F,p)
 class ChinUp(PullUp): top=.15; gx=-.02; l=-X; pole=(.2,-.35,-1); sec=['mid_back']; prim=['lats','biceps']
 class HangLegRaise(PullUp):
     prim=['abs']; sec=['obliques','quads']; cam=CAM(58,4,1.42,6.0,-.12); knee=False; gx=.06
