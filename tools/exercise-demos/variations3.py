@@ -37,8 +37,11 @@ class TrapBar(Pull):
         for a,b in zip(P,P[1:]+P[:1]): gear.cyl((a[0],a[1],0),(b[0],b[1],0),.016,st,e)
         for k in(1,-1): gear.cyl((k*.30,-.24,0),(k*.30,.24,0),.0145,st,e); gear.cyl((k*.52,0,0),(k*.86,0,0),.025,st,e); gear.cyl((k*.60,0,0),(k*.655,0,0),.225,RB(),e,.012,96); gear.cyl((k*.657,0,0),(k*.661,0,0),.117,AC(),e); gear.cyl((k*.665,0,0),(k*.71,0,0),.16,RB(),e,.01,96)
     def pose(s,F,t):
-        measure(F); K=lerp(s.K0,176,t); L=reach(F)*.993; y=F.ankle.y-.055; st=stand(F,x=s.x,toe=s.toe); S=shoulder(F,st); zt=S.z-math.sqrt(L*L-(s.gx-S.x)**2-(S.y-y)**2)*.998; z=lerp(.228,zt,t)
-        want=lambda F,p:(lambda S:S.z-math.sqrt(max(.01,L*L-(s.gx-S.x)**2-(S.y-y)**2))-z)(shoulder(F,p)); p=bent(F,K,0,lambda F,p:shoulder(F,p).y-lerp(.03,.0,t),x=s.x,toe=s.toe,tilt=.92,head=.5,wantz=want); S=shoulder(F,p); g=V((s.gx,y,z)); p.update(grip=g,hl=Y,elbow=V((.35,1,0)),r=.0145,curl=FLAT,hd=(g-S).normalized()); return s.done(F,p)
+        # the lean is what moves evenly; the bar's height follows from it. (Solving the lean from the height snaps upright at the top.)
+        measure(F); L=reach(F)*.993; y=F.ankle.y-.055
+        drop=lambda S:math.sqrt(max(.01,L*L-(s.gx-S.x)**2-(S.y-y)**2)); at=lambda t,ln,want=None:bent(F,lerp(s.K0,176,t),ln,lambda F,p:shoulder(F,p).y-lerp(.03,.0,t),x=s.x,toe=s.toe,tilt=.92,head=.5,wantz=want)
+        if getattr(s,'ln0',None) is None: at(0,0,lambda F,p:(lambda S:S.z-drop(S)-.228)(shoulder(F,p))); s.ln0=F.lean
+        p=at(t,lerp(s.ln0,1,t)); S=shoulder(F,p); g=V((s.gx,y,S.z-drop(S))); p.update(grip=g,hl=Y,elbow=V((.35,1,0)),r=.0145,curl=FLAT,hd=(g-S).normalized()); return s.done(F,p)
 class BarCalf(StandCalf):
     pads=False; block=.10; cam=CAM(126,6,.98,5.0,0); lo,hi=-14,38
     def scene(s,F): measure(F); StandCalf.scene(s,F); s.bar=gear.barbell(.18)
