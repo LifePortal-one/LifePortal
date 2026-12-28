@@ -236,7 +236,7 @@ export class NutritionController {
   @Post('entries/batch')
   async logFoods(@CurrentUser('userId') userId: string, @Body() dto: LogFoodsDto) {
     const logged = await this.nutrition.logFoods(userId, dto);
-    if (dto.scan) await this.scans.loggedWithMeals(userId, dto.scan.id, dto.scan.items, logged.entries.map((entry) => entry.id));
+    if (dto.scan) await this.scans.loggedWithMeals(userId, dto.scan.id, dto.scan.items, logged.entries.map((entry) => ({ id: entry.id, amount: entry.amount, kcal: entry.totals.energyKcal })));
     return logged;
   }
 

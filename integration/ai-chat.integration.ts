@@ -334,6 +334,27 @@ describe('the AI chat', () => {
     expect((await chat()).messages.map((each) => each.scanId)).toEqual([undefined, undefined, first, first]);
   });
 
+  it('LP-559: an amount changed in the review is what the chat says is in the diary', async () => {
+    const cap = await api.account('corrector');
+    const guesser = api.app.get(MealGuessService).guesser('anthropic') as MealGuesser & { available: boolean };
+    Object.defineProperty(guesser, 'available', { value: true, configurable: true });
+    guesser.guess = async () => ({
+      items: [{ name: 'Zzqx stew', searchTerm: 'zzqx stew', amount: 300, unit: 'g', confidence: 0.9, per100: { energyKcal: 100, proteinMg: 5000, carbMg: 10000, fatMg: 4000 } }],
+      usage: { inputTokens: 1500, outputTokens: 300, costMicros: 300, ms: 700 },
+    });
+    const scanId = (await api.call<MealGuess>(cap, 'POST', `/nutrition/meal-guess?today=${TODAY}`, { photo: jpeg(), consent: true })).body.scanId!;
+    const food = (await api.call<{ id: string }>(cap, 'POST', '/nutrition/foods', { name: 'Zzqx stew', unit: 'g', servingSize: 300, entryMode: 'per_100', energyKcal: 100, proteinMg: 5000, carbMg: 10000, fatMg: 4000 })).body;
+    const logged = await api.call(cap, 'POST', '/nutrition/entries/batch', { day: TODAY, slot: 'lunch', items: [{ id: '6b0000000000000000000a01', foodId: food.id, amount: 150 }], scan: { id: scanId, items: [0] } });
+    expect(logged.status).toBe(201);
+    const text = (await api.call<AiChatView>(cap, 'GET', `/ai/chat?today=${TODAY}`)).body.messages[1].text;
+    expect(text).toContain('about 150 kcal');
+    expect(text).toContain('Zzqx stew 150 g, 150 kcal (my estimate; you logged 150 g, I saw 300 g)');
+    expect(text).toContain('It is in your diary');
+    expect(text).not.toContain('300 kcal');
+    const scan = (await api.call<MealScan>(cap, 'GET', `/nutrition/meal-scans/${scanId}`)).body;
+    expect(scan.items[0]).toMatchObject({ amount: 300, logged: true, loggedAmount: 150, loggedKcal: 150 });
+  });
+
   it('brings a scan read from a label into the chat, and adds a new branded food on a tap (LP-100, LP-101, LP-102)', async () => {
     const eka = await api.account('eka');
     const guesser = api.app.get(MealGuessService).guesser('anthropic') as MealGuesser & { available: boolean };

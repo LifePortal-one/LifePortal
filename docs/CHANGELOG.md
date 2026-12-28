@@ -6,6 +6,8 @@ User-visible changes. Newest first.
 
 - A meal you photograph with the Food camera shows in the coach's chat: the photo, what the AI saw, and
   whether it is in your diary. Ask about it there without sending it again (LP-559).
+- When you change an amount before logging the photo, the chat (and the coach) says the amount you
+  logged, not the AI's guess (LP-559).
 
 ## 2026-12-28: The AI coach keeps your message
 

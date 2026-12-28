@@ -601,7 +601,11 @@ Every meal photo the AI reads is in the chat by itself (LP-559): two messages wi
 person's "My meal photo" and what the AI saw, written by the server (`scanText()`) with no AI call and
 nothing counted. `MealScansService.watch()` tells the chat when a scan is kept or deleted. The answer
 is worked out from the scan on every read, so a correction and what was logged show, to the person and
-to the coach alike. These rows are `captured`: deleting the scan deletes them. Clearing the
+to the coach alike. When an item is logged the scan keeps the amount and kcal the diary took
+(`items.n.loggedAmount` / `loggedKcal`, paired with the diary rows in the order they were sent): an
+amount changed in the review is what the chat and `MealScansService.line()` say, with the AI's own
+figure beside it. A later edit in the diary does not change them; undoing the log removes them.
+These rows are `captured`: deleting the scan deletes them. Clearing the
 conversation keeps the scans. Photos taken before LP-559 are not added.
 
 `POST /ai/chat/scans/:scanId` ("Ask in chat instead" in the meal review, "Ask about this" on a

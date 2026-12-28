@@ -249,6 +249,12 @@ export interface MealScanItem {
   proteinMg: number;
   /** Logged from this scan. Absent until the person logs (or for items left out). */
   logged?: true;
+  /**
+   * LP-559: what was logged of it, when that is known: the amount and its kcal as the diary
+   * took them (the person may change the amount in the review). Absent for items not logged.
+   */
+  loggedAmount?: number;
+  loggedKcal?: number;
   /** LP-81: the food it was matched to ("own:<id>" or "world:<id>"), so it can be logged later. */
   ref?: string;
   /** LP-81: the AI's own numbers per 100, for an estimate (whole kcal and mg). */

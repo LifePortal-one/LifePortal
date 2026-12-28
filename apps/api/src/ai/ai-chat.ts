@@ -34,6 +34,7 @@ import {
   type MealGuessModel,
   type MealGuessProvider,
   type MealSlot,
+  type MealScanItem,
 } from '@life-portal/shared-types';
 import { asksToLog, chatWindow, cleanJpeg, coachMention, coachRoleLine, cleanMemory, labelDoubt, type LabelDoubt, meaningfulWords, mgToG, portionWeight, settleReading } from '@life-portal/shared-domain';
 import { RequireModule } from '../access/access.module';
@@ -46,7 +47,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { Today } from '../common/today';
 import { NutritionService } from '../nutrition/nutrition.service';
 import { WorldFoodsService } from '../nutrition/world-foods';
-import { MealScansService, type ScanRow } from '../nutrition/meal-scans';
+import { MealScansService, type LoggedEntry, type ScanRow } from '../nutrition/meal-scans';
 import { MealGuessService } from '../nutrition/meal-guess';
 import { AiCoreService, modelById } from './ai-core';
 import { AnthropicChat, OpenAiChat, type ChatProvider, type ChatTool } from './chat-providers';
@@ -441,11 +442,14 @@ const g = (mg: number | undefined) => (mg == null ? '?' : `${mgToG(mg, 1)} g`);
 export function scanText(scan: Pick<ScanRow, 'items' | 'note' | 'answers'>): string {
   const note = scan.note ? [scan.note] : [];
   if (!scan.items.length) return ['I could not name any food in this photo.', ...note, 'Tell me what it is and I can help.'].join(' ').slice(0, 8000);
-  const total = scan.items.reduce((sum, item) => sum + item.energyKcal, 0);
-  const lines = scan.items.map(
-    (item) =>
-      `- ${item.name} ${item.amount} ${item.unit}, ${item.energyKcal.toLocaleString('en-GB')} kcal (${item.kind === 'own' ? `your ${item.matchName ?? 'food'}` : item.kind === 'world' ? `database: ${item.matchName ?? item.name}` : item.fromLabel ? `from the label${item.brand ? `, ${item.brand}` : ''}` : 'my estimate'})`,
-  );
+  // An item logged with another amount than the AI's (changed in the review) says what was logged.
+  const asLogged = (item: MealScanItem) => (item.logged && item.loggedAmount != null && item.loggedKcal != null ? { amount: item.loggedAmount, kcal: item.loggedKcal } : { amount: item.amount, kcal: item.energyKcal });
+  const total = scan.items.reduce((sum, item) => sum + asLogged(item).kcal, 0);
+  const lines = scan.items.map((item) => {
+    const { amount, kcal } = asLogged(item);
+    const source = item.kind === 'own' ? `your ${item.matchName ?? 'food'}` : item.kind === 'world' ? `database: ${item.matchName ?? item.name}` : item.fromLabel ? `from the label${item.brand ? `, ${item.brand}` : ''}` : 'my estimate';
+    return `- ${item.name} ${amount} ${item.unit}, ${kcal.toLocaleString('en-GB')} kcal (${source}${amount !== item.amount ? `; you logged ${amount} ${item.unit}, I saw ${item.amount} ${item.unit}` : ''})`;
+  });
   const logged = scan.items.filter((item) => item.logged);
   const outcome = !logged.length
     ? 'Not in your diary yet. Tell me what to change, or ask me to log it.'
@@ -1027,7 +1031,7 @@ export class AiChatService implements OnModuleInit {
     if (isPayloadKind(card.kind)) return this.savePayload(userId, messageId, claimed, card);
     const made: string[] = [];
     try {
-      const fromScans = new Map<string, { indexes: number[]; entryIds: string[] }>();
+      const fromScans = new Map<string, { indexes: number[]; entries: LoggedEntry[] }>();
       for (const item of card.items) {
         const foodId =
           item.ref.kind === 'own'
@@ -1052,14 +1056,14 @@ export class AiChatService implements OnModuleInit {
         const entry = await this.nutrition.createEntry(userId, { day: card.day!, slot: card.slot!, foodId, amount: Math.round(item.amount), note: ENTRY_NOTE });
         made.push(entry.id);
         if (item.scan) {
-          const group = fromScans.get(item.scan.id) ?? { indexes: [], entryIds: [] };
+          const group = fromScans.get(item.scan.id) ?? { indexes: [], entries: [] };
           group.indexes.push(item.scan.index);
-          group.entryIds.push(entry.id);
+          group.entries.push({ id: entry.id, amount: entry.amount, kcal: entry.totals.energyKcal });
           fromScans.set(item.scan.id, group);
         }
       }
       // The scans these came from now say which of their items were logged.
-      for (const [scanId, group] of fromScans) await this.scans.logged(userId, scanId, group.indexes, group.entryIds).catch(() => undefined);
+      for (const [scanId, group] of fromScans) await this.scans.logged(userId, scanId, group.indexes, group.entries).catch(() => undefined);
       await this.messages.updateOne({ _id: messageId, userId, 'cards.id': cardId }, { $set: { 'cards.$.entryIds': made } });
     } catch (error) {
       await this.messages.updateOne({ _id: messageId, userId, 'cards.id': cardId }, { $set: { 'cards.$.status': 'proposed' } });

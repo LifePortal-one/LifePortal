@@ -18,6 +18,13 @@ import { StorageService } from '../storage/storage.module';
  * photo, logged for whoever runs the server.
  */
 
+/** A diary row made from a scan's item: its id, and the amount and kcal it was logged with when known (LP-559). */
+export interface LoggedEntry {
+  id: string;
+  amount?: number;
+  kcal?: number;
+}
+
 @Schema({ _id: false, versionKey: false })
 class ScanFileRow {
   @Prop({ required: true }) key!: string;
@@ -153,8 +160,8 @@ export class MealScansService {
   }
 
   /** What was logged from a scan: by item position, with the diary rows it became. */
-  async logged(userId: string, scanId: string, items: number[], entryIds: string[]): Promise<MealScan> {
-    await this.markLogged(userId, scanId, items, entryIds);
+  async logged(userId: string, scanId: string, items: number[], entries: LoggedEntry[]): Promise<MealScan> {
+    await this.markLogged(userId, scanId, items, entries);
     return this.view((await this.scans.findById(scanId).lean())!);
   }
 
@@ -162,9 +169,9 @@ export class MealScansService {
    * LP-426: the same for a plate logged with its scan named in the request. Never throws: the
    * meals are saved, and a scan deleted meanwhile is no reason to refuse them.
    */
-  async loggedWithMeals(userId: string, scanId: string, items: number[], entryIds: string[]): Promise<void> {
+  async loggedWithMeals(userId: string, scanId: string, items: number[], entries: LoggedEntry[]): Promise<void> {
     try {
-      await this.markLogged(userId, scanId, items, entryIds);
+      await this.markLogged(userId, scanId, items, entries);
     } catch (error) {
       this.logger.warn(`A scan could not be marked as logged: ${(error as Error).message}`);
     }
@@ -175,14 +182,31 @@ export class MealScansService {
     const row = await this.own(userId, scanId);
     const left = row.items.some((item, index) => item.logged && !items.includes(index));
     const set: Record<string, unknown> = left ? {} : { status: 'open', entryIds: [] };
-    for (const index of items) if (Number.isInteger(index) && index >= 0 && index < row.items.length) set[`items.${index}.logged`] = false;
-    await this.scans.updateOne({ _id: scanId, userId }, { $set: set });
+    const unset: Record<string, ''> = {};
+    for (const index of items)
+      if (Number.isInteger(index) && index >= 0 && index < row.items.length) {
+        set[`items.${index}.logged`] = false;
+        unset[`items.${index}.loggedAmount`] = '';
+        unset[`items.${index}.loggedKcal`] = '';
+      }
+    await this.scans.updateOne({ _id: scanId, userId }, { $set: set, ...(Object.keys(unset).length ? { $unset: unset } : {}) });
   }
 
-  private async markLogged(userId: string, scanId: string, items: number[], entryIds: string[]): Promise<void> {
+  private async markLogged(userId: string, scanId: string, items: number[], entries: LoggedEntry[]): Promise<void> {
     const row = await this.own(userId, scanId);
-    const set: Record<string, unknown> = { status: 'logged', entryIds: entryIds.slice(0, 50) };
-    for (const index of items) if (Number.isInteger(index) && index >= 0 && index < row.items.length) set[`items.${index}.logged`] = true;
+    const set: Record<string, unknown> = { status: 'logged', entryIds: entries.map((entry) => entry.id).slice(0, 50) };
+    // LP-559: the diary rows come in the order of the items they were logged from, so each item
+    // keeps the amount and kcal that were logged (the review may have changed the amount).
+    const paired = entries.length === items.length;
+    items.forEach((index, at) => {
+      if (!Number.isInteger(index) || index < 0 || index >= row.items.length) return;
+      set[`items.${index}.logged`] = true;
+      const entry = paired ? entries[at] : undefined;
+      if (entry?.amount != null && entry.kcal != null) {
+        set[`items.${index}.loggedAmount`] = entry.amount;
+        set[`items.${index}.loggedKcal`] = entry.kcal;
+      }
+    });
     await this.scans.updateOne({ _id: scanId, userId }, { $set: set });
   }
 
@@ -225,7 +249,7 @@ export class MealScansService {
 
   /** A scan as the coach reads it: one line, items numbered, nothing private beyond the person's own. */
   static line(row: { _id: unknown; day: string; items: MealScanItem[]; status: string; photo?: unknown }): string {
-    const items = row.items.map((item, index) => `${index} ${item.name} ${item.amount} ${item.unit} (${item.kind === 'own' ? 'their food' : item.kind === 'world' ? 'database' : item.fromLabel ? `read from the label${item.brand ? `, brand ${item.brand}` : ''}` : 'AI estimate'}, ${item.energyKcal} kcal, ${item.logged ? 'logged' : 'not logged'})`);
+    const items = row.items.map((item, index) => `${index} ${item.name} ${item.amount} ${item.unit} (${item.kind === 'own' ? 'their food' : item.kind === 'world' ? 'database' : item.fromLabel ? `read from the label${item.brand ? `, brand ${item.brand}` : ''}` : 'AI estimate'}, ${item.energyKcal} kcal, ${item.logged ? (item.loggedAmount != null && item.loggedAmount !== item.amount ? `logged as ${item.loggedAmount} ${item.unit}, ${item.loggedKcal} kcal` : 'logged') : 'not logged'})`);
     return `[scan ${String(row._id)} · ${row.day}${row.photo ? '' : ' · no photo'}: ${items.join('; ') || 'no food found'}]`;
   }
 
@@ -333,7 +357,7 @@ export class MealScansController {
   @HttpCode(200)
   logged(@CurrentUser('userId') userId: string, @Param('id') id: string, @Body() dto: ScanLoggedDto) {
     if (!dto.items.length) throw new BadRequestException('Say which items were logged.');
-    return this.scans.logged(userId, id, dto.items, dto.entryIds);
+    return this.scans.logged(userId, id, dto.items, dto.entryIds.map((entryId) => ({ id: entryId })));
   }
 
   @Delete(':id')
