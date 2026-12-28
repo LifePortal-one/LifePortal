@@ -141,7 +141,8 @@ workout no longer in the plan. `PlanListItem` carries `lastDoneDay` (the plan's 
 `nextWorkout {id, name}`; `PlanDetail` workouts carry `lastDoneDay` and `isNext`.
 `GET /plans/suggested?today=` lists the **current plan** alone (LP-530, below), or nothing;
 the Workout tab shows it, with nothing open, as "Start <next workout> · <plan>", above the
-"Ready when you are" card (Start empty, Choose a plan). Queries use
+"Ready when you are" card (Start empty, Choose a plan; with a current plan's next workout shown it
+says only "Or start an empty workout…" and offers Change plan, LP-557). Queries use
 the `{userId, 'plan.planId', day}` index.
 
 **Suggestions** in a started workout are derived, never stored as sets:

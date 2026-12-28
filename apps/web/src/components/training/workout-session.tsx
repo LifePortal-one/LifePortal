@@ -64,7 +64,7 @@ import {
 } from '../../lib/training-offline';
 import { ExerciseDetail, type ExerciseDetailTab } from './exercise-detail';
 import { ExerciseSearch } from './exercise-picker';
-import { SuggestedPlans } from './plan-suggestions';
+import { SuggestedPlans, useCurrentPlan } from './plan-suggestions';
 import { GROUP_STYLES, exerciseGroup, usePlanStyle } from '../../lib/training-colors';
 import { ExerciseTile } from './exercise-tile';
 import { RestTimer } from './rest-timer';
@@ -101,6 +101,8 @@ export function CurrentWorkout({ onBrowsePlans }: { onBrowsePlans?: () => void }
   // picker and a plan started offline have them even if the picker was never opened online.
   useApi(OFFLINE_EXERCISES_KEY, { shouldRetryOnError: false, revalidateOnFocus: false });
   const workoutDay = useWorkoutDay();
+  // LP-557: with a plan's next workout shown above, this card offers only the empty workout.
+  const followingPlan = Boolean(useCurrentPlan()?.nextWorkout);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
   // Issue #25: the recap outlives the workout's screen, which goes back to "Ready" once finished.
@@ -135,7 +137,11 @@ export function CurrentWorkout({ onBrowsePlans }: { onBrowsePlans?: () => void }
             </span>
             <div className="min-w-0">
               <p className="text-base font-bold">Ready when you are</p>
-              <p className="text-xs text-ink-faint">Start empty and add exercises as you go, or follow a plan.</p>
+              <p className="text-xs text-ink-faint">
+                {followingPlan
+                  ? 'Or start an empty workout and add exercises as you go.'
+                  : 'Start empty and add exercises as you go, or follow a plan.'}
+              </p>
             </div>
           </div>
           <div className="relative mt-4 grid grid-cols-2 gap-2">
@@ -149,7 +155,7 @@ export function CurrentWorkout({ onBrowsePlans }: { onBrowsePlans?: () => void }
             </button>
             {onBrowsePlans && (
               <button type="button" className="btn-ghost min-h-[2.75rem] justify-center rounded-xl" onClick={onBrowsePlans}>
-                <ClipboardList className="h-4 w-4" /> Choose a plan
+                <ClipboardList className="h-4 w-4" /> {followingPlan ? 'Change plan' : 'Choose a plan'}
               </button>
             )}
           </div>

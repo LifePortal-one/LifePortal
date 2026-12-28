@@ -6,6 +6,8 @@ User-visible changes. Newest first.
 
 - Missed a training day? The skip icon beside Start on the Workout tab moves your plan on to its next workout,
   with Undo (LP-556).
+- With a plan in use, the card under its next workout no longer asks you to "follow a plan": it offers an
+  empty workout and **Change plan** (LP-557).
 
 ## 2026-12-27: More barcodes are read
 
