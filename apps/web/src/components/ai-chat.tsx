@@ -933,7 +933,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
     setScanFailed(null);
     api
       .post<AiChatSendResult>(`/ai/chat/scans/${scanId}`)
-      .then((result) => setMessages((list) => [...(list ?? []).filter((each) => !result.messages.some((next) => next.id === each.id)), ...result.messages]))
+      .then((result) => setMessages((list) => [...(list ?? []).filter((each) => each.scanId !== scanId), ...result.messages]))
       .catch((caught: unknown) => setScanFailed({ scanId, error: errorText(caught, 'That meal photo could not be brought in.') }));
   };
   useEffect(() => {

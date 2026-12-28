@@ -46,7 +46,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { Today } from '../common/today';
 import { NutritionService } from '../nutrition/nutrition.service';
 import { WorldFoodsService } from '../nutrition/world-foods';
-import { MealScansService } from '../nutrition/meal-scans';
+import { MealScansService, type ScanRow } from '../nutrition/meal-scans';
 import { MealGuessService } from '../nutrition/meal-guess';
 import { AiCoreService, modelById } from './ai-core';
 import { AnthropicChat, OpenAiChat, type ChatProvider, type ChatTool } from './chat-providers';
@@ -145,6 +145,8 @@ export class AiChatMessageRow {
   @Prop() photoSent?: boolean;
   /** LP-102: a meal scan brought into the chat; its photo stays the scan's own. */
   @Prop() scanId?: string;
+  /** LP-559: the scan came in by itself when the photo was taken; deleting the scan removes it here too. */
+  @Prop() captured?: boolean;
   /** LP-123: the weekly look-back's request (the person did not write it). */
   @Prop() review?: boolean;
   /** LP-558: the id the app gave the send, on the message and its answer: a send repeated after a lost connection finds them. */
@@ -435,6 +437,30 @@ const g = (mg: number | undefined) => (mg == null ? '?' : `${mgToG(mg, 1)} g`);
 
 // ---------------------------------------------------------------- the service
 
+/** LP-559: what the AI saw in a meal photo and what became of it, as the chat says it. */
+export function scanText(scan: Pick<ScanRow, 'items' | 'note' | 'answers'>): string {
+  const note = scan.note ? [scan.note] : [];
+  if (!scan.items.length) return ['I could not name any food in this photo.', ...note, 'Tell me what it is and I can help.'].join(' ').slice(0, 8000);
+  const total = scan.items.reduce((sum, item) => sum + item.energyKcal, 0);
+  const lines = scan.items.map(
+    (item) =>
+      `- ${item.name} ${item.amount} ${item.unit}, ${item.energyKcal.toLocaleString('en-GB')} kcal (${item.kind === 'own' ? `your ${item.matchName ?? 'food'}` : item.kind === 'world' ? `database: ${item.matchName ?? item.name}` : item.fromLabel ? `from the label${item.brand ? `, ${item.brand}` : ''}` : 'my estimate'})`,
+  );
+  const logged = scan.items.filter((item) => item.logged);
+  const outcome = !logged.length
+    ? 'Not in your diary yet. Tell me what to change, or ask me to log it.'
+    : logged.length === scan.items.length
+      ? 'It is in your diary. Ask me anything about it.'
+      : `In your diary: ${logged.map((item) => item.name).join(', ')}. The rest was not logged.`;
+  return [
+    `Here is what I saw in your photo, about ${total.toLocaleString('en-GB')} kcal:`,
+    ...lines,
+    ...note,
+    ...(scan.answers?.length ? [`You told me: ${scan.answers.join('; ')}`] : []),
+    outcome,
+  ].join('\n').slice(0, 8000);
+}
+
 @Injectable()
 export class AiChatService implements OnModuleInit {
   private readonly logger = new Logger(AiChatService.name);
@@ -449,6 +475,11 @@ export class AiChatService implements OnModuleInit {
 
   /** LP-123: "Your weekly look-back is ready", the app's own reminder (no actor). */
   onModuleInit() {
+    // LP-559: a captured meal is in the chat like one sent there: its photo, what the AI saw, what was logged.
+    this.scans.watch({
+      kept: async (userId, scan) => void (await this.addScan(userId, scan, true)),
+      removed: async (userId, scanId) => void (await this.messages.deleteMany({ userId, scanId, captured: true })),
+    });
     this.notifications.register({
       type: 'coachReview',
       requires: ['nutrition'],
@@ -506,11 +537,12 @@ export class AiChatService implements OnModuleInit {
       this.ai.tierOf(userId, today),
     ]);
     const page = rows.slice(0, PAGE).reverse();
+    const scans = await this.scans.byIds(userId, page.flatMap((row) => row.scanId ?? []));
     const { headResting, coach, ...open } = access;
     return {
       ...open,
       consented: !!(access.provider && settings?.consent?.[access.provider]),
-      messages: await Promise.all(page.map((row) => this.withPhoto(row))),
+      messages: await Promise.all(page.map((row) => this.withPhoto(row, scans.get(row.scanId ?? '')))),
       ...(inFlight && !page.some((row) => row.requestId === inFlight.requestId) ? { answering: inFlight } : {}),
       hasMore: rows.length > PAGE,
       memories: memories.map((row) => this.serializeMemory(row)),
@@ -656,13 +688,14 @@ export class AiChatService implements OnModuleInit {
     let mayPassOn = senior?.coach === 'head' && coach === 'assistant' && !!consent.consent[senior.model.provider];
     let passedOn = false;
     const earlier = await this.messages.find({ userId }).sort({ _id: -1 }).limit(WINDOW_MESSAGES).lean();
-    const last = earlier.find((row) => row.role === 'assistant' && !row.review);
+    const last = earlier.find((row) => row.role === 'assistant' && !row.review && !row.scanId);
     const lastAnswer = last ? (last.coach ?? (last.onStandard ? ('assistant' as const) : ('head' as const))) : undefined;
     // The assistant says who does what once in a while: when nothing in the window has.
     const introduce = !earlier.some((row) => row.role === 'assistant' && /head coach/i.test(row.text));
+    const seen = await this.scans.byIds(userId, earlier.flatMap((row) => row.scanId ?? []));
     const history = chatWindow(
       [
-        ...earlier.reverse().map((row) => ({ role: row.role, text: this.historyText(row) })),
+        ...earlier.reverse().map((row) => ({ role: row.role, text: this.historyText(this.asNow(row, seen.get(row.scanId ?? ''))) })),
         { role: 'user' as const, text: message, ...(photos.length ? { images: photos.map((photo) => Buffer.from(photo.bytes).toString('base64')) } : {}) },
       ],
       WINDOW_CHARS,
@@ -901,15 +934,15 @@ export class AiChatService implements OnModuleInit {
   }
 
   /** A message with its photo's signed links, when it has one. */
-  private async withPhoto(row: Parameters<AiChatService['serialize']>[0] & { userId?: string; photoSent?: boolean; morePhotos?: StoredPhoto[]; photoCount?: number } & StoredPhoto): Promise<AiChatMessage> {
-    const base = this.serialize(row);
+  private async withPhoto(row: Parameters<AiChatService['serialize']>[0] & { userId?: string; photoSent?: boolean; morePhotos?: StoredPhoto[]; photoCount?: number } & StoredPhoto, scan?: ScanRow): Promise<AiChatMessage> {
+    const base = this.serialize(this.asNow(row, scan));
+    const sign = async (file?: { key: string }) => (file && this.storage.configured ? await this.storage.presignGet(file.key).catch(() => undefined) : undefined);
     // LP-102: a scan brought into the chat shows the scan's own photo, while the scan keeps it.
     if (row.scanId && row.role === 'user') {
-      const scan = await this.scans.get(row.userId ?? '', row.scanId).catch(() => undefined);
-      return scan?.thumbUrl || scan?.photoUrl ? { ...base, photo: { ...(scan.thumbUrl ? { thumbUrl: scan.thumbUrl } : {}), ...(scan.photoUrl ? { photoUrl: scan.photoUrl } : {}) } } : base;
+      const [thumbUrl, photoUrl] = await Promise.all([sign(scan?.thumb), sign(scan?.photo)]);
+      return thumbUrl || photoUrl ? { ...base, photo: { ...(thumbUrl ? { thumbUrl } : {}), ...(photoUrl ? { photoUrl } : {}) } } : base;
     }
     if (!row.photoSent) return base;
-    const sign = async (file?: { key: string }) => (file && this.storage.configured ? await this.storage.presignGet(file.key).catch(() => undefined) : undefined);
     const shown = async (files: StoredPhoto): Promise<AiChatPhoto> => {
       const [thumbUrl, photoUrl] = await Promise.all([sign(files.thumb), sign(files.photo)]);
       return { ...(thumbUrl ? { thumbUrl } : {}), ...(photoUrl ? { photoUrl } : {}) };
@@ -1135,23 +1168,32 @@ export class AiChatService implements OnModuleInit {
    * nothing counted), so the person just carries on. Once per scan.
    */
   async fromScan(userId: string, scanId: string): Promise<AiChatSendResult> {
-    const existing = await this.messages.find({ userId, scanId }).sort({ _id: 1 }).limit(2).lean();
-    if (existing.length) return { messages: await Promise.all(existing.map((row) => this.withPhoto(row))) };
     const [scan] = await this.scans.find(userId, { id: scanId, limit: 1 });
+    const existing = await this.messages.find({ userId, scanId }).sort({ _id: 1 }).limit(2).lean();
+    if (existing.length) {
+      const said = scan ? await this.messages.exists({ userId, _id: { $gt: existing.at(-1)!._id } }) : null;
+      if (!said) return { messages: await Promise.all(existing.map((row) => this.withPhoto(row, scan))) };
+      // LP-559: it is further up. Asked about now, so it moves to the end, where the coach reads it.
+      await this.messages.deleteMany({ userId, scanId });
+    }
     if (!scan) throw new NotFoundException('That meal photo is gone.');
-    const total = scan.items.reduce((sum, item) => sum + item.energyKcal, 0);
-    const lines = scan.items.map(
-      (item) =>
-        `- ${item.name} ${item.amount} ${item.unit}, ${item.energyKcal.toLocaleString('en-GB')} kcal (${item.kind === 'own' ? `your ${item.matchName ?? 'food'}` : item.kind === 'world' ? `database: ${item.matchName ?? item.name}` : item.fromLabel ? `from the label${item.brand ? `, ${item.brand}` : ''}` : 'my estimate'})`,
-    );
-    const summary = scan.items.length
-      ? [`Here is what I saw in your photo, about ${total.toLocaleString('en-GB')} kcal:`, ...lines, ...(scan.note ? [scan.note] : []), 'Tell me what to change, or ask me anything about it.'].join('\n')
-      : `I could not name any food in this photo.${scan.note ? ` ${scan.note}` : ''} Tell me what it is and I can help.`;
-    const [mine, theirs] = await this.messages.create([
-      { userId, role: 'user', text: 'My meal photo', scanId },
-      { userId, role: 'assistant', text: summary.slice(0, 8000), scanId },
+    const rows = await this.addScan(userId, scan);
+    return { messages: await Promise.all(rows.map((row) => this.withPhoto(row, scan))) };
+  }
+
+  /** The two messages a scan is in the chat. `captured`: put there by itself (LP-559), so it goes with the scan. */
+  private async addScan(userId: string, scan: ScanRow, captured = false) {
+    const both = { userId, scanId: String(scan._id), ...(captured ? { captured: true } : {}) };
+    const rows = await this.messages.create([
+      { ...both, role: 'user', text: 'My meal photo' },
+      { ...both, role: 'assistant', text: scanText(scan) },
     ]);
-    return { messages: [await this.withPhoto(mine.toObject()), this.serialize(theirs.toObject())] };
+    return rows.map((row) => row.toObject());
+  }
+
+  /** LP-559: a scan's answer as the scan is now (corrected, logged), not as it was when it came in. */
+  private asNow<T extends { role: string; text: string; scanId?: string }>(row: T, scan: ScanRow | undefined): T {
+    return scan && row.scanId && row.role === 'assistant' ? { ...row, text: scanText(scan) } : row;
   }
 
   async dismissCard(userId: string, messageId: string, cardId: string): Promise<AiChatMessage> {

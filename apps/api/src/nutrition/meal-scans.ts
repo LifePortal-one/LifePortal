@@ -81,15 +81,27 @@ export function scanItems(guess: Pick<MealGuess, 'items'>): MealScanItem[] {
   });
 }
 
+/** LP-559: told when a scan is kept or deleted (the coach's chat shows it, or stops showing it). */
+export interface ScanWatcher {
+  kept(userId: string, scan: ScanRow): Promise<void>;
+  removed(userId: string, scanId: string): Promise<void>;
+}
+export type ScanRow = MealScanRow & { _id: unknown };
+
 @Injectable()
 export class MealScansService {
   private readonly logger = new Logger(MealScansService.name);
+  private readonly watchers: ScanWatcher[] = [];
 
   constructor(
     @InjectModel(MealScanRow.name) private readonly scans: Model<MealScanRow>,
     private readonly storage: StorageService,
     @Inject(CONFIG) private readonly config: AppConfig,
   ) {}
+
+  watch(watcher: ScanWatcher): void {
+    this.watchers.push(watcher);
+  }
 
   /** A new scan for a guess. Never throws: returns no id when even the record could not be kept. */
   async keep(userId: string, day: string, guess: MealGuess, photo: string, thumb?: string): Promise<string | undefined> {
@@ -109,7 +121,7 @@ export class MealScansService {
           }
         }
       }
-      await this.scans.create({
+      const row = await this.scans.create({
         _id: id,
         userId,
         day,
@@ -119,6 +131,7 @@ export class MealScansService {
         items: scanItems(guess),
         ...(guess.note ? { note: guess.note } : {}),
       });
+      for (const watcher of this.watchers) await watcher.kept(userId, row.toObject()).catch((error: Error) => this.logger.warn(`A scan could not be shown in the chat: ${error.message}`));
       return String(id);
     } catch (error) {
       this.logger.warn(`A scan could not be kept: ${(error as Error).message}`);
@@ -197,6 +210,13 @@ export class MealScansService {
     return this.scans.find(filter).sort({ _id: -1 }).limit(options.limit).lean();
   }
 
+  /** Several of a person's scans by id, as stored: for the messages that show them (LP-559). */
+  async byIds(userId: string, ids: string[]): Promise<Map<string, ScanRow>> {
+    const valid = [...new Set(ids)].filter((id) => isValidObjectId(id));
+    const rows = valid.length ? await this.scans.find({ _id: { $in: valid }, userId }).lean() : [];
+    return new Map(rows.map((row) => [String(row._id), row]));
+  }
+
   /** One item of a person's scan, or nothing (LP-81: logging from a scan in the coach). */
   async item(userId: string, scanId: string, index: number): Promise<MealScanItem | undefined> {
     const row = isValidObjectId(scanId) ? await this.scans.findOne({ _id: scanId, userId }).lean() : null;
@@ -236,6 +256,7 @@ export class MealScansService {
     const row = await this.own(userId, scanId);
     for (const file of [row.photo, row.thumb]) if (file && this.storage.configured) await this.storage.delete(file.key);
     await this.scans.deleteOne({ _id: scanId, userId });
+    for (const watcher of this.watchers) await watcher.removed(userId, scanId);
   }
 
   @Cron(CronExpression.EVERY_DAY_AT_3AM, { name: 'expire-scan-photos' })

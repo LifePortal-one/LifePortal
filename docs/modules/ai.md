@@ -595,10 +595,17 @@ LP-486 the second replaced it, and an offer once left the person with only "No c
 the suggestions they asked for gone. Both calls count as the message's tokens. Each turn logs the tool names it
 used and how many cards it made: never an input, a result or the person.
 
-### A meal photo brought into the chat (LP-102)
+### Meal photos in the chat (LP-102, LP-559)
+
+Every meal photo the AI reads is in the chat by itself (LP-559): two messages with `scanId`, the
+person's "My meal photo" and what the AI saw, written by the server (`scanText()`) with no AI call and
+nothing counted. `MealScansService.watch()` tells the chat when a scan is kept or deleted. The answer
+is worked out from the scan on every read, so a correction and what was logged show, to the person and
+to the coach alike. These rows are `captured`: deleting the scan deletes them. Clearing the
+conversation keeps the scans. Photos taken before LP-559 are not added.
 
 `POST /ai/chat/scans/:scanId` ("Ask in chat instead" in the meal review, "Ask about this" on a
-scan): two messages with `scanId`, the person's "My meal photo" and a summary of the scan's items
-written by the server. No AI call and nothing counted; a second call returns the same two. The
+scan) returns the same two; when something was said after them they move to the end, where the coach
+reads them, and then stay when the scan is deleted. The
 photo bubble is the scan's own signed photo (the scan keeps the file, so clearing the chat never
 touches it); later turns read `[the photo of scan <id>; refs "scan:<id>:<item number>" …]`.

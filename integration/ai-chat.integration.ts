@@ -302,6 +302,38 @@ describe('the AI chat', () => {
     expect((await api.call<MealGuessStatus>(dia, 'GET', `/nutrition/meal-guess?today=${TODAY}`)).body.remainingMonth).toBe(1);
   });
 
+  it('LP-559: a captured meal is in the chat by itself, says what was logged, and goes with its scan', async () => {
+    const cap = await api.account('capturer');
+    const guesser = api.app.get(MealGuessService).guesser('anthropic') as MealGuesser & { available: boolean };
+    Object.defineProperty(guesser, 'available', { value: true, configurable: true });
+    guesser.guess = async () => ({
+      items: [{ name: 'Zzqx stew', searchTerm: 'zzqx stew', amount: 300, unit: 'g', confidence: 0.9, per100: { energyKcal: 100, proteinMg: 5000, carbMg: 10000, fatMg: 4000 } }],
+      usage: { inputTokens: 1500, outputTokens: 300, costMicros: 300, ms: 700 },
+    });
+    const capture = async () => (await api.call<MealGuess>(cap, 'POST', `/nutrition/meal-guess?today=${TODAY}`, { photo: jpeg(), consent: true })).body.scanId!;
+    const chat = async () => (await api.call<AiChatView>(cap, 'GET', `/ai/chat?today=${TODAY}`)).body;
+    const first = await capture();
+    const view = await chat();
+    expect(view.messages.map((each) => [each.role, each.scanId])).toEqual([['user', first], ['assistant', first]]);
+    expect(view.messages[1].text).toContain('Zzqx stew 300 g, 300 kcal (my estimate)');
+    expect(view.messages[1].text).toContain('Not in your diary yet');
+    // Logged in the review afterwards: the chat says so, to the person and to the coach.
+    await api.call(cap, 'POST', `/nutrition/meal-scans/${first}/logged`, { items: [0], entryIds: ['6b0000000000000000000001'] });
+    expect((await chat()).messages[1].text).toContain('It is in your diary');
+    await api.call(cap, 'POST', '/ai/chat/consent', { provider: view.provider });
+    script = async () => 'Looks good.';
+    await api.call(cap, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'How was my lunch?' });
+    expect(turns.at(-1)!.history.map((each) => each.text).join('\n')).toContain('It is in your diary');
+    // A second capture comes after what was said; asked about, the first moves to the end, once.
+    const second = await capture();
+    await api.call(cap, 'POST', `/ai/chat/scans/${first}`);
+    expect((await chat()).messages.map((each) => each.scanId)).toEqual([undefined, undefined, second, second, first, first]);
+    // Deleting the photo takes the capture out of the chat; one the person asked about stays.
+    await api.call(cap, 'DELETE', `/nutrition/meal-scans/${second}`);
+    await api.call(cap, 'DELETE', `/nutrition/meal-scans/${first}`);
+    expect((await chat()).messages.map((each) => each.scanId)).toEqual([undefined, undefined, first, first]);
+  });
+
   it('brings a scan read from a label into the chat, and adds a new branded food on a tap (LP-100, LP-101, LP-102)', async () => {
     const eka = await api.account('eka');
     const guesser = api.app.get(MealGuessService).guesser('anthropic') as MealGuesser & { available: boolean };

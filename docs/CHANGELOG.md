@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-28: Captured meals are in the coach's chat
+
+- A meal you photograph with the Food camera shows in the coach's chat: the photo, what the AI saw, and
+  whether it is in your diary. Ask about it there without sending it again (LP-559).
+
 ## 2026-12-28: The AI coach keeps your message
 
 - Leave the coach's chat while it is answering and come back: your message is there with what the coach is
