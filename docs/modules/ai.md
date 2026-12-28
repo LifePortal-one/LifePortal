@@ -447,6 +447,14 @@ person's Training screens show them and nothing of anyone else's.
   0.9 s always, as much work as the answer itself). Finished steps get a tick. No tokens are spent on it; with more than one server it would show
   "Thinking…" only. Labels hold tool names and the coach's own search words or plan name, never
   a tool's result.
+- **A message outlives its screen** (LP-558). A message is saved only with its answer, up to a minute
+  later, so until then: the app keeps the turn in `lib/coach-turn.ts` (in memory, gone at sign-out),
+  not in the chat's screen, with its failure and photos; and the server keeps what it is answering in
+  memory and gives it as `AiChatView.answering`, for a chat opened again after the app was closed (it
+  then reads the chat every 4 s until the answer is in). Every send carries a `requestId`, saved on both
+  rows: the same send again waits for the answer being written or gets the saved one, so nothing is
+  logged or charged twice. The app asks once more by itself when the connection drops. A restart of the
+  server still drops the answer being written; the app shows it as failed.
 - **One answer reads once** (LP-380): the context and every tool run inside `readingOnce()`
   (`common/request-memo.ts`), so the plan, profiles and training they share are read once per answer.
   A tool that writes what another reads must not run there; cards write nothing until they are tapped.

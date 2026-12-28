@@ -35,7 +35,8 @@ import { actingPageId } from '../lib/identity';
 import { todayLocal } from '../lib/local-day';
 import { useLiveConnected, useLiveEvents } from '../lib/live';
 import { PROVIDER_NAME } from '../lib/meal-guess';
-import { coachPhoto, photosToSend, type CoachPhoto } from '../lib/coach-photos';
+import { coachPhoto, type CoachPhoto } from '../lib/coach-photos';
+import { coachTurn, forgetCoachTurn, sendToCoach, turnLabel, useCoachTurn } from '../lib/coach-turn';
 import { ChatPhotoViewer } from './chat-photo-viewer';
 import { ChooseChat, Composer, DESK_CHAT_FRAME } from './messages';
 import { useKeyboardFrame } from '../lib/keyboard-frame';
@@ -848,8 +849,17 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
   const today = todayLocal();
   const view = useApi<AiChatView>(`/ai/chat?today=${today}`);
   const [messages, setMessages] = useState<AiChatMessage[] | null>(null);
-  const [pending, setPending] = useState<string | null>(null);
-  const [failed, setFailed] = useState<{ text: string; error: string } | null>(null);
+  // LP-558: what is being sent outlives this screen (lib/coach-turn.ts), and the server says what it is
+  // answering when the app itself was closed meanwhile.
+  const turn = useCoachTurn();
+  const [turnOnOpening] = useState(() => coachTurn()?.requestId);
+  const failed = turn?.state === 'failed' ? turn : null;
+  // Once ours has ended, a copy of the chat read before that still says it is being answered.
+  const ended = useRef<string>(undefined);
+  const answering = view.data?.answering;
+  const elsewhere = turn?.state === 'sending' || answering?.requestId === (turn?.requestId ?? ended.current) ? undefined : answering;
+  const pending = turn?.state === 'sending' ? turnLabel({ ...turn, photos: turn.photos.length }) : elsewhere ? turnLabel(elsewhere) : null;
+  const [scanFailed, setScanFailed] = useState<{ scanId: string; error: string } | null>(null);
   const [memoriesOpen, setMemoriesOpen] = useState(false);
   const [scansOpen, setScansOpen] = useState(false);
   // LP-83: a photo waiting to go with the next message (re-drawn on the phone: no location).
@@ -889,6 +899,27 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
       return withServerMessages(list, fresh.messages);
     });
   }, [view.data]);
+  useEffect(() => {
+    if (turn?.state !== 'answered' || messages === null) return;
+    const answered = turn.messages ?? [];
+    ended.current = turn.requestId;
+    setMessages((list) => withServerMessages(list, answered));
+    forgetCoachTurn();
+  }, [turn, messages === null]);
+  // A message that could not be sent has its photos offered again rather than lost, once.
+  const offeredAgain = useRef<string>(undefined);
+  useEffect(() => {
+    if (!failed?.photos.length || offeredAgain.current === failed.requestId) return;
+    offeredAgain.current = failed.requestId;
+    setAttachments((now) => (now.length ? now : failed.photos));
+  }, [failed]);
+  // Being answered, but not asked from here: look until the answer is in the chat.
+  const awaited = elsewhere?.requestId;
+  useEffect(() => {
+    if (!awaited) return;
+    const timer = setInterval(() => document.visibilityState === 'visible' && void view.mutate(), 4000);
+    return () => clearInterval(timer);
+  }, [awaited]);
   // To the newest when it changes (first open, a reply, your own message); never for older pages.
   const lastId = messages?.at(-1)?.id;
   useLayoutEffect(() => {
@@ -899,10 +930,11 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
   const [bringing, setBringing] = useState<string | undefined>(scan);
   const bringScan = (scanId: string) => {
     setBringing(undefined);
+    setScanFailed(null);
     api
       .post<AiChatSendResult>(`/ai/chat/scans/${scanId}`)
       .then((result) => setMessages((list) => [...(list ?? []).filter((each) => !result.messages.some((next) => next.id === each.id)), ...result.messages]))
-      .catch((caught: unknown) => setFailed({ text: '', error: errorText(caught, 'That meal photo could not be brought in.') }));
+      .catch((caught: unknown) => setScanFailed({ scanId, error: errorText(caught, 'That meal photo could not be brought in.') }));
   };
   useEffect(() => {
     if (bringing && messages !== null) {
@@ -923,44 +955,19 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
     const cached = view.data?.messages.some((each) => each.id === next.id) ?? false;
     void view.mutate((current) => current && { ...current, messages: withMessageReplaced(current.messages, next) }, { revalidate: !cached });
   };
-  /** LP-519: what the coach did with its answer is in the diary already: Food and Home read it again. */
-  const refreshDone = (messages: AiChatMessage[]) => {
-    if (messages.some((message) => message.cards?.some((card) => card.status === 'logged'))) void revalidate('/nutrition');
+  /** The same photos as the failed message: it is that message again, not a new one. */
+  const retryId = (photos: CoachPhoto[]) => {
+    const same = failed && photos.length === failed.photos.length && photos.every((photo, index) => photo.id === failed.photos[index].id);
+    return same ? { requestId: failed.requestId } : {};
   };
-  const send = (text: string, withPhotos = attachments) => {
-    setPending(text || (withPhotos.length > 1 ? `${withPhotos.length} photos` : withPhotos.length ? 'Photo' : ''));
-    setFailed(null);
+  const send = (text: string, withPhotos = attachments, again: { requestId?: string } = {}) => {
+    setScanFailed(null);
     setAttachments([]);
     setPhotoNote(null);
-    photosToSend(withPhotos)
-      // One goes the way it always did, so a server from before LP-499 takes it too.
-      .then((photos) => api.post<AiChatSendResult>(`/ai/chat/messages?today=${todayLocal()}`, { text, ...(photos.length === 1 ? photos[0] : photos.length ? { photos } : {}) }))
-      .then((result) => {
-        setMessages((list) => [...(list ?? []), ...result.messages]);
-        refreshDone(result.messages);
-        void view.mutate();
-      })
-      .catch((caught: unknown) => {
-        setFailed({ text, error: errorText(caught, 'The AI could not answer. Try again.') });
-        // The photos are offered again rather than lost.
-        if (withPhotos.length) setAttachments(withPhotos);
-        if (caught instanceof ApiError && caught.status === 403) void view.mutate();
-      })
-      .finally(() => setPending(null));
+    void sendToCoach({ text, photos: withPhotos, ...again });
   };
   /** LP-123: the weekly look-back, now. */
-  const lookBack = () => {
-    setPending('Weekly look-back');
-    setFailed(null);
-    api
-      .post<AiChatSendResult>(`/ai/chat/review?today=${todayLocal()}`)
-      .then((result) => {
-        setMessages((list) => [...(list ?? []), ...result.messages]);
-        void view.mutate();
-      })
-      .catch((caught: unknown) => setFailed({ text: '', error: errorText(caught, 'The look-back could not be done. Try again.') }))
-      .finally(() => setPending(null));
-  };
+  const lookBack = (requestId?: string) => void sendToCoach({ kind: 'review', requestId });
   const loadOlder = async () => {
     const first = messages[0];
     if (!first) return;
@@ -1017,17 +1024,22 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
             <div className="flex justify-end">
               <span className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md bg-info-solid/60 px-3.5 py-2 text-[15px] text-white">{pending}</span>
             </div>
-            <CoachProgress />
+            <CoachProgress resumed={!!elsewhere || turn?.requestId === turnOnOpening} />
           </>
         )}
-        {failed && (
+        {scanFailed && (
+          <button type="button" className="ml-auto block max-w-[85%] rounded-2xl border border-danger-solid/50 bg-danger-solid/10 px-3.5 py-2 text-left text-sm text-danger" onClick={() => bringScan(scanFailed.scanId)}>
+            {scanFailed.error} Tap to try again.
+          </button>
+        )}
+        {failed && !pending && (
           <div className="flex flex-col items-end gap-1">
             <button
               type="button"
               className="max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-br-md border border-danger-solid/50 bg-danger-solid/10 px-3.5 py-2 text-left text-[15px] text-danger"
-              onClick={() => (failed.text ? send(failed.text) : lookBack())}
+              onClick={() => (failed.kind === 'review' ? lookBack(failed.requestId) : send(failed.text, attachments, retryId(attachments)))}
             >
-              {failed.text || 'Weekly look-back'}
+              {turnLabel({ ...failed, photos: failed.photos.length })}
               <span className="mt-0.5 block text-[11px] opacity-80">{failed.error} Tap to try again.</span>
             </button>
           </div>
@@ -1379,14 +1391,19 @@ function ChatPlusOffer() {
  * press, row" → "Building Push/Pull". The server tells each step over the live connection; only
  * while that is down does it ask `GET /ai/chat/progress` (LP-380), after 1 s, 2 s, then every 4 s
  * and only while the page is shown. Finished steps get a tick, the current one pulses.
+ * `resumed` (LP-558): the answer was already being written when the chat opened, so the steps told
+ * before are asked for once.
  */
-export function CoachProgress() {
+export function CoachProgress({ resumed = false }: { resumed?: boolean }) {
   const [steps, setSteps] = useState<string[]>([]);
   const live = useLiveConnected();
   const keep = (next: string[]) => setSteps((before) => (next.length >= before.length ? next : before));
   useLiveEvents((event) => {
     if (event.type === 'coachStep') keep(event.steps);
   });
+  useEffect(() => {
+    if (resumed) void api.get<AiChatProgress>('/ai/chat/progress').then((now) => keep(now.steps), () => undefined);
+  }, []);
   useEffect(() => {
     if (live) return;
     let alive = true;

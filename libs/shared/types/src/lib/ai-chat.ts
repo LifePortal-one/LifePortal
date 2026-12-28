@@ -368,6 +368,11 @@ export interface AiChatView {
   /** Agreed to the diary going to this provider with each message. */
   consented: boolean;
   messages: AiChatMessage[];
+  /**
+   * LP-558: the message being answered now. It joins `messages`, with its answer, when the answer is
+   * ready; until then a chat opened again shows it from here. `photos` is how many went with it.
+   */
+  answering?: AiChatAnswering;
   hasMore: boolean;
   memories: AiMemory[];
   /** LP-123: the Monday look-back: on Plus (and its free week), and whether it is on. */
@@ -380,6 +385,12 @@ export interface AiChatView {
    * Free (one coach, nothing to choose); `headResting` while the head coach is out.
    */
   coach: { picked: AiCoach; choosable: boolean; headResting?: { until?: string } };
+}
+
+export interface AiChatAnswering {
+  requestId: string;
+  text: string;
+  photos: number;
 }
 
 /** LP-198: `GET /ai/chat/progress`: what the coach has done so far in the turn in flight, oldest first. */

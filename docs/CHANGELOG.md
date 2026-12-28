@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-28: The AI coach keeps your message
+
+- Leave the coach's chat while it is answering and come back: your message is there with what the coach is
+  doing, and the answer appears by itself. A message that failed meanwhile says so and can be sent again
+  (LP-558).
+- A lost connection no longer makes the coach answer, or log, the same message twice (LP-558).
+
 ## 2026-12-28: Skip a workout
 
 - Missed a training day? The skip icon beside Start on the Workout tab moves your plan on to its next workout,

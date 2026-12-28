@@ -1,7 +1,7 @@
 import { BadRequestException, OnModuleInit, Body, Controller, Delete, ForbiddenException, Get, Header, HttpCode, Inject, Injectable, Logger, NotFoundException, Optional, Param, Post, Put, Query, ServiceUnavailableException } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsOptional, IsString, MaxLength, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsOptional, IsString, IsUUID, MaxLength, MinLength, ValidateNested } from 'class-validator';
 import { isValidObjectId, Types, type Model } from 'mongoose';
 import { randomUUID } from 'node:crypto';
 import {
@@ -16,6 +16,7 @@ import {
   MAX_COACH_PHOTOS,
   type AiChatMessage,
   type AiChatPhoto,
+  type AiChatAnswering,
   type AiChatProgress,
   type AiChatSendResult,
   type AiChatView,
@@ -146,6 +147,8 @@ export class AiChatMessageRow {
   @Prop() scanId?: string;
   /** LP-123: the weekly look-back's request (the person did not write it). */
   @Prop() review?: boolean;
+  /** LP-558: the id the app gave the send, on the message and its answer: a send repeated after a lost connection finds them. */
+  @Prop() requestId?: string;
   createdAt!: Date;
 }
 export const AiChatMessageSchema = SchemaFactory.createForClass(AiChatMessageRow);
@@ -441,6 +444,8 @@ export class AiChatService implements OnModuleInit {
    * are labels made from tool names, and a turn's entry is removed when it ends.
    */
   private readonly progress = new Map<string, { steps: string[]; at: number }>();
+  /** LP-558: the sends being answered, by account and the app's id for each. In memory, like `progress`. */
+  private readonly answering = new Map<string, Map<string, { shown: AiChatAnswering; done: Promise<AiChatSendResult> }>>();
 
   /** LP-123: "Your weekly look-back is ready", the app's own reminder (no actor). */
   onModuleInit() {
@@ -489,6 +494,8 @@ export class AiChatService implements OnModuleInit {
   }
 
   async view(userId: string, today: string, before?: string): Promise<AiChatView> {
+    // Read before the messages: a turn that ends meanwhile is then in both, never in neither.
+    const inFlight = before ? undefined : [...(this.answering.get(userId)?.values() ?? [])].at(-1)?.shown;
     const filter: Record<string, unknown> = { userId };
     if (before && isValidObjectId(before)) filter['_id'] = { $lt: new Types.ObjectId(before) };
     const settings = await this.settings.findOne({ userId }).lean();
@@ -504,6 +511,7 @@ export class AiChatService implements OnModuleInit {
       ...open,
       consented: !!(access.provider && settings?.consent?.[access.provider]),
       messages: await Promise.all(page.map((row) => this.withPhoto(row))),
+      ...(inFlight && !page.some((row) => row.requestId === inFlight.requestId) ? { answering: inFlight } : {}),
       hasMore: rows.length > PAGE,
       memories: memories.map((row) => this.serializeMemory(row)),
       weeklyReview: { available: tier !== 'free', on: settings?.weeklyReview !== false },
@@ -524,11 +532,11 @@ export class AiChatService implements OnModuleInit {
    * The look-back now: the coach looks at the last week and proposes changes as cards. Plus
    * (and its free week) only; counted like any chat message.
    */
-  async review(userId: string, today: string): Promise<AiChatSendResult> {
+  async review(userId: string, today: string, requestId?: string): Promise<AiChatSendResult> {
     if ((await this.ai.tierOf(userId, today)) === 'free') {
       throw new ForbiddenException({ code: 'AI_NOT_IN_TIER', message: 'The weekly look-back is part of Plus.', tier: 'free' });
     }
-    return this.send(userId, today, '', [], { review: true });
+    return this.send(userId, today, '', [], { review: true, requestId });
   }
 
   /**
@@ -579,8 +587,37 @@ export class AiChatService implements OnModuleInit {
     await this.settings.updateOne({ userId }, { $unset: { progressPhotos: '' } });
   }
 
-  /** The person's message, the model's answer (with any cards it proposed), both stored. */
-  async send(userId: string, today: string, text: string, sentPhotos: { photo: string; thumb?: string }[] = [], options: { review?: boolean } = {}): Promise<AiChatSendResult> {
+  /**
+   * The person's message, the model's answer (with any cards it proposed), both stored.
+   *
+   * LP-558: with a `requestId` the same send is answered once. A phone that lost the connection sends it
+   * again: it waits for the answer being written, or gets the one already saved, and nothing is logged
+   * or charged twice. A send that failed left nothing behind, so its repeat is answered afresh.
+   */
+  async send(userId: string, today: string, text: string, sentPhotos: { photo: string; thumb?: string }[] = [], options: { review?: boolean; requestId?: string } = {}): Promise<AiChatSendResult> {
+    const { requestId } = options;
+    if (!requestId) return this.answer(userId, today, text, sentPhotos, options);
+    const mine = this.answering.get(userId) ?? new Map<string, { shown: AiChatAnswering; done: Promise<AiChatSendResult> }>();
+    const same = mine.get(requestId);
+    if (same) return same.done;
+    const done = this.answered(userId, requestId).then((saved) => saved ?? this.answer(userId, today, text, sentPhotos, options));
+    mine.set(requestId, { shown: { requestId, text: options.review ? 'Weekly look-back' : text.trim(), photos: sentPhotos.length }, done });
+    this.answering.set(userId, mine);
+    try {
+      return await done;
+    } finally {
+      mine.delete(requestId);
+      if (!mine.size) this.answering.delete(userId);
+    }
+  }
+
+  /** The message and answer a send already made, or nothing. */
+  private async answered(userId: string, requestId: string): Promise<AiChatSendResult | undefined> {
+    const rows = await this.messages.find({ userId, requestId }).sort({ _id: 1 }).lean();
+    return rows.some((row) => row.role === 'assistant') ? { messages: await Promise.all(rows.map((row) => this.withPhoto(row))) } : undefined;
+  }
+
+  private async answer(userId: string, today: string, text: string, sentPhotos: { photo: string; thumb?: string }[], options: { review?: boolean; requestId?: string }): Promise<AiChatSendResult> {
     const photos = sentPhotos.map(({ photo: data, thumb }) => {
       const photo = cleanJpeg(new Uint8Array(Buffer.from(data.replace(/^data:image\/jpeg;base64,/, ''), 'base64')));
       if (!photo || photo.width < 64 || photo.height < 64 || photo.width > 4096 || photo.height > 4096) {
@@ -721,8 +758,8 @@ export class AiChatService implements OnModuleInit {
     const [files = {}, ...more] = await Promise.all(photos.map((photo, index) => this.keepPhoto(userId, `${String(mineId)}${index ? `-${index + 1}` : ''}`, photo.bytes, photo.thumb)));
     const kept = photoFiles({ ...files, morePhotos: more }).length > 0;
     const [mine, theirs] = await this.messages.create([
-      { _id: mineId, userId, role: 'user', text: options.review ? 'Weekly look-back' : (mention.coach && mention.text.trim() ? text.trim() : message).slice(0, AI_CHAT_MAX_LENGTH), ...(options.review ? { review: true } : {}), ...(photos.length ? { photoSent: true, ...files, ...(more.length ? { morePhotos: more, photoCount: photos.length } : {}), ...(kept ? { photoUntil: addDays(today, SCAN_PHOTO_DAYS) } : {}) } : {}) },
-      { userId, role: 'assistant', text: reply.slice(0, 8000), ...(cards.length ? { cards: cards.map(cardRow) } : {}), ...(grant.onStandard ? { onStandard: true } : {}), coach, ...(passedOn ? { passedOn: true } : {}), ...(restingNote ? { headResting: restingNote } : {}), ...(result.sources && !result.refused ? { sources: result.sources } : {}) },
+      { _id: mineId, userId, role: 'user', text: options.review ? 'Weekly look-back' : (mention.coach && mention.text.trim() ? text.trim() : message).slice(0, AI_CHAT_MAX_LENGTH), ...(options.review ? { review: true } : {}), ...(options.requestId ? { requestId: options.requestId } : {}), ...(photos.length ? { photoSent: true, ...files, ...(more.length ? { morePhotos: more, photoCount: photos.length } : {}), ...(kept ? { photoUntil: addDays(today, SCAN_PHOTO_DAYS) } : {}) } : {}) },
+      { userId, role: 'assistant', text: reply.slice(0, 8000), ...(options.requestId ? { requestId: options.requestId } : {}), ...(cards.length ? { cards: cards.map(cardRow) } : {}), ...(grant.onStandard ? { onStandard: true } : {}), coach, ...(passedOn ? { passedOn: true } : {}), ...(restingNote ? { headResting: restingNote } : {}), ...(result.sources && !result.refused ? { sources: result.sources } : {}) },
     ]);
     return { messages: [await this.withPhoto(mine.toObject()), await this.doDecided(userId, theirs.toObject())] };
   }
@@ -1594,6 +1631,11 @@ class AiChatSendDto {
   @IsOptional() @IsString() @MaxLength(200_000) thumb?: string;
   /** LP-499: up to five, in place of `photo` and `thumb` (still sent for a single one). */
   @IsOptional() @IsArray() @ArrayMaxSize(MAX_COACH_PHOTOS) @ValidateNested({ each: true }) @Type(() => AiChatPhotoDto) photos?: AiChatPhotoDto[];
+  /** LP-558: the app's id for this send, the same when it is sent again. */
+  @IsOptional() @IsUUID() requestId?: string;
+}
+class AiChatReviewNowDto {
+  @IsOptional() @IsUUID() requestId?: string;
 }
 class AiChatReviewDto {
   @IsBoolean() on!: boolean;
@@ -1644,8 +1686,8 @@ export class AiChatController {
   /** LP-123: the look-back now. */
   @Post('review')
   @HttpCode(200)
-  review(@CurrentUser('userId') userId: string, @Today() today: string) {
-    return this.shown(userId, this.chat.review(userId, today));
+  review(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: AiChatReviewNowDto) {
+    return this.shown(userId, this.chat.review(userId, today, dto?.requestId));
   }
 
   /** LP-521: the coach may no longer look at progress photos. */
@@ -1658,7 +1700,7 @@ export class AiChatController {
   @Post('messages')
   @HttpCode(200)
   send(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: AiChatSendDto) {
-    return this.shown(userId, this.chat.send(userId, today, dto.text, dto.photos ?? (dto.photo ? [{ photo: dto.photo, thumb: dto.thumb }] : [])));
+    return this.shown(userId, this.chat.send(userId, today, dto.text, dto.photos ?? (dto.photo ? [{ photo: dto.photo, thumb: dto.thumb }] : []), { requestId: dto.requestId }));
   }
 
   /** LP-102: bring a meal scan into the conversation (no AI call). */

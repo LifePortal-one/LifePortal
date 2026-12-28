@@ -2,6 +2,7 @@
  * LP-519: what the person clearly asked for is done with the answer, through the real API and
  * Mongo, and Undo takes it back exactly. The provider is stubbed; its tools run for real.
  */
+import { randomUUID } from 'node:crypto';
 import type { AiChatMessage, AiChatSendResult, AiChatView, AiFoodCard, AiLogCard } from '@life-portal/shared-types';
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { AiChatService } from '../apps/api/src/ai/ai-chat';
@@ -67,6 +68,49 @@ describe('the coach does what was decided (LP-519)', () => {
     script = async () => 'ok';
     await say('Hi');
     expect(turns.at(-1)!.history.some((each) => each.text.includes('the person tapped Undo'))).toBe(true);
+  });
+
+  it('LP-558: a chat opened again shows the message being answered, and a repeated send is answered once', async () => {
+    const before = (await entries()).length;
+    const requestId = randomUUID();
+    let release = () => undefined as void;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    let started = 0;
+    script = async (execute) => {
+      started += 1;
+      await held;
+      return log(33, true)(execute);
+    };
+    const send = () => api.call<AiChatSendResult>(ana, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'Log 33 g of oats', requestId });
+    const view = async () => (await api.call<AiChatView>(ana, 'GET', `/ai/chat?today=${TODAY}`)).body;
+    const first = send();
+    for (let i = 0; i < 100 && !started; i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(await view()).toMatchObject({ answering: { requestId, text: 'Log 33 g of oats', photos: 0 } });
+    // The phone lost the connection and sends it again while the answer is being written.
+    const again = send();
+    release();
+    const [one, two] = await Promise.all([first, again]);
+    expect([one.status, two.status]).toEqual([200, 200]);
+    expect(two.body.messages.map((each) => each.id)).toEqual(one.body.messages.map((each) => each.id));
+    // And once more, after it was saved.
+    expect((await send()).body.messages.map((each) => each.id)).toEqual(one.body.messages.map((each) => each.id));
+    expect(started).toBe(1);
+    expect(await entries()).toHaveLength(before + 1);
+    const after = await view();
+    expect(after.answering).toBeUndefined();
+    expect(after.messages.filter((each) => each.text === 'Log 33 g of oats')).toHaveLength(1);
+    await undo(one.body.messages[1]);
+
+    // One that failed left nothing behind, so the same send is answered afresh.
+    const failing = randomUUID();
+    script = async () => {
+      throw new Error('The provider is down.');
+    };
+    const retry = () => api.call<AiChatSendResult>(ana, 'POST', `/ai/chat/messages?today=${TODAY}`, { text: 'Hello again', requestId: failing });
+    expect((await retry()).status).toBe(503);
+    expect((await view()).answering).toBeUndefined();
+    script = async () => 'Hello';
+    expect((await retry()).status).toBe(200);
   });
 
   it('waits for a tap while they are considering, and a decided log answers the waiting card', async () => {

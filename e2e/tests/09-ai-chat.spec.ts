@@ -51,7 +51,7 @@ test('the AI coach asks first, answers, and logs a proposed food only on a tap',
       ] } });
       return;
     }
-    expect(body).toEqual({ text: 'I had 60 g of oats for breakfast' });
+    expect(body).toEqual({ text: 'I had 60 g of oats for breakfast', requestId: expect.any(String) });
     await route.fulfill({ json: { messages: [{ id: '6b0000000000000000000000', role: 'user', text: 'I had 60 g of oats for breakfast', createdAt: new Date().toISOString() }, reply] } });
   });
   // The tap logs through the diary's own write; the card's state comes back from the server.
@@ -336,6 +336,77 @@ test('the coach did what it was asked: the card shows it done, with the food’s
   await page.getByRole('button', { name: 'Undo' }).click();
   await expect(page.getByText('Undone')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo' })).toHaveCount(0);
+});
+
+test('LP-558: a message being answered is still there after a look at another screen', async ({ page }) => {
+  const ana = await account('Ana');
+  const at = new Date().toISOString();
+  const view = { enabled: true, provider: 'anthropic', consented: true, messages: [] as AiChatMessage[], hasMore: false, memories: [], weeklyReview: { available: false, on: false }, coach: { picked: 'assistant', choosable: true } };
+  let answering: object | undefined;
+  await page.route('**/api/ai/chat?*', (route) => route.fulfill({ json: { ...view, ...(answering ? { answering } : {}) } }));
+  await page.route('**/api/ai/chat/progress', (route) => route.fulfill({ json: { steps: ['Looking up burger'] } }));
+  let release = () => undefined as void;
+  let held = new Promise<void>((resolve) => (release = resolve));
+  let fail = false;
+  await page.route('**/api/ai/chat/messages?*', async (route) => {
+    const { text, requestId } = route.request().postDataJSON() as { text: string; requestId: string };
+    answering = { requestId, text, photos: 0 };
+    await held;
+    answering = undefined;
+    if (fail) return route.fulfill({ status: 503, json: { code: 'AI_CHAT_FAILED', message: 'The AI is busy.' } });
+    const answer: AiChatMessage[] = [{ id: '6b00000000000000000000d1', role: 'user', text, createdAt: at }, { id: '6b00000000000000000000d2', role: 'assistant', text: 'A burger is about 500 kcal.', createdAt: at }];
+    view.messages = answer;
+    return route.fulfill({ json: { messages: answer } });
+  });
+  // Moving inside the app, as a tap does: the page is not loaded again.
+  const away = async () => {
+    await page.getByRole('link', { name: 'Back to messages' }).click();
+    await expect(page).toHaveURL(/\/messages$/);
+  };
+  const back = async () => {
+    await page.getByRole('link', { name: /coach/i }).first().click();
+    await expect(page).toHaveURL(/\/messages\/ai$/);
+  };
+  await signIn(page, ana);
+  await page.goto('/messages/ai');
+  const box = page.getByRole('textbox', { name: 'Message' });
+  await box.fill('I ate a burger');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('I ate a burger')).toBeVisible();
+  await away();
+  await back();
+  await expect(page.getByText('I ate a burger')).toBeVisible();
+  await expect(page.getByText('Looking up burger')).toBeVisible();
+  await snap(page, '09-ai-still-sending');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '09-ai-still-sending-dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  // The answer appears on its own, once, and so does the message.
+  release();
+  await expect(page.getByText('A burger is about 500 kcal.')).toBeVisible();
+  await expect(page.getByText('I ate a burger')).toHaveCount(1);
+  await expect(page.getByText('Thinking…')).toBeHidden();
+
+  // The app was closed meanwhile: the server says what it is answering, and the answer comes in.
+  answering = { requestId: '00000000-0000-4000-8000-000000000001', text: 'And fries?', photos: 0 };
+  await page.reload();
+  await expect(page.getByText('And fries?')).toBeVisible();
+  view.messages = [...view.messages, { id: '6b00000000000000000000d3', role: 'user', text: 'And fries?', createdAt: at }, { id: '6b00000000000000000000d4', role: 'assistant', text: 'Fries are about 300 kcal.', createdAt: at }];
+  answering = undefined;
+  await expect(page.getByText('Fries are about 300 kcal.')).toBeVisible();
+  await expect(page.getByText('And fries?')).toHaveCount(1);
+
+  // One that fails while the person is elsewhere says so, with the words to send again.
+  fail = true;
+  held = new Promise<void>((resolve) => (release = resolve));
+  await box.fill('And a shake?');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('And a shake?')).toBeVisible();
+  await away();
+  release();
+  await page.waitForTimeout(500);
+  await back();
+  await expect(page.getByRole('button', { name: /And a shake\? The AI is busy\. Tap to try again\./ })).toBeVisible();
 });
 
 test('the coach sets a plan’s days and next workout, and asks before it looks at progress photos (LP-521)', async ({ page }) => {

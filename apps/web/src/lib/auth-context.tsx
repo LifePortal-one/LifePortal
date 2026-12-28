@@ -27,6 +27,7 @@ import { openVault, reopenEmptyVault, vaultOpenedEmpty } from './token-vault';
 import { forgetAppLock } from './app-lock';
 import { forgetWallpaper } from './wallpaper-cache';
 import { clearNativeOutbox } from './native-outbox';
+import { forgetCoachTurn } from './coach-turn';
 import { forgetKeptInMemory } from './hooks';
 import { forgetPresence } from './presence';
 import { claimHealthPhone, forgetHealthHere } from './native-health';
@@ -227,6 +228,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // The app icon's number was this account's unread count: it goes with the account.
     setBadge(0);
     forgetKeptInMemory();
+    forgetCoachTurn();
     forgetShownChats();
     openShellAgain();
     forgetFreshness();
