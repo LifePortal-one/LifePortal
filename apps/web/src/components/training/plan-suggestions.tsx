@@ -2,11 +2,12 @@
 
 import { useState } from 'react';
 import clsx from 'clsx';
-import { ClipboardList, Play } from 'lucide-react';
+import { ClipboardList, Play, SkipForward } from 'lucide-react';
 import type { PlanList, PlanListItem } from '@life-portal/shared-types';
 import { relativeDays } from '@life-portal/shared-domain';
 import { ErrorNote } from '../ui';
-import { useApi } from '../../lib/hooks';
+import { api, ApiError } from '../../lib/api';
+import { revalidate, useApi } from '../../lib/hooks';
 import { PLANS_KEY, useWorkoutDay } from '../../lib/training';
 import { StartCancelled, trainingWrites } from '../../lib/training-offline';
 import { GROUP_STYLES, planGroup } from '../../lib/training-colors';
@@ -36,6 +37,23 @@ export function SuggestedPlans() {
   const [starting, setStarting] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { data: list } = useApi<PlanList>(PLANS_KEY);
+  // LP-556: the workout just skipped, for Undo.
+  const [skipped, setSkipped] = useState<{ planId: string; id: string; name: string } | null>(null);
+  const [moving, setMoving] = useState(false);
+
+  const setNext = async (planId: string, workout: { id: string; name: string }, skip: boolean) => {
+    setMoving(true);
+    setError(null);
+    try {
+      await api.put(`/training/plans/${planId}/next?today=${workoutDay()}`, { workoutId: workout.id, ...(skip ? { skip } : {}) });
+      setSkipped(skip ? { planId, id: workout.id, name: workout.name } : null);
+      await Promise.all([revalidate('/training/plans'), revalidate('/training/summary'), revalidate('/dashboard')]);
+    } catch (caught) {
+      setError(caught instanceof ApiError ? caught.message : 'Could not reach the server. Try again.');
+    } finally {
+      setMoving(false);
+    }
+  };
 
   const start = async (plan: PlanListItem) => {
     if (!plan.nextWorkout) return;
@@ -73,10 +91,23 @@ export function SuggestedPlans() {
                     {plan.name} · {lastDoneLabel(plan.lastDoneDay, today)}
                   </span>
                 </span>
+                {plan.nextWorkout && plan.workoutCount > 1 && (
+                  <button
+                    type="button"
+                    data-haptic
+                    className="-mx-2 grid h-11 w-10 shrink-0 place-items-center text-white/85 transition-colors hover:text-white disabled:opacity-60"
+                    disabled={moving || starting !== null}
+                    onClick={() => plan.nextWorkout && void setNext(plan.id, plan.nextWorkout, true)}
+                    aria-label={`Skip ${plan.nextWorkout.name}`}
+                    title="Skip"
+                  >
+                    <SkipForward className="h-5 w-5" />
+                  </button>
+                )}
                 <button
                   type="button"
                   className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-sm font-bold text-slate-900 shadow transition-colors hover:bg-white/90 disabled:opacity-60"
-                  disabled={starting !== null}
+                  disabled={starting !== null || moving}
                   onClick={() => void start(plan)}
                   aria-label={`Start ${plan.nextWorkout?.name} from ${plan.name}`}
                 >
@@ -87,6 +118,14 @@ export function SuggestedPlans() {
           );
         })}
       </ul>
+      {skipped && skipped.planId === current?.id && (
+        <p role="status" className="mt-1 flex items-center gap-1 px-1 text-xs text-ink-muted">
+          <span className="truncate">Skipped {skipped.name}.</span>
+          <button type="button" className="min-h-9 shrink-0 px-1 font-semibold text-accent disabled:opacity-60" disabled={moving} onClick={() => void setNext(skipped.planId, skipped, false)}>
+            Undo
+          </button>
+        </p>
+      )}
       {error && <div className="mt-2"><ErrorNote message={error} /></div>}
     </section>
   );

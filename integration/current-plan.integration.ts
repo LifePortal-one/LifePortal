@@ -54,6 +54,27 @@ it('offers the plan last switched to, by a workout or by choosing it, and only t
   expect((await use(beka, old.id)).status).toBe(404);
   expect(await offered(beka)).toEqual([]);
 
+  // LP-556: skipping goes on to the workout after it, once however often it is sent, and can be undone.
+  // A ready-made plan's skip is the person's own, and leaves the plan itself alone.
+  const next = async (who: Account) => (await api.call<PlanListItem[]>(who, 'GET', `/training/plans/suggested?today=${today}`)).body[0].nextWorkout?.id;
+  const setNext = (who: Account, id: string, body: object) => api.call(who, 'PUT', `/training/plans/${id}/next?today=${today}`, body);
+  const days = (await api.call<PlanDetail>(ana, 'GET', `/training/plans/${ready.id}`)).body.workouts.map((workout) => workout.id);
+  expect(await next(ana)).toBe(days[0]);
+  for (let i = 0; i < 2; i += 1) expect((await setNext(ana, ready.id, { workoutId: days[0], skip: true })).status).toBe(200);
+  expect(await next(ana)).toBe(days[1]);
+  expect((await api.call<PlanDetail>(ana, 'GET', `/training/plans/${ready.id}`)).body.workouts.find((workout) => workout.isNext)?.id).toBe(days[1]);
+  expect((await api.call<PlanDetail>(beka, 'GET', `/training/plans/${ready.id}`)).body.workouts[0].isNext).toBe(true);
+  expect((await setNext(ana, ready.id, { workoutId: days[0] })).status).toBe(200);
+  expect(await next(ana)).toBe(days[0]);
+  expect((await setNext(ana, ready.id, { workoutId: 'gone', skip: true })).status).toBe(404);
+  expect((await use(ana, fresh.id)).status).toBe(200);
+  expect((await setNext(ana, fresh.id, { workoutId: fresh.workouts[0].id, skip: true })).status).toBe(200);
+  expect(await next(ana)).toBe(fresh.workouts[1].id);
+  expect((await api.call<{ nextPlanWorkout?: { workoutName: string } }>(ana, 'GET', `/training/summary?today=${today}`)).body.nextPlanWorkout?.workoutName).toBe('B');
+  await train(fresh, 1);
+  expect(await next(ana)).toBe(fresh.workouts[0].id);
+  expect((await setNext(beka, fresh.id, { workoutId: fresh.workouts[0].id })).status).toBe(404);
+
   // Deleting the current plan goes back to the one used before it.
   expect((await use(ana, fresh.id)).status).toBe(200);
   await api.call(ana, 'DELETE', `/training/plans/${fresh.id}`);

@@ -219,11 +219,18 @@ The plan view lists a slot's options under it (`PlanOptions`) with "Next" from `
 ### The chosen next workout (LP-521)
 
 `training_plans.nextUp` (`{workoutId, day, at}`) records that the person set which workout comes next
-(today through the coach's plan card, `PlansService.chooseNext()`). What is next stays derived:
+(the coach's plan card, or the skip button below, `PlansService.chooseNext()`). What is next stays derived:
 `planProgress(ids, sessions, chosen)` answers the chosen workout until any workout of the plan has started
 since `at`, then the order carries on from what was done. Choosing counts as using the plan, so a plan not
 trained yet can be the one Home offers (`readSuggested`); `training_profiles.planChosenDay`, the last day of
 any choice, saves everyone else that read. A workout removed from the plan stops counting.
+
+**Skip (LP-556).** The icon beside Start on the Workout tab passes over the next workout:
+`PUT /plans/:id/next {workoutId, skip: true}` chooses the one after the named workout
+(`workoutAfterSkip()`, wrapping), so a request sent twice skips once; without `skip` it chooses the named
+one, which is Undo. The skipped workout comes round again in its turn. A ready-made plan has no row of the
+person's, so its choice is kept as `planChoice.workoutId` in their profile, until they switch plans.
+Hidden for a plan of one workout. Needs a connection.
 
 ### The current plan and when plans were used (LP-530, owner 2026-12-26)
 
@@ -588,6 +595,7 @@ All under `/api/training`. Full contract: `specs/020-training-logging/contracts/
 | `GET` | `/plans` | `{shared, own}`; shared in seed-file order, archived left out (spec 023). |
 | `GET` | `/plans/suggested` | `?today=YYYY-MM-DD` (400 otherwise): the current plan as a list of one `PlanListItem`, or `[]` (LP-530). Declared before `/plans/:id`. |
 | `PUT` | `/plans/:id/use` | `?today=`: makes a readable plan the current one → `{id}`. Not for pages (LP-530). |
+| `PUT` | `/plans/:id/next` | `?today=` `{workoutId, skip?}`: sets the next workout, or skips the named one → `{id, nextWorkout}`; 404 for a workout not in the plan. Not for pages (LP-556). |
 | `GET` | `/plans/:id` | Workouts with each exercise's name, measure and targets. Archived shared plans still readable. |
 | `POST` | `/plans` | `{requestId, name, description?, workouts}` → the new own plan; a retried `requestId` returns it. 409 `PLAN_LIMIT` at 100. |
 | `PUT` | `/plans/:id` | Replaces an own plan whole, keeping sent ids (see Plans). Shared or someone else's → 404. |

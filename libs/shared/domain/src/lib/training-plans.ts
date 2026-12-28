@@ -355,6 +355,15 @@ export function planProgress(workoutIds: readonly string[], sessions: readonly P
 }
 
 /**
+ * LP-556: the workout that comes after a skipped one, wrapping; nothing when the plan has no other or
+ * the skipped one is not in it.
+ */
+export function workoutAfterSkip(workoutIds: readonly string[], skipped: string): string | undefined {
+  const at = workoutIds.indexOf(skipped);
+  return at < 0 || workoutIds.length < 2 ? undefined : workoutIds[(at + 1) % workoutIds.length];
+}
+
+/**
  * Plans with a session in the `days` up to and including `today`, newest first, one entry per
  * plan, at most `max`. Sessions after `today` (another time zone's tomorrow) still count.
  */

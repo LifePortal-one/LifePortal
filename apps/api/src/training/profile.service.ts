@@ -8,6 +8,9 @@ import { TrainingProfile } from './training.schemas';
 
 const DEFAULTS: Pick<TrainingProfileDto, 'weightUnit' | 'defaultRestSeconds'> = { weightUnit: 'kg', defaultRestSeconds: 90 };
 
+/** LP-530: the plan switched to; `workoutId` (LP-556) when a ready-made plan's next workout was chosen. */
+export type PlanChoice = NonNullable<TrainingProfile['planChoice']>;
+
 /**
  * Training preferences, one row per user, made by the first change; until then, the defaults.
  *
@@ -37,11 +40,11 @@ export class TrainingProfileService {
   }
 
   /** LP-530: the last plan switched to with "Use this plan". */
-  async planChoice(userId: string): Promise<{ planId: string; day: string; at: Date } | undefined> {
+  async planChoice(userId: string): Promise<PlanChoice | undefined> {
     return (await this.row(userId))?.planChoice;
   }
 
-  async choosePlan(userId: string, choice: { planId: string; day: string; at: Date }): Promise<void> {
+  async choosePlan(userId: string, choice: PlanChoice): Promise<void> {
     await this.profiles.updateOne({ userId }, { $set: { planChoice: choice }, $setOnInsert: { userId, ...DEFAULTS } }, { upsert: true });
   }
 

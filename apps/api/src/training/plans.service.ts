@@ -13,11 +13,12 @@ import {
   type PlanTarget,
   type NextPlanWorkout,
 } from '@life-portal/shared-types';
-import { addDays, lastDoneOption, planProgress, planUses, recentPlanIds, slotOptions, validatePlan, type ChosenNext, type PlanSessionRef } from '@life-portal/shared-domain';
+import { addDays, lastDoneOption, planProgress,
+  workoutAfterSkip, planUses, recentPlanIds, slotOptions, validatePlan, type ChosenNext, type PlanSessionRef } from '@life-portal/shared-domain';
 import plansFile from './catalogue/plans.json';
 import type { PlansFile } from './plan.seeder';
 import { Exercise, TrainingPlan, WorkoutExercise, WorkoutSession, WorkoutSet } from './training.schemas';
-import { TrainingProfileService } from './profile.service';
+import { type PlanChoice, TrainingProfileService } from './profile.service';
 import { visiblePlansKey } from './workout-rows';
 
 export type PlanRow = TrainingPlan & { _id: unknown; createdAt?: Date; updatedAt?: Date };
@@ -107,6 +108,7 @@ export class PlansService {
 
   private async withProgress(userId: string, rows: PlanRow[], read?: PlanSessionRef[]): Promise<PlanListItem[]> {
     const ids = rows.map((row) => String(row._id));
+    const choice = await this.profile?.planChoice(userId);
     const sessions = read ?? (ids.length ? await this.sessionRefs(userId, { planIds: ids }) : []);
     return rows.map((row) => {
       const item = toListItem(row);
@@ -114,7 +116,7 @@ export class PlansService {
       const progress = planProgress(
         row.workouts.map((workout) => workout.id),
         sessions.filter((session) => session.planId === id),
-        chosenNext(row),
+        chosenNext(row, choice),
       );
       const days = Object.values(progress.lastDoneDay).sort();
       const next = row.workouts.find((workout) => workout.id === progress.nextWorkoutId);
@@ -222,7 +224,7 @@ export class PlansService {
     const progress = planProgress(
       row.workouts.map((workout) => workout.id),
       every.filter((session) => session.planId === String(row._id)),
-      chosenNext(row),
+      chosenNext(row, await this.profile?.planChoice(userId)),
     );
     const uses = planUses(String(row._id), every);
     return {
@@ -348,12 +350,28 @@ export class PlansService {
   }
 
   /** LP-521: makes a workout of an own plan the next one, until the plan is trained again. */
-  async chooseNext(userId: string, id: string, workoutId: string, now = new Date()): Promise<void> {
+  async chooseNext(userId: string, id: string, workoutId: string, now = new Date(), day = now.toISOString().slice(0, 10)): Promise<void> {
     const row = await this.own(userId, id);
     if (!row.workouts.some((workout) => workout.id === workoutId)) throw new NotFoundException(`Workout ${workoutId} not found in this plan`);
-    const day = now.toISOString().slice(0, 10);
     await this.plans.updateOne({ _id: row._id, userId }, { $set: { nextUp: { workoutId, day, at: now } } });
     await this.profile?.markPlanChosen(userId, day);
+  }
+
+  /**
+   * LP-556: the next workout of any plan the caller can see: the one named, or with `skip` the one
+   * after it. The skipped one is named, not "whatever is next", so a request sent twice skips once.
+   */
+  async setNext(userId: string, id: string, input: { workoutId: string; skip?: boolean }, day: string, now = new Date()): Promise<{ id: string; nextWorkout: { id: string; name: string } }> {
+    const row = await this.readable(userId, id);
+    const ids = row.workouts.map((workout) => workout.id);
+    if (!ids.includes(input.workoutId)) throw new NotFoundException(`Workout ${input.workoutId} not found in this plan`);
+    const next = input.skip ? workoutAfterSkip(ids, input.workoutId) : input.workoutId;
+    const workout = row.workouts.find((each) => each.id === next);
+    if (!workout) throw new BadRequestException('This plan has no other workout to go to.');
+    if (row.userId) await this.chooseNext(userId, id, workout.id, now, day);
+    // A ready-made plan is everyone's row, so the choice is kept with the person's own.
+    else await this.profile?.choosePlan(userId, { planId: String(row._id), day, at: now, workoutId: workout.id });
+    return { id, nextWorkout: { id: workout.id, name: workout.name } };
   }
 
   /**
@@ -702,7 +720,9 @@ export function toTarget(target: PlanTarget): PlanTarget {
   return out;
 }
 
-function chosenNext(row: PlanRow): ChosenNext | undefined {
+/** An own plan keeps its chosen next workout; a ready-made one's is in the person's last choice (LP-556). */
+function chosenNext(row: PlanRow, choice?: PlanChoice): ChosenNext | undefined {
+  if (!row.userId) return choice?.workoutId && choice.planId === String(row._id) ? { workoutId: choice.workoutId, at: new Date(choice.at).getTime() } : undefined;
   return row.nextUp ? { workoutId: row.nextUp.workoutId, at: new Date(row.nextUp.at).getTime() } : undefined;
 }
 

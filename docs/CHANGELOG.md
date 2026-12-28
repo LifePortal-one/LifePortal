@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-28: Skip a workout
+
+- Missed a training day? The skip icon beside Start on the Workout tab moves your plan on to its next workout,
+  with Undo (LP-556).
+
 ## 2026-12-27: More barcodes are read
 
 - 103 more exercises show how they are done in their **About** tab: one-arm and alternating dumbbells, more

@@ -3,6 +3,7 @@ import {
   describeTarget,
   openTargets,
   planProgress,
+  workoutAfterSkip,
   prefillFor,
   planUses,
   planUseText,
@@ -220,6 +221,15 @@ describe('prefillFor', () => {
   it('keeps only fields the measure allows', () => {
     const previous = [{ reps: 10, weightGrams: 5000, assistGrams: 9000 }];
     expect(prefillFor('assisted_reps', working({ reps: 8 }), previous, 0).values).toEqual({ reps: 10, assistGrams: 9000 });
+  });
+});
+
+describe('workoutAfterSkip (LP-556)', () => {
+  it('goes to the next workout and wraps, and has none to go to in a plan of one', () => {
+    expect(workoutAfterSkip(['a', 'b', 'c'], 'a')).toBe('b');
+    expect(workoutAfterSkip(['a', 'b', 'c'], 'c')).toBe('a');
+    expect(workoutAfterSkip(['a'], 'a')).toBeUndefined();
+    expect(workoutAfterSkip(['a', 'b'], 'gone')).toBeUndefined();
   });
 });
 

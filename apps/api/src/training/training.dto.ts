@@ -261,6 +261,12 @@ export class CopyPlanDto {
   @IsUUID() requestId!: string;
 }
 
+/** LP-556: the workout that comes next, or with `skip` the one to pass over. */
+export class NextWorkoutDto {
+  @IsString() @MaxLength(100) workoutId!: string;
+  @IsOptional() @IsBoolean() skip?: boolean;
+}
+
 /** Issue #15: apply a finished workout's changes to its plan day, at the revision reviewed. */
 export class PlanDayUpdateDto {
   @IsUUID() requestId!: string;

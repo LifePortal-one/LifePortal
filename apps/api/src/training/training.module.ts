@@ -55,6 +55,7 @@ import { Today } from '../common/today';
 import {
   AddSessionExerciseDto,
   CopyPlanDto,
+  NextWorkoutDto,
   CreateExerciseDto,
   CreatePlanDto,
   CreateSetDto,
@@ -303,6 +304,12 @@ export class TrainingController {
   @Put('plans/:id/use')
   usePlan(@CurrentUser('userId') userId: string, @Param('id') id: string, @Today() today: string) {
     return this.plans.use(userId, id, today);
+  }
+
+  /** LP-556: skips the plan's next workout, or sets which one it is (that is also the skip's Undo). */
+  @Put('plans/:id/next')
+  nextPlanWorkout(@CurrentUser('userId') userId: string, @Param('id') id: string, @Today() today: string, @Body() dto: NextWorkoutDto) {
+    return this.plans.setNext(userId, id, dto, today);
   }
 
   @ForPages()
