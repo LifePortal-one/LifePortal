@@ -116,7 +116,7 @@ class BallCrunch(Bare):
     def pose(s,F,t):
         k=size(F); a=math.radians(31); d=s.r+F.back-F.hip.y+.004; H=V((0,-d*math.sin(a),s.r+d*math.cos(a)-.012)); p=dict(pelvis=H,pelvisR=rot(X,-74),chestR=rot(X,lerp(-101,-58,t)),headR=rot(X,lerp(-94,-46,t)),knee=V((.10,-1,.8)),clav=(4,0),**foot(F,.17,H.y-F.thigh*.98,0,0,8)); nape(F,p); return s.done(F,p)
 class TreadmillRun(Two):
-    prim=['quads']; sec=['calves','glutes','hamstrings']; cam=CAM(68,7,1.06,6.0,-.10); lift='cycle'; reps=4; top=.17
+    prim=['quads']; sec=['calves','glutes','hamstrings']; cam=CAM(68,7,1.06,6.0,-.10); lift='cycle'; reps=4; top=.17; hip=(.955,.022); ln=8; arm=(-8,34,92,14)   # hips: height and bounce; arm: middle, swing, elbow, its swing
     # one stride of one leg: y of the foot from the hips, z of the sole, p of the heel
     K=keys([(0,dict(y=-.25,z=0,p=-4)),(.05,dict(y=-.165,z=0,p=0)),(.20,dict(y=.09,z=0,p=8)),(.32,dict(y=.294,z=0,p=46)),(.42,dict(y=.43,z=.17,p=82)),(.56,dict(y=.30,z=.36,p=88)),(.72,dict(y=-.08,z=.27,p=48)),(.88,dict(y=-.36,z=.12,p=4)),(1,dict(y=-.25,z=0,p=-4))],False)
     speed=1.70
@@ -126,11 +126,11 @@ class TreadmillRun(Two):
         gear.box((0,-.87,1.20*k+.10),(.74,.07,.24),fr,None,.03,rot(X,-24)); gear.box((0,-.830,1.215*k+.10),(.40,.012,.14),gear.ACC(),None,.006,rot(X,-24))
     def leg(s,F,u): K=lambda n:s.K(n,u%1); return foot(F,.075,K('y')*s.k,K('z')*s.k+s.top,K('p'),4)
     def pose(s,F,t):
-        L=(F.thigh+F.shin)*.9985; b=math.cos(4*math.pi*(t-.13)); H=V((0,0,s.top+F.ankle.z+L*(.955-.022*b))); w=9*math.sin(2*math.pi*(t+.12)); fl=s.leg(F,t); fr=s.leg(F,t+.5)
+        L=(F.thigh+F.shin)*.9985; b=math.cos(4*math.pi*(t-.13)); H=V((0,0,s.top+F.ankle.z+L*(s.hip[0]-s.hip[1]*b))); w=9*math.sin(2*math.pi*(t+.12)); fl=s.leg(F,t); fr=s.leg(F,t+.5)
         if s.K('z',t)<.02: fl['toeR']=rot(Z,4)
         if s.K('z',(t+.5)%1)<.02: fr['toeR']=rot(Z,4)
-        p=dict(pelvis=H,pelvisR=rot(Z,-w*.6)@rot(X,5),chestR=rot(X,8)@rot(Z,w),headR=rot(X,3),knee=V((.03,-1,.35)),clav=(0,0),**fl); q=other(p,**fr); fit(F,p); m=other(p,**fr); fit(F,m); z=min(p['pelvis'].z,m['pelvis'].z); p['pelvis'].z=z; q=other(p,**fr)
-        c=math.cos(2*math.pi*(t+.04)); swingarm(F,p,-8-34*c,92-14*c,.16); swingarm(F,q,-8+34*c,92+14*c,.16); [e.update(curl=(48,70,44)) for e in(p,q)]; return s.both(F,p,q)
+        p=dict(pelvis=H,pelvisR=rot(Z,-w*.6)@rot(X,5),chestR=rot(X,s.ln)@rot(Z,w),headR=rot(X,3),knee=V((.03,-1,.35)),clav=(0,0),**fl); q=other(p,**fr); fit(F,p); m=other(p,**fr); fit(F,m); z=min(p['pelvis'].z,m['pelvis'].z); p['pelvis'].z=z; q=other(p,**fr)
+        c=math.cos(2*math.pi*(t+.04)); m,sw,el,es=s.arm; swingarm(F,p,m-sw*c,el-es*c,.16); swingarm(F,q,m+sw*c,el+es*c,.16); [e.update(curl=(48,70,44)) for e in(p,q)]; return s.both(F,p,q)
     def gearpose(s,F,t):
         d=s.speed*s.k
         for i,o in enumerate(s.st): y=(i/4*d+t*d)%d-d/2; o.location=(0,.05+y,s.top-.0005 if abs(y)<.78 else .05)

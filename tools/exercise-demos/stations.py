@@ -156,7 +156,7 @@ class PecDeck(Machine):
         a=s.g+Z*.10; b=s.g-Z*.07; s.both(s.han,s.g+Z*.06,b); c=V((s.g.x,s.g.y,1.80)); s.both(s.dn,a-Z*.05,c); s.both(s.top,c,V((.26,0,1.84))); s.st.location=(0,s.sy,1.06+.20*t)
 class RevFly(PecDeck): rev=True; prim=['rear_delts']; sec=['mid_back']; cam=CAM(142,16,.85,5.0,-.05)
 class LegPress(Machine):
-    prim=['quads','glutes']; sec=['hamstrings']; cam=CAM(80,8,.72,5.4,-.38); lift='up'; K0,K1=172,78; pitch=0
+    prim=['quads','glutes']; sec=['hamstrings']; cam=CAM(80,8,.72,5.4,-.38); lift='up'; K0,K1=172,78; pitch=0; fx=.15
     def scene(s,F):
         fr=FR(); s.v=V((0,-math.cos(math.radians(42)),math.sin(math.radians(42)))); s.H=V((0,.22,.34)); s.R=rot(X,-48); R=s.R; dep=max(F.but-F.hip.y,F.back-F.hip.y)
         u=R@Z; n=R@-Y; gear.box(s.H+u*.38-n*(dep+.045),(.36,.08,.86),PD(),None,.026,R); gear.box(s.H+V((0,-.06,-.135)),(.38,.36,.07),PD(),None,.024,rot(X,-14))
@@ -166,7 +166,7 @@ class LegPress(Machine):
         for k in(1,-1): o=V((k*.36,0,-.10)); gear.stretch(gear.rod(.02,ST()),a+o,a+o+s.v*L); e=a+o+s.v*L; gear.box((e.x,e.y,e.z/2),(.06,.06,e.z),fr); b=a+o; gear.box((b.x,b.y,b.z/2),(.06,.06,b.z),fr)
         s.axle=gear.rod(.022,ST()); s.pl=[gear.rod(.20,RB(),96) for _ in(0,1)]; s.han=grips()
     def pose(s,F,t):
-        K=lerp(s.K0,s.K1,t); d=math.sqrt(F.thigh**2+F.shin**2-2*F.thigh*F.shin*math.cos(math.radians(K))); x=.15; fR=rot(X,-132+s.pitch); hip=s.H+V((F.hip.x,0,0)); A=s.H+s.v*math.sqrt(d*d-(x-F.hip.x)**2)+V((x,0,0))
+        K=lerp(s.K0,s.K1,t); d=math.sqrt(F.thigh**2+F.shin**2-2*F.thigh*F.shin*math.cos(math.radians(K))); x=s.fx; fR=rot(X,-132+s.pitch); hip=s.H+V((F.hip.x,0,0)); A=s.H+s.v*math.sqrt(d*d-(x-F.hip.x)**2)+V((x,0,0))
         p=dict(pelvis=s.H,pelvisR=s.R,chestR=s.R,headR=rot(X,-30),ankle=A,footR=fR@rot(Z,8),knee=V((.18,.6,1)),clav=(0,0)); w=s.H+V((.27,-.03,-.03)); p.update(grip=w,hl=V((0,.67,.74)).cross(X)*0+V((0,.85,-.53)),hd=nrm(.05,-.45,-.9),elbow=V((.5,.8,-.2)),r=.016,curl=FLAT)
         s.A=A; s.foot=fR; s.sole=A+s.v*(F.ankle.z+.004); return s.done(F,p)
     def gearpose(s,F,t):
@@ -284,9 +284,9 @@ class PullUp(Bare):
         want=V((0,lerp(s.y0,.135,t),s.bz-lerp(z0,z1,t))); d=V((0,want.y-S.y,want.z-S.z)); p['pelvis']+=d; s.legs(F,p,t); bar(F,p,(gx,0,s.bz),s.l,V(s.pole),0); return s.done(F,p)
 class ChinUp(PullUp): top=.15; gx=-.02; l=-X; pole=(.2,-.35,-1); sec=['mid_back']; prim=['lats','biceps']
 class HangLegRaise(PullUp):
-    prim=['abs']; sec=['obliques','quads']; cam=CAM(58,4,1.42,6.0,-.12); knee=False; gx=.06
+    prim=['abs']; sec=['obliques','quads']; cam=CAM(58,4,1.42,6.0,-.12); knee=False; gx=.06; amax=92; curlup=-22
     def pose(s,F,t):
-        p=dict(pelvis=V((0,0,1.2)),pelvisR=rot(X,lerp(0,-22,t)),chestR=rot(X,lerp(0,-3,t)),headR=rot(X,4),clav=(14,0)); a=lerp(4,92,t); H=p['pelvis']
+        p=dict(pelvis=V((0,0,1.2)),pelvisR=rot(X,lerp(0,s.curlup,t)),chestR=rot(X,lerp(0,-3,t)),headR=rot(X,4),clav=(14,0)); a=lerp(4,s.amax,t); H=p['pelvis']
         def legs():
             H=p['pelvis']+V((.085,0,0)); 
             if s.knee: k=H+sag(a)*F.thigh*.999; f=sag(lerp(-4,8,t)); p.update(ankle=k+f*F.shin*.999,footR=rot(X,lerp(40,18,t)),knee=V((0,-1,.8*t)))
