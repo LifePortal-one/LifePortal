@@ -45,6 +45,33 @@ test('a comment can be liked, and the post has no title bar or frame', async ({ 
   await snap(page, '05-comment-like');
 });
 
+// LP-564
+test('a double tap on an attached food likes the post, and only likes', async ({ page }) => {
+  const ana = await account('Ana');
+  const food = await call<{ id: string }>(ana, 'POST', '/nutrition/foods', { name: 'E2E porridge', unit: 'g', servingSize: 100, entryMode: 'per_100', energyKcal: 120, proteinMg: 5000, carbMg: 20_000, fatMg: 2000 });
+  await call(ana, 'POST', '/nutrition/entries', { day: today(), slot: 'breakfast', foodId: food.id, amount: 150 });
+  const source = { kind: 'day', day: today() };
+  const { previewHash } = await call<{ previewHash: string }>(ana, 'POST', '/posts/preview', { source });
+  const post = await call<{ id: string }>(ana, 'POST', '/posts', { requestId: randomUUID(), title: '', caption: 'E2E: double tap me', audience: 'public', source, previewHash });
+
+  await signIn(page, ana);
+  await page.goto(`/posts/${post.id}`);
+  const card = page.locator('article.portal-post').filter({ hasText: 'E2E: double tap me', visible: true }).first();
+  const likes = () => call<{ liked: boolean; likeCount: number }>(ana, 'GET', `/posts/${post.id}/engagement`);
+  await expect(card.getByRole('button', { name: 'Like', exact: true })).toBeEnabled();
+  await card.getByText('E2E porridge').dblclick();
+  await expect(page.locator('[data-like-burst]')).toBeVisible();
+  await snap(page, '05-double-tap-like');
+  await expect(card.getByRole('button', { name: 'Like', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(likes).toMatchObject({ liked: true, likeCount: 1 });
+  // Again: the heart, and the like stays.
+  await expect(page.locator('[data-like-burst]')).toHaveCount(0);
+  await card.getByText('E2E porridge').dblclick();
+  await expect(page.locator('[data-like-burst]')).toBeVisible();
+  await expect(card.getByRole('button', { name: 'Like', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  expect(await likes()).toMatchObject({ liked: true, likeCount: 1 });
+});
+
 test('search starts with the box, no title', async ({ page }) => {
   const ana = await account('Ana');
   await signIn(page, ana);

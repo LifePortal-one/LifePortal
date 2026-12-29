@@ -50,6 +50,7 @@ import { SentInMessageFooter, SentInMessageNote } from './message-post';
 import { PostEngagement } from './post-engagement';
 import { bringEngagement } from '../lib/engagement';
 import { PostMediaCarousel } from './post-media';
+import { LIKE_AREA, LIKE_WAITS, useDoubleTapLike } from './double-tap-like';
 import { METRICS_KEY } from './for-you-preferences';
 import { MacroRings } from './macro-rings';
 import { UsePlanFromPost } from './meal-plans';
@@ -469,6 +470,9 @@ export function PostCard({
     [onForYou, tracker, post.id],
   );
   const card = useRef<HTMLElement>(null);
+  // LP-564: not in a chat, where a double tap reacts to the message, nor on a post sent in one.
+  const likeRef = useRef<(() => boolean) | null>(null);
+  const doubleTap = useDoubleTapLike(() => likeRef.current?.() ?? false, !embedded && !post.linkOnly);
   // Spec 045: "Pinned" is said only on a profile, where the pin puts the post first.
   const pathname = usePathname();
   const onProfile = pathname.startsWith('/people/') || pathname === '/profile';
@@ -606,6 +610,7 @@ export function PostCard({
     <PostMetricsContext.Provider value={recordMetric}>
     <article
       ref={card}
+      {...doubleTap.handlers}
       className={
         embedded
           ? 'portal-post overflow-hidden rounded-2xl border border-border bg-surface-raised p-3.5'
@@ -721,7 +726,8 @@ export function PostCard({
       {hasFood && (
       // Photos and the food are one card: no gap, rounded only on the outside.
       <div
-        className="mt-4 overflow-hidden rounded-xl border border-border/60 bg-surface"
+        {...LIKE_AREA}
+        className="mt-4 touch-manipulation overflow-hidden rounded-xl border border-border/60 bg-surface"
         data-post-kind={post.kind}
       >
         {post.media.length > 0 && <PostMediaCarousel media={post.media} className="" eager={eagerPhoto} />}
@@ -886,18 +892,18 @@ export function PostCard({
       )}
       {/* LP-457: a wish, read with its own audience every time; gone if the wish was made private. */}
       {post.wishId && (
-        <div className="mt-4">
+        <div {...LIKE_AREA} className="mt-4 touch-manipulation">
           <WishEmbed wishId={post.wishId} />
         </div>
       )}
       {post.training && (
         // Spec 036: the Training attachment, exactly as published. A feed card shows the start of it.
-        <div className="mt-4 rounded-xl border border-border/60 bg-surface p-3 sm:p-4">
+        <div {...LIKE_AREA} className="mt-4 touch-manipulation rounded-xl border border-border/60 bg-surface p-3 sm:p-4">
           {detail || embedded ? (
             <TrainingAttachmentView training={post.training} />
           ) : (
             // On a feed card: a summary, and the whole of it opens the post.
-            <Link href={`/posts/${post.id}`} className="block">
+            <Link href={`/posts/${post.id}`} className="block" {...LIKE_WAITS}>
               <TrainingAttachmentView training={post.training} compact />
               <span className="mt-3 inline-block text-sm text-accent">Open post →</span>
             </Link>
@@ -926,6 +932,7 @@ export function PostCard({
           commentsOpen={detail && isDesktop()}
           openShare={openShare}
           focusCommentId={focusCommentId}
+          likeRef={likeRef}
           post={post}
           onSaveFoods={hasFood && post.itemCount > 0 && !post.isOwner ? () => setImporting(true) : undefined}
         />
@@ -942,6 +949,7 @@ export function PostCard({
       {importing && (
         <ImportPost postId={post.id} onClose={() => setImporting(false)} />
       )}
+      {doubleTap.heart}
     </article>
     </PostMetricsContext.Provider>
   );

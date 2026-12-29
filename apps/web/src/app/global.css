@@ -1001,6 +1001,35 @@ html {
   }
 }
 
+/* LP-564: the heart a double tap leaves on a post. */
+.like-burst {
+  animation: like-burst 900ms ease-out both;
+}
+@keyframes like-burst {
+  0% {
+    opacity: 0;
+    transform: scale(0.3);
+  }
+  18% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+  30%,
+  65% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(0.9);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .like-burst {
+    animation: none;
+  }
+}
+
 /* The comment a notification pointed at: one bounce and a tint that fades, then nothing. */
 @keyframes comment-focus {
   0% {
