@@ -1,4 +1,4 @@
-import { asksToLog, coachMention, coachRoleLine, coachTagIn, tagCoachIn, chatWindow, cleanMemory } from './ai-chat';
+import { asksToLog, saysAnotherDay, coachMention, coachRoleLine, coachTagIn, tagCoachIn, chatWindow, cleanMemory } from './ai-chat';
 
 const m = (role: 'user' | 'assistant', text: string) => ({ role, text });
 
@@ -70,5 +70,17 @@ describe('tagging a coach by name (LP-547)', () => {
     expect(tagCoachIn('@hea', 'Head coach', { start: 0, end: 4 })).toEqual({ text: '@Head coach ', caret: 12 });
     expect(tagCoachIn('plan it @he now', 'Head coach', { start: 8, end: 11 })).toEqual({ text: '@Head coach plan it now', caret: 20 });
     expect(tagCoachIn('@Assistant coach plan', 'Head coach')).toEqual({ text: '@Head coach plan', caret: 16 });
+  });
+});
+
+describe('a day other than today (LP-561)', () => {
+  it('needs the person’s own words for it', () => {
+    expect(saysAnotherDay('yesterday', ['Log this as lunch, yesterday!'])).toBe(true);
+    expect(saysAnotherDay('გუშინ', ['გუშინ ვჭამე ბურგერი'])).toBe(true);
+    expect(saysAnotherDay('on the 27th', ['I had it', 'on the 27th'])).toBe(true);
+    expect(saysAnotherDay('yesterday', ['Log as lunch'])).toBe(false);
+    expect(saysAnotherDay('Log as lunch', ['Log as lunch'])).toBe(false);
+    expect(saysAnotherDay('today', ['Log for today'])).toBe(false);
+    for (const nothing of ['', ' . ', undefined, 27]) expect(saysAnotherDay(nothing, ['Log as lunch'])).toBe(false);
   });
 });

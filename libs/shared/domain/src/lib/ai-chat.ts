@@ -103,3 +103,19 @@ export function asksToLog(text: string): boolean {
   if (/^(?:(?:ok|okay|hey|hi|and|also|now|so|yes|no|please|pls|just|can you|could you|would you|will you|i want you to)[\s,.!]+)*(?:log|add|record|track)\b/.test(said)) return true;
   return /^(?:пожалуйста[\s,]+)?(?:запиши|добавь)/.test(said) || /(?:ჩაწერე|ჩამიწერე|დაამატე|დამიმატე)/.test(said);
 }
+
+/** Words that say to log and which meal, never which day. */
+const NOT_A_DAY = new Set('a an and add ate as at breakfast can dinner eat eaten for had have i it just log logged lunch meal my now please record snack that the them these this to track you'.split(' '));
+const plainWords = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, ' ').trim();
+
+/**
+ * LP-561: whether the words the coach gives as naming another day ("yesterday", "on Sunday", "the 27th")
+ * are really in what was said, in any language. A small model once copied the day of an earlier card;
+ * it has to point at the words now, and "log as lunch" names no day.
+ */
+export function saysAnotherDay(words: unknown, said: readonly string[]): boolean {
+  if (typeof words !== 'string') return false;
+  const quoted = plainWords(words);
+  if (!quoted || quoted.split(' ').every((word) => NOT_A_DAY.has(word) || word === 'today')) return false;
+  return said.some((text) => ` ${plainWords(text)} `.includes(` ${quoted} `));
+}

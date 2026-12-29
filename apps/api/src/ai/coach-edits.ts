@@ -29,6 +29,12 @@ export const DECIDED = {
   description:
     'true when the person told you to do it, said they ate it or weighed it, or corrected you: it is done at once and the card offers Undo. Also true when you worked out the amount yourself. false only while they are still considering (a question, "should I", "maybe", "what if"), sent a photo without saying they ate it, or it was your idea: then they tap a button.',
 };
+
+/** LP-561: what makes a card for a day other than today: the person's own words, checked by the app. */
+export const OTHER_DAY_WORDS = {
+  type: 'string',
+  description: 'The person\'s own words that name a day other than today, copied exactly in their language ("yesterday", "on Sunday", "the 27th"), from this message or what they said just before. Empty when it is for today. Without them the card is made for today.',
+};
 export const directly = (args: Record<string, unknown>): { direct?: true } => (args['decided'] === true ? { direct: true } : {});
 
 /** LP-551: how the coach gets past a doubt about numbers it copied, once it has looked at them again. */

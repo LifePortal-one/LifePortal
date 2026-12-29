@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-29: The coach logs on the right day
+
+- The AI coach logs a meal or a weight for today unless you name another day. It could copy the day of its
+  earlier cards (LP-561).
+
 ## 2026-12-28: Captured meals are in the coach's chat
 
 - A meal you photograph with the Food camera shows in the coach's chat: the photo, what the AI saw, and

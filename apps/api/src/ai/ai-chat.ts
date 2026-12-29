@@ -36,7 +36,8 @@ import {
   type MealSlot,
   type MealScanItem,
 } from '@life-portal/shared-types';
-import { asksToLog, chatWindow, cleanJpeg, coachMention, coachRoleLine, cleanMemory, labelDoubt, type LabelDoubt, meaningfulWords, mgToG, portionWeight, settleReading } from '@life-portal/shared-domain';
+import { asksToLog,
+  saysAnotherDay, chatWindow, cleanJpeg, coachMention, coachRoleLine, cleanMemory, labelDoubt, type LabelDoubt, meaningfulWords, mgToG, portionWeight, settleReading } from '@life-portal/shared-domain';
 import { RequireModule } from '../access/access.module';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { StorageService } from '../storage/storage.module';
@@ -54,7 +55,7 @@ import { AnthropicChat, OpenAiChat, type ChatProvider, type ChatTool } from './c
 import { CoachTrainingTools, MAX_CARDS_PER_ANSWER, TRAINING_TOOLS, TRAINING_TOOL_NAMES } from './coach-training';
 import { CARD_TOOLS, CoachCardTools } from './coach-cards';
 import { ProgressPhotosService } from '../training/progress-photos';
-import { BASIS, cardAnswer, DECIDED, directly, doneState, doubtLeft, doubtText, EDIT_TOOLS, editCardText, perHundred, PORTION_NOTE, REREAD } from './coach-edits';
+import { BASIS, cardAnswer, DECIDED, directly, doneState, doubtLeft, doubtText, EDIT_TOOLS, editCardText, OTHER_DAY_WORDS, perHundred, PORTION_NOTE, REREAD } from './coach-edits';
 import { NotificationsService } from '../notifications/notifications.service';
 
 // ---------------------------------------------------------------- collections
@@ -261,7 +262,8 @@ const NUTRITION_TOOLS: ChatTool[] = [
     parameters: {
       type: 'object',
       properties: {
-        day: { type: 'string', description: 'YYYY-MM-DD.' },
+        day: { type: 'string', description: 'YYYY-MM-DD: today, unless the person names another day now.' },
+        otherDayWords: OTHER_DAY_WORDS,
         slot: { type: 'string', enum: [...MEAL_SLOTS] },
         items: {
           type: 'array',
@@ -274,7 +276,7 @@ const NUTRITION_TOOLS: ChatTool[] = [
         },
         decided: DECIDED,
       },
-      required: ['day', 'slot', 'items', 'decided'],
+      required: ['day', 'otherDayWords', 'slot', 'items', 'decided'],
       additionalProperties: false,
     },
   },
@@ -302,11 +304,12 @@ const NUTRITION_TOOLS: ChatTool[] = [
         source: { type: 'string', enum: ['label', 'estimate'], description: 'label: the numbers are printed in a photo or screenshot. estimate: they are yours.' },
         reread: REREAD,
         logAmount: { type: 'number', description: 'Grams or ml eaten to log as well, or 0 to only add the food.' },
-        day: { type: 'string', description: 'YYYY-MM-DD for the log, or empty.' },
+        day: { type: 'string', description: 'YYYY-MM-DD for the log, or empty: today, unless the person names another day now.' },
+        otherDayWords: OTHER_DAY_WORDS,
         slot: { type: 'string', enum: [...MEAL_SLOTS] },
         decided: DECIDED,
       },
-      required: ['name', 'brand', 'unit', 'printed', 'basis', 'energyKcal', 'proteinG', 'carbG', 'fatG', 'sugarG', 'satFatG', 'fibreG', 'saltG', 'portionKcal', 'servingSize', 'source', 'reread', 'logAmount', 'day', 'slot', 'decided'],
+      required: ['name', 'brand', 'unit', 'printed', 'basis', 'energyKcal', 'proteinG', 'carbG', 'fatG', 'sugarG', 'satFatG', 'fibreG', 'saltG', 'portionKcal', 'servingSize', 'source', 'reread', 'logAmount', 'day', 'otherDayWords', 'slot', 'decided'],
       additionalProperties: false,
     },
   },
@@ -464,6 +467,11 @@ export function scanText(scan: Pick<ScanRow, 'items' | 'note' | 'answers'>): str
     outcome,
   ].join('\n').slice(0, 8000);
 }
+
+/** LP-561: the tools that put something new in the diary on a day. */
+const PUTS_ON_A_DAY = new Set(['propose_log', 'propose_food', 'propose_weigh_in']);
+/** How far back "yesterday" still belongs to what is being logged now. */
+const SAID_LATELY_MS = 12 * 60 * 60_000;
 
 @Injectable()
 export class AiChatService implements OnModuleInit {
@@ -697,14 +705,10 @@ export class AiChatService implements OnModuleInit {
     // The assistant says who does what once in a while: when nothing in the window has.
     const introduce = !earlier.some((row) => row.role === 'assistant' && /head coach/i.test(row.text));
     const seen = await this.scans.byIds(userId, earlier.flatMap((row) => row.scanId ?? []));
-    const history = chatWindow(
-      [
-        ...earlier.reverse().map((row) => ({ role: row.role, text: this.historyText(this.asNow(row, seen.get(row.scanId ?? ''))) })),
-        { role: 'user' as const, text: message, ...(photos.length ? { images: photos.map((photo) => Buffer.from(photo.bytes).toString('base64')) } : {}) },
-      ],
-      WINDOW_CHARS,
-      WINDOW_MESSAGES,
-    );
+    // LP-561: where another day may be named: this message, what they said in the last hours, and the
+    // coach's own question they may be answering with "yes".
+    const lately = earlier.filter((row) => !row.scanId && !row.review && row.createdAt && Date.now() - new Date(row.createdAt).getTime() < SAID_LATELY_MS);
+    const said = [message, ...lately.filter((row) => row.role === 'user' || (row === lately[0] && row.text.includes('?'))).map((row) => row.text)];
     const cards: AiCard[] = [];
     const used: string[] = [];
     let result;
@@ -713,6 +717,19 @@ export class AiChatService implements OnModuleInit {
       // LP-380: the tools read the same plan, profile and training again and again: once per answer.
       result = await readingOnce(async () => {
         const context = await this.context(userId, today);
+        const zone = (await this.nutrition.profile(userId).catch(() => undefined))?.timeZone || 'UTC';
+        const sentOn = (row: { role: string; createdAt?: Date }) => {
+          const day = row.role === 'user' && row.createdAt ? localParts(new Date(row.createdAt), zone)?.day : undefined;
+          return day && day < today ? `[sent on ${day}] ` : '';
+        };
+        const history = chatWindow(
+          [
+            ...earlier.reverse().map((row) => ({ role: row.role, text: sentOn(row) + this.historyText(this.asNow(row, seen.get(row.scanId ?? ''))) })),
+            { role: 'user' as const, text: message, ...(photos.length ? { images: photos.map((photo) => Buffer.from(photo.bytes).toString('base64')) } : {}) },
+          ],
+          WINDOW_CHARS,
+          WINDOW_MESSAGES,
+        );
         // Spec 058: lookups are capped per answer (a card is never refused, so a capped answer can
         // still end in one). Past the cap the model is told in text, never by an error.
         const lookupCap = grant.settings.lookupsPerAnswer ?? 10;
@@ -736,7 +753,7 @@ export class AiChatService implements OnModuleInit {
               if (options.review && name === 'look_at_progress_photos') return 'Not in the look-back: only when the person asks.';
               step(stepLabel(name, input));
               // The look-back is the app's request, so nothing in it was decided by the person.
-              return this.runTool(userId, today, name, options.review ? { ...(input as object), decided: false } : input, cards);
+              return this.runTool(userId, today, name, options.review ? { ...(input as object), decided: false } : input, cards, said);
             },
           );
         let result = await ask(history);
@@ -1283,7 +1300,7 @@ export class AiChatService implements OnModuleInit {
       this.settings.findOne({ userId }).lean(),
       this.training.contextLine(userId, today),
     ]);
-    const lines = [`Today is ${today} for the person.`];
+    const lines = [`Today is ${today} for the person. What they log, eat or weigh is for today unless their message names another day: never the day of an earlier card. An earlier message starts with the day it was sent when that was not today.`];
     if (profile?.goal) lines.push(`Their goal: ${profile.goal}.`);
     if (targets?.energyKcal) {
       lines.push(`Daily targets: ${targets.energyKcal.value} kcal${targets.proteinG ? `, protein ${targets.proteinG.value} g` : ''}${targets.carbG ? `, carbohydrate ${targets.carbG.value} g` : ''}${targets.fatG ? `, fat ${targets.fatG.value} g` : ''}.`);
@@ -1297,8 +1314,14 @@ export class AiChatService implements OnModuleInit {
   }
 
   /** One tool call. Never throws: a problem is the answer, so the model can say so. */
-  private async runTool(userId: string, today: string, name: string, input: unknown, cards: AiCard[]): Promise<string> {
+  private async runTool(userId: string, today: string, name: string, input: unknown, cards: AiCard[], said: string[]): Promise<string> {
     const args = (input && typeof input === 'object' ? input : {}) as Record<string, unknown>;
+    // LP-561: a new entry goes on today unless the person's words name another day.
+    if (PUTS_ON_A_DAY.has(name) && typeof args['day'] === 'string' && DAY_PATTERN.test(args['day']) && args['day'] < today && args['day'] >= daysBefore(today, 60) && !saysAnotherDay(args['otherDayWords'], said)) {
+      const made = cards.length;
+      const answer = await this.runTool(userId, today, name, { ...args, day: today }, cards, said);
+      return cards.length > made ? `${answer} It is for today, ${today}, not ${args['day']}: nothing they said names another day.` : answer;
+    }
     try {
       switch (name) {
         case 'get_day': {

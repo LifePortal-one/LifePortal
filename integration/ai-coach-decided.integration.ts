@@ -70,6 +70,27 @@ describe('the coach does what was decided (LP-519)', () => {
     expect(turns.at(-1)!.history.some((each) => each.text.includes('the person tapped Undo'))).toBe(true);
   });
 
+  it('LP-561: logs on today unless the person names another day, whatever day earlier cards were for', async () => {
+    const yesterday = new Date(Date.parse(TODAY) - 86_400_000).toISOString().slice(0, 10);
+    const on = (day: string, otherDayWords?: string) => async (execute: Execute) => execute('propose_log', { day, otherDayWords, slot: 'lunch', items: [{ ref: `own:${oats}`, amount: 45 }], decided: true });
+    script = on(yesterday, 'yesterday');
+    const first = await say('Log 45 g of oats for lunch yesterday');
+    expect(first.cards![0]).toMatchObject({ status: 'logged', day: yesterday });
+    // That was a day ago; the model copies its day and has no words for it.
+    await api.db.collection('ai_chat_messages').updateMany({ userId: ana.id }, [{ $set: { createdAt: { $subtract: ['$createdAt', 86_400_000] } } }]);
+    let answer = '';
+    script = async (execute) => (answer = await on(yesterday, 'Log as lunch')(execute));
+    const reply = await say('Log as lunch');
+    expect(reply.cards![0]).toMatchObject({ status: 'logged', day: TODAY, slot: 'lunch' });
+    expect(answer).toContain(`It is for today, ${TODAY}`);
+    // Old words name no day for a new meal; the old message says when it was sent.
+    script = on(yesterday, 'yesterday');
+    const later = await say('And the same again');
+    expect(later.cards![0]).toMatchObject({ day: TODAY });
+    expect(turns.at(-1)!.history.find((each) => each.text.includes('for lunch yesterday'))!.text).toMatch(new RegExp(`^\\[sent on ${yesterday}\\] `));
+    for (const done of [first, reply, later]) await undo(done);
+  });
+
   it('LP-558: a chat opened again shows the message being answered, and a repeated send is answered once', async () => {
     const before = (await entries()).length;
     const requestId = randomUUID();

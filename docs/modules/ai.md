@@ -583,6 +583,14 @@ the request once. Thinking is always on and counts toward `max_tokens`, so the p
 Effort is always sent (the 5.6 default is `medium`, ours `low`). The coach sends no thinking blocks
 back across turns (history is stored as text), so 5.6's stricter history check does not apply.
 
+### Which day a card is for (LP-561)
+
+Today, unless the person names another day. The model once copied the day of its earlier cards, so
+`propose_log`, `propose_food` and `propose_weigh_in` take `otherDayWords`: the person's own words for the
+other day. `saysAnotherDay()` (shared-domain) checks that they are in this message, in what the person said
+in the last 12 hours, or in the coach's question just before; if not, the card is made for today and the
+coach is told so. Earlier messages reach the model as `[sent on <day>] …` when they are not from today.
+
 ### A card that was promised (LP-104)
 
 An answer that tells the person about a card (`claimsCard()`: "card", "tap Log/Add", "I've logged", not "no

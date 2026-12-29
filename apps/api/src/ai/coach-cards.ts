@@ -30,7 +30,7 @@ import { CatalogueService } from '../training/catalogue.service';
 import { PlansService } from '../training/plans.service';
 import { ProgrammesService } from '../programmes/programmes.module';
 import { CoachTrainingTools, MAX_CARDS_PER_ANSWER, TRAINING_TOOLS } from './coach-training';
-import { cardAnswer, CoachEdits, DECIDED, directly, type FoodEditCopy } from './coach-edits';
+import { cardAnswer, CoachEdits, DECIDED, directly, OTHER_DAY_WORDS, type FoodEditCopy } from './coach-edits';
 import type { ChatTool } from './chat-providers';
 import type { CreateSavedMealDto, UpdateProfileDto } from '../nutrition/nutrition.dto';
 
@@ -101,8 +101,8 @@ export const CARD_TOOLS: ChatTool[] = [
     description: 'Record a body weight the person told you (today or a day in the last 60), as a card. Never guess a weight; only one they said.',
     parameters: {
       type: 'object',
-      properties: { day: { type: 'string', description: 'YYYY-MM-DD.' }, weightKg: { type: 'number' }, decided: DECIDED },
-      required: ['day', 'weightKg', 'decided'],
+      properties: { day: { type: 'string', description: 'YYYY-MM-DD.' }, otherDayWords: OTHER_DAY_WORDS, weightKg: { type: 'number' }, decided: DECIDED },
+      required: ['day', 'otherDayWords', 'weightKg', 'decided'],
       additionalProperties: false,
     },
   },
