@@ -4,6 +4,7 @@ import { Volume2, VolumeX } from 'lucide-react';
 import type { FeedMetricEvent, PostMedia } from '@life-portal/shared-types';
 import { FEED_METRICS_CONFIG, clampAspect, videoMilestones } from '@life-portal/shared-domain';
 import { usePostMetrics } from '../lib/feed-metrics';
+import { LIKE_AREA, LIKE_WAITS } from './double-tap-like';
 
 /**
  * A post's photos and videos, swiped sideways. The first item sets the frame (between 4:5 and
@@ -44,7 +45,7 @@ export function PostMediaCarousel({
     };
   }, []);
   return (
-    <div className={`relative overflow-hidden bg-black ${className}`}>
+    <div {...LIKE_AREA} className={`relative touch-manipulation overflow-hidden bg-black ${className}`}>
       <div
         ref={track}
         className="no-scrollbar flex snap-x snap-mandatory overflow-x-auto overscroll-x-contain"
@@ -126,6 +127,7 @@ function PostVideo({
       className="relative block h-full w-full"
       aria-label={muted ? 'Turn sound on' : 'Turn sound off'}
       onClick={onToggleSound}
+      {...LIKE_WAITS}
     >
       <video
         ref={video}

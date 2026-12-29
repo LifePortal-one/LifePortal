@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-29: Double tap to like
+
+- Double tap a post's photo, video or attached food, training or wish to like it. Taking a like back stays
+  with the Like button (LP-564).
+
 ## 2026-12-29: The other plate-loaded presses have their names too
 
 - "Leverage Incline Chest Press", "Leverage Decline Chest Press" and "Leverage Shoulder Press" are now

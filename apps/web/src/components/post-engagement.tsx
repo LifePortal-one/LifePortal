@@ -1,7 +1,7 @@
 'use client';
 import { Avatar } from './avatar';
 import Link from 'next/link';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { Heart, MessageCircle, Send, Trash2 } from 'lucide-react';
 import {
   COMMENTS_FIRST,
@@ -55,10 +55,13 @@ export function PostEngagement({
   openShare = false,
   focusCommentId,
   commentsOpen: startOpen = false,
+  likeRef,
 }: {
   post: FoodPost;
   /** LP-265: the comments start open (a post's own page on a desktop, where there is room). */
   commentsOpen?: boolean;
+  /** LP-564: filled with what a double tap on the post does; false when it cannot be liked now. */
+  likeRef?: RefObject<(() => boolean) | null>;
   /** Open the comments and bring this comment or reply into view. */
   focusCommentId?: string;
   /** Opens the card's import dialog; absent for your own posts and posts without food. */
@@ -121,6 +124,18 @@ export function PostEngagement({
     }
   }
   const like = () => toggle('like');
+  // It only ever likes; taking a like back is the button's.
+  useEffect(() => {
+    if (!likeRef) return;
+    likeRef.current = () => {
+      if (!value) return false;
+      if (!value.liked) void like();
+      return true;
+    };
+    return () => {
+      likeRef.current = null;
+    };
+  });
   const toggleRepost = () => toggle('repost');
   return (
     <div
