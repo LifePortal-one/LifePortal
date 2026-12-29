@@ -197,10 +197,10 @@ describe('catalogue mapping', () => {
       name: 'Chest Press',
       aliases: ['Machine Bench Press', 'Seated Chest Press (Machine)', 'Machine Chest Press', 'Chest Press Machine', 'Selectorized Chest Press'],
     });
-    // The plate-loaded machine keeps its name and stays a separate row.
+    // The plate-loaded machine stays a separate row, under the name people know it by (LP-562).
     expect(catalogueName({ id: 'Leverage_Chest_Press', name: 'Leverage Chest Press' })).toEqual({
-      name: 'Leverage Chest Press',
-      aliases: ['Plate-Loaded Chest Press'],
+      name: 'Iso-Lateral Chest Press (Plate-Loaded)',
+      aliases: ['Leverage Chest Press', 'Iso-Lateral Chest Press', 'Plate-Loaded Chest Press', 'Isolateral Chest Press', 'Iso-Lateral Bench Press', 'Hammer Strength Chest Press', 'Iso-Lateral Chest Press (Machine)'],
     });
   });
 

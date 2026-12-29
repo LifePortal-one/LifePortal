@@ -483,6 +483,11 @@ Catalogue v7 (LP-312) adds Strong's names, which put the equipment in brackets, 
 *Overhead Press (Dumbbell)* (and *Dumbbell Overhead Press*) on Dumbbell Shoulder Press, *Romanian
 Deadlift (Barbell)*, *Lat Pulldown (Cable)*, *Face Pull (Cable)* and *Triceps Pushdown (Cable -
 Straight Bar)* on the rows of those names.
+Catalogue v8 (LP-562): *Leverage Chest Press* is shown as **Iso-Lateral Chest Press (Plate-Loaded)**, and
+the other plate-loaded machines gain their *Iso-Lateral*, *Plate-Loaded* and *Hammer Strength* names as
+aliases. Same rows, so history and ranks stay. A search whose words stand nowhere in a row finds the rows
+with all of them in any order. The coach's `search_exercises` shows other names, and the closest names
+when there is none by that name.
 `fullCatalogue()` joins both files under the dataset file's `version`.
 `catalogue-liftoff.spec.ts` asserts each Liftoff name, and each of those Strong names, finds its row first.
 

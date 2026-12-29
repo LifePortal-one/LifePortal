@@ -35,6 +35,8 @@ export interface CatalogueQuery {
   own?: boolean;
   /** LP-537: exercises to list first, the largest number first (`rankPlace`); the rest keep the usual order after them. */
   places?: ReadonlyMap<string, number>;
+  /** LP-562: with each row's other names, for the coach, who only sees what the row says. */
+  aliases?: boolean;
 }
 
 /** "Recently used" for search ranking (contract: the last 90 days). */
@@ -133,15 +135,17 @@ export class CatalogueService {
     const skip = Math.max(query.skip ?? 0, 0);
     // Ranking needs every match, so it happens here rather than in Mongo. The catalogue is
     // under a thousand rows and the fields are few.
-    const [rows, recent] = await Promise.all([
+    const find = (filter: Record<string, unknown>) =>
       this.exercises
-        .find(this.visible(userId, extra))
-        .select('name searchName primaryMuscles equipmentType measure userId seedKey')
+        .find(this.visible(userId, filter))
+        .select('name searchName primaryMuscles equipmentType measure userId seedKey aliases')
         .sort({ name: 1, _id: 1 })
         .limit(RANK_CAP)
-        .lean<ExerciseRow[]>(),
-      this.recentIds(userId, nowMs),
-    ]);
+        .lean<ExerciseRow[]>();
+    const [exact, recent] = await Promise.all([find(extra), this.recentIds(userId, nowMs)]);
+    // LP-562: nothing has these words in a row, so rows that have them all in any order, as on the device.
+    const words = q.split(' ');
+    const rows = exact.length || words.length < 2 ? exact : await find({ ...extra, searchName: { $regex: words.map((word) => `(?=.*${escapeRegex(word)})`).join('') } });
     const ranked = rankExercises(
       rows.map((row) => ({ row, id: String(row._id), name: row.name, searchName: row.searchName ?? '' })),
       q,
@@ -152,6 +156,7 @@ export class CatalogueService {
     return ranked.slice(skip, skip + limit).map(({ row, id }) => ({
       ...this.toListItem(row),
       ...(recent.has(id) ? { recent: true } : {}),
+      ...(query.aliases && row.aliases?.length ? { aliases: row.aliases } : {}),
     }));
   }
 

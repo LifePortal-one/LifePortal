@@ -54,6 +54,7 @@ it('reads training, proposes a training plan and a meal plan, and saves each onl
   const oats = (await api.call<{ id: string }>(ana, 'POST', '/nutrition/foods', { name: 'Coach oats', unit: 'g', servingSize: 60, entryMode: 'per_100', energyKcal: 380, proteinMg: 13_000, fatMg: 7_000, carbMg: 60_000 })).body.id;
 
   const seen: string[] = [];
+  const press562: string[] = [];
   script = async (execute) => {
     seen.push(await execute('get_training', { days: 14 }));
     seen.push(await execute('get_workout', { id: sessionId }));
@@ -63,6 +64,7 @@ it('reads training, proposes a training plan and a meal plan, and saves each onl
     seen.push(await execute('search_exercises', { query: 'coach press; zzqxv', muscle: '', equipment: '' }));
     const found = await execute('search_exercises', { query: 'coach press', muscle: '', equipment: '' });
     seen.push(found);
+    for (const query of ['iso-lateral chest press', 'converging iso-lateral chest press']) press562.push(await execute('search_exercises', { query, muscle: '', equipment: '' }));
     const ref = /ex:[0-9a-f]{24}/.exec(found)![0];
     seen.push(await execute('propose_workout_plan', { name: 'Coach strength', description: 'Three days a week.', workouts: [{ name: 'Day A', exercises: [{ ref, sets: 3, reps: 6, repsMax: 10, seconds: 0, weightKg: 62.5, restSeconds: 150, note: 'Slow down' }, { ref: 'ex:000000000000000000000000', sets: 3, reps: 8, repsMax: 0, seconds: 0, weightKg: 0, restSeconds: 90, note: '' }] }] }));
     seen.push(await execute('propose_meal_plan', { name: 'Coach day', description: '', days: [{ name: 'Day 1', meals: [{ slot: 'breakfast', ref: `own:${oats}`, amount: 80 }, { slot: 'lunch', ref: 'own:000000000000000000000000', amount: 100 }] }] }));
@@ -72,6 +74,9 @@ it('reads training, proposes a training plan and a meal plan, and saves each onl
 
   expect(contexts.at(-1)).toContain('Training: 1 workout(s) this week');
   expect(seen[0]).toContain('Coach press');
+  // LP-562: the coach sees an exercise's other names, and the closest when there is none by that name.
+  expect(press562[0]).toMatch(/^ex:[0-9a-f]{24} \| Iso-Lateral Chest Press \(Plate-Loaded\) \(also called Leverage Chest Press, /);
+  expect(press562[1]).toMatch(/^\(nothing by that name; the closest[^\n]*\nex:[0-9a-f]{24} \| Iso-Lateral Chest Press/);
   expect(seen[0]).not.toContain('Other press');
   expect(seen[1]).toContain('Coach press: 60 kg × 8, 60 kg × 8, 60 kg × 8');
   expect(seen[2]).toBe('No such workout.');

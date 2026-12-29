@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-29: The iso-lateral chest press has its name
+
+- "Leverage Chest Press" is now "Iso-Lateral Chest Press (Plate-Loaded)", and the other plate-loaded machines
+  are found by "iso-lateral", "plate-loaded" and "Hammer Strength" too. Your history and ranks stay (LP-562).
+- Exercise search finds the words in any order, and the coach offers the closest exercise when there is none
+  by that name (LP-562).
+
 ## 2026-12-29: The coach logs on the right day
 
 - The AI coach logs a meal or a weight for today unless you name another day. It could copy the day of its

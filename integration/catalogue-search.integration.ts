@@ -20,7 +20,14 @@ it.each(TERMS)('the picker’s search puts it first for "%s"', async (q) => {
   const found = await api.call<ExerciseListItem[]>(me, 'GET', `/training/exercises?${new URLSearchParams({ q, limit: '50' })}`);
   expect(found.status).toBe(200);
   expect(found.body[0]).toMatchObject({ name: 'Chest Press', equipmentType: 'machine' });
-  if (q === 'chest press') expect(found.body.map((item) => item.name)).toContain('Leverage Chest Press');
+  if (q === 'chest press') expect(found.body.map((item) => item.name)).toContain('Iso-Lateral Chest Press (Plate-Loaded)');
+});
+
+it.each(['iso-lateral chest press', 'Iso lateral press', 'plate loaded iso-lateral chest press', 'hammer strength chest press', 'leverage chest press'])('finds the plate-loaded press first for "%s" (LP-562)', async (q) => {
+  const me = await api.account();
+  const found = await api.call<ExerciseListItem[]>(me, 'GET', `/training/exercises?${new URLSearchParams({ q, limit: '50' })}`);
+  expect(found.body[0]).toMatchObject({ name: 'Iso-Lateral Chest Press (Plate-Loaded)', equipmentType: 'machine' });
+  expect(found.body[0]).not.toHaveProperty('aliases');
 });
 
 it('is one row, and offline search finds it by any of those words once it is on the device', async () => {

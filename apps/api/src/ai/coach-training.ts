@@ -32,7 +32,7 @@ import { TrainingRankService } from '../training/rank.service';
 import { TrainingProfileService } from '../training/profile.service';
 import { ProgressService } from '../training/progress.service';
 import { TrainingLevelService } from '../training/level.service';
-import { describePlanRule, planRuleProblem, trainingDaysText } from '@life-portal/shared-domain';
+import { describePlanRule, planRuleProblem, trainingDaysText, rankImportMatches } from '@life-portal/shared-domain';
 import type { ChatTool } from './chat-providers';
 import { coachAlternatives, keptAlternatives, savedAlternatives, slotBefore } from './coach-alternatives';
 import { proposedTargets } from './coach-targets';
@@ -491,18 +491,28 @@ export class CoachTrainingTools {
     const muscle = text('muscle').toLowerCase();
     const equipment = text('equipment').toLowerCase();
     if (!query && !muscle && !equipment) return 'Give a name, a muscle or equipment.';
-    const line = (row: ExerciseListItem) => `ex:${row.id} | ${row.name} | ${row.primaryMuscles.join(', ')} | ${row.equipmentType} | ${row.measure}${row.recent ? ' | they did it lately' : ''}${row.isOwn ? ' | their own' : ''}`;
+    const line = (row: ExerciseListItem) => `ex:${row.id} | ${row.name}${row.aliases?.length ? ` (also called ${row.aliases.slice(0, 5).join(', ')})` : ''} | ${row.primaryMuscles.join(', ')} | ${row.equipmentType} | ${row.measure}${row.recent ? ' | they did it lately' : ''}${row.isOwn ? ' | their own' : ''}`;
     const filters = { ...(muscle ? { muscle } : {}), ...(equipment ? { equipment } : {}) };
     // LP-120: several names at once ("bench press; lat pulldown"), the best three for each, so a
     // whole plan is looked up in one call instead of one round per exercise.
     const names = (args['query'] as string ?? '').split(';').map((name) => name.trim().slice(0, 40)).filter((name) => name.length >= 2).slice(0, 15);
     if (names.length > 1) {
-      const found = await Promise.all(names.map((name) => this.catalogue.list(userId, { q: name, ...filters, limit: 3 })));
-      return names.map((name, at) => `${name}:\n${found[at].length ? found[at].map(line).join('\n') : '(nothing found)'}`).join('\n');
+      const found = await Promise.all(names.map((name) => this.catalogue.list(userId, { q: name, ...filters, limit: 3, aliases: true })));
+      const near = found.some((rows) => !rows.length) ? await this.nearest(userId) : undefined;
+      return names.map((name, at) => `${name}:\n${found[at].length ? found[at].map(line).join('\n') : near?.(name, 3) || '(nothing found)'}`).join('\n');
     }
-    const rows = await this.catalogue.list(userId, { ...(query ? { q: query } : {}), ...filters, limit: 15 });
-    if (!rows.length) return 'Nothing found. Try other words, or fewer filters.';
+    const rows = await this.catalogue.list(userId, { ...(query ? { q: query } : {}), ...filters, limit: 15, aliases: true });
+    if (!rows.length) return (query && (await this.nearest(userId))(query, 6)) || 'Nothing found. Try other words, or fewer filters.';
     return rows.map(line).join('\n');
+  }
+
+  /** LP-562: nothing has the words asked for, so the names closest to them, said to be only that. */
+  private async nearest(userId: string): Promise<(name: string, limit: number) => string> {
+    const all = await this.catalogue.forMatching(userId);
+    return (name, limit) => {
+      const rows = rankImportMatches(name, all, limit, 0.5);
+      return rows.length ? `(nothing by that name; the closest, check they are the same movement)\n${rows.map((row) => `ex:${row.id} | ${row.name}${row.aliases.length ? ` (also called ${row.aliases.slice(0, 5).join(', ')})` : ''} | ${row.measure}${row.isOwn ? ' | their own' : ''}`).join('\n')}` : '';
+    };
   }
 
   private async proposeWorkoutPlan(userId: string, args: Record<string, unknown>, cards: AiCard[]): Promise<string> {

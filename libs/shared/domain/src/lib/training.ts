@@ -263,14 +263,21 @@ export const CATALOGUE_EQUIPMENT_SUFFIX: Readonly<Record<string, 'Machine' | 'Ca
  * row is only found by words it carries: the dataset's "Machine Bench Press" (the selectorised,
  * weight-stack chest press) never matched "chest press". `name` replaces the display name (the
  * dataset name is always kept as an alias); `aliases` adds search terms. Renaming moves nothing,
- * for the reasons above. Look-alikes stay separate rows: Leverage Chest Press is plate-loaded.
+ * for the reasons above. Look-alikes stay separate rows: the iso-lateral press (Leverage Chest Press) is plate-loaded.
  */
 export const CATALOGUE_DISPLAY_NAMES: Readonly<Record<string, { name?: string; aliases: readonly string[] }>> = {
   Machine_Bench_Press: {
     name: 'Chest Press',
     aliases: ['Seated Chest Press (Machine)', 'Machine Chest Press', 'Chest Press Machine', 'Selectorized Chest Press'],
   },
-  Leverage_Chest_Press: { aliases: ['Plate-Loaded Chest Press'] },
+  // LP-562: "Leverage" is the dataset's word for the plate-loaded machines whose arms move separately.
+  Leverage_Chest_Press: {
+    name: 'Iso-Lateral Chest Press (Plate-Loaded)',
+    aliases: ['Iso-Lateral Chest Press', 'Plate-Loaded Chest Press', 'Isolateral Chest Press', 'Iso-Lateral Bench Press', 'Hammer Strength Chest Press', 'Iso-Lateral Chest Press (Machine)'],
+  },
+  Leverage_Incline_Chest_Press: { aliases: ['Iso-Lateral Incline Chest Press', 'Plate-Loaded Incline Chest Press', 'Hammer Strength Incline Press'] },
+  Leverage_Decline_Chest_Press: { aliases: ['Iso-Lateral Decline Chest Press', 'Plate-Loaded Decline Chest Press', 'Hammer Strength Decline Press'] },
+  Leverage_Shoulder_Press: { aliases: ['Iso-Lateral Shoulder Press', 'Plate-Loaded Shoulder Press', 'Hammer Strength Shoulder Press'] },
   // LP-270: the names Liftoff uses, so an import from it matches and the two apps read alike.
   Side_Lateral_Raise: { name: 'Dumbbell Lateral Raise', aliases: ['Lateral Raise'] },
   Pullups: { name: 'Pull Ups', aliases: ['Pull-Up', 'Assisted Pull Ups', 'Machine Assisted Pull Up'] },
@@ -279,8 +286,8 @@ export const CATALOGUE_DISPLAY_NAMES: Readonly<Record<string, { name?: string; a
   'One-Arm_Dumbbell_Row': { name: 'Dumbbell Row', aliases: ['Single Arm Dumbbell Row'] },
   Split_Squat_with_Dumbbells: { name: 'Dumbbell Bulgarian Split Squat', aliases: ['Dumbbell Split Squat', 'Dumbbell Rear Foot Elevated Split Squat'] },
   Leg_Press: { name: 'Sled Leg Press', aliases: ['45 Degree Leg Press'] },
-  Leverage_High_Row: { name: 'Machine High Row', aliases: [] },
-  Leverage_Iso_Row: { name: 'Machine Row', aliases: ['Seated Machine Row', 'Machine Iso Row'] },
+  Leverage_High_Row: { name: 'Machine High Row', aliases: ['Iso-Lateral High Row', 'Plate-Loaded High Row', 'Hammer Strength High Row'] },
+  Leverage_Iso_Row: { name: 'Machine Row', aliases: ['Seated Machine Row', 'Machine Iso Row', 'Iso-Lateral Row', 'Iso-Lateral Row (Machine)', 'Plate-Loaded Row', 'Hammer Strength Row'] },
   Reverse_Machine_Flyes: { name: 'Machine Reverse Fly', aliases: ['Reverse Pec Deck', 'Machine Rear Delt Fly'] },
   Preacher_Curl: { name: 'Barbell Preacher Curl', aliases: [] },
   // LP-270, the rest of a real Liftoff export (catalogue v6).

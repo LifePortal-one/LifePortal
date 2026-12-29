@@ -113,6 +113,8 @@ export interface ExerciseListItem {
    * under its new name too. A copy saved before this has none; search falls back to `name`.
    */
   searchName?: string;
+  /** LP-562: its other names, only where they were asked for (the coach's search). */
+  aliases?: string[];
 }
 
 /** A signed, short-lived link to a stored photo. The storage key never leaves the API. */
