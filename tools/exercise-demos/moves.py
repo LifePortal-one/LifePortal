@@ -116,7 +116,7 @@ class BallCrunch(Bare):
     def pose(s,F,t):
         k=size(F); a=math.radians(31); d=s.r+F.back-F.hip.y+.004; H=V((0,-d*math.sin(a),s.r+d*math.cos(a)-.012)); p=dict(pelvis=H,pelvisR=rot(X,-74),chestR=rot(X,lerp(-101,-58,t)),headR=rot(X,lerp(-94,-46,t)),knee=V((.10,-1,.8)),clav=(4,0),**foot(F,.17,H.y-F.thigh*.98,0,0,8)); nape(F,p); return s.done(F,p)
 class TreadmillRun(Two):
-    prim=['quads']; sec=['calves','glutes','hamstrings']; cam=CAM(68,7,1.06,6.0,-.10); lift='cycle'; reps=4; top=.17; hip=(.955,.022); ln=8; arm=(-8,34,92,14)   # hips: height and bounce; arm: middle, swing, elbow, its swing
+    prim=['quads']; sec=['calves','glutes','hamstrings']; cam=CAM(68,7,1.06,6.0,-.10); lift='cycle'; reps=4; top=.17; hip=(.955,.022); ln=8; low=.13; arm=(-8,34,92,14)   # hips: height and bounce; arm: middle, swing, elbow, its swing
     # one stride of one leg: y of the foot from the hips, z of the sole, p of the heel
     K=keys([(0,dict(y=-.25,z=0,p=-4)),(.05,dict(y=-.165,z=0,p=0)),(.20,dict(y=.09,z=0,p=8)),(.32,dict(y=.294,z=0,p=46)),(.42,dict(y=.43,z=.17,p=82)),(.56,dict(y=.30,z=.36,p=88)),(.72,dict(y=-.08,z=.27,p=48)),(.88,dict(y=-.36,z=.12,p=4)),(1,dict(y=-.25,z=0,p=-4))],False)
     speed=1.70
@@ -126,7 +126,7 @@ class TreadmillRun(Two):
         gear.box((0,-.87,1.20*k+.10),(.74,.07,.24),fr,None,.03,rot(X,-24)); gear.box((0,-.830,1.215*k+.10),(.40,.012,.14),gear.ACC(),None,.006,rot(X,-24))
     def leg(s,F,u): K=lambda n:s.K(n,u%1); return foot(F,.075,K('y')*s.k,K('z')*s.k+s.top,K('p'),4)
     def pose(s,F,t):
-        L=(F.thigh+F.shin)*.9985; b=math.cos(4*math.pi*(t-.13)); H=V((0,0,s.top+F.ankle.z+L*(s.hip[0]-s.hip[1]*b))); w=9*math.sin(2*math.pi*(t+.12)); fl=s.leg(F,t); fr=s.leg(F,t+.5)
+        L=(F.thigh+F.shin)*.9985; b=math.cos(4*math.pi*(t-s.low)); H=V((0,0,s.top+F.ankle.z+L*(s.hip[0]-s.hip[1]*b))); w=9*math.sin(2*math.pi*(t+.12)); fl=s.leg(F,t); fr=s.leg(F,t+.5)
         if s.K('z',t)<.02: fl['toeR']=rot(Z,4)
         if s.K('z',(t+.5)%1)<.02: fr['toeR']=rot(Z,4)
         p=dict(pelvis=H,pelvisR=rot(Z,-w*.6)@rot(X,5),chestR=rot(X,s.ln)@rot(Z,w),headR=rot(X,3),knee=V((.03,-1,.35)),clav=(0,0),**fl); q=other(p,**fr); fit(F,p); m=other(p,**fr); fit(F,m); z=min(p['pelvis'].z,m['pelvis'].z); p['pelvis'].z=z; q=other(p,**fr)
@@ -135,14 +135,14 @@ class TreadmillRun(Two):
         d=s.speed*s.k
         for i,o in enumerate(s.st): y=(i/4*d+t*d)%d-d/2; o.location=(0,.05+y,s.top-.0005 if abs(y)<.78 else .05)
 class RussianTwist(Two):
-    floor=-.012; prim=['abs','obliques']; sec=['lower_back']; cam=CAM(38,16,.40,4.0,-.12); lift='cycle'
+    floor=-.012; prim=['abs','obliques']; sec=['lower_back']; cam=CAM(38,16,.40,4.0,-.12); lift='cycle'; hands=(.030,.012,(-.20,-.93,.10),(58,72,44))   # from the middle, one above the other, direction, fingers
     def scene(s,F): gear.mat_floor()
     def glow(s,u): return .72+.28*abs(math.sin(2*math.pi*u))
     def pose(s,F,t):
         k=size(F); w=46*math.sin(2*math.pi*t); w=w*(1.12-.12*abs(w)/46); H=V((0,.16*k,F.but-F.hip.y+.002)); H.z=.098*k+.004; A=V((.085,H.y-.60*k,.17*k)); fR=rot(X,-14)
         p=dict(pelvis=H,pelvisR=rot(X,-30)@rot(Z,w*.08),chestR=rot(X,-38)@rot(Z,w),headR=rot(X,-14)@rot(Z,w*.7),ankle=A,footR=fR,toeR=fR,knee=V((.03,-.4,1)),clav=(0,9)); F.solve(dict(p,wrist=V((.3,0,.8)),hd=-Z,hl=X,elbow=Y)); C=F.chest; R=C.to_3x3(); G=C@V((0,F.front-.235*k,F.sh.z-.27*k)); q=other(p)
-        def hand(e,M,R,off): e.update(wrist=(M@G)+R@V((.030,.075,.0+off)),hd=R@nrm(-.20,-.93,.10),hl=R@nrm(.12,-.05,-1),elbow=R@V((.7,.55,-.6)),curl=(58,72,44),thumb=REST['thumb'])
-        hand(p,Matrix.Identity(3),R,.012); hand(q,_M,_M@R@_M,-.012); return s.both(F,p,q)
+        def hand(e,M,R,off): e.update(wrist=(M@G)+R@V((s.hands[0],.075,.0+off)),hd=R@nrm(*s.hands[2]),hl=R@nrm(.12,-.05,-1),elbow=R@V((.7,.55,-.6)),curl=s.hands[3],thumb=REST['thumb'])
+        s.R=R; s.G=G; hand(p,Matrix.Identity(3),R,s.hands[1]); hand(q,_M,_M@R@_M,-s.hands[1]); return s.both(F,p,q)
 class CrossPulldown(Two):
     """two single handles, each held by the opposite hand: arms crossed overhead, pulled down and out in an arc"""
     prim=['lats']; sec=['biceps','mid_back','rear_delts']; cam=CAM(146,11,1.14,6.1,-.16); lift='first'

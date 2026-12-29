@@ -7,4 +7,5 @@ from variations import VARIATIONS
 from variations2 import VARIATIONS2
 from variations3 import VARIATIONS3
 from variations4 import VARIATIONS4
-ALL={**PILOT,'fedb:Barbell_Squat':Squat,'fedb:Dumbbell_Bicep_Curl':Curl,'fedb:Pushups':PushUp,'fedb:Plank':Plank,'fedb:Triceps_Pushdown':Pushdown,'fedb:Dip_Machine':DipMachine,**FREE,**STATIONS,**MOVES,**VARIATIONS,**VARIATIONS2,**VARIATIONS3,**VARIATIONS4}
+from variations5 import VARIATIONS5
+ALL={**PILOT,'fedb:Barbell_Squat':Squat,'fedb:Dumbbell_Bicep_Curl':Curl,'fedb:Pushups':PushUp,'fedb:Plank':Plank,'fedb:Triceps_Pushdown':Pushdown,'fedb:Dip_Machine':DipMachine,**FREE,**STATIONS,**MOVES,**VARIATIONS,**VARIATIONS2,**VARIATIONS3,**VARIATIONS4,**VARIATIONS5}

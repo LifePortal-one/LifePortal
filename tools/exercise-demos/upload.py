@@ -7,6 +7,11 @@ import hashlib,json,os,sys,urllib.request
 from concurrent.futures import ThreadPoolExecutor
 API=os.environ.get('DEMO_API','https://lifeportal.one/api'); KEY=os.environ['DEMO_UPLOAD_KEY']
 PILOT={'squat':'fedb:Barbell_Squat','curl':'fedb:Dumbbell_Bicep_Curl','pushup':'fedb:Pushups','plank':'fedb:Plank','pushdown':'fedb:Triceps_Pushdown','dip':'fedb:Dip_Machine'}
+# the same movement under another name in the catalogue: it gets the clips of the exercise on the right
+SAME={'fedb__'+a:b if '__' in b else 'fedb__'+b for a,b in {'Incline_Push-Up_Medium':'Incline_Push-Up','Push-Ups_With_Feet_Elevated':'Decline_Push-Up','Barbell_Shoulder_Press':'Seated_Barbell_Military_Press','Dumbbell_Shoulder_Press':'Seated_Dumbbell_Press',
+'Lying_Triceps_Press':'EZ-Bar_Skullcrusher','Preacher_Curl':'lp__EZ_Bar_Preacher_Curl','Front_Squat_Clean_Grip':'Front_Barbell_Squat','Incline_Dumbbell_Bench_With_Palms_Facing_In':'Hammer_Grip_Incline_DB_Bench_Press','Standing_One-Arm_Dumbbell_Triceps_Extension':'Dumbbell_One-Arm_Triceps_Extension',
+'Overhead_Cable_Curl':'High_Cable_Curls','Rope_Crunch':'Cable_Crunch','Knee_Hip_Raise_On_Parallel_Bars':'lp__Captains_Chair_Knee_Raise','Decline_Smith_Press':'Smith_Machine_Decline_Press','Machine_Bicep_Curl':'Machine_Preacher_Curls'}.items()}
+files=lambda folder,n: [f'{folder}/{SAME.get(n,n)}_{f}_{m}.mp4' for f,m in CLIPS]
 CLIPS=[(f,m) for f in('male','female') for m in('light','dark')]
 
 def ask(url,body,headers,method='POST'):
@@ -14,7 +19,7 @@ def ask(url,body,headers,method='POST'):
 def api(path,body): return json.loads(ask(f'{API}/training/exercise-demos/{path}',json.dumps(body).encode(),{'content-type':'application/json','x-demo-upload-key':KEY}))
 
 def send(folder,name):
-    data={(f,m):open(f'{folder}/{name}_{f}_{m}.mp4','rb').read() for f,m in CLIPS}
+    data={c:open(p,'rb').read() for c,p in zip(CLIPS,files(folder,name))}
     exercise=PILOT.get(name) or name.replace('__',':')
     made=api('links',{'exercise':exercise,'clips':[{'figure':f,'mode':m,'bytes':len(d)} for (f,m),d in data.items()]})
     for link in made['links']: ask(link['url'],data[link['figure'],link['mode']],link['headers'],'PUT')
@@ -23,9 +28,9 @@ def send(folder,name):
 def main():
     folder,names=sys.argv[1],sys.argv[2:]; note=f'{folder}/uploaded.json'
     sent=json.load(open(note)) if os.path.exists(note) else {}
-    have=lambda n: all(os.path.exists(f'{folder}/{n}_{f}_{m}.mp4') for f,m in CLIPS)
-    mark=lambda n: hashlib.sha256(b''.join(open(f'{folder}/{n}_{f}_{m}.mp4','rb').read() for f,m in CLIPS)).hexdigest()
-    todo=names or sorted({x[:-len('_male_light.mp4')] for x in os.listdir(folder) if x.endswith('_male_light.mp4')})
+    have=lambda n: all(map(os.path.exists,files(folder,n)))
+    mark=lambda n: hashlib.sha256(b''.join(open(p,'rb').read() for p in files(folder,n))).hexdigest()
+    todo=names or sorted({x[:-len('_male_light.mp4')] for x in os.listdir(folder) if x.endswith('_male_light.mp4')}|set(SAME))
     todo=[n for n in todo if have(n) and (names or sent.get(n)!=mark(n))]
     def one(n):
         try: shown=send(folder,n); return n,mark(n),shown
