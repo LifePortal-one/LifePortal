@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-29: The other plate-loaded presses have their names too
+
+- "Leverage Incline Chest Press", "Leverage Decline Chest Press" and "Leverage Shoulder Press" are now
+  "Iso-Lateral … (Plate-Loaded)", like the chest press. Your history and ranks stay (LP-563).
+
 ## 2026-12-29: The iso-lateral chest press has its name
 
 - "Leverage Chest Press" is now "Iso-Lateral Chest Press (Plate-Loaded)", and the other plate-loaded machines

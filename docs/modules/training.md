@@ -488,6 +488,10 @@ the other plate-loaded machines gain their *Iso-Lateral*, *Plate-Loaded* and *Ha
 aliases. Same rows, so history and ranks stay. A search whose words stand nowhere in a row finds the rows
 with all of them in any order. The coach's `search_exercises` shows other names, and the closest names
 when there is none by that name.
+Catalogue v9 (LP-563): *Leverage Incline Chest Press*, *Leverage Decline Chest Press* and *Leverage Shoulder
+Press* are shown as **Iso-Lateral Incline Chest Press (Plate-Loaded)**, **Iso-Lateral Decline Chest Press
+(Plate-Loaded)** and **Iso-Lateral Shoulder Press (Plate-Loaded)**; the Leverage names stay as aliases.
+Same rows, so history and ranks stay.
 `fullCatalogue()` joins both files under the dataset file's `version`.
 `catalogue-liftoff.spec.ts` asserts each Liftoff name, and each of those Strong names, finds its row first.
 

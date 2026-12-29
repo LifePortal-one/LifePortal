@@ -47,6 +47,8 @@ const STRONG: [string, string][] = [
   ['Hip Thrust (Barbell)', 'Barbell Hip Thrust'],
   ['Iso-Lateral Chest Press (Machine)', 'Iso-Lateral Chest Press (Plate-Loaded)'],
   ['Iso-Lateral Row (Machine)', 'Machine Row'],
+  ['Hammer Strength Incline Press', 'Iso-Lateral Incline Chest Press (Plate-Loaded)'],
+  ['Iso-Lateral Shoulder Press', 'Iso-Lateral Shoulder Press (Plate-Loaded)'],
 ];
 
 describe('the catalogue against Liftoff’s names (LP-270)', () => {

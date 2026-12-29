@@ -275,9 +275,19 @@ export const CATALOGUE_DISPLAY_NAMES: Readonly<Record<string, { name?: string; a
     name: 'Iso-Lateral Chest Press (Plate-Loaded)',
     aliases: ['Iso-Lateral Chest Press', 'Plate-Loaded Chest Press', 'Isolateral Chest Press', 'Iso-Lateral Bench Press', 'Hammer Strength Chest Press', 'Iso-Lateral Chest Press (Machine)'],
   },
-  Leverage_Incline_Chest_Press: { aliases: ['Iso-Lateral Incline Chest Press', 'Plate-Loaded Incline Chest Press', 'Hammer Strength Incline Press'] },
-  Leverage_Decline_Chest_Press: { aliases: ['Iso-Lateral Decline Chest Press', 'Plate-Loaded Decline Chest Press', 'Hammer Strength Decline Press'] },
-  Leverage_Shoulder_Press: { aliases: ['Iso-Lateral Shoulder Press', 'Plate-Loaded Shoulder Press', 'Hammer Strength Shoulder Press'] },
+  // LP-563: the other plate-loaded presses take the same kind of name (catalogue v9).
+  Leverage_Incline_Chest_Press: {
+    name: 'Iso-Lateral Incline Chest Press (Plate-Loaded)',
+    aliases: ['Iso-Lateral Incline Chest Press', 'Plate-Loaded Incline Chest Press', 'Hammer Strength Incline Press'],
+  },
+  Leverage_Decline_Chest_Press: {
+    name: 'Iso-Lateral Decline Chest Press (Plate-Loaded)',
+    aliases: ['Iso-Lateral Decline Chest Press', 'Plate-Loaded Decline Chest Press', 'Hammer Strength Decline Press'],
+  },
+  Leverage_Shoulder_Press: {
+    name: 'Iso-Lateral Shoulder Press (Plate-Loaded)',
+    aliases: ['Iso-Lateral Shoulder Press', 'Plate-Loaded Shoulder Press', 'Hammer Strength Shoulder Press'],
+  },
   // LP-270: the names Liftoff uses, so an import from it matches and the two apps read alike.
   Side_Lateral_Raise: { name: 'Dumbbell Lateral Raise', aliases: ['Lateral Raise'] },
   Pullups: { name: 'Pull Ups', aliases: ['Pull-Up', 'Assisted Pull Ups', 'Machine Assisted Pull Up'] },

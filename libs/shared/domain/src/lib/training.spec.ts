@@ -202,6 +202,17 @@ describe('catalogue mapping', () => {
       name: 'Iso-Lateral Chest Press (Plate-Loaded)',
       aliases: ['Leverage Chest Press', 'Iso-Lateral Chest Press', 'Plate-Loaded Chest Press', 'Isolateral Chest Press', 'Iso-Lateral Bench Press', 'Hammer Strength Chest Press', 'Iso-Lateral Chest Press (Machine)'],
     });
+    // Its incline, decline and shoulder siblings read the same way, keeping "Leverage" as an alias (LP-563).
+    expect(catalogueName({ id: 'Leverage_Incline_Chest_Press', name: 'Leverage Incline Chest Press' })).toEqual({
+      name: 'Iso-Lateral Incline Chest Press (Plate-Loaded)',
+      aliases: ['Leverage Incline Chest Press', 'Iso-Lateral Incline Chest Press', 'Plate-Loaded Incline Chest Press', 'Hammer Strength Incline Press'],
+    });
+    for (const id of ['Leverage_Decline_Chest_Press', 'Leverage_Shoulder_Press']) {
+      const dataset = id.replace(/_/g, ' ');
+      const { name, aliases } = catalogueName({ id, name: dataset });
+      expect(name).toBe(`${dataset.replace('Leverage', 'Iso-Lateral')} (Plate-Loaded)`);
+      expect(aliases[0]).toBe(dataset);
+    }
   });
 
   it('matches offline search words anywhere in the name or aliases (#23)', () => {
