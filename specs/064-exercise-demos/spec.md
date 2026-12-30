@@ -10,7 +10,7 @@
 
 1. **See how it is done (P1).** Opening an exercise's About tab shows a short silent loop of a person doing it.
    With reduced motion on, a still instead. An exercise without a demo looks as it does today.
-2. **See what works (P1).** Main muscles glow red, helpers amber; the glow is strongest during the effort.
+2. **See what works (P1).** Main muscles glow red, helpers amber (glutes a softer red, because amber on the shorts looks like skin); the glow is strongest during the effort.
 3. **See your own figure (P2).** Man or woman, from the `sex` in the Food profile (owner, 2026-12-25). Only when it
    is not set there does a switch show under the clip, kept on the device; the man at first.
 4. **Recognise it in a list (P2).** A still from the clip replaces the generic tile. To confirm with the owner.

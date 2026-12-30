@@ -164,18 +164,19 @@ def muscle(F,name,p,arm):
         t,f,q=limb(F.hip,F.knee,X); return notarm*ss(.45,.8,f)*win(-.10,.35,t,.08)
     raise KeyError(name)
 def paint(F,prim,sec):
+    soft='glutes' in sec; sec=[m for m in sec if m!='glutes']   # amber on the seat of the shorts reads as bare skin: a softer red there
     for o in bpy.data.objects:
         if o.type!='MESH' or 'hl' not in o.data.attributes or o.name[:4] not in('Body','Top','Bott'): continue
         names={g.index:g.name for g in o.vertex_groups}; a=[];b=[]
         for v in o.data.vertices:
             arm=sum(g.weight for g in v.groups if names[g.group].split('.')[0] in('upperarm01','upperarm02','lowerarm01','lowerarm02','wrist') or names[g.group].startswith(('finger','metac')))
-            x=max([muscle(F,m,v.co,arm) for m in prim] or [0]); y=max([muscle(F,m,v.co,arm) for m in sec] or [0])
+            x=max([muscle(F,m,v.co,arm) for m in prim]+[.5*muscle(F,'glutes',v.co,arm)*soft]); y=max([muscle(F,m,v.co,arm) for m in sec] or [0])
             if getattr(F,'only',0)*v.co.x<0: x=y=0   # one side works: only=1 left, -1 right
             a.append(x); b.append(y*(1-x))
         o.data.attributes['hl'].data.foreach_set('value',a)
         h=o.data.attributes.get('hl2') or o.data.attributes.new('hl2','FLOAT','POINT'); h.data.foreach_set('value',b)
 def glow_nodes():
-    """primary = red, secondary = amber; strength driven by two named Value nodes"""
+    """primary = red, secondary = amber (glutes: a softer red); strength driven by two named Value nodes"""
     out=[]
     for m in bpy.data.materials:
         if not m.node_tree or 'HL' not in m.node_tree.nodes: continue
