@@ -16,6 +16,8 @@ runs in the app. Rendered files are never committed.
 - `variations.py` (free weights), `variations2.py` (cables, bars, dips) and `variations3.py` (legs, rows, abs) build
   the second hundred on those classes, `variations4.py` (plate-loaded, Smith, cables) and `variations5.py` (abs,
   treadmill, barbells, single dumbbells) the third; mostly a changed grip, bench or stance, or one side at a time.
+- `variations6.py` (kettlebells, bands, cardio machines) and `variations7.py` (abs, cables, dumbbells, barbells) are the
+  fourth hundred: written, still being looked at, none in the app yet.
 - `moves.py` holds movements that go through stages or work one side: keys at given moments, smoothly joined
   (`lift='cycle'`), left and right posed apart (`Two`), and one side glowing (`only`). Clips there may have `n` frames.
 - `sheet.py` draws many exercises on one sheet, to look at before rendering; `worker.sh` renders and encodes a
