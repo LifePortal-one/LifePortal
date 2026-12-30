@@ -34,7 +34,8 @@ class Cable:
             c=V((0,s.g.y,s.g.z)); s.bar.location=c; u=(P-c).normalized(); gear.stretch(s.link,c,c+u*.07); haul(s.T,c+u*.07)
         elif s.att=='rope':
             # each hand holds one end; the ends stick out past the little finger side away from the cable
-            top=s.g-s.ax*.07 if (s.g-s.ax-P).length<(s.g+s.ax-P).length else s.g+s.ax*.07; far=s.g*2-top; m=V((0,top.y,top.z)); u=(P-m).normalized(); J=m+u*max(.04,abs(top.x)*.9+.02)
+            if not hasattr(s,'lead'): s.lead=-1 if (s.g-s.ax-P).length<(s.g+s.ax-P).length else 1   # chosen once, at the start: per frame the rope flips over
+            top=s.g+s.ax*.07*s.lead; far=s.g*2-top; m=V((0,top.y,top.z)); u=(P-m).normalized(); J=m+u*max(.04,abs(top.x)*.9+.02)
             for i,k in((0,1),(1,-1)): f=lambda q:V((k*q.x,q.y,q.z)); gear.stretch(s.ro[i],J,f(far)); gear.stretch(s.kn[i],f(far),f(far+(far-top).normalized()*.03)); 
             gear.stretch(s.ro[0],J,far) ; gear.stretch(s.link,J,J+u*.05); haul(s.T,J+u*.05)
         elif s.att=='v':
