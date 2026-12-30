@@ -102,7 +102,7 @@ class FloorPress(Press):
         p=s.body(F); S=shoulder(F,p); dz=min(.24,(S.z-.05)/F.ua); e=S+V((.58,-.62,-dz)).normalized()*F.ua; gx=e.x; L=reach(F)*.985; top=V((gx,S.y-.03,S.z+math.sqrt(L*L-(gx-S.x)**2-.03**2))); low=V((gx,e.y+.01,e.z+F.fa+F.handlen*.80)); bar(F,p,top.lerp(low,t),X,V((.85,-.75,-.9)),-6); return s.done(F,p)
 class RackPull(Pull):
     """from pins at the height of the knees"""
-    K0=150; cam=CAM(50,9,.82,5.2,-.02); prim=['lower_back']; sec=['glutes','hamstrings','neck_traps','forearms']
+    K0=150; cam=CAM(122,12,.82,5.2,-.02); prim=['lower_back']; sec=['glutes','hamstrings','neck_traps','forearms']
     def scene(s,F):
         measure(F); s.z0=F.ankle.z+F.shin+.045; fr=FR(); y=F.ankle.y-.06
         for k in(1,-1): gear.cyl((k*.50,y-.36,s.z0-.032),(k*.50,y+.36,s.z0-.032),.016,ST()); [gear.box((k*.50,y+e*.36,s.z0/2),(.06,.06,s.z0),fr) for e in(1,-1)]; gear.box((k*.50,y,.03),(.07,.95,.06),fr)
