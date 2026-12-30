@@ -51,11 +51,11 @@ class KBFrontSquat(Bell,SquatBase,DB):
 class KBThruster(Bell,SquatBase,DB):
     """a front squat that ends in a press overhead"""
     lift='cycle'; leanmax=22; x=.19; toe=20; prim=['front_delts','side_delts']; sec=['quads','glutes','triceps']; cam=CAM(33,7,1.0,5.2,0); load=KBFrontSquat.load
-    K=keys([(0,dict(q=0,h=0)),(.06,dict(q=0,h=0)),(.34,dict(q=1,h=0)),(.38,dict(q=1,h=0)),(.58,dict(q=0,h=.25)),(.70,dict(h=1,q=0)),(.78,dict(h=1)),(1,dict(q=0,h=0))],False)
+    Q=keys([(0,dict(q=0,h=0)),(.06,dict(q=0,h=0)),(.34,dict(q=1,h=0)),(.38,dict(q=1,h=0)),(.58,dict(q=0,h=.25)),(.70,dict(h=1,q=0)),(.78,dict(h=1)),(1,dict(q=0,h=0))],False)
     def scene(s,F): measure(F)
     def glow(s,u): return .60+.40*clamp((u-.36)/.08)*(1-clamp((u-.76)/.1))
     def pose(s,F,u):
-        q,t=clamp(s.K('q',u)),clamp(s.K('h',u)); p=s.legs(F,q); R=p['chestR']; p['clav']=(lerp(0,12,t),0); fk(F,p,vslerp(R@RACK[0],nrm(.14,-.05,1),t),vslerp(R@RACK[1],nrm(-.04,0,1),t),vslerp(R@-Y,nrm(1,-.35,0),t*.85)); return s.done(F,p)
+        q,t=clamp(s.Q('q',u)),clamp(s.Q('h',u)); p=s.legs(F,q); R=p['chestR']; p['clav']=(lerp(0,12,t),0); fk(F,p,vslerp(R@RACK[0],nrm(.14,-.05,1),t),vslerp(R@RACK[1],nrm(-.04,0,1),t),vslerp(R@-Y,nrm(1,-.35,0),t*.85)); return s.done(F,p)
 class KBOverSquat(Bell,SquatBase,Two):
     """one kettlebell held overhead through the squat"""
     sides='L'; lift='up'; K=74; leanmax=22; x=.21; toe=22; prim=['quads']; sec=['glutes','hamstrings','front_delts','side_delts']; cam=CAM(32,8,1.04,5.4,0)
@@ -75,8 +75,8 @@ class KBSumoPull(Bare):
     prim=['neck_traps']; sec=['side_delts','glutes','quads','hamstrings','adductors']; cam=CAM(26,8,.86,4.8,-.05); lift='first'
     def scene(s,F): measure(F); s.kb=kettlebell()
     def pose(s,F,t):
-        a=ease01(t/.72); b=ease01((t-.35)/.65); p=bent(F,lerp(104,176,a),lerp(40,0,a),lambda F,p:shoulder(F,p).y*.7+p['pelvis'].y*.3-.0,x=.30,toe=34,knee_out=3); p['clav']=(lerp(0,10,b),2); S=shoulder(F,p); L=reach(F)*.985; gx=.036; dy=lerp(.02,.16,a); low=V((gx,S.y-dy,S.z-math.sqrt(L*L-(S.x-gx)**2-dy*dy))); hi=V((gx,S.y-.22,S.z-.06)); g=low.lerp(hi,b); s.c=V((0,g.y,g.z)); s.t=b
-        p.update(grip=g,hl=X,elbow=vslerp(nrm(.6,.5,-.3),nrm(1,-.05,.45),b),r=.015,curl=FLAT,hd=vslerp((low-S).normalized(),nrm(0,-.45,-.9),b)); return s.done(F,p)
+        a=ease01(t/.72); b=ease01((t-.35)/.65); p=bent(F,lerp(104,176,a),lerp(40,0,a),lambda F,p:shoulder(F,p).y*.7+p['pelvis'].y*.3-.0,x=.30,toe=34,knee_out=3); p['clav']=(lerp(0,7,b),2); S=shoulder(F,p); L=reach(F)*.985; gx=.036; dy=lerp(.02,.16,a); low=V((gx,S.y-dy,S.z-math.sqrt(L*L-(S.x-gx)**2-dy*dy))); hi=V((gx,S.y-.23,S.z-.13)); g=low.lerp(hi,b); s.c=V((0,g.y,g.z)); s.t=b
+        p.update(grip=g,hl=vslerp(X,nrm(1,0,-.35),b),elbow=vslerp(nrm(.6,.5,-.3),nrm(1,-.05,.45),b),r=.015,curl=FLAT,hd=vslerp((low-S).normalized(),nrm(-.33,-.42,-.9),b)); return s.done(F,p)
     def move(s,F,t): r=rot(X,lerp(6,-26,s.t)); s.kb.matrix_world=Matrix.Translation(s.c)@r.to_4x4()
 class KBWindmill(Two):
     """the left arm stays straight up while the trunk goes down over the right leg"""
@@ -185,11 +185,11 @@ class Bike(Two):
     def seatpos(s,F): k=size(F); L=(F.thigh+F.shin)*.965; return V((0,0,s.cz-s.r+F.ankle.z+math.sqrt(L*L-(s.cy*k)**2)))
     def scene(s,F):
         k=size(F); s.H=H=s.seatpos(F); s.C=C=V((0,s.cy*k,s.cz)); fr,rb,st=FR(),RB(),ST(); z=H.z-.075; gear.box((0,.035,z-.03),(.17,.25,.06),PD(),None,.028); gear.box((0,-.115,z-.03),(.075,.13,.05),PD(),None,.022); gear.stretch(gear.rod(.028,st),(0,.03,z-.05),(0,.02,.34)); gear.box((0,-.24,.26),(.10,.72,.14),fr,None,.03); gear.cyl((-.045,C.y-.34,.36),(.045,C.y-.34,.36),.25,rb,None,.02,96); gear.cyl((-.05,C.y-.34,.36),(.05,C.y-.34,.36),.10,AC(),None,.004,64); gear.cyl((-.055,C.y,C.z),(.055,C.y,C.z),.075,fr,None,.01,64)
-        [gear.box((0,y,.03),(.52,.09,.06),fr) for y in(.24,C.y-.44)]; gear.box((0,(C.y-.20)/2,.045),(.09,abs(C.y)+.62,.05),fr); s.hb=V((.21,-.50*k,H.z+.18)); top=V((0,-.52*k,H.z+.10)); gear.stretch(gear.rod(.030,fr),(0,C.y-.26,.40),top); [gear.stretch(gear.rod(.016,rb),top,V((e*.21,-.45*k,H.z+.13))) for e in(1,-1)]; s.hb=V((.21,-.50*k,H.z+.135)); [gear.stretch(gear.rod(.0165,rb),V((e*.21,-.43*k,H.z+.13)),V((e*.21,-.60*k,H.z+.145))) for e in(1,-1)]; gear.box(top+V((0,-.03,.09)),(.20,.04,.14),fr,None,.014,rot(X,-24)); gear.box(top+V((0,-.004,.098)),(.13,.010,.08),AC(),None,.004,rot(X,-24))
+        [gear.box((0,y,.03),(.52,.09,.06),fr) for y in(.24,C.y-.44)]; gear.box((0,(C.y-.20)/2,.045),(.09,abs(C.y)+.62,.05),fr); top=V((0,-.52*k,H.z+.13)); gear.stretch(gear.rod(.030,fr),(0,C.y-.26,.40),top); gear.cyl((-.29,top.y,top.z),(.29,top.y,top.z),.0165,rb); s.hb=V((.205,top.y,top.z)); gear.box(top+V((0,-.03,.09)),(.20,.04,.14),fr,None,.014,rot(X,-24)); gear.box(top+V((0,-.004,.098)),(.13,.010,.08),AC(),None,.004,rot(X,-24))
         s.ck=[gear.rod(.013,st) for _ in(0,1)]; s.pd=[gear.box((0,0,0),(.095,.10,.022),rb,None,.006) for _ in(0,1)]
     def pedal(s,u): a=2*math.pi*u; return s.C+V((0,-math.sin(a),math.cos(a)))*s.r
     def step(s,F,u): P=s.pedal(u); a=2*math.pi*u; f=rot(X,9+9*math.sin(a+2.4)); return P,dict(ankle=P+V((s.w,.0,.012))+f@(F.ankle-V((F.ankle.x,F.ball.y+.02,0))),footR=f,toeR=f)
-    def hands(s,F,e): e.update(grip=s.hb,hl=nrm(0,-1,.09),elbow=V((.6,.35,-1)),r=.017,curl=FLAT,hd=nrm(0,-.5,-.8))
+    def hands(s,F,e): e.update(grip=s.hb,hl=X,elbow=V((.6,.35,-1)),r=.017,curl=FLAT,hd=nrm(0,-.5,-.8))
     def pose(s,F,u):
         P,f=s.step(F,u); P2,f2=s.step(F,u+.5); s.P=[V((s.w,P.y,P.z)),V((-s.w,P2.y,P2.z))]; s.fR=[f['footR'],f2['footR']]; w=1.6*math.sin(2*math.pi*u); p=dict(pelvis=s.H,pelvisR=rot(X,s.ln*.55)@rot(Y,w*.7),chestR=rot(X,s.ln),headR=rot(X,s.ln*.35),knee=V((.03,-1,.5)),clav=(0,4),**f); q=other(p,**f2)
         for e in(p,q):
@@ -212,15 +212,15 @@ class Elliptical(Two):
     prim=['quads']; sec=['glutes','hamstrings','calves']; cam=CAM(66,8,1.02,5.8,-.22); lift='cycle'; reps=2
     def glow(s,u): return .9
     def scene(s,F):
-        k=s.k=size(F); fr,rb,st=FR(),RB(),ST(); gear.box((0,-.05,.05),(.12,1.75,.08),fr,None,.02); [gear.box((0,y,.03),(.62,.10,.06),fr) for y in(.80,-.92)]; gear.cyl((-.05,.62,.36),(.05,.62,.36),.27,rb,None,.02,96); gear.cyl((-.056,.62,.36),(.056,.62,.36),.10,AC(),None,.004,64); gear.box((0,.62,.20),(.07,.10,.32),fr); s.pv=V((.24,-.66*k,1.02*k)); gear.stretch(gear.rod(.034,fr),(0,-.84,.06),(0,-.68*k,1.30*k)); gear.cyl((-.27,s.pv.y,s.pv.z),(.27,s.pv.y,s.pv.z),.020,st); gear.box((0,-.665*k,1.34*k),(.30,.05,.20),fr,None,.018,rot(X,-24)); gear.box((0,-.635*k,1.352*k),(.20,.010,.12),AC(),None,.004,rot(X,-24))
+        k=s.k=size(F); fr,rb,st=FR(),RB(),ST(); gear.box((0,-.05,.05),(.12,1.75,.08),fr,None,.02); [gear.box((0,y,.03),(.62,.10,.06),fr) for y in(.80,-.92)]; gear.cyl((-.05,.62,.36),(.05,.62,.36),.27,rb,None,.02,96); gear.cyl((-.056,.62,.36),(.056,.62,.36),.10,AC(),None,.004,64); gear.box((0,.62,.20),(.07,.10,.32),fr); s.pv=V((.24,-.585*k,1.02*k)); gear.stretch(gear.rod(.034,fr),(0,-.84,.06),(0,-.62*k,1.30*k)); gear.cyl((-.27,s.pv.y,s.pv.z),(.27,s.pv.y,s.pv.z),.020,st); gear.box((0,-.605*k,1.34*k),(.30,.05,.20),fr,None,.018,rot(X,-24)); gear.box((0,-.575*k,1.352*k),(.20,.010,.12),AC(),None,.004,rot(X,-24))
         s.pd=[gear.box((0,0,0),(.15,.36,.035),rb,None,.012) for _ in(0,1)]; s.ra=[gear.rod(.017,fr) for _ in(0,1)]; s.rb=[gear.rod(.017,fr) for _ in(0,1)]; s.lo=[gear.rod(.017,fr) for _ in(0,1)]; s.up=[gear.rod(.017,fr) for _ in(0,1)]; s.han=[gear.rod(.0175,rb) for _ in(0,1)]
     def f(s,F,u): a=2*math.pi*u; c,sn=math.cos(a),math.sin(a); y=.03-.235*c*s.k; z=.27+.075*sn; pt=4-9*c+8*sn; pt=max(-6,pt); R=rot(X,pt); P=V((.115,y,z)); return P,R,c
     def pose(s,F,u):
         out=[]; k=s.k
         for i in(0,1): out.append(s.f(F,u+.5*i))
-        L=(F.thigh+F.shin); H=V((0,-.02,.27-.03+F.ankle.z+L*.955+.012*math.cos(4*math.pi*u))); w=5*math.cos(2*math.pi*u); p=dict(pelvis=H,pelvisR=rot(X,3)@rot(Z,w*.5),chestR=rot(X,5)@rot(Z,-w),headR=rot(X,2),knee=V((.03,-1,.2)),clav=(0,3)); q=other(p); s.P=[]; s.R=[]; s.G=[]
+        L=(F.thigh+F.shin); H=V((0,-.02,.27-.03+F.ankle.z+L*.955+.012*math.cos(4*math.pi*u))); w=8*math.cos(2*math.pi*u); p=dict(pelvis=H,pelvisR=rot(X,3)@rot(Z,w*.5),chestR=rot(X,7)@rot(Z,-w),headR=rot(X,2),knee=V((.03,-1,.2)),clav=(0,3)); q=other(p); s.P=[]; s.R=[]; s.G=[]
         for e,(P,R,c),m in((p,out[0],1),(q,out[1],-1)):
-            A=P+R@(F.ankle-V((F.ankle.x,F.ankle.y-.045,-.018))); e.update(ankle=A,footR=R,toeR=R); fit(F,e); b=math.radians(-19*c+4); g=s.pv+V((0,math.sin(-b)*-.36*k*-1,math.cos(b)*.36*k)); g=V((.24,s.pv.y+math.sin(b)*.36*k+.06*k,s.pv.z+math.cos(b)*.36*k)); ax=(g-s.pv).normalized(); e.update(grip=g,hl=-ax,elbow=V((.55,.3,-1)),r=.0175,curl=FLAT,hd=-Y); s.P.append(V((m*P.x,P.y,P.z))); s.R.append(R); s.G.append(V((m*g.x,g.y,g.z)))
+            A=P+R@(F.ankle-V((F.ankle.x,F.ankle.y-.045,-.018))); e.update(ankle=A,footR=R,toeR=R); fit(F,e); b=math.radians(-15*c+5); g=s.pv+V((0,math.sin(-b)*-.36*k*-1,math.cos(b)*.36*k)); g=V((.24,s.pv.y+math.sin(b)*.36*k+.06*k,s.pv.z+math.cos(b)*.36*k)); ax=(g-s.pv).normalized(); e.update(grip=g,hl=-ax,elbow=V((.55,.3,-1)),r=.0175,curl=FLAT,hd=-Y); s.P.append(V((m*P.x,P.y,P.z))); s.R.append(R); s.G.append(V((m*g.x,g.y,g.z)))
         z=min(p['pelvis'].z,q['pelvis'].z); p['pelvis'].z=z; q['pelvis'].z=z
         for e in(p,q):
             for _ in range(5): F.solve(e); v=(F.wrp-F.elp).normalized(); l=e['hl']; e['hd']=(v-l*v.dot(l)).normalized()
@@ -245,10 +245,10 @@ class Stepper(Two):
     prim=['quads']; sec=['glutes','calves','hamstrings']; cam=CAM(66,8,1.04,5.8,-.18); lift='cycle'; reps=2; amp=.115; mid=.30
     def glow(s,u): return .9
     def scene(s,F):
-        k=s.k=size(F); fr,rb,st=FR(),RB(),ST(); gear.box((0,-.10,.05),(.52,1.20,.09),fr,None,.025); gear.box((0,-.56,.42),(.40,.22,.72),fr,None,.04); s.pv=V((0,-.46,.34)); gear.stretch(gear.rod(.036,fr),(0,-.56,.70),(0,-.60*k,1.38*k)); gear.box((0,-.585*k,1.43*k),(.34,.06,.22),fr,None,.02,rot(X,-24)); gear.box((0,-.550*k,1.444*k),(.23,.010,.13),AC(),None,.004,rot(X,-24)); s.hz=1.13*k; s.hy=-.27*k; [(gear.stretch(gear.rod(.0175,rb),(e*.30,-.58*k,s.hz+.03),(e*.30,.02,s.hz-.02)),gear.stretch(gear.rod(.020,fr),(e*.30,-.56*k,s.hz+.03),(e*.10,-.60*k,s.hz+.03)),gear.stretch(gear.rod(.018,fr),(e*.30,.0,s.hz-.02),(e*.24,.34,.08))) for e in(1,-1)]; s.pd=[gear.box((0,0,0),(.17,.34,.040),rb,None,.012) for _ in(0,1)]; s.lv=[gear.rod(.022,fr) for _ in(0,1)]
+        k=s.k=size(F); fr,rb,st=FR(),RB(),ST(); gear.box((0,-.10,.05),(.52,1.20,.09),fr,None,.025); gear.box((0,-.56,.42),(.40,.22,.72),fr,None,.04); s.pv=V((0,-.46,.34)); gear.stretch(gear.rod(.036,fr),(0,-.56,.70),(0,-.60*k,1.38*k)); gear.box((0,-.585*k,1.43*k),(.34,.06,.22),fr,None,.02,rot(X,-24)); gear.box((0,-.550*k,1.444*k),(.23,.010,.13),AC(),None,.004,rot(X,-24)); s.hz=1.13*k; s.hy=-.405*k; gear.cyl((-.30,s.hy,s.hz+.017),(.30,s.hy,s.hz+.017),.0175,rb); [(gear.stretch(gear.rod(.0175,rb),(e*.30,-.58*k,s.hz+.03),(e*.30,.02,s.hz-.02)),gear.stretch(gear.rod(.020,fr),(e*.30,-.56*k,s.hz+.03),(e*.10,-.60*k,s.hz+.03)),gear.stretch(gear.rod(.018,fr),(e*.30,.0,s.hz-.02),(e*.24,.34,.08))) for e in(1,-1)]; s.pd=[gear.box((0,0,0),(.17,.34,.040),rb,None,.012) for _ in(0,1)]; s.lv=[gear.rod(.022,fr) for _ in(0,1)]
     def pose(s,F,u):
         c=math.sin(2*math.pi*u); L=(F.thigh+F.shin); H=V((lerp(-.012,.012,(c+1)/2)*-1,.03,s.mid-s.amp+.02+F.ankle.z+L*.975+.010*math.cos(4*math.pi*u))); p=dict(pelvis=H,pelvisR=rot(X,8)@rot(Y,1.5*c),chestR=rot(X,13),headR=rot(X,4),knee=V((.03,-1,.3)),clav=(2,3)); q=other(p); s.z=[]
-        for e,k in((p,c),(q,-c)): z=s.mid+s.amp*k; s.z.append(z); hl=12*clamp(k); f=rot(X,hl); B=V((.12,.0+F.ball.y-F.ankle.y,z+.02+F.ball.z)); e.update(ankle=B+f@(F.ankle-F.ball),footR=f,toeR=Matrix.Identity(3)); fit(F,e); e.update(grip=V((.30,s.hy,s.hz+.0)),hl=nrm(0,-1,.05),elbow=V((.5,1,-.2)),r=.0175,curl=FLAT,hd=nrm(0,-.4,-.9))
+        for e,k in((p,c),(q,-c)): z=s.mid+s.amp*k; s.z.append(z); hl=12*clamp(k); f=rot(X,hl); B=V((.12,.0+F.ball.y-F.ankle.y,z+.02+F.ball.z)); e.update(ankle=B+f@(F.ankle-F.ball),footR=f,toeR=Matrix.Identity(3)); fit(F,e); e.update(grip=V((.205,s.hy,s.hz+.017)),hl=X,elbow=V((.6,.4,-1)),r=.0175,curl=FLAT,hd=nrm(0,-.4,-.9))
         z=min(p['pelvis'].z,q['pelvis'].z); p['pelvis'].z=q['pelvis'].z=z
         for e in(p,q):
             for _ in range(4): F.solve(e); v=(F.wrp-F.elp).normalized(); l=e['hl']; e['hd']=(v-l*v.dot(l)).normalized()
