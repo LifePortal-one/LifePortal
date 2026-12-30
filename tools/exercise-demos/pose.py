@@ -12,6 +12,10 @@ def frame(a,b):
     a=a.normalized(); b=(b-a*b.dot(a)).normalized(); c=a.cross(b); return Matrix((a,b,c)).transposed()
 def slerp(A,B,t): return A.to_quaternion().slerp(B.to_quaternion(),t).to_matrix()
 def swing(a,b): return a.rotation_difference(b).to_matrix()
+def lift(up):
+    """how far the collarbone really goes up: a raised arm takes the whole shoulder with it, about 30 degrees overhead"""
+    return min(31,up*(1+LIFT*ss(3,12,up))) if up>0 else up
+LIFT=1.6
 class Figure:
     def __init__(s,rig):
         s.rig=rig; B=rig.data.bones; s.B=B
@@ -27,6 +31,17 @@ class Figure:
         if (t('finger3-3.L')-kn).dot(n)<0: n=-n
         s.hd,s.hl,s.hn,s.kn=d,l,n,kn; s.handlen=(kn-s.wr).length
         for pb in rig.pose.bones: pb.rotation_mode='QUATERNION'
+        s.soften()
+    def soften(s):
+        """Around the shoulder the skin follows the bones by plain averaging. The volume-keeping blend used elsewhere
+        swings the armpit out with a raised arm: the shoulder balloons and the sleeve edge tears."""
+        for o in bpy.data.objects:
+            if o.type!='MESH' or 'Arm' not in o.modifiers or 'ArmSh' in o.modifiers or o.name[:4] not in('Body','Top'): continue
+            g=o.vertex_groups.new(name='Shoulder')
+            for v in o.data.vertices:
+                d=(Vector((abs(v.co.x),v.co.y,v.co.z))-s.sh).length/s.ua; w=1-ss(.62,.95,d)
+                if w>0: g.add([v.index],w,'REPLACE')
+            m=o.modifiers.new('ArmSh','ARMATURE'); m.object=s.rig; m.use_deform_preserve_volume=False; m.use_multi_modifier=True; m.vertex_group='Shoulder'; o.modifiers.move(len(o.modifiers)-1,1)
     def grip(s,r,along=.93,thick=.011):
         return s.wr+s.hd*s.handlen*along+s.hn*(r+thick)
     def solve(s,p):
@@ -57,7 +72,7 @@ class Figure:
         L['upperleg02.L']=about(Rt,s.knee,kp)
         L['lowerleg01.L']=about(Rs,s.knee,kp); Rf=swing(fR@v0,v1)@fR; L['lowerleg02.L']=about(slerp(Rs,Rf,.4),s.ankle,A)
         # --- arm
-        up,fw=p.get('clav',(0,0)); Rcl=chest.to_3x3()@rot(Z,-fw)@rot(Y,-up); L['clavicle.L']=about(Rcl,s.clav,chest@s.clav)
+        up,fw=p.get('clav',(0,0)); up=lift(up); Rcl=chest.to_3x3()@rot(Z,-fw)@rot(Y,-up); L['clavicle.L']=about(Rcl,s.clav,chest@s.clav)
         L['shoulder01.L']=L['clavicle.L']; Sp=L['clavicle.L']@s.sh
         d1=p['hd'].normalized(); 
         if 'hl' in p: l1=p['hl']; l1=(l1-d1*l1.dot(d1)).normalized(); n1=d1.cross(l1)*(1 if s.hd.cross(s.hl).dot(s.hn)>0 else -1)
@@ -137,7 +152,8 @@ def muscle(F,name,p,arm):
         t,f,q=limb(F.el,F.wr,Z); return isarm*ss(.0,.22,t)*(1-ss(.45,.85,t))
     if name in('front_delts','side_delts'):
         c=F.sh+Vector((.022,0,.0)); r=1-ss(.062,.088,(p-c-Vector((.01,0,-.02))).length)
-        return r*ss(F.sh.x-.045,F.sh.x-.02,p.x)*(1-ss(F.sh.y+.0,F.sh.y+.03,p.y) if name=='front_delts' else 1)
+        out=(p-F.sh).dot(Vector((.74,0,.67)))   # not in the armpit, and not down the side of the shirt
+        return r*(ss(-.035,-.008,out) if F.cloth else ss(-.062,-.034,out))*ss(F.sh.x-.045,F.sh.x-.02,p.x)*(1-ss(F.sh.y+.0,F.sh.y+.03,p.y) if name=='front_delts' else 1)
     if name=='chest':
         if F.sh.z<1.36:   # the woman: the fan of the muscle from the breastbone and collarbone to the armpit, above the bust
             k=F.sh.x; low=shz-.088+.050*min(1,max(0,p.x/k)); top=shz-.012+.012*min(1,p.x/k)
@@ -167,10 +183,11 @@ def paint(F,prim,sec):
     soft='glutes' in sec; sec=[m for m in sec if m!='glutes']   # amber on the seat of the shorts reads as bare skin: a softer red there
     for o in bpy.data.objects:
         if o.type!='MESH' or 'hl' not in o.data.attributes or o.name[:4] not in('Body','Top','Bott'): continue
+        cloth=F.cloth=o.name[:3]=='Top'; P1,S1=[[m for m in q if not(cloth and m in('biceps','triceps','forearms'))] for q in(prim,sec)]
         names={g.index:g.name for g in o.vertex_groups}; a=[];b=[]
         for v in o.data.vertices:
             arm=sum(g.weight for g in v.groups if names[g.group].split('.')[0] in('upperarm01','upperarm02','lowerarm01','lowerarm02','wrist') or names[g.group].startswith(('finger','metac')))
-            x=max([muscle(F,m,v.co,arm) for m in prim]+[.5*muscle(F,'glutes',v.co,arm)*soft]); y=max([muscle(F,m,v.co,arm) for m in sec] or [0])
+            x=max([muscle(F,m,v.co,arm) for m in P1]+[.5*muscle(F,'glutes',v.co,arm)*soft]); y=max([muscle(F,m,v.co,arm) for m in S1] or [0])
             if getattr(F,'only',0)*v.co.x<0: x=y=0   # one side works: only=1 left, -1 right
             a.append(x); b.append(y*(1-x))
         o.data.attributes['hl'].data.foreach_set('value',a)

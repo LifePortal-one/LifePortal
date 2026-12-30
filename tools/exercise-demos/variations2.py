@@ -51,12 +51,12 @@ class CableShrug(Cable):
     prim=['neck_traps']; sec=['forearms']; cam=CAM(140,9,1.0,5.0,-.20); bw=.30
     def station(s,F): return tower(-.95,.16)
     def pose(s,F,t):
-        p=stand(F,lean=-2); p['clav']=(lerp(-2,17,t),0); S=shoulder(F,p); g=V((F.sh.x+.03,S.y-.165,S.z-math.sqrt(reach(F)**2-.165**2-.03**2)*.992)); bar(F,p,g,X,V((.6,.6,-.3)),0,-Z); return s.done(F,p)
+        p=stand(F,lean=-2); p['clav']=(lerp(-2,8.5,t),0); S=shoulder(F,p); g=V((F.sh.x+.03,S.y-.165,S.z-math.sqrt(reach(F)**2-.165**2-.03**2)*.992)); bar(F,p,g,X,V((.6,.6,-.3)),0,-Z); return s.done(F,p)
 class CableUpright(Cable):
     prim=['side_delts','neck_traps']; sec=['biceps']; cam=CAM(44,7,.98,5.0,-.28)
     def station(s,F): return tower(-.95,.16)
     def pose(s,F,t):
-        p=stand(F,lean=-2); p['clav']=(lerp(0,10,t),0); S=shoulder(F,p); gx=.13; z0=S.z-math.sqrt(reach(F)**2-.165**2-(S.x-gx)**2)*.992; p.update(grip=V((gx,S.y-lerp(.165,.22,t),lerp(z0,S.z-.10,t))),hl=X,elbow=V((1,-.05,.45)),r=.014,curl=FLAT,hd=vslerp(nrm(0,-.12,-1),nrm(0,-.45,-.9),t)); return s.done(F,p)
+        p=stand(F,lean=-2); p['clav']=(lerp(0,7,t),0); S=shoulder(F,p); gx=.13; z0=S.z-math.sqrt(reach(F)**2-.165**2-(S.x-gx)**2)*.992; p.update(grip=V((gx,S.y-lerp(.165,.22,t),lerp(z0,S.z-.10,t))),hl=X,elbow=V((1,-.05,.45)),r=.014,curl=FLAT,hd=vslerp(nrm(0,-.12,-1),nrm(0,-.45,-.9),t)); return s.done(F,p)
 class VPushdown(RopePushdown):
     """the hands on a short angled bar"""
     att='v'
@@ -189,7 +189,7 @@ class WeightedBenchDip(BenchDip):
     cam=CAM(62,10,.58,4.9,-.36)
     def scene(s,F): BenchDip.scene(s,F); s.pl=plate(.17,.05); y=-F.thigh-F.shin; s.fy=y; gear.box((0,y-.02,s.z-.055),(.80,.30,.07),PD(),None,.022); [gear.box((k*.30,y-.02,(s.z-.09)/2),(.06,.30,s.z-.09),FR()) for k in(1,-1)]
     def pose(s,F,t):
-        w=V((F.sh.x+.03,.035,s.z+.030)); want=lerp(168,88,t); a,b=.05,F.arm+.12; ln=lerp(3,-2,t); p=dict(pelvis=V((0,-.10,.6)),pelvisR=rot(X,ln-3),chestR=rot(X,ln),headR=rot(X,ln),clav=(lerp(-2,8,t),-4),ankle=V((.11,s.fy,s.z+.055)),footR=rot(X,-62),toeR=rot(X,-62),knee=V((.03,-.2,1))); S0=shoulder(F,p); y=lerp(-.045,-.075,t); p0=p['pelvis'].copy()
+        w=V((F.sh.x+.03,.035,s.z+.030)); want=lerp(168,88,t); a,b=.05,F.arm+.12; ln=lerp(3,-2,t); p=dict(pelvis=V((0,-.10,.6)),pelvisR=rot(X,ln-3),chestR=rot(X,ln),headR=rot(X,ln),clav=(lerp(-2,5.5,t),-4),ankle=V((.11,s.fy,s.z+.055)),footR=rot(X,-62),toeR=rot(X,-62),knee=V((.03,-.2,1))); S0=shoulder(F,p); y=lerp(-.045,-.075,t); p0=p['pelvis'].copy()
         for _ in range(16):
             m=(a+b)/2; p['pelvis']=p0+V((0,y-S0.y,s.z+m-S0.z)); p.update(wrist=w,hd=nrm(.10,-1,-.55),hl=X,elbow=V((.22,1,.1)),curl=(30,30,20),thumb=PALM['thumb']); F.solve(p)
             if ang(F.shp,F.elp,F.wrp)<want: a=m

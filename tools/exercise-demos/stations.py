@@ -314,7 +314,7 @@ class BenchDip(Bare):
     def scene(s,F):
         measure(F); s.z=z=.44; gear.box((0,.12,z-.035),(1.05,.30,.07),PD(),None,.022); [(gear.box((k*.38,.12,(z-.07)/2),(.06,.06,z-.07),FR()),gear.box((k*.38,.12,.02),(.06,.36,.04),FR())) for k in(1,-1)]
     def pose(s,F,t):
-        w=V((F.sh.x+.03,.035,s.z+.030)); want=lerp(168,88,t); a,b=.05,F.arm+.12; ln=lerp(3,-2,t); p=dict(pelvis=V((0,-.10,.6)),pelvisR=rot(X,ln-3),chestR=rot(X,ln),headR=rot(X,ln),clav=(lerp(-2,8,t),-4),ankle=V((.11,-.14-F.thigh-F.shin*.36,F.ankle.z+.02)),footR=rot(X,-24),knee=V((.03,-.2,1))); S0=shoulder(F,p); y=lerp(-.045,-.075,t); p0=p['pelvis'].copy()
+        w=V((F.sh.x+.03,.035,s.z+.030)); want=lerp(168,88,t); a,b=.05,F.arm+.12; ln=lerp(3,-2,t); p=dict(pelvis=V((0,-.10,.6)),pelvisR=rot(X,ln-3),chestR=rot(X,ln),headR=rot(X,ln),clav=(lerp(-2,5.5,t),-4),ankle=V((.11,-.14-F.thigh-F.shin*.36,F.ankle.z+.02)),footR=rot(X,-24),knee=V((.03,-.2,1))); S0=shoulder(F,p); y=lerp(-.045,-.075,t); p0=p['pelvis'].copy()
         for _ in range(16):
             m=(a+b)/2; p['pelvis']=p0+V((0,y-S0.y,s.z+m-S0.z)); p.update(wrist=w,hd=nrm(.10,-1,-.55),hl=X,elbow=V((.22,1,.1)),curl=(30,30,20),thumb=((.62,-.78,.05),(.72,-.68,.08),(.85,-.5,.05))); F.solve(p)
             if ang(F.shp,F.elp,F.wrp)<want: a=m

@@ -50,11 +50,11 @@ class PalmsInPress(DBPress):
     def pose(s,F,t): p=s.body(F); p['clav']=(lerp(0,12,t),0); fk(F,p,vslerp(s.ua,nrm(.12,-.06,1),t),vslerp(nrm(.04,.02,1),nrm(-.04,0,1),t),-Y); return s.done(F,p)
 class DBShrug(Arms):
     prim=['neck_traps']; sec=['forearms']; cam=CAM(148,10,1.0,4.2)
-    def pose(s,F,t): p=s.body(F); p['clav']=(lerp(-2,17,t),0); fk(F,p,V((.13,-.03,-1)),V((.05,-.09,-1)),Y); return s.done(F,p)
+    def pose(s,F,t): p=s.body(F); p['clav']=(lerp(-2,8.5,t),0); fk(F,p,V((.13,-.03,-1)),V((.05,-.09,-1)),Y); return s.done(F,p)
 class DBUpright(Arms):
     prim=['side_delts','neck_traps']; sec=['biceps']; cam=CAM(32,6,.98,4.3)
     def pose(s,F,t):
-        p=s.body(F); p['clav']=(lerp(0,10,t),0); u=vslerp(nrm(.10,-.12,-1),nrm(1,-.22,.05),t); f=vslerp(nrm(-.14,-.22,-1),nrm(-.72,-.34,-.42),t)
+        p=s.body(F); p['clav']=(lerp(0,7,t),0); u=vslerp(nrm(.10,-.12,-1),nrm(1,-.22,.05),t); f=vslerp(nrm(-.14,-.22,-1),nrm(-.72,-.34,-.42),t)
         fk(F,p,u,f,X); p['hd']=vslerp(f,nrm(-.12,-.25,-1),.7); return s.done(F,p)
 class RearDelt(Arms):
     prim=['rear_delts']; sec=['mid_back']; cam=CAM(48,26,.80,4.4,-.12); 
@@ -79,7 +79,7 @@ class EZCurl(BBCurl):
         p=stand(F); S=shoulder(F,p); e=S+V((.10,-.02,-1)).normalized()*F.ua; a=lerp(s.lo,s.hi,t); r=math.radians(a); R=F.fa*.985+F.handlen*.84
         d=sag(a); n=rot(X,-90)@d; l=(-X*1-n*gear.EZS*0).normalized(); g=V((.135,e.y-math.sin(r)*R,e.z-math.cos(r)*R)); bar(F,p,g,l,e-S,0,d); D=F.solve(p); pn=D['wrist.L'].to_3x3()@F.hn; p['hl']=(-X-pn*gear.EZS).normalized(); return s.done(F,p)
 class MilitaryPress(BB):
-    plate=.18; prim=['front_delts','side_delts']; sec=['triceps']; cam=CAM(30,6,1.05,5.0); lift='first'; seated=False
+    plate=.18; prim=['front_delts','side_delts']; sec=['triceps']; cam=CAM(30,6,1.10,5.25); lift='first'; seated=False
     def scene(s,F):
         measure(F)
         if s.seated: s.sz=SEATZ(F); gear.stool(s.sz,0,(F.back-F.hip.y+.012,-3,.62))
@@ -91,11 +91,11 @@ class SeatedMilitary(MilitaryPress): seated=True; cam=CAM(32,7,.90,4.8)
 class BBShrug(BB):
     prim=['neck_traps']; sec=['forearms']; cam=CAM(148,10,.95,4.8); lift='first'
     def pose(s,F,t):
-        p=stand(F); p['clav']=(lerp(-2,17,t),0); S=shoulder(F,p); measure(F); g=V((F.sh.x+.06,S.y-.155,S.z-math.sqrt(reach(F)**2-.155**2-.06**2)*.992)); bar(F,p,g,X,V((.6,.6,-.3)),0,-Z); return s.done(F,p)
+        p=stand(F); p['clav']=(lerp(-2,8.5,t),0); S=shoulder(F,p); measure(F); g=V((F.sh.x+.06,S.y-.155,S.z-math.sqrt(reach(F)**2-.155**2-.06**2)*.992)); bar(F,p,g,X,V((.6,.6,-.3)),0,-Z); return s.done(F,p)
 class UprightRow(BB):
     long=False; prim=['side_delts','neck_traps']; sec=['biceps']; cam=CAM(32,6,.98,4.4); lift='first'
     def pose(s,F,t):
-        measure(F); p=stand(F); p['clav']=(lerp(0,10,t),0); S=shoulder(F,p); gx=.135; z0=S.z-math.sqrt(reach(F)**2-.155**2-(S.x-gx)**2)*.992; z=lerp(z0,S.z-.10,t); y=S.y-lerp(.155,.20,t)
+        measure(F); p=stand(F); p['clav']=(lerp(0,7,t),0); S=shoulder(F,p); gx=.135; z0=S.z-math.sqrt(reach(F)**2-.155**2-(S.x-gx)**2)*.992; z=lerp(z0,S.z-.10,t); y=S.y-lerp(.155,.20,t)
         p.update(grip=V((gx,y,z)),hl=X,elbow=V((1,-.05,.45)),r=.014,curl=FLAT,hd=vslerp(nrm(0,-.12,-1),nrm(0,-.45,-.9),t)); return s.done(F,p)
 class OverheadExt(BB):
     ez=True; prim=['triceps']; sec=[]; cam=CAM(58,6,1.10,4.6); lift='first'

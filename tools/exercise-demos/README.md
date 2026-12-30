@@ -4,7 +4,9 @@ Makes the looping exercise clips from code: no hand animation, no purchased asse
 runs in the app. Rendered files are never committed.
 
 - `build_human.py male|female` builds a clothed figure from MakeHuman's base mesh and saves a `.blend`.
-- `pose.py` is the solver (two-bone inverse kinematics, grip, spine) and the muscle map.
+- `pose.py` is the solver (two-bone inverse kinematics, grip, spine) and the muscle map. A raised arm takes the
+  collarbone with it (`lift`: a pose's `clav` of 12 becomes about 30 degrees; a shrug asks for 8.5), and the skin around
+  the shoulder is blended by plain averaging (`soften`), or the armpit balloons and the shirt tears.
 - `gear.py` is the equipment, `kit.py` body positions and ways to hold a weight, `timing.py` the tempo and the
   muscle glow (strongest during the effort), `studio.py` camera, light and quality.
 - `render.py <sex> <exercise> check` renders stills from several angles and prints joint figures;

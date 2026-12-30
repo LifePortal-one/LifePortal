@@ -120,7 +120,7 @@ class SmithUpright(SmithFrame,UprightRow):
     long=True; plate=.15; prim=['neck_traps']; sec=['side_delts','biceps','mid_back']; cam=CAM(34,8,1.0,5.8)
     def scene(s,F): measure(F); s.rails(F)
     def pose(s,F,t):
-        p=stand(F); p['clav']=(lerp(0,10,t),0); S=shoulder(F,p); gx=.135; y=F.sh.y-.182; z0=S.z-math.sqrt(reach(F)**2-(S.y-y)**2-(S.x-gx)**2)*.992; p.update(grip=V((gx,y,lerp(z0,S.z-.10,t))),hl=X,elbow=V((1,-.05,.45)),r=.014,curl=FLAT,hd=vslerp(nrm(0,-.12,-1),nrm(0,-.45,-.9),t)); return s.done(F,p)
+        p=stand(F); p['clav']=(lerp(0,7,t),0); S=shoulder(F,p); gx=.135; y=F.sh.y-.182; z0=S.z-math.sqrt(reach(F)**2-(S.y-y)**2-(S.x-gx)**2)*.992; p.update(grip=V((gx,y,lerp(z0,S.z-.10,t))),hl=X,elbow=V((1,-.05,.45)),r=.014,curl=FLAT,hd=vslerp(nrm(0,-.12,-1),nrm(0,-.45,-.9),t)); return s.done(F,p)
 class SmithCalf(SmithFrame,BarCalf):
     cam=CAM(126,7,1.0,5.9,0)
     def scene(s,F): BarCalf.scene(s,F); s.rails(F)

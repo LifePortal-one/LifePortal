@@ -133,7 +133,7 @@ class ShrugBehind(BB):
     prim=['neck_traps']; sec=['forearms','mid_back']; cam=CAM(146,10,.95,4.8); lift='first'
     def scene(s,F): measure(F)
     def pose(s,F,t):
-        p=stand(F); p['clav']=(lerp(-2,17,t),-4); S=shoulder(F,p); y=F.but+p['pelvis'].y-F.hip.y+.050; L=reach(F)*.985; gx=F.sh.x+.05; bar(F,p,(gx,y,S.z-math.sqrt(L*L-(y-S.y)**2-(gx-S.x)**2)),X,V((.7,.5,.2)),0,-Z); return s.done(F,p)
+        p=stand(F); p['clav']=(lerp(-2,8.5,t),-4); S=shoulder(F,p); y=F.but+p['pelvis'].y-F.hip.y+.050; L=reach(F)*.985; gx=F.sh.x+.05; bar(F,p,(gx,y,S.z-math.sqrt(L*L-(y-S.y)**2-(gx-S.x)**2)),X,V((.7,.5,.2)),0,-Z); return s.done(F,p)
 class InclineSkull(Skull): inc=32; cam=CAM(62,12,.78,4.9,.08); sec=['forearms']
 # ================================================= dumbbells
 class DBBenchSquat(DBSquat):

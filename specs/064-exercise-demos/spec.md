@@ -38,7 +38,9 @@ pull-ups and dips, squats, lunges, abs). All 103 are in the app since 2026-12-27
 scanned for jumps in the motion before upload. The owner asked for another hundred on 2026-12-29: 87 new
 clips (plate-loaded machines, Smith machine, cables, abs, treadmill, barbells, single dumbbells) and 14 exercises
 that are the same movement as one already made and get its clips (`SAME` in `upload.py`). All 101 are in the app
-since 2026-12-30, checked the same way. Going past these needs another yes.
+since 2026-12-30, checked the same way. On 2026-12-30 the owner asked for a fourth hundred, and
+reported shoulders that looked out of their sockets with raised arms: that is repaired in the figure (LP-565) and the
+59 exercises it touched are rendered again first.
 The owner then asked for the Full Range-Of-Motion Lat Pulldown by name (2026-12-26): two single handles, arms crossed
 overhead, so no other pulldown's clip fits it.
 
