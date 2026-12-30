@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-30: 101 more exercises show how they are done
+
+- The About tab of 101 more exercises has a moving demo with the working muscles lit: plate-loaded and Smith
+  machines, cables, stomach exercises, the treadmill, barbells and single dumbbells (LP-259).
+- In Face Pull the rope no longer flips over in the middle of the pull (LP-259).
+
 ## 2026-12-29: Double tap to like
 
 - Double tap a post's photo, video or attached food, training or wish to like it. Taking a like back stays

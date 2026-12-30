@@ -37,8 +37,8 @@ ball, a treadmill run and a twist. The owner then asked for the next hundred (20
 pull-ups and dips, squats, lunges, abs). All 103 are in the app since 2026-12-27, looked at for both figures and
 scanned for jumps in the motion before upload. The owner asked for another hundred on 2026-12-29: 87 new
 clips (plate-loaded machines, Smith machine, cables, abs, treadmill, barbells, single dumbbells) and 14 exercises
-that are the same movement as one already made and get its clips (`SAME` in `upload.py`). Going past these needs
-another yes.
+that are the same movement as one already made and get its clips (`SAME` in `upload.py`). All 101 are in the app
+since 2026-12-30, checked the same way. Going past these needs another yes.
 The owner then asked for the Full Range-Of-Motion Lat Pulldown by name (2026-12-26): two single handles, arms crossed
 overhead, so no other pulldown's clip fits it.
 
