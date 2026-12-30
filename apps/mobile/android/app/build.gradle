@@ -4,6 +4,9 @@ apply plugin: 'org.jetbrains.kotlin.android'
 android {
     namespace = "one.lifeportal.app"
     compileSdk = rootProject.ext.compileSdkVersion
+    // LP-566: the build's strip and symbol tools come from the NDK. GitHub's image has one, only not
+    // the version Gradle looks for, so it is named here; without one the build still works.
+    if (System.getenv("ANDROID_NDK_HOME")) { ndkPath System.getenv("ANDROID_NDK_HOME") }
     defaultConfig {
         applicationId "one.lifeportal.app"
         minSdkVersion rootProject.ext.minSdkVersion

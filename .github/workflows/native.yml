@@ -69,6 +69,7 @@ jobs:
       - name: Say which native libraries carry function names for Play's crash reports
         working-directory: apps/mobile/android
         run: |
+          echo "NDK: ${ANDROID_NDK_HOME:-none}"
           BUNDLE=app/build/outputs/bundle/release/app-release.aab
           unzip -qo "$BUNDLE" 'base/lib/*' 'BUNDLE-METADATA/*' -d "$RUNNER_TEMP/aab"
           echo "In the bundle:"; (cd "$RUNNER_TEMP/aab" && find base/lib/arm64-v8a -name '*.so' | sort)

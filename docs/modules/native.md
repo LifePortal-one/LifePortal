@@ -512,6 +512,13 @@ there first. Each store release uploads `mapping.txt` to Play with the bundle (a
 uploads its own), so crash reports read as the source. A plugin that breaks only in a release
 build usually needs a `-keep` for a class it loads by name.
 
+**Native symbols (LP-566).** Google Play asks for the function names of native code, so its crash
+reports can be read. The app has none of its own: the `.so` files are Google's (ML Kit, CameraX).
+`debugSymbolLevel 'SYMBOL_TABLE'` puts the names into the bundle for the libraries that still carry
+them (only `libxeno_native.so`, body position, on 2026-12-30; the other three come already stripped),
+and phones never download them. This needs the NDK's tools: `ndkPath` is GitHub's `ANDROID_NDK_HOME`.
+The push check prints which libraries have names.
+
 **Signed Android bundle (Google Play).** The owner made an upload key once
 (`keytool -genkeypair -v -keystore lifeportal-upload.jks -alias upload -keyalg RSA -keysize 2048 -validity 10000`)
 and stored it as repository secrets: `ANDROID_UPLOAD_KEYSTORE` (the file, base64),
