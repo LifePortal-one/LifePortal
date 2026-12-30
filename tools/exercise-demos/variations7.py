@@ -53,7 +53,7 @@ class SeatTuck(Bare):
     prim=['abs']; sec=['quads']; cam=CAM(66,10,.62,5.0,-.12); lift='first'
     def scene(s,F): measure(F); s.z=.46; gear.box((0,.30,s.z-.035),(.32,.95,.07),PD(),None,.022); [(gear.box((0,y,(s.z-.07)/2),(.07,.07,s.z-.07),FR()),gear.box((0,y,.02),(.42,.07,.04),FR())) for y in(.02,.62)]
     def pose(s,F,t):
-        ln=lerp(-34,-14,t); p=dict(pelvis=V((0,.02,s.z+.100)),pelvisR=rot(X,ln*.95),chestR=rot(X,ln),headR=rot(X,ln*.4),clav=(-2,-6)); LyingMove.leg(s,F,p,lerp(5,72,t),lerp(4,-18,t)); S=shoulder(F,p); w=V((.165,.31,s.z+.032)); p.update(wrist=w,hd=nrm(.15,-1,-.15),hl=X,elbow=V((.5,1,.1)),**PALM); return s.done(F,p)
+        ln=lerp(-34,-25,t); p=dict(pelvis=V((0,.02,s.z+.100)),pelvisR=rot(X,ln*.95),chestR=rot(X,ln),headR=rot(X,ln*.4),clav=(-2,-6)); LyingMove.leg(s,F,p,lerp(5,72,t),lerp(4,-18,t)); S=shoulder(F,p); w=V((.165,.235,s.z+.032)); p.update(wrist=w,hd=nrm(.15,-1,-.15),hl=X,elbow=V((.5,1,.1)),**PALM); return s.done(F,p)
 class DeclineTwist(DeclineCrunch):
     """one shoulder comes up towards the opposite knee"""
     prim=['obliques']; sec=['abs']; cam=CAM(62,18,.70,4.8,.0)
@@ -69,7 +69,11 @@ class JumpSquat(Bare):
         if z<.015: f['toeR']=rot(Z,14)
         d=f['ankle']-p['ankle']; p['pelvis']=p['pelvis']+V((0,d.y*.5,d.z)); p.update(f); fit(F,p); swingarm(F,p,s.K('a',u),lerp(12,30,q),.12); return s.done(F,p)
 class StepKnee(StepUp):
-    """at the top the right knee keeps going up"""
+    """at the top the right knee keeps going up; no weights"""
+    def scene(s,F): s.more(F)
+    def arms(s,F,p): fk(F,p,V((.17,.10,-1)),V((.05,-.45,-1)),Y); p.update(REST)
+    def finish(s,F,p,q): s.arms(F,p); s.arms(F,q); return s.both(F,p,q)
+    def gearpose(s,F,t): pass
     lift='first'; K=keys([(0,dict(y=.03,h=.955,ln=20,f=.10,z=0,p=14)),(.26,dict(y=-.13,h=1.06,ln=22,f=.10,z=.02,p=44)),(.55,dict(y=-.33,h=1.29,ln=12,f=-.10,z=.38,p=50)),(.78,dict(y=-.42,h=1.41,ln=3,f=-.52,z=.68,p=24)),(1,dict(y=-.43,h=1.425,ln=0,f=-.66,z=.86,p=8))],False)
 # ================================================= cables
 class CableChestSeat(CableChest):
@@ -127,7 +131,7 @@ class IronCross(Crossover):
         p=stand(F,x=.13); p['clav']=(lerp(4,-3,t),0); a=math.radians(lerp(98,11,t)); b=a-math.radians(lerp(-3,3,t)); fk(F,p,V((math.sin(a),-.10,-math.cos(a))),V((math.sin(b),-.16,-math.cos(b))),V((.0,1,0)) if 0 else Y); return s.done(F,p)
 class InclineCablePress(BenchCableFly):
     """on an incline bench between two low cables, a press"""
-    inc=32; prim=['chest']; sec=['front_delts','triceps']; cam=CAM(34,16,.80,6.2,.05)
+    inc=32; prim=['chest']; sec=['front_delts','triceps']; cam=CAM(34,16,.80,7.0,.0)
     def pose(s,F,t): p=s.body(F); u=vslerp(nrm(.14,-.06,1),nrm(.86,-.42,-.24),t); fk(F,p,u,vslerp(nrm(-.12,0,1),nrm(.05,-.02,1),t),X,-6); return s.done(F,p)
 # ================================================= dumbbells
 class SideThenFront(Arms):
@@ -173,7 +177,7 @@ class Tate(DBBench):
     """elbows out to the sides, the dumbbells come down to the chest"""
     prim=['triceps']; sec=['chest','front_delts']; cam=CAM(40,26,.66,4.5,.10)
     def pose(s,F,t):
-        p=s.body(F); u=vslerp(nrm(.30,-.12,1),nrm(.74,-.26,.62),t); f=vslerp(nrm(-.10,0,1),nrm(-.90,.0,-.42),t); fk(F,p,u,f,-Y if 0 else vslerp(nrm(.3,-1,.1),nrm(0,-1,.0),t)); return s.done(F,p)
+        p=s.body(F); u=vslerp(nrm(.30,-.12,1),nrm(.80,-.16,.76),t); f=vslerp(nrm(-.10,0,1),nrm(-.85,-.40,.26),t); fk(F,p,u,f,vslerp(X,nrm(.1,0,1),t)); return s.done(F,p)
 class ZottPreacher(PreacherDB):
     prim=['biceps']; sec=['forearms']; lift='cycle'; glow=Zottman.glow
     def pose(s,F,u):
@@ -181,6 +185,7 @@ class ZottPreacher(PreacherDB):
 class OneKickback(Solo,Kickback):
     def rest(s,F,p): return onthigh(F,dict(p))
 class SeatKickback(SeatedRear):
+    def scene(s,F): measure(F); s.sz=.44; gear.box((0,.05,s.sz-.035),(.34,.34,.07),PD(),None,.022); gear.box((0,.05,(s.sz-.07)/2),(.10,.10,s.sz-.07),FR()); gear.box((0,.05,.02),(.40,.40,.04),FR(),None,.01)
     prim=['triceps']; sec=['rear_delts']; cam=CAM(66,10,.62,4.2,-.10)
     def pose(s,F,t): p=s.body(F); u=p['chestR']@V((.18,.16,-1)); a=lerp(2,80,t); r=math.radians(a); fk(F,p,u,V((.02,math.sin(r),-math.cos(r))),rot(X,a)@Y); return s.done(F,p)
 class SeatKickOne(Solo,SeatKickback):
@@ -221,7 +226,7 @@ class BarStep(StepUp):
     def gearpose(s,F,t): s.bar.location=s.bp
 class BackWrist(BB):
     """the bar hangs behind the thighs; only the hands curl it up"""
-    long=False; plate=.12; prim=['forearms']; sec=[]; cam=CAM(140,8,.78,4.0); lift='first'
+    long=False; plate=.12; prim=['forearms']; sec=[]; cam=CAM(140,8,.88,4.6); lift='first'
     def scene(s,F): measure(F)
     def pose(s,F,t):
         p=stand(F); S=shoulder(F,p); y=F.but+p['pelvis'].y-F.hip.y+.030; d=nrm(.05,.0,-1); L=F.arm*.985; w=V((F.sh.x+.03,y,0)); w.z=S.z-math.sqrt(L*L-(w.x-S.x)**2-(y-S.y)**2); a=math.radians(lerp(-14,52,t)); p.update(wrist=w,hd=V((0,math.sin(a),-math.cos(a))),hl=X,elbow=V((.7,.5,.2)),curl=FLAT,r=.014); return s.done(F,p)
@@ -239,7 +244,7 @@ class BandBridge(Bridge):
     cam=CAM(66,10,.32,4.9,-.02)
     def scene(s,F): Bridge.scene(s,F); m=BAND(); s.b=[gear.rod(.013,m) for _ in range(5)]; [gear.box((k*.42,-.02,.012),(.10,.22,.045),RB(),None,.010) for k in(1,-1)]
     def move(s,F,t):
-        H=F.D['root']; P=[H@(F.hipc+V((x,y,.030))) for x,y in((.175,-.02),(.115,-.120),(0,-.135))]; Q=P+[mirror(P[1]),mirror(P[0])]; A=V((.40,-.02,.035)); L=[A]+Q+[mirror(A)]
+        H=F.D['root']; g=.022 if F.sh.z>1.36 else 0; P=[H@(F.hipc+V((x,y-g*.8,.030))) for x,y in((.180+g,-.02),(.125+g,-.115),(0,-.140))]; Q=P+[mirror(P[1]),mirror(P[0])]; A=V((.40,-.02,.035)); L=[A]+Q+[mirror(A)]
         if len(s.b)<6: s.b.append(gear.rod(.013,BAND()))
         for r,a,b in zip(s.b,L,L[1:]): gear.stretch(r,a,b)
 VAR7={'Alternate_Heel_Touchers':HeelTouch,'Leg_Pull-In':LegPullIn,'Flat_Bench_Leg_Pull-In':BenchPullIn,'Bent-Knee_Hip_Raise':BentHipRaise,'Tuck_Crunch':TuckCrunch,'Crunch_-_Legs_On_Exercise_Ball':BallLegCrunch,'Toe_Touchers':ToeTouch,'Cocoons':Cocoon,'Seated_Flat_Bench_Leg_Pull-In':SeatTuck,'Decline_Oblique_Crunch':DeclineTwist,'Freehand_Jump_Squat':JumpSquat,'Step-up_with_Knee_Raise':StepKnee,
