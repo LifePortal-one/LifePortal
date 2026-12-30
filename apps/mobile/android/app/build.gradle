@@ -6,7 +6,8 @@ android {
     compileSdk = rootProject.ext.compileSdkVersion
     // LP-566: the build's strip and symbol tools come from the NDK. GitHub's image has one, only not
     // the version Gradle looks for, so it is named here; without one the build still works.
-    if (System.getenv("ANDROID_NDK_HOME")) { ndkPath System.getenv("ANDROID_NDK_HOME") }
+    // The folder is named after its version (…/sdk/ndk/27.3.13750724).
+    if (System.getenv("ANDROID_NDK_HOME")) { ndkVersion = new File(System.getenv("ANDROID_NDK_HOME")).name }
     defaultConfig {
         applicationId "one.lifeportal.app"
         minSdkVersion rootProject.ext.minSdkVersion

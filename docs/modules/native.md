@@ -516,7 +516,8 @@ build usually needs a `-keep` for a class it loads by name.
 reports can be read. The app has none of its own: the `.so` files are Google's (ML Kit, CameraX).
 `debugSymbolLevel 'SYMBOL_TABLE'` puts the names into the bundle for the libraries that still carry
 them (only `libxeno_native.so`, body position, on 2026-12-30; the other three come already stripped),
-and phones never download them. This needs the NDK's tools: `ndkPath` is GitHub's `ANDROID_NDK_HOME`.
+and phones never download them. This needs the NDK's tools: `ndkVersion` is
+read from GitHub's `ANDROID_NDK_HOME`.
 The push check prints which libraries have names.
 
 **Signed Android bundle (Google Play).** The owner made an upload key once
