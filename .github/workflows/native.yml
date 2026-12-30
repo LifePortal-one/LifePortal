@@ -63,8 +63,20 @@ jobs:
       # LP-316: the release too (unsigned here), so an R8 failure shows before a store release.
       # LP-489: nothing is kept: the account has 500 MB of artifact storage in all, and a test app
       # for a phone is built by hand when one is wanted.
-      - run: ./gradlew assembleDebug assembleRelease --no-daemon
+      # LP-566: and the bundle, which is what Google Play gets.
+      - run: ./gradlew assembleDebug assembleRelease bundleRelease --no-daemon
         working-directory: apps/mobile/android
+      - name: Say which native libraries carry function names for Play's crash reports
+        working-directory: apps/mobile/android
+        run: |
+          BUNDLE=app/build/outputs/bundle/release/app-release.aab
+          unzip -qo "$BUNDLE" 'base/lib/*' 'BUNDLE-METADATA/*' -d "$RUNNER_TEMP/aab"
+          echo "In the bundle:"; (cd "$RUNNER_TEMP/aab" && find base/lib/arm64-v8a -name '*.so' | sort)
+          echo "With names:"; find "$RUNNER_TEMP/aab/BUNDLE-METADATA" -path '*debugsymbols*' -type f | sort
+          echo "As the libraries came:"
+          find app/build/intermediates/merged_native_libs/release -path '*arm64-v8a*' -name '*.so' | sort | while read -r f; do
+            echo "$(basename "$f") $(readelf -SW "$f" | grep -oE '\.(symtab|debug_info|gnu_debugdata)' | sort -u | tr '\n' ' ')"
+          done
 
   # LP-145: a store release. Run by hand (Actions → native → Run workflow, optionally with a
   # version) or by pushing a tag android-v<x.y.z>: the signed bundle for Google Play, then the

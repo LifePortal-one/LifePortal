@@ -42,6 +42,9 @@ android {
             // what is found by name: proguard-rules.pro. CI builds a release on every native push.
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+            // LP-566: the native libraries' function names go to Google Play inside the bundle (never
+            // to phones), for those of Google's libraries that still carry them.
+            ndk { debugSymbolLevel 'SYMBOL_TABLE' }
         }
     }
 }
