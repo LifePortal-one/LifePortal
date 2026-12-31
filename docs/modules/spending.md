@@ -5,7 +5,7 @@ my budget still the right shape?*
 
 **Code:** `apps/api/src/spending/` · UI merged into `apps/web/src/app/cashflow/page.tsx` — see
 DECISIONS; only the capture-setup page remains at `/spending/tokens`
-**Domain logic:** `libs/shared/domain/src/lib/sms-parsers.ts`, `spend-waterfall.ts`,
+**Domain logic:** `libs/shared/domain/src/lib/sms-parsers.ts`, `notification-parser.ts`, `spend-waterfall.ts`,
 `completeness.ts`, `spend-suggestions.ts`
 **Spec:** `specs/002-spending-waterfall/`
 
@@ -66,6 +66,34 @@ automation has never fired.
    error, so any 4xx loses the message permanently.
 3. **The route is `@TokenAuth()`, not `@Public()`.** It is authenticated; the markers are kept apart
    so nobody greps for public routes and finds this one.
+
+### Notifications on the iPhone (LP-570)
+
+`source: 'notification'`. iOS lets no app read another's notifications, but the person's own shortcut can
+(iOS 27: "When I receive a notification" from Wallet) and hands the text to the app's **Log payment**
+action (`LogPaymentIntent`, `LpPaymentsPlugin.swift`), which posts to the same ingest route. "Turn on
+payment capture" on the token page (only in an app build with the action, so only for accounts with the
+Money module) makes an ordinary one-year token and gives it to the phone's Keychain; turning off revokes
+it, signing out forgets it. The phone keeps nothing else: a payment that cannot be sent after three tries is
+reported by Shortcuts and never queued, because money is online-only.
+
+`readPaymentNotification` reads Wallet's shape: the card's bank (which sets `bank`), the shop and, after a
+wide gap, its city, then the amount alone. Three answers:
+
+- **payment**: one amount, alone on its line or beside a word for paying;
+- **unsure**: money is mentioned but not clearly: stored and queued as `unparsed`, like a message;
+- **ignored**: a sign-in code, a declined payment, or no money at all. The answer is `ignored`, nothing is
+  stored, and the token's `lastUsedAt` does not move. This is the one exception to "never discard".
+
+**Messages are the fallback**, not replaced: they see card payments Wallet does not, and carry the balance.
+The action also takes a bank message's text; it is recognised and stored as `sms`.
+
+**One payment told twice is one row.** A message and a notification pair when user, amount, currency and
+direction agree, neither card nor bank contradicts, and they arrive within 10 minutes; the nearest wins. The second
+telling is kept in `twin: { source, raw, receivedAt }`, and a row takes one twin, so two equal coffees stay two.
+The message fills in what a notification lacks (card, balance, cashback, the printed time in `at`); `day`, the
+merchant already there and the owner's decision never change. The 120-second duplicate rule also looks at
+`twin`. Submissions run one at a time per person (in process: one server instance).
 
 ### Message formats
 
@@ -196,7 +224,7 @@ dismissal on.
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `POST` | `/api/spending/ingest` | Token-authenticated. Always 2xx. |
+| `POST` | `/api/spending/ingest` | Token-authenticated. Always 2xx. `source`: `sms` (default), `notification`, `manual`. `status` in the answer: `recorded`, `unparsed` or `ignored` (not stored) |
 | `GET` | `/api/spending/payments` | `?from=&to=&status=`, or `?days=n`: the newest n days that have payments, not counting days with only unread (`unparsed`) messages (LP-380; "See all" reads 14 more at a time) |
 | `POST` `PATCH` `DELETE` | `/api/spending/payments[/:id]` | Manual entry; PATCH also completes an unparsed row |
 | `PUT` | `/api/spending/payments/:id/decision` | `confirmed` (a list, possibly partial) · `custom` · `none` |

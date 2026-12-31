@@ -5296,3 +5296,14 @@ wrong every time we tried. What arithmetic alone settles (kilojoules, a portion 
 without asking. Correcting a food's numbers when the person says they are wrong now follows LP-519 (done at once,
 with Undo) like a logged meal; deleting a food still waits for a tap. **Cost:** a tall screenshot is about
 2.5 times the image tokens it was.
+
+## 2026-12-31: Payments come from Wallet's notifications, through a shortcut, with messages as the fallback (LP-570)
+
+Apple's FinanceKit covers no Georgian card, and no iOS app may read another's notifications. A personal shortcut may
+(iOS 27), so the app offers one action and keeps every rule on the server, where it can be tested and
+changed without touching the phone. **Notifications that are no payment are not stored**, unlike unreadable bank
+messages: this automation sees everything the app says, sign-in codes included, and those must never sit in a
+database. **A message and a notification are paired, not merged by text**: they share no words, so amount,
+currency, time and the absence of a contradicting card or bank decide, one partner per row. The cost: two different
+equal payments minutes apart, one seen only by message and one only by notification, would count once. No new
+feature flag: the Money module's own covers it.

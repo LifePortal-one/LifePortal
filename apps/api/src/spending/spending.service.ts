@@ -23,6 +23,9 @@ import {
   fxContext,
   isNewLineProposal,
   parseBankMessage,
+  readPaymentNotification,
+  samePayment,
+  SAME_PAYMENT_WINDOW_MS,
   ratePointFor,
   rateTable,
   spendWaterfall,
@@ -37,6 +40,7 @@ import type {
   CustomPurposeHistory,
   LadderTierBudget,
   LinePeriodSpend,
+  ParsedMessage,
   WaterfallResult,
 } from '@life-portal/shared-domain';
 import { CASHFLOW_CADENCES } from '@life-portal/shared-types';
@@ -77,8 +81,25 @@ const SUGGESTION_WINDOW_DAYS = 200;
 /** The schema's defaults, for a row read with `lean()` (`plainRow`). */
 const PAYMENT_DEFAULTS: Partial<SpendPaymentDto> = { currency: 'GEL', direction: 'out', source: 'manual', status: 'recorded' };
 
+export interface IngestResult {
+  /** A new row was made. */
+  recorded: boolean;
+  /** Already known: the same text again, or the other source's telling of the same payment. */
+  duplicate: boolean;
+  /** `recorded`, `unparsed`, or `ignored` for a notification that is no payment (not stored). */
+  status: string;
+  paymentId?: string;
+  day?: string;
+}
+
 @Injectable()
 export class SpendingService {
+  /**
+   * LP-570: one submission at a time per person. A bank message and Wallet's notification of the
+   * same payment can arrive in the same second, and each must see what the other wrote.
+   */
+  private readonly ingesting = new Map<string, Promise<unknown>>();
+
   constructor(
     @InjectModel(SpendPayment.name) private readonly payments: Model<SpendPayment>,
     private readonly cashflow: CashflowService,
@@ -121,18 +142,23 @@ export class SpendingService {
    * Answers success even when the message cannot be read. A Shortcut has no way to handle an
    * error, so any non-2xx means the message is gone for good — an unreadable one is therefore
    * stored verbatim and queued rather than rejected.
+   *
+   * A notification (LP-570) is the exception to "stored verbatim": the automation sees everything
+   * the app says, so a sign-in code, a declined payment or words without money answer `ignored`
+   * and are not kept.
    */
-  async ingest(
-    userId: string,
-    dto: IngestDto,
-    receivedAt: string,
-  ): Promise<{
-    recorded: boolean;
-    duplicate: boolean;
-    status: string;
-    paymentId?: string;
-    day?: string;
-  }> {
+  ingest(userId: string, dto: IngestDto, receivedAt: string): Promise<IngestResult> {
+    const before = this.ingesting.get(userId) ?? Promise.resolve();
+    const run = before.catch(() => undefined).then(() => this.ingestOne(userId, dto, receivedAt));
+    this.ingesting.set(userId, run);
+    const done = () => {
+      if (this.ingesting.get(userId) === run) this.ingesting.delete(userId);
+    };
+    run.then(done, done);
+    return run;
+  }
+
+  private async ingestOne(userId: string, dto: IngestDto, receivedAt: string): Promise<IngestResult> {
     // Whatever an unconfigured iOS date variable sent — locale prose included — must never
     // reject the request: a Shortcut cannot handle an error, so a 400 here loses the message
     // for good. An unusable `at` simply falls back to the arrival time, which for a live
@@ -150,7 +176,18 @@ export class SpendingService {
       };
     }
 
-    const parsed = parseBankMessage(dto.raw, dto.bank as SpendBank | undefined);
+    const reading = dto.source === 'notification' ? readPaymentNotification(dto.raw) : undefined;
+    if (reading?.kind === 'ignored') return { recorded: false, duplicate: false, status: 'ignored' };
+    const parsed = reading
+      ? reading.kind === 'payment' ? reading.parsed : null
+      : parseBankMessage(dto.raw, dto.bank as SpendBank | undefined);
+
+    const bank = dto.bank ?? (reading?.kind === 'payment' ? reading.bank : undefined);
+    // The phone's action may be handed a bank message too: it is then the message, and pairs as one.
+    const source = reading?.kind === 'payment' && reading.isMessage ? 'sms' : (dto.source ?? 'sms');
+    const told = parsed && (await this.joinTwin(userId, { ...dto, source, bank }, parsed, receivedAt));
+    if (told) return { recorded: false, duplicate: true, status: told.status, paymentId: told.id, day: told.day };
+
     // Candidates in order of how much they know about the owner's clock. A bank's printed
     // *date* cannot say that a 01:00 payment belongs to yesterday, so any timestamp carrying a
     // clock — TBC's own, or the phone's — outranks BOG's date-only stamp.
@@ -169,8 +206,8 @@ export class SpendingService {
       at: parsed?.statedAt ?? at,
       day,
       direction: parsed?.direction ?? 'out',
-      source: dto.source ?? 'sms',
-      bank: dto.bank,
+      source,
+      bank,
       raw: dto.raw,
       rawReceivedAt: receivedAt,
       status: parsed && parsed.amountCents != null ? 'recorded' : 'unparsed',
@@ -202,9 +239,54 @@ export class SpendingService {
   ): Promise<SpendPaymentDto | null> {
     const since = new Date(new Date(receivedAt).getTime() - DUPLICATE_WINDOW_MS).toISOString();
     const found = await this.payments
-      .findOne(this.scoped(userId, { raw, rawReceivedAt: { $gte: since } }))
+      .findOne(
+        this.scoped(userId, {
+          $or: [
+            { raw, rawReceivedAt: { $gte: since } },
+            { 'twin.raw': raw, 'twin.receivedAt': { $gte: since } },
+          ],
+        }),
+      )
       .sort({ rawReceivedAt: -1 });
     return found ? (found.toJSON() as unknown as SpendPaymentDto) : null;
+  }
+
+  /**
+   * LP-570: when the other source has already told this payment, adds what this one knows to that
+   * row instead of making a second. Each row takes one partner, so two equal coffees stay two.
+   */
+  private async joinTwin(
+    userId: string,
+    dto: IngestDto,
+    parsed: ParsedMessage,
+    receivedAt: string,
+  ): Promise<SpendPaymentDto | null> {
+    const source = dto.source ?? 'sms';
+    if (source === 'manual' || parsed.amountCents == null || !parsed.currency) return null;
+    const other = source === 'notification' ? 'sms' : 'notification';
+    const since = new Date(Date.parse(receivedAt) - SAME_PAYMENT_WINDOW_MS).toISOString();
+    const rows = await this.payments.find(
+      this.scoped(userId, { source: other, status: 'recorded', amountCents: parsed.amountCents, twin: { $exists: false }, rawReceivedAt: { $gte: since } }),
+    );
+    const match = samePayment(
+      { amountCents: parsed.amountCents, currency: parsed.currency, direction: parsed.direction, cardLast4: parsed.cardLast4, bank: dto.bank, receivedAt },
+      rows.map((row) => ({ row, amountCents: row.amountCents, currency: row.currency, direction: row.direction, cardLast4: row.cardLast4, bank: row.bank, receivedAt: row.rawReceivedAt as string })),
+    );
+    if (!match) return null;
+
+    const { row } = match;
+    row.twin = { source, raw: dto.raw, receivedAt };
+    row.cardLast4 ??= parsed.cardLast4;
+    row.merchant ??= parsed.merchant;
+    row.bank ??= dto.bank;
+    if (source === 'sms') {
+      row.reportedBalanceCents ??= parsed.reportedBalanceCents;
+      row.reportedBalanceCurrency ??= parsed.reportedBalanceCurrency;
+      row.cashbackCents ??= parsed.cashbackCents;
+      // The completeness chain orders by the moment the bank printed. `day` is never moved.
+      if (parsed.statedAt && parsed.statedAt.length > 10) row.at = parsed.statedAt;
+    }
+    return (await row.save()).toJSON() as unknown as SpendPaymentDto;
   }
 
   // ---------------------------------------------------------------- payments

@@ -69,7 +69,7 @@ export class SpendingIngestController {
     const result = await this.spending.ingest(userId, dto, receivedAt);
     // Stamped only once a submission is accepted, so "capture is working" means a message really
     // landed rather than that something once presented a credential.
-    await this.tokens.markUsed(tokenId, receivedAt);
+    if (result.status !== 'ignored') await this.tokens.markUsed(tokenId, receivedAt);
     return result;
   }
 }

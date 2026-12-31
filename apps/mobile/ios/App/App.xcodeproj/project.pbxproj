@@ -30,6 +30,7 @@
 		8D5E4F6071829304B5C6D7E6 /* LiveWorkoutWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D5E4F6071829304B5C6D7E7 /* LiveWorkoutWidget.swift */; };
 		8D5E4F6071829304B5C6D7EB /* LiveWorkout.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 8D5E4F6071829304B5C6D7EA /* LiveWorkout.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		9E6F50718293A4B5C6D7E8F1 /* LpOutboxPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E6F50718293A4B5C6D7E8F2 /* LpOutboxPlugin.swift */; };
+		A570B1C2D3E4F5060718293A /* LpPaymentsPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A570B1C2D3E4F5060718293B /* LpPaymentsPlugin.swift */; };
 		AE7F60718293A4B5C6D7E8F1 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AE7F60718293A4B5C6D7E8F2 /* Assets.xcassets */; };
 		BE8A70818293A4B5C6D7E8F1 /* LpShutterPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE8A70818293A4B5C6D7E8F2 /* LpShutterPlugin.swift */; };
 		BE8A70818293A4B5C6D7F101 /* LpPushPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE8A70818293A4B5C6D7F102 /* LpPushPlugin.swift */; };
@@ -100,6 +101,7 @@
 		8D5E4F6071829304B5C6D7EA /* LiveWorkout.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = LiveWorkout.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 		9E6F50718293A4B5C6D7E8F2 /* LpOutboxPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpOutboxPlugin.swift; sourceTree = "<group>"; };
+		A570B1C2D3E4F5060718293B /* LpPaymentsPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpPaymentsPlugin.swift; sourceTree = "<group>"; };
 		AE7F60718293A4B5C6D7E8F2 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		BE8A70818293A4B5C6D7E8F2 /* LpShutterPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpShutterPlugin.swift; sourceTree = "<group>"; };
 		BE8A70818293A4B5C6D7F102 /* LpPushPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LpPushPlugin.swift; sourceTree = "<group>"; };
@@ -181,6 +183,7 @@
 				BE8A70818293A4B5C6D7EBC2 /* LpCameraPreviewPlugin.swift */,
 				BE8A70818293A4B5C6D7F502 /* LpPoseMatch.swift */,
 				9E6F50718293A4B5C6D7E8F2 /* LpOutboxPlugin.swift */,
+				A570B1C2D3E4F5060718293B /* LpPaymentsPlugin.swift */,
 				8D5E4F6071829304B5C6D7E2 /* LpLiveWorkoutPlugin.swift */,
 				8D5E4F6071829304B5C6D7E4 /* LiveWorkoutShared.swift */,
 				C1A2B3C4D5E6F708192A3B42 /* LpWidgetData.swift */,
@@ -375,6 +378,7 @@
 				BE8A70818293A4B5C6D7EBC1 /* LpCameraPreviewPlugin.swift in Sources */,
 				BE8A70818293A4B5C6D7F501 /* LpPoseMatch.swift in Sources */,
 				9E6F50718293A4B5C6D7E8F1 /* LpOutboxPlugin.swift in Sources */,
+				A570B1C2D3E4F5060718293A /* LpPaymentsPlugin.swift in Sources */,
 				8D5E4F6071829304B5C6D7E1 /* LpLiveWorkoutPlugin.swift in Sources */,
 				8D5E4F6071829304B5C6D7E3 /* LiveWorkoutShared.swift in Sources */,
 				C1A2B3C4D5E6F708192A3B41 /* LpWidgetData.swift in Sources */,

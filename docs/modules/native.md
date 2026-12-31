@@ -419,6 +419,15 @@ Android CameraX `Recorder` to MP4). The file path is read back with `Capacitor.c
 `BundleWebViewClient` lets `/_capacitor_file_` through to Capacitor. Start and stop are queued in
 the page so the food camera's stop never lands after the post camera's start (Food → Post).
 
+## Logging payments from a shortcut (LP-570)
+
+`LpPaymentsPlugin.swift` (`LpPayments`: `status`, `setToken`, `clear`, `openShortcuts`; web side
+`lib/native-payments.ts`) keeps one spending capture token in the Keychain, readable after the first unlock.
+`LogPaymentIntent` ("Log payment" in Shortcuts, iOS 16+) reads it and posts a notification's or bank message's
+text, running in the background and with the phone locked. iOS reads actions from the app itself, so **every** build
+shows it in Shortcuts whatever the account may use; without a token it only says capture is off. See
+`docs/modules/spending.md`.
+
 ## Notifications on Android (LP-134)
 
 `LpPush` (`LpPushPlugin.kt`) asks for `POST_NOTIFICATIONS` from a tap (`register`), answers the

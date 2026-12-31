@@ -12,7 +12,7 @@ import type { Cadence } from './cashflow';
 import type { Cents, Currency, Estimate, Id, IsoDate, Timestamped } from './common';
 
 /** How a payment reached the app. */
-export const SPEND_SOURCES = ['sms', 'manual'] as const;
+export const SPEND_SOURCES = ['sms', 'notification', 'manual'] as const;
 export type SpendSource = (typeof SPEND_SOURCES)[number];
 
 /** Banks whose message format is understood. A third bank is a new parser, not a new design. */
@@ -93,6 +93,8 @@ export interface SpendPayment extends Timestamped {
   raw?: string;
   /** When the submission arrived. Drives duplicate detection. */
   rawReceivedAt?: IsoDate;
+  /** LP-570: the same payment as the other source told it (a bank message and a notification). */
+  twin?: { source: SpendSource; raw: string; receivedAt: IsoDate };
   status: SpendStatus;
   /**
    * The account balance a message reported. Feeds the completeness check **only**: it covers one

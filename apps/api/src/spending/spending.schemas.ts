@@ -56,6 +56,18 @@ export class DecisionSub {
 
 const DecisionSchema = SchemaFactory.createForClass(DecisionSub);
 
+/** LP-570: the other source's telling of the same payment, so it is counted once. */
+@Schema({ _id: false })
+export class PaymentTwinSub {
+  @Prop({ required: true, enum: SPEND_SOURCES }) source!: string;
+
+  @Prop({ required: true }) raw!: string;
+
+  @Prop({ required: true }) receivedAt!: string;
+}
+
+const PaymentTwinSchema = SchemaFactory.createForClass(PaymentTwinSub);
+
 /**
  * A payment, as recorded. It holds **what happened and never what it was for** — the
  * decomposition against the budget is derived on every read (principle III).
@@ -97,6 +109,9 @@ export class SpendPayment {
 
   /** When the submission arrived. Drives duplicate detection — see the service. */
   @Prop() rawReceivedAt?: string;
+
+  /** Set once, when the other source reports this payment too (LP-570). */
+  @Prop({ type: PaymentTwinSchema }) twin?: PaymentTwinSub;
 
   @Prop({ required: true, enum: SPEND_STATUSES, default: 'recorded' }) status!: string;
 

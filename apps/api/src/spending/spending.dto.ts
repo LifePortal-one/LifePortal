@@ -21,7 +21,7 @@ const DAY_MESSAGE = 'Must be a calendar date in YYYY-MM-DD form';
 
 /** What a phone automation submits. `raw` is kept whether or not it parses. */
 export class IngestDto {
-  @IsOptional() @IsIn(['sms', 'manual']) source?: string;
+  @IsOptional() @IsIn(['sms', 'notification', 'manual']) source?: string;
 
   @IsOptional() @IsIn(SPEND_BANKS) bank?: string;
 

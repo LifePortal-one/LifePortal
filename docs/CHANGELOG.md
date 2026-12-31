@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-31: Apple Pay payments log themselves (Money, iPhone)
+
+- From the next iPhone version, Money → message capture has **Turn on payment capture**. A shortcut then needs
+  two blocks: a Wallet notification arrives, **Log payment**. No token to copy (LP-570).
+- Bank messages keep working as the fallback. A payment that arrives both ways is counted once (LP-570).
+
 ## 2026-12-31: Swipe a set away
 
 - In a workout, swipe a set to the left to delete it: a short swipe shows Delete, a long one deletes at once.

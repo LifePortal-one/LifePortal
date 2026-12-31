@@ -60,7 +60,7 @@ Last reviewed: 2026-11-22.
 | Service | What it is | Why we have it |
 |---|---|---|
 | **Claude** (Anthropic) | AI assistant | Builds the app (Claude Code), and connects to it as an assistant through the app's connector (`docs/modules/mcp.md`) |
-| **Apple Shortcuts** | On the owner's iPhone | Sends bank messages to the app (spending). No account of ours; set up per phone. Apple Health no longer goes through a Shortcut: the iPhone app reads HealthKit itself (LP-132, `docs/APPLE_HEALTH_SETUP.md`) |
+| **Apple Shortcuts** | On the owner's iPhone | Sends bank messages, and Wallet's notifications through the iPhone app's Log payment action (LP-570), to the app (spending). No account of ours; set up per phone. Apple Health no longer goes through a Shortcut: the iPhone app reads HealthKit itself (LP-132, `docs/APPLE_HEALTH_SETUP.md`) |
 
 ## No account, but worth knowing
 

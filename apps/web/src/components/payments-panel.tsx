@@ -30,6 +30,11 @@ import {
 
 const BANK_LABEL: Record<string, string> = { bog: 'BOG', tbc: 'TBC' };
 
+function sourceLabel(payment: SpendPayment): string {
+  if (payment.source === 'manual') return 'by hand';
+  return `${payment.bank ? `${BANK_LABEL[payment.bank] ?? payment.bank} ` : ''}${payment.source === 'sms' ? 'message' : 'notification'}`;
+}
+
 /**
  * A gap is arithmetic on one Georgian card's own balance line, which the bank prints in lari.
  * `CompletenessGap` carries no currency because there is only ever one it could be in.
@@ -126,9 +131,7 @@ export function PaymentsPanel({
                     </div>
                     <p className="mt-0.5 text-xs text-ink-faint">
                       {formatDay(payment.day)} ·{' '}
-                      {payment.source === 'sms'
-                        ? `${payment.bank ? `${BANK_LABEL[payment.bank] ?? payment.bank} ` : ''}message`
-                        : 'by hand'}
+                      {sourceLabel(payment)}
                     </p>
                   </div>
                   <span
@@ -281,9 +284,7 @@ function PaymentRow({
           <p className="truncate text-sm font-medium">{payment.merchant ?? 'No merchant given'}</p>
           {incoming && <Chip tone="good">money in</Chip>}
           <Chip>
-            {payment.source === 'sms'
-              ? `${payment.bank ? `${BANK_LABEL[payment.bank] ?? payment.bank} ` : ''}message`
-              : 'by hand'}
+            {sourceLabel(payment)}
           </Chip>
         </div>
         <p className="mt-0.5 text-xs text-ink-faint">{meta.join(' · ')}</p>

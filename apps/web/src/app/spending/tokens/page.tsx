@@ -17,6 +17,7 @@ import {
 } from '../../../components/ui';
 import { api, externalApiUrl } from '../../../lib/api';
 import { useAction, useApi } from '../../../lib/hooks';
+import { openShortcuts, paymentCapture, startPaymentCapture, stopPaymentCapture, type PaymentCapture } from '../../../lib/native-payments';
 
 const ingestUrl = () => `${externalApiUrl()}/spending/ingest`;
 
@@ -63,6 +64,8 @@ function IngestTokens() {
       />
 
       <div className="space-y-5">
+        <PhoneCapture today={today} tokens={tokens.data} onChanged={() => tokens.mutate()} />
+
         {revealed && <Revealed created={revealed} onDismiss={() => setRevealed(null)} />}
 
         <Panel
@@ -110,6 +113,81 @@ function IngestTokens() {
         />
       )}
     </>
+  );
+}
+
+/**
+ * LP-570: inside the iPhone app the phone keeps its own token, so the shortcut is two blocks with
+ * nothing to copy. Shown only by an app build that has the "Log payment" action.
+ */
+function PhoneCapture({ today, tokens, onChanged }: { today: string | null; tokens: IngestTokenSummary[]; onChanged: () => Promise<unknown> }) {
+  const [capture, setCapture] = useState<PaymentCapture | null>(null);
+  const { run, pending, error } = useAction();
+  useEffect(() => void paymentCapture().then(setCapture), []);
+  if (!capture?.supported) return null;
+
+  // A token revoked from another device leaves this phone holding one that no longer works.
+  const token = tokens.find((each) => each.id === capture.tokenId && !each.revokedAt && (!today || each.expiresAt >= today));
+  const change = (work: () => Promise<unknown>) =>
+    void run(async () => {
+      await work();
+      setCapture(await paymentCapture());
+      await onChanged();
+    });
+
+  return (
+    <Panel
+      title="On this iPhone"
+      description={
+        !token
+          ? 'Apple Pay payments logged from Wallet’s notifications. Needs iOS 27.'
+          : token.lastUsedAt
+            ? 'On. Payments are arriving from this iPhone.'
+            : 'Ready. Now make the shortcut; nothing has arrived yet.'
+      }
+    >
+      {error && <ErrorNote message={error} />}
+      {token ? (
+        <div className="space-y-4 text-sm text-ink-muted">
+          <ol className="list-decimal space-y-2 pl-5">
+            <li>
+              In Shortcuts make a new shortcut and add the automation{' '}
+              <strong className="text-ink">When I receive a notification</strong>, from{' '}
+              <strong className="text-ink">Wallet</strong>.
+            </li>
+            <li>
+              Add the action <strong className="text-ink">Log payment</strong> from LifePortal. Set{' '}
+              <strong className="text-ink">Notification</strong> to the notification’s text,{' '}
+              <strong className="text-ink">Title</strong> to its title and{' '}
+              <strong className="text-ink">Subtitle</strong> to its subtitle.
+            </li>
+            <li>
+              Turn off <strong className="text-ink">Confirm Before Run</strong> and allow it to run
+              while locked. Turn off <strong className="text-ink">Notify</strong> to see no banner.
+            </li>
+          </ol>
+          <p className="text-xs">
+            Keep your bank message automations as a fallback: they catch what Wallet does not see,
+            and a payment that arrives both ways is counted once. A new one can use the same{' '}
+            <strong className="text-ink">Log payment</strong> action, with the message as{' '}
+            <strong className="text-ink">Notification</strong>, and needs no token. Without a connection a payment is not
+            logged, and Shortcuts says so.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-primary" onClick={() => void openShortcuts()}>
+              Open Shortcuts
+            </button>
+            <button type="button" className="btn-ghost" disabled={pending} onClick={() => change(() => stopPaymentCapture(token.id))}>
+              {pending ? 'Turning off…' : 'Turn off'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" className="btn-primary" disabled={pending || !today} onClick={() => change(() => startPaymentCapture(addYears(today as string, 1)))}>
+          {pending ? 'Turning on…' : 'Turn on payment capture'}
+        </button>
+      )}
+    </Panel>
   );
 }
 

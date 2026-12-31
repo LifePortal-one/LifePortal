@@ -27,6 +27,7 @@ import { openVault, reopenEmptyVault, vaultOpenedEmpty } from './token-vault';
 import { forgetAppLock } from './app-lock';
 import { forgetWallpaper } from './wallpaper-cache';
 import { clearNativeOutbox } from './native-outbox';
+import { clearNativePayments } from './native-payments';
 import { forgetCoachTurn } from './coach-turn';
 import { forgetKeptInMemory } from './hooks';
 import { forgetGuides } from './progress-guide';
@@ -224,6 +225,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void forgetWallpaper();
     // LP-138: the phone stops sending this account's writes in the background.
     void clearNativeOutbox();
+    // LP-570: and logs no more payments to it.
+    void clearNativePayments();
     // LP-143: the widgets stop showing this account's numbers.
     clearWidgets();
     // The app icon's number was this account's unread count: it goes with the account.
