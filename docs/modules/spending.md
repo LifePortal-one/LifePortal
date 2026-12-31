@@ -23,6 +23,7 @@ in whole or in part, or replace it with a custom purpose.
 | Collection | Purpose |
 | --- | --- |
 | `spend_payments` | One row per payment. What happened, plus the owner's decision. Never what it was for. |
+| `spend_sort_runs` | LP-577: a test of the AI: which payments were asked about and what it answered. Scores are worked out on read. |
 | `bank_texts` | LP-575: a bank's text that is no payment (declined, a notice). Apart from payments, so no figure can count one. |
 | `ingest_tokens` | Credentials letting a phone automation submit. Kept as `sha256:<hex>` of a 32-byte random secret, never recoverable. One made before LP-379 is a bcrypt hash until the first message that proves it. |
 
@@ -208,6 +209,33 @@ Such a proposal carries a synthetic `expenseId` under the `purpose:` prefix (`is
 accepting it creates the expense, and it cannot be dismissed because there is no row to record the
 dismissal on.
 
+## Older messages pasted in (LP-578)
+
+`splitBankMessages()` cuts a paste into messages: a BOG one opens with its keyword, a TBC one with a bare amount line, and
+both end with the date. Each is dated by the bank's own print (TBC's clock, through `dayStartHour`; BOG's date as it is).
+Without a readable amount and date it is given back as `unread` and **not stored**. `newBankMessages()` leaves out what
+is recorded: first the same text, each row answering for one message (two equal BOG coffees are the same text twice),
+then a row that has no bank message (by hand, from Wallet) with the same day, direction, currency and amount. Imported
+rows have `source: 'sms'` and **no `rawReceivedAt`**, so a payment captured minutes later never pairs with one.
+
+## Testing the AI (LP-577)
+
+`SpendSortService` asks a Claude model about the newest 100 payments the owner has already decided, each with at least 10
+decided ones before it. For each, `spendSortPrompt()` shows the budget lines, up to 20 earlier decided payments at the
+same shop and the newest 40 others; never a later one, and never the answer being tested. Sent: day, time, shop, amount,
+what was paid back, and the owner's answers. Never sent: name, card digits, bank text, balance.
+
+- `readSpendSort()` is strict: an unknown line, or parts that miss the amount by more than 2 cents, is no answer.
+- `scoreSpendSort()`: **right** = same lines, same days, each line within a tenth of the payment; **close** = same lines
+  only; two "something else" answers count as right. A row stores what the AI said; the score is worked out on read, so
+  correcting an old decision corrects the result.
+- `spendSortLevels()` counts, for each level of confidence, the payments at or above it and how many were right. This is
+  what will set the level for confirming without asking.
+- `sameShopAnswer()` is the comparison without AI: the last decision at the same shop, scaled.
+- A test runs in this process, 4 at a time, 10 a day. A restart leaves it `stopped` (3 minutes of silence); starting the
+  same model carries on. It writes nothing to payments. Cost counts in the day's AI totals and the provider's cap
+  (`grantSpending`, `recordDaily`), in no person's allowance.
+
 ## Endpoints
 
 | Method | Path | Notes |
@@ -219,6 +247,9 @@ dismissal on.
 | `POST` | `/api/spending/payments/:id/promote` | Custom purpose → budget line, via `CashflowService` |
 | `GET` | `/api/spending/day` | `?date=` — the day read allowance-first: what it consumed, whichever day paid |
 | `GET` `DELETE` | `/api/spending/texts[/:id]` | Bank texts that are no payment: the newest 200 |
+| `POST` | `/api/spending/import` | `{text, save}`: many pasted messages. `save: false` only says what it would add |
+| `GET` `POST` | `/api/spending/sort-tests` | The newest AI test of each model; `POST {model}` starts one, or carries on one that was cut off |
+| `POST` | `/api/spending/sort-tests/:id/stop` | Stops it; what was answered is kept |
 | `GET` | `/api/spending/suggestions` | Budget proposals, each an `Estimate<Cents>` showing its working |
 | `POST` | `/api/spending/suggestions/:expenseId/accept` | Applies it through `CashflowService`; a `purpose:` id creates the line |
 | `POST` | `/api/spending/suggestions/:expenseId/dismiss` | Records the figure refused on the expense row |
@@ -240,5 +271,4 @@ dismissal on.
 - Does the financial month start on payday or the 1st? `monthStartsOn` defaults to 1, which is
   today's behaviour. Collected by `003-onboarding`.
 - Render cold starts will drop some messages. Mitigations, in order: keep the service warm with an
-  external ping; a paste-import screen would
-  make recovery ten seconds rather than manual re-entry.
+  external ping; pasting the missed messages (LP-578).

@@ -14,7 +14,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { SPEND_BANKS, SUPPORTED_CURRENCIES } from '@life-portal/shared-types';
+import { SPEND_BANKS, SPEND_SORT_MODELS, SUPPORTED_CURRENCIES, type SpendSortModel } from '@life-portal/shared-types';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MESSAGE = 'Must be a calendar date in YYYY-MM-DD form';
@@ -34,6 +34,18 @@ export class IngestDto {
    * unreadable falls back to the arrival time.
    */
   @IsOptional() @IsString() @MaxLength(80) at?: string;
+}
+
+/** LP-578: a paste of bank messages. Nothing is stored unless `save` is true. */
+export class ImportMessagesDto {
+  @IsString() @MaxLength(1_000_000) text!: string;
+
+  @IsBoolean() save!: boolean;
+}
+
+/** LP-577: a test of the AI. The tap that sends this is the consent to send the payments. */
+export class StartSortTestDto {
+  @IsIn(SPEND_SORT_MODELS) model!: SpendSortModel;
 }
 
 export class CreatePaymentDto {

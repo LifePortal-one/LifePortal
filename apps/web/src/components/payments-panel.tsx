@@ -429,9 +429,17 @@ export function MissingPanel({
         </div>
       )}
 
-      <button type="button" className="btn-ghost mt-3 text-xs" onClick={() => setReading(true)}>
-        Other bank texts
-      </button>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Link href="/spending/import" className="btn-ghost text-xs">
+          Add older messages
+        </Link>
+        <button type="button" className="btn-ghost text-xs" onClick={() => setReading(true)}>
+          Other bank texts
+        </button>
+        <Link href="/spending/sorting" className="btn-ghost text-xs">
+          Test the AI
+        </Link>
+      </div>
 
       {reading && <BankTextsModal onClose={() => setReading(false)} />}
       {fixing && (

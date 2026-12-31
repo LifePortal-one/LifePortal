@@ -74,3 +74,5 @@ export * from './lib/photo-align';
 export * from './lib/photo-date';
 export * from './lib/photo-timelapse';
 export * from './lib/packaged-foods';
+export * from './lib/bank-import';
+export * from './lib/spend-sort';

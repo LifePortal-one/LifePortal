@@ -5329,3 +5329,16 @@ The owner wants more than payments analysed later, and a dropped text cannot be 
 status on `spend_payments`, so no query has to remember to leave them out. Any hint of a code or password keeps a text
 out, at the cost of losing some harmless notices. The check that chained one card's balance was right only for a single
 account with every movement captured; the owner has several and moves money between them.
+
+---
+
+## 2026-12-31 · The AI is tested on answered payments before it decides anything (LP-577)
+
+The spending doc says a merchant does not predict a purpose, and that is why the ladder only proposes. A model that sees
+time, amount, weekday and the person's own habits may do better, but how often it is right decides whether a payment may
+be confirmed without asking. So the first step only measures: past decisions are hidden, asked for, and compared, by
+confidence, and next to a rule that needs no AI (the last answer at the same shop).
+
+**What it costs:** real money per test, and spending data sent to Anthropic. It goes only on a tap, names no person or
+card, and the privacy page says so. **Not decided here:** storing AI decisions, the level for confirming, and which model.
+

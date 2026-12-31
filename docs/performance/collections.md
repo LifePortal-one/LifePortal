@@ -31,6 +31,7 @@ configuration table, an admin report or an account deletion counts as fine. The 
 | `board_tasks` | `{boardId}` `{status}` `{userId, boardId, status, priority}` | PERF-038: the ones that only cost are gone (LP-379) |
 | `board_wins` | `{userId}` `{boardId}` | fine |
 | `bank_texts` | `{userId, receivedAt -1}` | fine |
+| `spend_sort_runs` | `{userId, createdAt -1}` | fine |
 | `boards` | `{userId, key}` u | PERF-038: the ones that only cost are gone (LP-379) |
 | `cash_balances` | `{asOf}` `{userId, asOf -1}` | PERF-038: the ones that only cost are gone (LP-379) |
 | `challenges` | `{groupId}` `{participants.userId}` | a whole read for its schedules; small (part 4) |

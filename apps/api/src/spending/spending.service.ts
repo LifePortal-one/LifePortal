@@ -6,6 +6,8 @@ import { Model, isValidObjectId } from 'mongoose';
 import type {
   BudgetProposal,
   Cents,
+  Currency,
+  BankImportResult,
   BankText as BankTextDto,
   Expense as ExpenseDto,
   FxContext,
@@ -22,11 +24,13 @@ import {
   eachDay,
   fxContext,
   isNewLineProposal,
+  newBankMessages,
   parseBankMessage,
   readPaymentNotification,
   samePayment,
   SAME_PAYMENT_WINDOW_MS,
   spendWaterfall,
+  splitBankMessages,
   startOfFinancialMonth,
   suggestBudgets,
   sumCents,
@@ -147,8 +151,12 @@ export class SpendingService {
    * code, or anything not from a bank, answers `ignored` and is not stored.
    */
   ingest(userId: string, dto: IngestDto, receivedAt: string): Promise<IngestResult> {
+    return this.inTurn(userId, () => this.ingestOne(userId, dto, receivedAt));
+  }
+
+  private inTurn<T>(userId: string, work: () => Promise<T>): Promise<T> {
     const before = this.ingesting.get(userId) ?? Promise.resolve();
-    const run = before.catch(() => undefined).then(() => this.ingestOne(userId, dto, receivedAt));
+    const run = before.catch(() => undefined).then(work);
     this.ingesting.set(userId, run);
     const done = () => {
       if (this.ingesting.get(userId) === run) this.ingesting.delete(userId);
@@ -235,6 +243,51 @@ export class SpendingService {
     const day = await this.dayFor(userId, dto.at, receivedAt);
     await this.texts.create({ userId, bank, raw: dto.raw, receivedAt, day });
     return { recorded: true, duplicate: false, status: 'kept', day };
+  }
+
+  /**
+   * LP-578: older bank messages, pasted together. With `save` off it only says what it would do.
+   *
+   * Saved without `rawReceivedAt`: it arrived now but happened long ago, and a payment captured in
+   * the next minutes must never be taken for its twin or its repeat. In line with captures, so a
+   * message arriving meanwhile is not missed.
+   */
+  importMessages(userId: string, text: string, save: boolean): Promise<BankImportResult> {
+    return this.inTurn(userId, async () => {
+      const { dayStartHour } = await this.nutrition.profile(userId);
+      const { messages, unread } = splitBankMessages(text, dayStartHour ?? 4);
+      const days = messages.map((message) => message.day).sort();
+      const known = days.length ? await this.payments.find(this.scoped(userId, { status: 'recorded', day: { $gte: days[0], $lte: days[days.length - 1] } })).lean() : [];
+      const { fresh, already } = newBankMessages(messages, known as unknown as SpendPaymentDto[]);
+      if (save && fresh.length) {
+        await this.payments.insertMany(
+          fresh.map(({ bank, raw, parsed, day }) => ({
+            userId,
+            amountCents: parsed.amountCents,
+            currency: parsed.currency,
+            merchant: parsed.merchant?.slice(0, 200),
+            cardLast4: parsed.cardLast4,
+            at: parsed.statedAt,
+            day,
+            direction: parsed.direction,
+            source: 'sms',
+            bank,
+            raw,
+            status: 'recorded',
+            reportedBalanceCents: parsed.reportedBalanceCents,
+            reportedBalanceCurrency: parsed.reportedBalanceCurrency,
+            cashbackCents: parsed.cashbackCents,
+          })),
+        );
+      }
+      return {
+        found: messages.length,
+        already,
+        fresh: fresh.map(({ parsed, day }) => ({ day, merchant: parsed.merchant, amountCents: parsed.amountCents as number, currency: parsed.currency as Currency, direction: parsed.direction })),
+        unread,
+        saved: save ? fresh.length : 0,
+      };
+    });
   }
 
   /** The newest of them, for the person to see what is kept. */

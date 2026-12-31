@@ -2,6 +2,15 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-31: Older bank messages, and a test of the AI (Money)
+
+- Money → Anything missing? → Add older messages: paste many TBC and Bank of Georgia messages at once. Each payment
+  goes on the date in its message, what is already in the app is left out, and you see the list before adding it
+  (LP-578).
+- Money → Anything missing? → Test the AI: the AI sorts payments you already sorted, without seeing your answers, and
+  shows how often it was right by how sure it was. Nothing in Money changes. It sends those payments to Anthropic, only
+  when you tap (LP-577).
+
 ## 2026-12-31: Every bank text is kept, and no more balance warnings (Money)
 
 - "A message may be missing" and "may have been counted twice" are gone: they came from one card's balance, which
