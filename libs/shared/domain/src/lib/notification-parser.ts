@@ -29,7 +29,8 @@ export type NotificationReading =
 const CODE = /(?:\bcode|\botp|\bkodi|კოდი)[^\d\n]{0,12}\d{4,8}(?![\d.,])|(?<![\d.,])\d{4,8}\s*(?:is your|[-–—:]?\s*(?:კოდი|code\b|otp\b))/i;
 /** How both banks close an offer: the way to stop them, or a link into their app's shop window. */
 const AD = /#OFF\s*\d{4,6}|\bgo\.bog\.app\/|\bapp\.tbcbank\.ge\/Yild\//i;
-const DECLINED = /\bdeclined\b|\bunsuccessful\b|\bpayment failed\b|insufficient funds|უარყოფ|ვერ შესრულდა|არ შესრულდა|არასაკმარისი/i;
+/** In Georgian script and in Latin letters (LP-581): phones and banks write ყ as y, k, q or kh. */
+const DECLINED = /\bdeclined\b|\bunsuccessful\b|\bpayment failed\b|insufficient funds|უარყოფ|ვერ შესრულდა|არ შესრულდა|არასაკმარისი|\buar(?:y|k|q|kh)of|\b(?:ver|ar) shesrulda\b|\barasakmaris/i;
 
 /**
  * Words that go with a secret, however far from it, in Georgian, transliterated Georgian and

@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-31: Small fixes
+
+- A declined payment written in Latin-letter Georgian ("Operacia uarkofilia") is kept with the other bank texts
+  instead of asking you to sort it (LP-581).
+- Home's spending alert says bank messages could not be read; it no longer says one may be missing (LP-580).
+- Search's "No one found" note is centred, like the posts note under it (LP-579).
+
 ## 2026-12-31: Transfers, cash and exchanges are read (Money)
 
 - Transfers in and out, moves between your own accounts, cash withdrawals and currency exchanges from TBC and Bank of

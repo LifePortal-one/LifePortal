@@ -84,7 +84,8 @@ wide gap, its city, then the amount alone. Three answers:
 
 - **payment**: one amount, alone on its line or beside a word for paying;
 - **unsure**: money is mentioned but not clearly: stored and queued as `unparsed`, like a message;
-- **ignored**: a sign-in code, a declined payment, or no money at all: no payment. If a bank said it (its name or
+- **ignored**: a sign-in code, a declined payment (in English, Georgian script or Latin-letter Georgian such as
+  `uarkofilia` or `ver shesrulda`, LP-581), or no money at all: no payment. If a bank said it (its name or
   sender is the first line) and no word or bare number hints at a code or password, `bankTextToKeep` keeps it in
   `bank_texts` and the answer is `kept` (LP-575). Otherwise nothing is stored, the answer is `ignored` and the token's
   `lastUsedAt` does not move: the one exception to "never discard". An unclear text with such a word is ignored too.

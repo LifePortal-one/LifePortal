@@ -67,6 +67,14 @@ describe('readPaymentNotification', () => {
 
   it('a declined payment is not spending, and words without money are nothing', () => {
     expect(readPaymentNotification('Corner Shop\n₾12.00\nDeclined')).toEqual({ kind: 'ignored', why: 'declined' });
+    for (const text of [
+      'Bank of Georgia\nOperacia uarkofilia 25.00 GEL',
+      'Operacia uaryofilia 25.00 GEL',
+      'Gadaxda ver shesrulda 9.50 GEL',
+      'Tranzaqcia ar shesrulda 9.50 GEL',
+      'Arasakmarisi tanxa 40.00 GEL',
+    ])
+      expect(readPaymentNotification(text)).toEqual({ kind: 'ignored', why: 'declined' });
     expect(readPaymentNotification('Your card was added to Wallet')).toEqual({ kind: 'ignored', why: 'noMoney' });
     expect(readPaymentNotification('')).toEqual({ kind: 'ignored', why: 'noMoney' });
   });
@@ -97,6 +105,7 @@ describe('samePayment', () => {
 describe('bankTextToKeep', () => {
   it('keeps what a bank says that is no payment', () => {
     expect(bankTextToKeep('TBC SMS\nTransaction declined\n12.00GEL')).toBe('tbc');
+    expect(bankTextToKeep('Bank of Georgia\nOperacia uarkofilia 25.00 GEL')).toBe('bog');
     expect(bankTextToKeep('4444\nსესხის გადახდის თარიღი ახლოვდება')).toBe('bog');
     expect(bankTextToKeep('444 4\nYour statement is ready')).toBe('bog');
     expect(bankTextToKeep('TBC Bank\nCard added')).toBe('tbc');
