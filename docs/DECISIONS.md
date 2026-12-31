@@ -5307,3 +5307,11 @@ database. **A message and a notification are paired, not merged by text**: they 
 currency, time and the absence of a contradicting card or bank decide, one partner per row. The cost: two different
 equal payments minutes apart, one seen only by message and one only by notification, would count once. No new
 feature flag: the Money module's own covers it.
+
+## 2026-12-31: Home's widget strip runs off the screen (LP-571, supersedes the walls of 2026-11-17)
+
+Friends of the owner read the rounded cut on a half-seen card as odd, and the 4 px margin as cramped. The strip now
+reaches both edges of the screen and a card leaves it like anything else that scrolls; the "walls" and the
+scroll listener that drew them are gone. Cards rest inside 8 px, a portal's margin and the gap between cards, so
+the snap points, the sizes people chose and the "plain pager" rule are unchanged. The desktop grid is not a strip
+and is untouched.

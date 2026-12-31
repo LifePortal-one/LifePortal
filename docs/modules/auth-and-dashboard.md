@@ -607,7 +607,8 @@ left so the whole card beside it shows. A lone card is always full width. The ca
 sized from the card's own width (container units in `global.css`). Under 230px a card has its
 own layout: a smaller header; food shows one calories ring with the three macros as bars beside
 it (`widget-food-compact`, rendered in every card and shown by a container query); other cards
-show two figures with the third as one line under them.
+show two figures with the third as one line under them. On a phone the strip reaches both edges of the screen
+and its cards rest inside `--strip-pad` (8 px, LP-571).
 
 ## The session is renewed before asking (LP-377)
 

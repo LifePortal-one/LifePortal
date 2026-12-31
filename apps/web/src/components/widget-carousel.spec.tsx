@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { WidgetCard } from '@life-portal/shared-types';
-import { WidgetCarousel, cutEdges } from './widget-carousel';
+import { WidgetCarousel } from './widget-carousel';
 
 const scrollTo = jest.fn();
 const VIEW = 360;
@@ -168,26 +168,12 @@ it('retains the long-press shortcut to arrangement mode', () => {
   jest.useRealTimers();
 });
 
-describe('the strip\'s walls', () => {
-  const at = (scroll: number) => cutEdges([0, 1, 2].map((index) => ({ left: index * (CARD + GAP) - scroll, size: CARD })), VIEW);
-
-  it('shows a wall only where a card is cut, never at an end of the strip or over a gap', () => {
-    // At rest on the first card: nothing is cut on the left, the next card is cut on the right.
-    expect(at(0)).toEqual({ left: false, right: true });
-    // Mid-strip: a card on both sides.
-    expect(at(CARD / 2)).toEqual({ left: true, right: true });
-    // The gap between the first and second card sits on the left edge: no wall there.
-    expect(at(CARD + GAP / 2).left).toBe(false);
-    // The gap between the second and third card sits on the right edge: no wall there.
-    expect(at(CARD + GAP / 2 + CARD + GAP - VIEW).right).toBe(false);
-    // Scrolled to the very end: nothing is cut on the right.
-    expect(at(3 * CARD + 2 * GAP - VIEW)).toEqual({ left: true, right: false });
-  });
-
-  it('marks the walls on the strip as it renders', () => {
-    mount();
-    const walls = viewport().parentElement as HTMLElement;
-    expect(walls.hasAttribute('data-cut-right')).toBe(true);
-    expect(walls.hasAttribute('data-cut-left')).toBe(false);
-  });
+it('rests the first and last cards inside the strip’s padding', () => {
+  mount();
+  viewport().style.paddingLeft = '8px';
+  fireEvent.click(screen.getByRole('button', { name: 'Show stocks' }));
+  // jsdom puts the first card at 0, not after the padding: only the difference matters here.
+  expect(scrollTo).toHaveBeenLastCalledWith({ left: -8, behavior: 'smooth' });
+  fireEvent.click(screen.getByRole('button', { name: 'Show projects' }));
+  expect(scrollTo).toHaveBeenLastCalledWith({ left: 2 * (CARD + GAP) - (VIEW - CARD) + 8, behavior: 'smooth' });
 });

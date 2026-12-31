@@ -427,39 +427,13 @@ html {
   touch-action: pan-x pan-y pinch-zoom;
   scrollbar-width: none;
   overscroll-behavior-x: contain;
-  /* The strip clips with the cards' own radius, so a card leaving it is cut on a curve. */
-  border-radius: 1rem;
+  /* LP-571: the strip runs to both edges of the screen and its cards rest inside this padding, so
+     a half-seen card slides off the screen itself. */
+  --strip-pad: 0.5rem;
+  margin-inline: calc(var(--page-gutter, 1rem) * -1);
+  padding-inline: var(--strip-pad);
+  scroll-padding-inline: var(--strip-pad);
   container-type: inline-size;
-}
-/*
- * The walls. Where a card is cut by an edge (`data-cut-*`, written by the carousel as it
- * scrolls), its outline is closed there: a line in the card's own border colour that follows the
- * strip's rounded corners, so the card reads as sliding behind glass. The line only: a fade
- * behind it was tried and read as a shadow on the card. No transition: over the gap between two cards, or at either end of the strip, there
- * must be no line at all, not a fading one.
- */
-.widget-wall {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 1rem;
-  pointer-events: none;
-  opacity: 0;
-  border: 0 solid rgb(var(--ink) / 0.16);
-}
-.widget-wall-left {
-  left: 0;
-  border-left-width: 1px;
-  border-radius: 1rem 0 0 1rem;
-}
-.widget-wall-right {
-  right: 0;
-  border-right-width: 1px;
-  border-radius: 0 1rem 1rem 0;
-}
-.widget-carousel-walls[data-cut-left] .widget-wall-left,
-.widget-carousel-walls[data-cut-right] .widget-wall-right {
-  opacity: 1;
 }
 .widget-carousel-viewport::-webkit-scrollbar {
   display: none;
@@ -472,6 +446,15 @@ html {
 @media (min-width: 640px) {
   .widget-carousel-viewport {
     --widget-gap: 0.75rem;
+    --strip-pad: 1rem;
+  }
+}
+/* A tablet: wider than the 48rem column, so the strip leaves it to reach the screen's edges, and the
+   cards still rest in line with it. Touch only: `vw` counts a mouse's scrollbar. */
+@media (min-width: 800px) and (pointer: coarse) {
+  .widget-carousel-viewport {
+    --strip-pad: calc(50vw - 24rem);
+    margin-inline: calc(50% - 50vw);
   }
 }
 .nutrition-ring {
@@ -488,7 +471,7 @@ html {
 /*
  * Home's widget cards are glass: a translucent, slightly lit surface with a bright top edge and
  * a hairline border, in the manner of iOS's cards. Inset light only, no outer shadow: the strip
- * clips exactly at the cards' edges, so anything outside them would be cut off.
+ * clips at the cards' top and bottom, so anything outside them would be cut off.
  */
 .home-widget {
   container-type: inline-size;
@@ -1605,6 +1588,8 @@ html[data-nav='none']::view-transition-new(*) {
  */
 @media (min-width: 1024px) {
   html:not([data-app]):not([data-native]) .widget-carousel-viewport {
+    --strip-pad: 0px;
+    margin-inline: 0;
     overflow: visible;
   }
   html:not([data-app]):not([data-native]) .widget-carousel-viewport > [role='list'],
@@ -1619,7 +1604,6 @@ html[data-nav='none']::view-transition-new(*) {
     height: auto;
     min-height: 11.5rem;
   }
-  html:not([data-app]):not([data-native]) .widget-wall,
   html:not([data-app]):not([data-native]) [aria-roledescription='carousel'] > .flex.h-7 {
     display: none;
   }
