@@ -164,7 +164,7 @@ export function PeopleSearch() {
                   </ul>
                 </section>
               ) : chosen.length === 0 ? (
-                <p className="card mb-4 p-4 text-sm text-ink-muted">
+                <p className="card mb-4 p-4 text-center text-sm text-ink-muted">
                   No one found. A friend may need to turn on “Let people find me” in their profile.
                 </p>
               ) : null)}
