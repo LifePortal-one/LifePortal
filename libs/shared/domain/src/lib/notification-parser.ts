@@ -16,7 +16,7 @@
  * Pure: no clock, no I/O (principle V).
  */
 import type { Cents, Currency, SpendBank } from '@life-portal/shared-types';
-import { parseBankMessage, type ParsedMessage } from './sms-parsers';
+import { parseBogMessage, parseTbcMessage, type ParsedMessage } from './sms-parsers';
 
 export type NotificationReading =
   /** `isMessage`: the words are a bank message's own, whichever way they were handed over. */
@@ -99,11 +99,13 @@ export function readPaymentNotification(raw: string): NotificationReading {
   const bank = rows.map(bankOf).find(Boolean);
   const payment = (parsed: ParsedMessage) => ({ kind: 'payment' as const, parsed, ...(bank ? { bank } : {}) });
 
-  // A bank's app may print its message's own words: the exact parser then knows best. TBC's has no
-  // keyword, so it counts only with a card or a balance beside the amount.
+  // A bank message's own words: the exact parser then knows best, and says whose they are. BOG's
+  // carry a keyword; TBC's do not, so they count only with a card or a balance beside the amount.
   for (const candidate of [rows.join('\n'), rows.slice(1).join('\n')]) {
-    const parsed = parseBankMessage(candidate);
-    if (parsed && (parsed.cardLast4 || parsed.reportedBalanceCents !== undefined)) return { ...payment(parsed), isMessage: true };
+    const bog = parseBogMessage(candidate);
+    if (bog) return { kind: 'payment', parsed: bog, bank: 'bog', isMessage: true };
+    const tbc = parseTbcMessage(candidate);
+    if (tbc && (tbc.cardLast4 || tbc.reportedBalanceCents !== undefined)) return { kind: 'payment', parsed: tbc, bank: 'tbc', isMessage: true };
   }
 
   const found = amountsIn(rows);

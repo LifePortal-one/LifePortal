@@ -45,7 +45,9 @@ describe('readPaymentNotification', () => {
   });
 
   it('says when the words are a bank message, so it can fill in for a notification', () => {
-    expect(readPaymentNotification('12.00GEL\n(*1234)\nCorner Shop>Tbilisi GE\nNashti: 100.00GEL\n05/12/26 14:30')).toMatchObject({ kind: 'payment', isMessage: true });
+    expect(readPaymentNotification('12.00GEL\n(*1234)\nCorner Shop>Tbilisi GE\nNashti: 100.00GEL\n05/12/26 14:30')).toMatchObject({ kind: 'payment', isMessage: true, bank: 'tbc' });
+    // Money in from BOG names no card.
+    expect(readPaymentNotification('ჩარიცხვა: GEL185.46\nSomeone\n24.08.2026')).toMatchObject({ kind: 'payment', isMessage: true, bank: 'bog', parsed: { direction: 'in', amountCents: 18546, statedAt: '2026-08-24' } });
     expect(readPaymentNotification('TBC Bank\nCorner Shop\n12,00 ₾')).not.toHaveProperty('isMessage');
   });
 

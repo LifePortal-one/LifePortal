@@ -116,9 +116,17 @@ function IngestTokens() {
   );
 }
 
-/** What Siri (Apple Intelligence) builds the shortcut from; the names are the ones Shortcuts shows. */
-const SIRI_PROMPT =
-  'Make a shortcut with an automation: when I receive a notification from Wallet, run the LifePortal action “Log payment”. Set Notification to the notification’s text, Title to its title and Subtitle to its subtitle. Run it immediately, without asking me first and without notifying me.';
+/**
+ * What "Describe a shortcut" builds from. It refuses any other app's action ("To create a shortcut
+ * using LifePortal, you'll need to use the editor", iOS 27), so a prompt must not name ours: it stops
+ * at one text, and the person adds Log payment as the last block. The triggers are explained in
+ * docs/modules/spending.md ("Capture").
+ */
+const SHORTCUT_PROMPTS = [
+  { title: 'Apple Pay', prompt: 'When I receive a notification from Wallet, make a text with its title, subtitle and body, each on its own line.' },
+  { title: 'TBC messages', prompt: 'When I receive a message that contains “Nashti”, make a text with the content of the message.' },
+  { title: 'Bank of Georgia messages', prompt: 'When I receive a message from 4444, make a text with the content of the message.' },
+];
 
 /**
  * LP-570: inside the iPhone app the phone keeps its own token, so the shortcut is two blocks with
@@ -153,40 +161,37 @@ function PhoneCapture({ today, tokens, onChanged }: { today: string | null; toke
       {error && <ErrorNote message={error} />}
       {token ? (
         <div className="space-y-4 text-sm text-ink-muted">
-          <div>
-            <p>Ask Siri to make it: type to Siri and paste this.</p>
-            <p className="mt-2 select-text rounded-lg border border-line bg-surface-sunken p-3 text-ink">{SIRI_PROMPT}</p>
-            <div className="mt-2">
-              <CopyButton value={SIRI_PROMPT} label="Copy prompt" />
-            </div>
-            <p className="mt-2 text-xs">
-              Needs Apple Intelligence. Then check it against the steps below, step 3 above all.
-            </p>
-          </div>
-          <p>Or make it by hand:</p>
+          <p>One shortcut for Apple Pay, and one per bank as the fallback. For each:</p>
           <ol className="list-decimal space-y-2 pl-5">
             <li>
-              In Shortcuts make a new shortcut and add the automation{' '}
-              <strong className="text-ink">When I receive a notification</strong>, from{' '}
-              <strong className="text-ink">Wallet</strong>.
+              In Shortcuts, tap <strong className="text-ink">+</strong> and paste its prompt into{' '}
+              <strong className="text-ink">Describe a shortcut</strong>.
             </li>
             <li>
-              Add the action <strong className="text-ink">Log payment</strong> from LifePortal. Set{' '}
-              <strong className="text-ink">Notification</strong> to the notification’s text,{' '}
-              <strong className="text-ink">Title</strong> to its title and{' '}
-              <strong className="text-ink">Subtitle</strong> to its subtitle.
+              Tap <strong className="text-ink">Edit</strong> and add{' '}
+              <strong className="text-ink">Log payment</strong> from LifePortal as the last action.
+              Its <strong className="text-ink">Notification</strong> should be the text above it; if
+              it is empty, tap it and choose that text.
             </li>
             <li>
               Turn off <strong className="text-ink">Confirm Before Run</strong> and allow it to run
               while locked. Turn off <strong className="text-ink">Notify</strong> to see no banner.
             </li>
           </ol>
+          <ul className="space-y-3">
+            {SHORTCUT_PROMPTS.map(({ title, prompt }) => (
+              <li key={title} className="rounded-lg border border-border bg-surface-sunken p-3">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="font-medium text-ink">{title}</p>
+                  <CopyButton value={prompt} label="Copy prompt" />
+                </div>
+                <p className="mt-2 select-text text-xs">{prompt}</p>
+              </li>
+            ))}
+          </ul>
           <p className="text-xs">
-            Keep your bank message automations as a fallback: they catch what Wallet does not see,
-            and a payment that arrives both ways is counted once. A new one can use the same{' '}
-            <strong className="text-ink">Log payment</strong> action, with the message as{' '}
-            <strong className="text-ink">Notification</strong>, and needs no token. Without a connection a payment is not
-            logged, and Shortcuts says so.
+            Without Apple Intelligence, add the same blocks by hand. A payment that arrives both ways
+            is counted once. Without a connection a payment is not logged, and Shortcuts says so.
           </p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-primary" onClick={() => void openShortcuts()}>

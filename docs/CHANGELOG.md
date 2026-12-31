@@ -4,14 +4,15 @@ User-visible changes. Newest first.
 
 ## 2026-12-31: Home's top widgets have more room
 
-- The margin beside the top widgets is twice as wide, 8 px, the same as on a portal. A half-seen widget now
+- The margin beside the top widgets is the same as beside the cards below them (about 15 px, was 4). A half-seen widget now
   runs to the very edge of the screen, without the rounded cut and the line there (LP-571).
 
 ## 2026-12-31: Apple Pay payments log themselves (Money, iPhone)
 
 - From the next iPhone version, Money → message capture has **Turn on payment capture**. A shortcut then needs
   two blocks: a Wallet notification arrives, **Log payment**. No token to copy (LP-570).
-- The same place has a prompt to copy and give to Siri, which then makes the shortcut (LP-570).
+- The same place has prompts to copy into Shortcuts' "Describe a shortcut": one for Apple Pay, one for each
+  bank's messages. Then only the Log payment block is left to add (LP-570).
 - Bank messages keep working as the fallback. A payment that arrives both ways is counted once (LP-570).
 
 ## 2026-12-31: Swipe a set away
