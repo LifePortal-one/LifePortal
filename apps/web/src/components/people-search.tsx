@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { useEffect, useMemo, useState } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Search, X } from 'lucide-react';
 import type { DietTopic, PeoplePage, PostSearchFilters, PostSearchType, SocialPerson } from '@life-portal/shared-types';
 import { useSocialApi } from './social';
 import { ExploreGrid } from './explore';
@@ -42,6 +42,7 @@ const PEOPLE_SHOWN = 4;
 
 export function PeopleSearch() {
   const [text, setText] = useState('');
+  const field = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState('');
   const [chosen, setChosen] = useState<string[]>([]);
   const [skip, setSkip] = useState(0);
@@ -79,14 +80,35 @@ export function PeopleSearch() {
     <div className="mx-auto max-w-3xl desk:max-w-5xl desk:pt-6">
       {/* Your wallpaper, behind every tab (owner, 2026-12-02); see `OwnWallpaper`. */}
       <OwnWallpaper enabled />
-      <Input
-        type="search"
-        aria-label="Search people, pages and posts"
-        maxLength={80}
-        placeholder="Search"
-        value={text}
-        onChange={(event) => setText(event.target.value)}
-      />
+      {/* LP-573: its own layer. Over the wallpaper iOS's WebKit sometimes leaves a plain box in the
+          flow undrawn (LP-310, the tiles), and the field vanished, leaving a gap. */}
+      <div className="relative [transform:translateZ(0)]">
+        <Search size={18} className="pointer-events-none absolute left-4 top-1/2 z-10 -translate-y-1/2 text-ink-faint" aria-hidden />
+        <Input
+          ref={field}
+          type="search"
+          enterKeyHint="search"
+          aria-label="Search people, pages and posts"
+          maxLength={80}
+          placeholder="Search"
+          className="h-11 appearance-none rounded-full bg-surface-raised pl-11 pr-11 [&::-webkit-search-cancel-button]:appearance-none"
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+        {text && (
+          <button
+            type="button"
+            aria-label="Clear"
+            className="absolute inset-y-0 right-0 z-10 flex w-11 items-center justify-center text-ink-muted"
+            onClick={() => {
+              setText('');
+              field.current?.focus();
+            }}
+          >
+            <X size={18} aria-hidden />
+          </button>
+        )}
+      </div>
       {/* Scrolls sideways; at either end a swipe changes tabs (tab-host). */}
       <div className="no-scrollbar -mx-gutter mt-3 flex gap-2 overflow-x-auto px-gutter" role="group" aria-label="Filters">
         {FILTERS.map((filter) => {
@@ -97,7 +119,7 @@ export function PeopleSearch() {
               type="button"
               aria-pressed={on}
               onClick={() => toggle(filter)}
-              className={`press flex h-8 shrink-0 items-center gap-1 rounded-full border px-3 text-sm font-medium ${on ? 'border-accent-solid bg-accent-solid text-on-accent' : 'border-border bg-surface-raised/80 text-ink backdrop-blur'}`}
+              className={`press relative flex h-8 shrink-0 items-center gap-1 rounded-full border px-3 text-sm font-medium ${on ? 'border-accent-solid bg-accent-solid text-on-accent' : 'border-border bg-surface-raised text-ink'}`}
             >
               {filter.label}
               {on && <X size={14} aria-hidden />}
@@ -106,24 +128,20 @@ export function PeopleSearch() {
         })}
       </div>
 
-      <div className="-mx-gutter mt-3 sm:mx-0">
+      <div className="mt-3">
         {!searching ? (
-          <div className="px-1.5 sm:px-0">
-            <ExploreGrid />
-          </div>
+          <ExploreGrid />
         ) : (
           <>
             {words &&
               (people.error ? (
-                <div className="px-4 sm:px-0">
-                  <ErrorNote message={(people.error as Error).message} />
-                </div>
+                <ErrorNote message={(people.error as Error).message} />
               ) : people.isLoading ? (
                 <Spinner label="Searching…" />
               ) : found.length > 0 ? (
                 <section aria-label="People and pages" className="mb-4">
                   {/* One card behind the rows, like every other list over a wallpaper. */}
-                  <ul className="card mx-3 divide-y divide-border/60 overflow-hidden p-0 sm:mx-0">
+                  <ul className="card divide-y divide-border/60 overflow-hidden p-0">
                     {shownPeople.map((person) => (
                       <li key={person.userId}>
                         <PersonRow person={person} />
@@ -146,11 +164,11 @@ export function PeopleSearch() {
                   </ul>
                 </section>
               ) : chosen.length === 0 ? (
-                <p className="card mx-3 mb-4 p-4 text-sm text-ink-muted sm:mx-0">
+                <p className="card mb-4 p-4 text-sm text-ink-muted">
                   No one found. A friend may need to turn on “Let people find me” in their profile.
                 </p>
               ) : null)}
-            <section aria-label="Posts" className="px-1.5 sm:px-0">
+            <section aria-label="Posts">
               <ExploreGrid
                 path={postsPath}
                 empty={words ? `No public posts match “${query}”${chosen.length ? ' with these filters' : ''}.` : 'No public posts match these filters yet.'}

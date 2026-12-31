@@ -37,6 +37,17 @@ test('one wallpaper sits behind every tab and is already showing when a tab open
     await snap(page, `${shot}-dark`);
     await page.emulateMedia({ colorScheme: 'light' });
   }
+  // LP-573: Search's field is on screen, on its own layer (iOS left it undrawn over the picture), and
+  // starts where Messages' content does, at the page's side margin.
+  const field = page.getByLabel('Search people, pages and posts');
+  await expect(field).toBeVisible();
+  expect(await field.evaluate((el) => getComputedStyle(el.parentElement as HTMLElement).transform)).not.toBe('none');
+  const fieldBox = await field.boundingBox();
+  await tab('Messages').click();
+  const panelBox = await page.locator('.wallpaper-glass').filter({ visible: true }).first().boundingBox();
+  expect(Math.round(fieldBox!.x)).toBe(Math.round(panelBox!.x));
+  expect(Math.round(fieldBox!.width)).toBe(Math.round(panelBox!.width));
+  await tab('Search').click();
   // A tab that slides in during a swipe brings only its content: no sheet of colour over the picture.
   const sheets = await page.locator('[data-tab-panel]').evaluateAll((panels) => panels.map((panel) => getComputedStyle(panel).backgroundColor));
   expect(sheets.every((colour) => colour === 'rgba(0, 0, 0, 0)' || colour === 'transparent')).toBe(true);

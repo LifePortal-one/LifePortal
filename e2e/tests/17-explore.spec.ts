@@ -80,6 +80,11 @@ test('Search shows Explore tiles, and people and pages as rows', async ({ page }
   await expect(row).toBeVisible();
   await expect(page.getByRole('button', { name: 'Add friend' })).toHaveCount(0);
   await snap(page, '17-search-rows');
+  // LP-573: the field has its own clear button, and Explore comes back.
+  await page.getByRole('button', { name: 'Clear', exact: true }).click();
+  await expect(page.getByLabel('Search people, pages and posts')).toHaveValue('');
+  await expect(grid.getByText('Overnight oats').first()).toBeVisible();
+  await page.getByLabel('Search people, pages and posts').fill('Explore Comics');
   await row.click();
   await expect(page).toHaveURL(new RegExp(`/people/${shop.id}`));
 });

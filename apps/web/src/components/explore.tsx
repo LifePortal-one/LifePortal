@@ -162,6 +162,7 @@ function ExploreTile({ post, index }: { post: FoodPost; index: number }) {
   // at z-index -30 on <body>) iOS's WebKit sometimes stopped drawing the tiles that were plain
   // boxes in the flow: on the Search tab only their avatars were left. A positioned tile is drawn
   // as its own layer, like the photo tiles, which never vanished.
+  // LP-573: the tinted tiles have a solid surface under the tint, or the wallpaper shows through the words.
   const shell = 'relative mb-1.5 block break-inside-avoid overflow-hidden rounded-xl press';
 
   if (picture) {
@@ -198,7 +199,7 @@ function ExploreTile({ post, index }: { post: FoodPost; index: number }) {
     const kcal = Math.round(facts?.kcal ?? 0);
     const macros = facts && facts.proteinG + facts.carbG + facts.fatG > 0 ? facts : undefined;
     return (
-      <Link href={href} className={`${shell} bg-gradient-to-br p-3 ${look.tone}`}>
+      <Link href={href} className={`${shell} bg-surface-raised bg-gradient-to-br p-3 ${look.tone}`}>
         <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide">
           <Icon size={14} aria-hidden />
           {look.label}
@@ -232,7 +233,7 @@ function ExploreTile({ post, index }: { post: FoodPost; index: number }) {
       .filter((value): value is string => !!value)
       .slice(0, 3);
     return (
-      <Link href={href} className={`${shell} bg-gradient-to-br from-special-solid/25 to-accent-solid/5 p-3 text-special`}>
+      <Link href={href} className={`${shell} bg-surface-raised bg-gradient-to-br from-special-solid/25 to-accent-solid/5 p-3 text-special`}>
         <span className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide">
           <Dumbbell size={14} aria-hidden />
           {TRAINING_LABEL[training.kind]}
