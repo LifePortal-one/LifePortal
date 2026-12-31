@@ -558,7 +558,7 @@ function ExerciseBlock({
   busy: boolean;
 }) {
   const measure = exercise.snapshot.measure;
-  const [editing, setEditing] = useState<WorkoutSet | null>(null);
+  const [editing, setEditing] = useState<{ set: WorkoutSet; remove: () => Promise<void> } | null>(null);
   /** The exercise's details (how it is done, progress, rank, history), opened on a tab. */
   const [detail, setDetail] = useState<ExerciseDetailTab | null>(null);
   const [swapping, setSwapping] = useState(false);
@@ -788,7 +788,7 @@ function ExerciseBlock({
       <SetTable
         exercise={exercise}
         onLog={log}
-        onEdit={setEditing}
+        onEdit={(set, remove) => setEditing({ set, remove })}
       />
       {estimate && (
         <p className="mt-2 px-2 text-xs">
@@ -807,7 +807,7 @@ function ExerciseBlock({
       </Collapsible>
       {detail && <ExerciseDetail id={exercise.exerciseId} initialTab={detail} onClose={() => setDetail(null)} />}
       {editing && (
-        <EditSet sessionId={session.id} set={editing} measure={measure} onClose={() => setEditing(null)} />
+        <EditSet sessionId={session.id} set={editing.set} measure={measure} onRemove={editing.remove} onClose={() => setEditing(null)} />
       )}
     </section>
   );
@@ -817,10 +817,12 @@ function EditSet({
   sessionId,
   set,
   measure,
+  onRemove,
   onClose,
 }: {
   sessionId: string;
   set: WorkoutSet;
+  onRemove: () => Promise<void>;
   measure: SessionExercise['snapshot']['measure'];
   onClose: () => void;
 }) {
@@ -851,7 +853,7 @@ function EditSet({
         type="button"
         className="btn-danger"
         disabled={pending}
-        onClick={() => void act(() => trainingWrites.removeSet(sessionId, set.id))}
+        onClick={() => void act(onRemove)}
       >
         <Trash2 className="h-4 w-4" /> Delete set
       </button>

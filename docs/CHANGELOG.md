@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-31: Swipe a set away
+
+- In a workout, swipe a set to the left to delete it: a short swipe shows Delete, a long one deletes at once.
+  Works for ticked sets too, and a deleted set no longer comes back as an empty row (LP-567).
+
 ## 2026-12-30: Shoulders in the exercise demos
 
 - In exercises with raised arms (presses, pull-ups, pulldowns, overhead triceps) the figure's shoulders looked
