@@ -6,7 +6,7 @@ import { Model, isValidObjectId } from 'mongoose';
 import type {
   BudgetProposal,
   Cents,
-  CompletenessGap,
+  BankText as BankTextDto,
   Expense as ExpenseDto,
   FxContext,
   SpendBank,
@@ -18,7 +18,7 @@ import {
   NEW_LINE_PREFIX,
   addDays,
   arrangeWidgets,
-  detectMissedMessages,
+  bankTextToKeep,
   eachDay,
   fxContext,
   isNewLineProposal,
@@ -26,8 +26,6 @@ import {
   readPaymentNotification,
   samePayment,
   SAME_PAYMENT_WINDOW_MS,
-  ratePointFor,
-  rateTable,
   spendWaterfall,
   startOfFinancialMonth,
   suggestBudgets,
@@ -48,7 +46,7 @@ import { CashflowService } from '../cashflow/cashflow.service';
 import { FxService } from '../fx/fx.module';
 import { NutritionService } from '../nutrition/nutrition.service';
 import { SettingsService } from '../settings/settings.module';
-import { SpendPayment } from './spending.schemas';
+import { BankText, SpendPayment } from './spending.schemas';
 import type {
   CreatePaymentDto,
   IngestDto,
@@ -86,7 +84,7 @@ export interface IngestResult {
   recorded: boolean;
   /** Already known: the same text again, or the other source's telling of the same payment. */
   duplicate: boolean;
-  /** `recorded`, `unparsed`, or `ignored` for a notification that is no payment (not stored). */
+  /** `recorded`, `unparsed`, `kept` (a bank's text that is no payment) or `ignored` (not stored). */
   status: string;
   paymentId?: string;
   day?: string;
@@ -102,6 +100,7 @@ export class SpendingService {
 
   constructor(
     @InjectModel(SpendPayment.name) private readonly payments: Model<SpendPayment>,
+    @InjectModel(BankText.name) private readonly texts: Model<BankText>,
     private readonly cashflow: CashflowService,
     private readonly nutrition: NutritionService,
     private readonly settings: SettingsService,
@@ -144,8 +143,8 @@ export class SpendingService {
    * stored verbatim and queued rather than rejected.
    *
    * A notification (LP-570) is the exception to "stored verbatim": the automation sees everything
-   * the app says, so a sign-in code, a declined payment or words without money answer `ignored`
-   * and are not kept.
+   * the app says. What is no payment is kept apart when a bank said it (`kept`, LP-575); a sign-in
+   * code, or anything not from a bank, answers `ignored` and is not stored.
    */
   ingest(userId: string, dto: IngestDto, receivedAt: string): Promise<IngestResult> {
     const before = this.ingesting.get(userId) ?? Promise.resolve();
@@ -177,7 +176,7 @@ export class SpendingService {
     }
 
     const reading = dto.source === 'notification' ? readPaymentNotification(dto.raw) : undefined;
-    if (reading?.kind === 'ignored') return { recorded: false, duplicate: false, status: 'ignored' };
+    if (reading?.kind === 'ignored') return this.keepText(userId, reading.why === 'code' ? null : bankTextToKeep(dto.raw), dto, receivedAt);
     const parsed = reading
       ? reading.kind === 'payment' ? reading.parsed : null
       : parseBankMessage(dto.raw, dto.bank as SpendBank | undefined);
@@ -224,6 +223,31 @@ export class SpendingService {
       paymentId: row.id,
       day: row.day,
     };
+  }
+
+  /** LP-575: a bank's text that is no payment, kept where no figure reads it. */
+  private async keepText(userId: string, bank: SpendBank | null, dto: IngestDto, receivedAt: string): Promise<IngestResult> {
+    if (!bank) return { recorded: false, duplicate: false, status: 'ignored' };
+    const since = new Date(Date.parse(receivedAt) - DUPLICATE_WINDOW_MS).toISOString();
+    if (await this.texts.exists(this.scoped(userId, { raw: dto.raw, receivedAt: { $gte: since } }))) {
+      return { recorded: false, duplicate: true, status: 'kept' };
+    }
+    const day = await this.dayFor(userId, dto.at, receivedAt);
+    await this.texts.create({ userId, bank, raw: dto.raw, receivedAt, day });
+    return { recorded: true, duplicate: false, status: 'kept', day };
+  }
+
+  /** The newest of them, for the person to see what is kept. */
+  async bankTexts(userId: string): Promise<BankTextDto[]> {
+    const rows = await this.texts.find(this.scoped(userId)).sort({ receivedAt: -1 }).limit(200);
+    return rows.map((row) => row.toJSON() as unknown as BankTextDto);
+  }
+
+  async removeBankText(userId: string, id: string): Promise<{ deleted: true }> {
+    if (!isValidObjectId(id)) throw new NotFoundException(`Text ${id} not found`);
+    const { deletedCount } = await this.texts.deleteOne(this.scoped(userId, { _id: id }));
+    if (!deletedCount) throw new NotFoundException(`Text ${id} not found`);
+    return { deleted: true };
   }
 
   /**
@@ -283,7 +307,7 @@ export class SpendingService {
       row.reportedBalanceCents ??= parsed.reportedBalanceCents;
       row.reportedBalanceCurrency ??= parsed.reportedBalanceCurrency;
       row.cashbackCents ??= parsed.cashbackCents;
-      // The completeness chain orders by the moment the bank printed. `day` is never moved.
+      // The moment the bank printed is the better one. `day` is never moved.
       if (parsed.statedAt && parsed.statedAt.length > 10) row.at = parsed.statedAt;
     }
     return (await row.save()).toJSON() as unknown as SpendPaymentDto;
@@ -369,7 +393,7 @@ export class SpendingService {
     if (dto.amountCents != null && existing.status === 'unparsed') patch['status'] = 'recorded';
 
     // An empty string means "no card", which is an $unset, not a value — the schema's four-digit
-    // match would reject '' and a null would still occupy the field the completeness check reads.
+    // match would reject '' and a null would still occupy the field.
     const update: Record<string, unknown> = { $set: patch };
     if (dto.cardLast4 === '') {
       delete patch['cardLast4'];
@@ -580,7 +604,6 @@ export class SpendingService {
     // Everything is read already (the waterfall needs it), so the window is taken from it (LP-380).
     const every = await this.list(userId);
     const payments = every.filter((payment) => payment.day >= addDays(today, -30) && payment.day <= today);
-    const gaps = await this.gapsFor(every);
     const unparsed = every.filter((payment) => payment.status === 'unparsed');
 
     const spent = ladder.tiers.reduce((sum, t) => sum + t.consumedCents, 0) + ladder.extraCents;
@@ -600,7 +623,6 @@ export class SpendingService {
         allocations: result.allocationsByPayment[p.id] ?? [],
       })),
       unparsedCount: unparsed.length,
-      gaps,
       orphans: result.orphanedAllocations,
       basis:
         'Reflects captured payments only, so it is a lower bound. Amounts are converted at the ' +
@@ -631,7 +653,6 @@ export class SpendingService {
       spentTodayCents: spentToday,
       extraThisMonthCents: ladder.extraCents,
       unparsedCount: unparsed.length,
-      gapCount: (await this.gapsFor(payments)).length,
     };
   }
 
@@ -880,35 +901,6 @@ export class SpendingService {
     }
 
     return [...byPurpose.values()];
-  }
-
-  // ---------------------------------------------------------------- completeness
-
-  /**
-   * Messages the app can prove it never received.
-   *
-   * Derived rather than stored, so a payment added by hand later closes its own gap.
-   */
-  async gaps(userId: string): Promise<CompletenessGap[]> {
-    return this.gapsFor(await this.list(userId));
-  }
-
-  /**
-   * The completeness check, with the rates it needs to chain a foreign-currency payment.
-   *
-   * A dollar charge on a lari card prints a USD amount over a GEL `Nashti`, so the chain has to
-   * value it in the account's currency — at the rate of the payment's own day, from the same
-   * archive every other figure converts through. One archive read serves every day.
-   */
-  private async gapsFor(payments: SpendPaymentDto[]): Promise<CompletenessGap[]> {
-    const archive = await this.fx.archive();
-    const ratesByDay: Record<string, Record<string, number>> = {};
-    for (const payment of payments) {
-      if (ratesByDay[payment.day]) continue;
-      const point = ratePointFor(archive, payment.day);
-      ratesByDay[payment.day] = point && archive ? rateTable(archive.base, point.rates) : {};
-    }
-    return detectMissedMessages(payments, ratesByDay);
   }
 
   // ---------------------------------------------------------------- helpers

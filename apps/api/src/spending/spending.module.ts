@@ -33,6 +33,8 @@ import {
   UpdatePaymentDto,
 } from './spending.dto';
 import {
+  BankText,
+  BankTextSchema,
   IngestToken,
   IngestTokenSchema,
   SpendPayment,
@@ -83,7 +85,7 @@ export class SpendingController {
     private readonly settings: SettingsService,
   ) {}
 
-  /** Everything the detail page needs in one round trip: ladder, figures, payments, gaps. */
+  /** Everything the detail page needs in one round trip: ladder, figures, payments. */
   @Get()
   overview(@CurrentUser('userId') userId: string, @Today() today: string) {
     return this.spending.overview(userId, today);
@@ -207,10 +209,17 @@ export class SpendingController {
     return this.spending.dismissSuggestion(userId, expenseId, today);
   }
 
-  /** Messages the app can prove never arrived. Never a balance — see the module doc. */
-  @Get('gaps')
-  gaps(@CurrentUser('userId') userId: string) {
-    return this.spending.gaps(userId);
+  // ------------------------------------------------------------ other bank texts
+
+  /** LP-575: what the banks said that is no payment. Counts towards nothing. */
+  @Get('texts')
+  bankTexts(@CurrentUser('userId') userId: string) {
+    return this.spending.bankTexts(userId);
+  }
+
+  @Delete('texts/:id')
+  removeBankText(@CurrentUser('userId') userId: string, @Param('id') id: string) {
+    return this.spending.removeBankText(userId, id);
   }
 
   // ---------------------------------------------------------------- tokens
@@ -240,6 +249,7 @@ export class SpendingController {
   imports: [
     MongooseModule.forFeature([
       { name: SpendPayment.name, schema: SpendPaymentSchema },
+      { name: BankText.name, schema: BankTextSchema },
       { name: IngestToken.name, schema: IngestTokenSchema },
     ]),
     CashflowModule,

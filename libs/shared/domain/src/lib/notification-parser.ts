@@ -8,7 +8,8 @@
  *
  * - `payment`: one amount, in a way only a payment prints it;
  * - `unsure`: money is mentioned but not clearly: kept, and queued for the person;
- * - `ignored`: a code, a declined payment, or no money at all: **never stored**.
+ * - `ignored`: a code, a declined payment, or no money at all: no payment. A bank's own is kept apart
+ *   from payments (`bankTextToKeep`); a code never is.
  *
  * Wallet's own shape, seen on a phone with both Georgian banks: the card's bank, then the shop and
  * its city with a wide gap between them, then the amount alone (`32,47 ₾`).
@@ -27,6 +28,16 @@ export type NotificationReading =
 /** A one-time code beside its word: "code 123456", "123456 is your code", "კოდი: 1234". */
 const CODE = /(?:\bcode|\botp|\bkodi|კოდი)[^\d\n]{0,12}\d{4,8}(?![\d.,])|(?<![\d.,])\d{4,8}\s*(?:is your|[-–—:]?\s*(?:კოდი|code\b|otp\b))/i;
 const DECLINED = /\bdeclined\b|\bunsuccessful\b|\bpayment failed\b|insufficient funds|უარყოფ|ვერ შესრულდა|არ შესრულდა|არასაკმარისი/i;
+
+/**
+ * Words that go with a secret, however far from it, in Georgian, transliterated Georgian and
+ * English. Broader than `CODE` on purpose: it only decides what is *kept*, and losing a notice
+ * costs less than storing a code (LP-575).
+ */
+const SECRET = /\bcode|\botp|\bpassword|\bpasscode|\bpin\b|kod[ia]|parol|კოდ|პაროლ|პინ/i;
+/** A figure alone on its line, with no money beside it: a code sent without a word. */
+const BARE_NUMBER = /^\d{4,8}$/m;
+const mayHoldSecret = (text: string) => SECRET.test(text) || BARE_NUMBER.test(text);
 
 const CURRENCIES: Record<string, Currency> = {
   '₾': 'GEL', GEL: 'GEL', 'ლარი': 'GEL',
@@ -48,6 +59,11 @@ const CARD = /(?:[•·*]{1,4}|\bending in|\bcard)[ \u00a0]*(\d{4})(?!\d)/i;
 const BANKS: [SpendBank, RegExp][] = [
   ['bog', /^(?:jsc\s+)?bank of georgia$|^საქართველოს ბანკი$/i],
   ['tbc', /^(?:jsc\s+)?tbc(?:\s+bank)?$|^თიბისი(?:\s+ბანკი)?$/i],
+];
+/** Who a bank's texts come from, as Messages titles their notification. iOS may space the number. */
+const SENDERS: [SpendBank, RegExp][] = [
+  ['bog', /^444 ?4$/],
+  ['tbc', /^tbc ?sms$/i],
 ];
 const bankOf = (row: string) => BANKS.find(([, name]) => name.test(row))?.[0];
 
@@ -108,15 +124,19 @@ export function readPaymentNotification(raw: string): NotificationReading {
     if (tbc && (tbc.cardLast4 || tbc.reportedBalanceCents !== undefined)) return { kind: 'payment', parsed: tbc, bank: 'tbc', isMessage: true };
   }
 
+  // A code further from its word than `CODE` looks: any figure of its length that is no amount.
+  if (SECRET.test(text) && /(?<![\d.,*•·])\d{4,8}(?![\d.,])/.test(text.replace(AMOUNT, ' ').replace(CARD, ' '))) return { kind: 'ignored', why: 'code' };
+  // An unclear text is stored word for word, so never one that may hold a code.
+  const unsure: NotificationReading = SECRET.test(text) ? { kind: 'ignored', why: 'code' } : { kind: 'unsure' };
   const found = amountsIn(rows);
-  if (found.length === 0) return PRICE_LIKE.test(text) ? { kind: 'unsure' } : { kind: 'ignored', why: 'noMoney' };
+  if (found.length === 0) return PRICE_LIKE.test(text) ? unsure : { kind: 'ignored', why: 'noMoney' };
   const [first] = found;
-  if (found.some((each) => each.cents !== first.cents || each.currency !== first.currency)) return { kind: 'unsure' };
+  if (found.some((each) => each.cents !== first.cents || each.currency !== first.currency)) return unsure;
 
   const beside = around(rows[first.line], first.text);
   const at = /\b(?:at|to)\s+([^\s\d].*?)(?:\s+(?:with|using|on)\b.*)?[.!]?$/i.exec(rows[first.line].replace(CARD, ''));
   // Alone on its line is how Wallet prints it; in a sentence, only a word for paying makes it one.
-  if (beside && !at && !PAID.test(text) && !MONEY_IN.test(text)) return { kind: 'unsure' };
+  if (beside && !at && !PAID.test(text) && !MONEY_IN.test(text)) return unsure;
 
   const parsed: ParsedMessage = { direction: MONEY_IN.test(text) ? 'in' : 'out', amountCents: first.cents, currency: first.currency };
   const shop = rows.find((row, line) => line !== first.line && !NOT_A_SHOP.test(row) && !bankOf(row) && !BALANCE.test(row) && !CARD.test(row) && !found.some((each) => each.line === line));
@@ -125,6 +145,17 @@ export function readPaymentNotification(raw: string): NotificationReading {
   const card = CARD.exec(text);
   if (card) parsed.cardLast4 = card[1];
   return payment(parsed);
+}
+
+/**
+ * LP-575: whether a text that is no payment is worth keeping, and whose it is. Only a bank's own
+ * (its name or its sender is the first line), and never one that may hold a code or a password.
+ */
+export function bankTextToKeep(raw: string): SpendBank | null {
+  const text = raw.trim();
+  if (mayHoldSecret(text.split(/\r?\n/).slice(1).join('\n'))) return null;
+  const from = text.split(/\r?\n/)[0].trim();
+  return bankOf(from) ?? SENDERS.find(([, name]) => name.test(from))?.[0] ?? null;
 }
 
 /** How far apart one payment's bank message and its notification may arrive. */

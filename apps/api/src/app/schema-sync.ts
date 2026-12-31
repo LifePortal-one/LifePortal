@@ -43,7 +43,7 @@ export const DROPPED_INDEXES: Readonly<Record<string, readonly string[]>> = {
   push_devices: ['userId_1'],
   saved_meals: ['userId_1'],
   social_profiles: ['discoverable_1'],
-  spend_payments: ['userId_1'],
+  spend_payments: ['userId_1', 'userId_1_cardLast4_1_at_1'],
   stock_targets: ['userId_1'],
   training_external_workouts: ['userId_1'],
   weigh_ins: ['userId_1'],

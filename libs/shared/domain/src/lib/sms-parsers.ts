@@ -10,7 +10,7 @@
  *   TBC  `Ertgul kulabashi gaqvs: 10.14GEL` — a loyalty pot, priced in GEL but not spendable.
  *
  * Reading either as an amount would inflate reported spending by a factor of a hundred; reading
- * one as a balance would make the completeness check (`detectMissedMessages`) invent gaps forever.
+ * one as a balance would record money that is not there.
  * So nothing here has a "find the number" fallback, and every parser returns `null` rather than a
  * half-filled object — the caller stores the raw text as `unparsed` and asks the owner. A payment
  * recorded wrong is worse than one obviously missing.
@@ -33,12 +33,11 @@ export interface ParsedMessage {
    * the ingest layer applies `localDay` and must be able to tell a real time from an invented one.
    */
   statedAt?: IsoDate;
-  /** TBC's `Nashti`. One account of several, so it is a completeness check — never a balance. */
+  /** TBC's `Nashti`. One account of several, so it is never the owner's balance. */
   reportedBalanceCents?: Cents;
   /**
    * The currency `Nashti` is printed in — the account's, kept apart from the payment's: a $10
-   * charge on a lari card prints a USD amount over a GEL balance, and the completeness check
-   * needs both to chain the readings in one currency.
+   * charge on a lari card prints a USD amount over a GEL balance.
    */
   reportedBalanceCurrency?: Currency;
   /** TBC's `dagibrunda`. Accrues to the loyalty pot, not the account: recorded, then ignored. */

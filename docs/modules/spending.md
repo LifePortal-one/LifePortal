@@ -6,7 +6,7 @@ my budget still the right shape?*
 **Code:** `apps/api/src/spending/` · UI merged into `apps/web/src/app/cashflow/page.tsx` — see
 DECISIONS; only the capture-setup page remains at `/spending/tokens`
 **Domain logic:** `libs/shared/domain/src/lib/sms-parsers.ts`, `notification-parser.ts`, `spend-waterfall.ts`,
-`completeness.ts`, `spend-suggestions.ts`
+`spend-suggestions.ts`
 **Spec:** `specs/002-spending-waterfall/`
 
 ## The rule the module turns on
@@ -23,6 +23,7 @@ in whole or in part, or replace it with a custom purpose.
 | Collection | Purpose |
 | --- | --- |
 | `spend_payments` | One row per payment. What happened, plus the owner's decision. Never what it was for. |
+| `bank_texts` | LP-575: a bank's text that is no payment (declined, a notice). Apart from payments, so no figure can count one. |
 | `ingest_tokens` | Credentials letting a phone automation submit. Kept as `sha256:<hex>` of a 32-byte random secret, never recoverable. One made before LP-379 is a bcrypt hash until the first message that proves it. |
 
 The ladder itself is **not** a collection. It is the cash-flow `expenses` grouped by
@@ -82,8 +83,10 @@ wide gap, its city, then the amount alone. Three answers:
 
 - **payment**: one amount, alone on its line or beside a word for paying;
 - **unsure**: money is mentioned but not clearly: stored and queued as `unparsed`, like a message;
-- **ignored**: a sign-in code, a declined payment, or no money at all. The answer is `ignored`, nothing is
-  stored, and the token's `lastUsedAt` does not move. This is the one exception to "never discard".
+- **ignored**: a sign-in code, a declined payment, or no money at all: no payment. If a bank said it (its name or
+  sender is the first line) and no word or bare number hints at a code or password, `bankTextToKeep` keeps it in
+  `bank_texts` and the answer is `kept` (LP-575). Otherwise nothing is stored, the answer is `ignored` and the token's
+  `lastUsedAt` does not move: the one exception to "never discard". An unclear text with such a word is ignored too.
 
 **Messages are the fallback**, not replaced: they see card payments Wallet does not, and carry the balance.
 The action also takes a bank message's text; it is recognised and stored as `sms`, with its bank. The token page
@@ -114,33 +117,12 @@ number on a line reads them as a balance.
 `Ertgul kulabashi gaqvs:` is a loyalty balance. Only the payment amount is money.
 
 `Nashti`'s currency is kept apart from the payment's (`reportedBalanceCurrency`): a $10 charge on
-a lari card prints a USD amount over a GEL balance, and the completeness check needs both to
-chain the readings in one currency.
+a lari card prints a USD amount over a GEL balance.
 
-## Completeness
+## Balances in messages
 
-`detectMissedMessages` chains each card's `Nashti` readings and reports a gap where the balances and
-the captured payments disagree. Derived, so a payment added by hand later closes its own gap.
-
-**It is never a balance and never reconciles an account.** The reading covers one account of several
-across two banks, so as *the* balance it would be wrong; as one card's own running total it is
-exact, which is the only job it does. Only TBC prints one, so a card with no gaps is not evidence of
-completeness.
-
-**A manual payment joins the chain by naming its card.** A transfer entered by hand moves the real
-balance, so the next reading would otherwise report a false gap of exactly its size. Any payment
-carrying `cardLast4` — manual or ingested — is deducted from that card's chain, and `cardLast4` is
-editable after the fact (`PATCH`; an empty string clears it), so a gap caused by a forgotten card
-field is closed by editing the payment, not re-entering it.
-
-**The chain runs in the account's currency, not each payment's.** A foreign-currency payment is
-converted at the NBG rate in force on its own day before it is deducted — deducting the raw dollar
-figure from a lari balance invented a permanent gap per dollar payment. Because the bank converts
-at *its* card rate rather than the published one, a segment that needed conversion is checked to
-within 5% of the amount converted (the spread is a percent or two; a lost message misses by its
-whole size) instead of to the tetri. A foreign payment whose day has no rate makes its segment
-unverifiable, and an unverifiable segment reports nothing — unknowable is not missing, exactly as
-with BOG's silence.
+`Nashti` is stored (`reportedBalanceCents`) and **used for nothing** (LP-575). A check once chained one card's
+readings to find lost messages; with several accounts and transfers between them it mostly raised false alarms, so it was removed.
 
 ## The waterfall
 
@@ -230,13 +212,13 @@ dismissal on.
 
 | Method | Path | Notes |
 | --- | --- | --- |
-| `POST` | `/api/spending/ingest` | Token-authenticated. Always 2xx. `source`: `sms` (default), `notification`, `manual`. `status` in the answer: `recorded`, `unparsed` or `ignored` (not stored) |
+| `POST` | `/api/spending/ingest` | Token-authenticated. Always 2xx. `source`: `sms` (default), `notification`, `manual`. `status` in the answer: `recorded`, `unparsed`, `kept` or `ignored` (not stored) |
 | `GET` | `/api/spending/payments` | `?from=&to=&status=`, or `?days=n`: the newest n days that have payments, not counting days with only unread (`unparsed`) messages (LP-380; "See all" reads 14 more at a time) |
 | `POST` `PATCH` `DELETE` | `/api/spending/payments[/:id]` | Manual entry; PATCH also completes an unparsed row |
 | `PUT` | `/api/spending/payments/:id/decision` | `confirmed` (a list, possibly partial) · `custom` · `none` |
 | `POST` | `/api/spending/payments/:id/promote` | Custom purpose → budget line, via `CashflowService` |
 | `GET` | `/api/spending/day` | `?date=` — the day read allowance-first: what it consumed, whichever day paid |
-| `GET` | `/api/spending/gaps` | Suspected missed messages |
+| `GET` `DELETE` | `/api/spending/texts[/:id]` | Bank texts that are no payment: the newest 200 |
 | `GET` | `/api/spending/suggestions` | Budget proposals, each an `Estimate<Cents>` showing its working |
 | `POST` | `/api/spending/suggestions/:expenseId/accept` | Applies it through `CashflowService`; a `purpose:` id creates the line |
 | `POST` | `/api/spending/suggestions/:expenseId/dismiss` | Records the figure refused on the expense row |
@@ -258,5 +240,5 @@ dismissal on.
 - Does the financial month start on payday or the 1st? `monthStartsOn` defaults to 1, which is
   today's behaviour. Collected by `003-onboarding`.
 - Render cold starts will drop some messages. Mitigations, in order: keep the service warm with an
-  external ping; the completeness check tells you when one was lost; a paste-import screen would
+  external ping; a paste-import screen would
   make recovery ten seconds rather than manual re-entry.

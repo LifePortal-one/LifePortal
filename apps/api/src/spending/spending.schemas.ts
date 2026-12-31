@@ -118,15 +118,14 @@ export class SpendPayment {
   /**
    * The account balance a message reported.
    *
-   * Feeds the completeness check and **nothing else**. It covers one account of several across
-   * two banks, so as *the* balance it would be wrong; as one card's own running total it is
-   * exact, which is the only job it does.
+   * Recorded and used for nothing (LP-575): it covers one account of several across two banks, so
+   * neither a balance nor a check on what was captured can be built on it.
    */
   @Prop(centsField) reportedBalanceCents?: number;
 
   /**
    * The currency that balance is printed in — the *account's*, which a foreign-currency payment
-   * does not share. Absent on rows ingested before it was captured; the check assumes GEL then.
+   * does not share. Absent on rows ingested before it was captured.
    */
   @Prop({ enum: SUPPORTED_CURRENCIES }) reportedBalanceCurrency?: string;
 
@@ -141,9 +140,28 @@ export class SpendPayment {
 
 export const SpendPaymentSchema = SchemaFactory.createForClass(SpendPayment);
 
-// The window reads that drive every figure, and the per-card chain the completeness check walks.
+// The window reads that drive every figure.
 SpendPaymentSchema.index({ userId: 1, day: 1 });
-SpendPaymentSchema.index({ userId: 1, cardLast4: 1, at: 1 });
+
+/**
+ * LP-575: a bank's text that is no payment (a declined card, a notice), kept for later analysis.
+ * Apart from `spend_payments`, so no figure can ever count one. Never a code: see `bankTextToKeep`.
+ */
+@Schema({ ...baseSchemaOptions, collection: 'bank_texts' })
+export class BankText {
+  @Prop({ required: true }) userId!: string;
+
+  @Prop({ required: true, enum: SPEND_BANKS }) bank!: string;
+
+  @Prop({ required: true }) raw!: string;
+
+  @Prop({ required: true }) receivedAt!: string;
+
+  @Prop(requiredDayField) day!: string;
+}
+
+export const BankTextSchema = SchemaFactory.createForClass(BankText);
+BankTextSchema.index({ userId: 1, receivedAt: -1 });
 
 /**
  * A credential letting a phone automation submit on the owner's behalf.

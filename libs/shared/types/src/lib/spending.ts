@@ -97,14 +97,14 @@ export interface SpendPayment extends Timestamped {
   twin?: { source: SpendSource; raw: string; receivedAt: IsoDate };
   status: SpendStatus;
   /**
-   * The account balance a message reported. Feeds the completeness check **only**: it covers one
-   * account of several across two banks, so it is never the owner's balance.
+   * The account balance a message reported. Recorded and used for nothing: it covers one account
+   * of several across two banks, so it is never the owner's balance (LP-575).
    */
   reportedBalanceCents?: Cents;
   /**
    * The currency that balance is printed in — the *account's*, which a foreign-currency payment
    * does not share: a $10 charge on a lari card prints a USD amount over a GEL `Nashti`. Absent
-   * on rows ingested before it was captured; the completeness check assumes GEL then.
+   * on rows ingested before it was captured.
    */
   reportedBalanceCurrency?: Currency;
   /** Cashback, which accrues to a loyalty pot rather than the account. Recorded, then ignored. */
@@ -222,17 +222,13 @@ export interface SpendDayView {
   slices: SpendDaySlice[];
 }
 
-/**
- * A discrepancy between the balances a card reported and the payments captured between them.
- *
- * Only one bank prints a balance, so only that card self-checks; the absence of a gap elsewhere
- * is not evidence of completeness.
- */
-export interface CompletenessGap {
-  cardLast4: string;
-  from: IsoDate;
-  to: IsoDate;
-  missingCents: Cents;
+/** LP-575: something a bank said that is no payment: a declined card, a notice. Counts towards nothing. */
+export interface BankText {
+  id: Id;
+  bank: SpendBank;
+  raw: string;
+  receivedAt: IsoDate;
+  day: IsoDate;
 }
 
 /** A proposed budget, carrying the evidence behind it (principle VI). */

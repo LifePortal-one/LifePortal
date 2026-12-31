@@ -51,6 +51,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   stock_targets: owned,
   espp_plans: owned,
   spend_payments: owned,
+  bank_texts: owned,
   personal_plans: owned,
   wishes: { kind: 'custom', how: 'LP-457: own wishes are deleted with their pictures; reservations the account made on other people’s wishes are taken off them. LP-468: it leaves every group gift (an organiser’s passes to the next member) and its name comes off past lapses.' },
   boards: owned,

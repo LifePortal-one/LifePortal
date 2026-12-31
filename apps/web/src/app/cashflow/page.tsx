@@ -20,7 +20,6 @@ import type {
   CashEvent,
   CashProjection,
   CashflowSummary,
-  CompletenessGap,
   Currency,
   Expense,
   FxContext,
@@ -96,7 +95,7 @@ interface CashflowOverview {
   fx: FxContext;
 }
 
-/** Everything the spending side needs in one round trip: ladder, figures, payments, gaps. */
+/** Everything the spending side needs in one round trip: ladder, figures, payments. */
 interface SpendOverview {
   today: string;
   ladder: SpendLadder;
@@ -108,7 +107,6 @@ interface SpendOverview {
   };
   payments: SheetPayment[];
   unparsedCount: number;
-  gaps: CompletenessGap[];
   orphans: OrphanedAllocation[];
   basis: string;
 }
@@ -379,7 +377,6 @@ function Cashflow() {
 
           <MissingPanel
             unparsedCount={overview.data?.unparsedCount}
-            gaps={overview.data?.gaps}
             orphans={overview.data?.orphans}
             displayCurrency={displayCurrency}
             onOpenPaymentId={openPaymentId}

@@ -30,6 +30,7 @@ configuration table, an admin report or an account deletion counts as fine. The 
 | `board_people` | `{userId}` `{boardId}` `{attentionState}` | fine |
 | `board_tasks` | `{boardId}` `{status}` `{userId, boardId, status, priority}` | PERF-038: the ones that only cost are gone (LP-379) |
 | `board_wins` | `{userId}` `{boardId}` | fine |
+| `bank_texts` | `{userId, receivedAt -1}` | fine |
 | `boards` | `{userId, key}` u | PERF-038: the ones that only cost are gone (LP-379) |
 | `cash_balances` | `{asOf}` `{userId, asOf -1}` | PERF-038: the ones that only cost are gone (LP-379) |
 | `challenges` | `{groupId}` `{participants.userId}` | a whole read for its schedules; small (part 4) |
@@ -104,7 +105,7 @@ configuration table, an admin report or an account deletion counts as fine. The 
 | `site_counts_daily` | `{day, metric, key}` u `{expiresAt}` | fine |
 | `social_connections` | `{pair}` u `{lowId}` `{highId}` | fine |
 | `social_profiles` | `{userId}` u `{username}` u | PERF-037: add `{kind, userId}` partial; PERF-038: the ones that only cost are gone (LP-379) |
-| `spend_payments` | `{day}` `{userId, day}` `{userId, cardLast4, at}` | PERF-038: the ones that only cost are gone (LP-379) |
+| `spend_payments` | `{day}` `{userId, day}` | PERF-038: the ones that only cost are gone (LP-379) |
 | `stock_fundamentals` | `{symbol}` u | fine |
 | `stock_lots` | `{userId}` `{symbol}` `{allocateToLoanId}` | fine |
 | `stock_price_history` | `{symbol}` u | fine |

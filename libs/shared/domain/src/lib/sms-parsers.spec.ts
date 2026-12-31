@@ -110,8 +110,7 @@ describe('parseTbcMessage', () => {
   });
 
   it('keeps the balance currency apart from a foreign payment’s', () => {
-    // A $10 charge on a lari card: the amount is USD, `Nashti` stays GEL — and the completeness
-    // check needs both to chain the readings in one currency.
+    // A $10 charge on a lari card: the amount is USD, `Nashti` stays GEL.
     const parsed = parseTbcMessage(
       '10.00USD\n(*6810)\nAMZN Mktp\nNashti: 1258.82GEL\n24/08/26 12:00',
     );

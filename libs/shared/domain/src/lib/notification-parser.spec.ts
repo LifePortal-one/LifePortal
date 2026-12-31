@@ -1,4 +1,4 @@
-import { readPaymentNotification, samePayment, type PaymentFace } from './notification-parser';
+import { bankTextToKeep, readPaymentNotification, samePayment, type PaymentFace } from './notification-parser';
 
 const paid = (raw: string) => {
   const reading = readPaymentNotification(raw);
@@ -91,5 +91,27 @@ describe('samePayment', () => {
     expect(samePayment(face(0, { cardLast4: '1111' }), [face(0, { cardLast4: '2222' })])).toBeUndefined();
     expect(samePayment(face(0, { bank: 'tbc' }), [face(0, { bank: 'bog' })])).toBeUndefined();
     expect(samePayment(face(0, { cardLast4: '1111' }), [face(0)])).toBeDefined();
+  });
+});
+
+describe('bankTextToKeep', () => {
+  it('keeps what a bank says that is no payment', () => {
+    expect(bankTextToKeep('TBC SMS\nTransaction declined\n12.00GEL')).toBe('tbc');
+    expect(bankTextToKeep('4444\nსესხის გადახდის თარიღი ახლოვდება')).toBe('bog');
+    expect(bankTextToKeep('444 4\nYour statement is ready')).toBe('bog');
+    expect(bankTextToKeep('TBC Bank\nCard added')).toBe('tbc');
+  });
+
+  it('never keeps a code or a password, however it is worded', () => {
+    expect(bankTextToKeep('TBC SMS\nKodi internet bankshi shesasvlelad aris 123456')).toBeNull();
+    expect(bankTextToKeep('TBC SMS\nერთჯერადი პაროლი თქვენი ანგარიშისთვის 1234')).toBeNull();
+    expect(bankTextToKeep('4444\n123456')).toBeNull();
+    // An amount far from the code would otherwise queue the text to be filled in by hand.
+    expect(readPaymentNotification('TBC SMS\nKodi shesyidvis dasadastureblad 25.00 GEL at the shop: 123456')).toEqual({ kind: 'ignored', why: 'code' });
+  });
+
+  it('keeps nothing that is not from a bank', () => {
+    expect(bankTextToKeep('Someone\nSee you at the TBC Bank')).toBeNull();
+    expect(bankTextToKeep('')).toBeNull();
   });
 });

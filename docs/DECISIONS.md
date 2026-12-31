@@ -5322,3 +5322,10 @@ The owner wanted 4 px everywhere; seen side by side, plain text (titles, the For
 screen's edge, and friends had already found 4 px cramped on Home. 8 px was chosen: a portal's margin, now
 everyone's. It is one variable, `--page-gutter`, so changing it is one line; what bleeds to the edges is
 written against it (`-mx-gutter`). Over a wallpaper the panels no longer reach past it. The desktop keeps 16 px.
+
+## 2026-12-31: Bank texts that are no payment are kept, and the balance check is gone (LP-575)
+
+The owner wants more than payments analysed later, and a dropped text cannot be analysed. They live in `bank_texts`, not as a
+status on `spend_payments`, so no query has to remember to leave them out. Any hint of a code or password keeps a text
+out, at the cost of losing some harmless notices. The check that chained one card's balance was right only for a single
+account with every movement captured; the owner has several and moves money between them.

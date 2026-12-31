@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-31: Every bank text is kept, and no more balance warnings (Money)
+
+- "A message may be missing" and "may have been counted twice" are gone: they came from one card's balance, which
+  means little with several accounts (LP-575).
+- Declined payments and notices from your banks are kept, under Anything missing? → Other bank texts, and can be
+  deleted there. They change no total. Sign-in codes are never kept (LP-575).
+
 ## 2026-12-31: Search's field stays, and looks better
 
 - The search field no longer disappears over a wallpaper on iPhone. It has round ends, a magnifier and a button

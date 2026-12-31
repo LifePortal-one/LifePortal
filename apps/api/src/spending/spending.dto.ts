@@ -65,9 +65,7 @@ export class UpdatePaymentDto {
   @IsOptional() @IsString() @MaxLength(200) merchant?: string;
 
   /**
-   * Editable after the fact, because the completeness chain follows a card by these digits: a
-   * manual entry that named no card is invisible to the check until the owner adds them. An
-   * empty string clears the field.
+   * Editable after the fact; an empty string clears the field.
    */
   @IsOptional()
   @Matches(/^(\d{4})?$/, { message: 'Card last four must be four digits' })

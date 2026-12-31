@@ -431,8 +431,8 @@ export class DashboardService {
     const tone: WidgetTone =
       remainingTodayCents <= 0 ? 'bad' : ratioLeft < 0.25 ? 'warn' : 'good';
 
-    // A message the app could not read, or one it can prove never arrived, is money not counted.
-    const needsAttention = spending.unparsedCount + spending.gapCount;
+    // A message the app could not read is money not counted.
+    const needsAttention = spending.unparsedCount;
 
     return {
       key: 'spending',

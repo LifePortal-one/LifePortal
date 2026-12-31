@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import { useState } from 'react';
 import type {
-  CompletenessGap,
+  BankText,
   Currency,
   SpendAllocation,
   SpendPayment,
@@ -34,12 +34,6 @@ function sourceLabel(payment: SpendPayment): string {
   if (payment.source === 'manual') return 'by hand';
   return `${payment.bank ? `${BANK_LABEL[payment.bank] ?? payment.bank} ` : ''}${payment.source === 'sms' ? 'message' : 'notification'}`;
 }
-
-/**
- * A gap is arithmetic on one Georgian card's own balance line, which the bank prints in lari.
- * `CompletenessGap` carries no currency because there is only ever one it could be in.
- */
-const GAP_CURRENCY = 'GEL';
 
 /** Days of history rendered at a time in the full list. Older days are one tap away. */
 const DAY_PAGE = 14;
@@ -364,30 +358,27 @@ function PaymentRow({
 
 /**
  * "Anything missing?" — everything that might make the captured figures too small, in one quiet
- * panel: messages the parser could not read, gaps the one balance-printing card can prove, and
- * confirmations whose budget line has since been deleted. When nothing is wrong it collapses to
+ * panel: messages the parser could not read, and confirmations whose budget line has since been deleted. When nothing is wrong it collapses to
  * a single line.
  */
 export function MissingPanel({
   unparsedCount,
-  gaps,
   orphans,
   displayCurrency,
   onOpenPaymentId,
   onChanged,
 }: {
   unparsedCount?: number;
-  gaps?: CompletenessGap[];
   orphans?: OrphanedAllocation[];
   displayCurrency: string;
   onOpenPaymentId: (paymentId: string) => void;
   onChanged: () => Promise<unknown>;
 }) {
   const [fixing, setFixing] = useState(false);
+  const [reading, setReading] = useState(false);
   const queueCount = unparsedCount ?? 0;
-  const foundGaps = gaps ?? [];
   const foundOrphans = orphans ?? [];
-  const allClear = queueCount === 0 && foundGaps.length === 0 && foundOrphans.length === 0;
+  const allClear = queueCount === 0 && foundOrphans.length === 0;
 
   return (
     <Panel
@@ -400,7 +391,7 @@ export function MissingPanel({
     >
       {allClear ? (
         <p className="text-xs text-ink-muted">
-          Every message was read, and nothing looks missing on the card that reports a balance.
+          Every message was read.
         </p>
       ) : (
         <div className="space-y-2">
@@ -415,31 +406,6 @@ export function MissingPanel({
               </button>
             </div>
           )}
-
-          {foundGaps.map((gap, index) => (
-            <p
-              key={`${gap.cardLast4}-${gap.from}-${gap.to}-${index}`}
-              className="rounded-lg border border-warning-solid/40 bg-warning-solid/5 px-3 py-2 text-xs text-warning"
-            >
-              {gap.missingCents > 0 ? (
-                <>
-                  A message may be missing — about{' '}
-                  <span className="tabular">{formatCents(gap.missingCents, GAP_CURRENCY)}</span>{' '}
-                  left card ••{gap.cardLast4} between {formatDay(gap.from)} and {formatDay(gap.to)}{' '}
-                  with nothing captured for it.
-                </>
-              ) : (
-                <>
-                  A message may have been counted twice — about{' '}
-                  <span className="tabular">
-                    {formatCents(Math.abs(gap.missingCents), GAP_CURRENCY)}
-                  </span>{' '}
-                  more was captured on card ••{gap.cardLast4} between {formatDay(gap.from)} and{' '}
-                  {formatDay(gap.to)} than the card's balance moved by.
-                </>
-              )}
-            </p>
-          ))}
 
           {foundOrphans.map((orphan, index) => (
             <div
@@ -463,11 +429,11 @@ export function MissingPanel({
         </div>
       )}
 
-      <p className="mt-3 text-xs text-ink-faint">
-        Only one of the two banks prints a balance, so only that card can be checked for gaps.
-        Silence about the others means unknown, not complete.
-      </p>
+      <button type="button" className="btn-ghost mt-3 text-xs" onClick={() => setReading(true)}>
+        Other bank texts
+      </button>
 
+      {reading && <BankTextsModal onClose={() => setReading(false)} />}
       {fixing && (
         <UnparsedModal
           onClose={() => setFixing(false)}
@@ -477,6 +443,48 @@ export function MissingPanel({
         />
       )}
     </Panel>
+  );
+}
+
+/** LP-575: what the banks said that is no payment. Here to be seen and deleted; counts towards nothing. */
+function BankTextsModal({ onClose }: { onClose: () => void }) {
+  const texts = useApi<BankText[]>('/spending/texts');
+  const { run, pending, error } = useAction();
+
+  return (
+    <Modal open wide onClose={onClose} title="Other bank texts">
+      <p className="mb-3 text-xs text-ink-muted">
+        Declined payments and notices. They count towards no figure. Sign-in codes are never kept.
+      </p>
+      {texts.isLoading && <Spinner label="Fetching the texts…" />}
+      {(texts.error || error) && <ErrorNote message={error ?? (texts.error as Error).message} />}
+      {texts.data?.length === 0 && <EmptyState message="None yet." />}
+      <ul className="space-y-3">
+        {(texts.data ?? []).map((text) => (
+          <li key={text.id} className="rounded-lg border border-border bg-surface p-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs text-ink-faint">
+                {BANK_LABEL[text.bank]} · {formatDay(text.day)}
+              </span>
+              <button
+                type="button"
+                className="btn-ghost shrink-0 text-xs"
+                disabled={pending}
+                onClick={() =>
+                  void run(async () => {
+                    await api.delete(`/spending/texts/${text.id}`);
+                    await texts.mutate();
+                  })
+                }
+              >
+                Delete
+              </button>
+            </div>
+            <p className="mt-2 whitespace-pre-wrap break-words text-xs text-ink-muted">{text.raw}</p>
+          </li>
+        ))}
+      </ul>
+    </Modal>
   );
 }
 
