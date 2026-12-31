@@ -94,7 +94,7 @@ export function ExploreGrid({
   if (first.error) return null;
   if (!first.data) return <ExploreSkeleton />;
   if (!posts.length)
-    return <p className="py-10 text-center text-sm text-ink-muted">{empty}</p>;
+    return <p className="card p-4 text-center text-sm text-ink-muted">{empty}</p>;
   return (
     <>
       {/* Owner, 2026-12-06: filled in reading order, each tile into the shorter column, so more

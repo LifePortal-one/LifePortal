@@ -15,6 +15,7 @@ User-visible changes. Newest first.
   to clear it (LP-573).
 - Search and Messages have the same margins and start closer to the top, like Home. Food and training tiles in
   Search are solid, so a wallpaper no longer shows through their words (LP-573).
+- Search's "Nothing to explore yet" note sits on a card, so it reads over any wallpaper (LP-574).
 
 ## 2026-12-31: 97 more exercises show how they are done
 
