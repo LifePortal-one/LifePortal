@@ -13,6 +13,8 @@ User-visible changes. Newest first.
 
 - The About tab of 97 more exercises has a moving demo with the working muscles lit: kettlebells, resistance
   bands, cardio machines, cables, stomach exercises, dumbbells and barbells. 384 exercises have one now (LP-259).
+- Six demos are corrected: Machine Bicep Curl shows a seated curl machine with a back pad, no rod runs through the
+  elbows on the preacher and triceps machines, and the three front squats keep the elbows forward (LP-259).
 
 ## 2026-12-31: Smaller side margins
 
