@@ -5312,6 +5312,6 @@ feature flag: the Money module's own covers it.
 
 Friends of the owner read the rounded cut on a half-seen card as odd, and the 4 px margin as cramped. The strip now
 reaches both edges of the screen and a card leaves it like anything else that scrolls; the "walls" and the
-scroll listener that drew them are gone. Cards rest inside 8 px, a portal's margin and the gap between cards, so
+scroll listener that drew them are gone. Cards rest inside the page's own margin, in line with the cards below (the owner's call, after 8 px), so
 the snap points, the sizes people chose and the "plain pager" rule are unchanged. The desktop grid is not a strip
 and is untouched.

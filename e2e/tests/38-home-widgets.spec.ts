@@ -1,6 +1,6 @@
 import { account, expect, signIn, snap, test } from '../support';
 
-/** LP-571: Home's widgets rest 8px from the sides, and a half-seen one runs off the screen itself. */
+/** LP-571: Home's widgets line up with the cards below them, and a half-seen one runs off the screen itself. */
 test('the widgets rest inside the margin and scroll to the edge of the screen', async ({ page }) => {
   await signIn(page, await account('Strip'));
   await page.goto('/');
@@ -15,7 +15,9 @@ test('the widgets rest inside the margin and scroll to the edge of the screen', 
   expect(await strip.evaluate((el) => getComputedStyle(el).borderRadius)).toBe('0px');
   const dots = page.getByLabel('Home widgets').getByRole('button', { name: /^Show / });
   await dots.first().click();
-  await expect.poll(async () => (await box(0)).x).toBeCloseTo(8, 0);
+  // In line with the card under the strip.
+  const margin = (await page.locator('main .card').filter({ hasText: 'Something wrong' }).first().boundingBox())!.x;
+  await expect.poll(async () => (await box(0)).x).toBeCloseTo(margin, 0);
   // The next card is cut by the screen, not before it.
   const next = await box(1);
   expect(next.x).toBeLessThan(width);
@@ -23,7 +25,7 @@ test('the widgets rest inside the margin and scroll to the edge of the screen', 
   await snap(page, '38-home-widgets-light');
 
   await dots.nth(last).click();
-  await expect.poll(async () => { const card = await box(last); return Math.abs(card.x + card.width - (width - 8)); }).toBeLessThanOrEqual(1); // Scroll positions round.
+  await expect.poll(async () => { const card = await box(last); return Math.abs(card.x + card.width - (width - margin)); }).toBeLessThanOrEqual(1); // Scroll positions round.
   await page.emulateMedia({ colorScheme: 'dark' });
   await snap(page, '38-home-widgets-dark');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
