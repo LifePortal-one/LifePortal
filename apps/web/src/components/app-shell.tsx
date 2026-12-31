@@ -703,7 +703,11 @@ function mainClassFor(pathname: string): string {
     'mx-auto max-w-7xl px-gutter',
     chat ? 'pb-0' : 'pb-[calc(6rem+env(safe-area-inset-bottom))]',
     // A portal starts right under the header, like the feed: the card is its own top.
-    pathname === '/' || pathname === '/profile' || pathname.startsWith('/people/') ? 'pt-2' : chat ? 'pt-0' : 'pt-6',
+    pathname === '/' || pathname === '/profile' || pathname.startsWith('/people/') ? 'pt-2'
+      : chat ? 'pt-0'
+      // LP-573: on a phone Messages and Search start as close to the header as Home does.
+      : pathname === '/messages' || pathname === '/search' ? 'pt-2 desk:pt-6'
+      : 'pt-6',
   );
 }
 

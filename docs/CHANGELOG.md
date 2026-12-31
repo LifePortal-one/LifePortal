@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-31: Search's field stays, and looks better
+
+- The search field no longer disappears over a wallpaper on iPhone. It has round ends, a magnifier and a button
+  to clear it (LP-573).
+- Search and Messages have the same margins and start closer to the top, like Home. Food and training tiles in
+  Search are solid, so a wallpaper no longer shows through their words (LP-573).
+
 ## 2026-12-31: 97 more exercises show how they are done
 
 - The About tab of 97 more exercises has a moving demo with the working muscles lit: kettlebells, resistance

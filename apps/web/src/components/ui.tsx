@@ -9,6 +9,7 @@ import {
   type FormEvent,
   type InputHTMLAttributes,
   type ReactNode,
+  type Ref,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes,
 } from 'react';
@@ -93,7 +94,7 @@ export function Field({
  * decimal field in the app goes through this component, so the comma is turned into a dot here,
  * once, rather than at ten call sites that would each forget it eventually.
  */
-export function Input(props: InputHTMLAttributes<HTMLInputElement>) {
+export function Input(props: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   const { onChange, ...rest } = props;
   const handleChange =
     props.inputMode === 'decimal' && onChange

@@ -300,7 +300,7 @@ function FriendBalloons({
     }
   };
   return (
-    <div className="mb-2">
+    <div className="-mt-1 desk:mb-2 desk:mt-0">
       <ul
         ref={strip}
         className="no-scrollbar -mx-gutter flex gap-3 overflow-x-auto px-gutter pb-3 pt-1"
