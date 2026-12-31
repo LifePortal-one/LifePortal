@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-31: 97 more exercises show how they are done
+
+- The About tab of 97 more exercises has a moving demo with the working muscles lit: kettlebells, resistance
+  bands, cardio machines, cables, stomach exercises, dumbbells and barbells. 384 exercises have one now (LP-259).
+
 ## 2026-12-31: Smaller side margins
 
 - Every screen on a phone now has the same narrow margin at its sides as a portal, about 8 px instead of 15, so

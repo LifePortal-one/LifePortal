@@ -41,6 +41,8 @@ that are the same movement as one already made and get its clips (`SAME` in `upl
 since 2026-12-30, checked the same way. On 2026-12-30 the owner asked for a fourth hundred, and
 reported shoulders that looked out of their sockets with raised arms: that is repaired in the figure (LP-565) and the
 59 exercises it touched were rendered again first, all in the app since 2026-12-31.
+The fourth hundred is 92 new clips (kettlebells, resistance bands, cardio machines, cables, abs, dumbbells, barbells) and
+five that share one (`SAME`). All 97 are in the app since 2026-12-31, checked the same way: 384 exercises have a demo.
 The owner then asked for the Full Range-Of-Motion Lat Pulldown by name (2026-12-26): two single handles, arms crossed
 overhead, so no other pulldown's clip fits it.
 
