@@ -87,7 +87,8 @@ wide gap, its city, then the amount alone. Three answers:
 
 **Messages are the fallback**, not replaced: they see card payments Wallet does not, and carry the balance.
 The action also takes a bank message's text; it is recognised and stored as `sms`, with its bank. The token page
-gives the steps by hand. Prompts for Shortcuts' "Describe a shortcut" were tried and removed: it refuses other apps'
+gives the steps by hand: one shortcut with three triggers (iOS 27 joins them with "or") and one Log payment, since
+the server tells a message from a notification by its words. Prompts for Shortcuts' "Describe a shortcut" were tried and removed: it refuses other apps'
 actions (iOS 27), and refused the one tried without ours too.
 
 **One payment told twice is one row.** A message and a notification pair when user, amount, currency and

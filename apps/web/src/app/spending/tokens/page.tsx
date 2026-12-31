@@ -149,35 +149,40 @@ function PhoneCapture({ today, tokens, onChanged }: { today: string | null; toke
       {error && <ErrorNote message={error} />}
       {token ? (
         <div className="space-y-4 text-sm text-ink-muted">
-          <p className="font-medium text-ink">Apple Pay</p>
+          <p>One shortcut does it all: any of its triggers starts it.</p>
           <ol className="list-decimal space-y-2 pl-5">
             <li>
               In Shortcuts, tap <strong className="text-ink">+</strong>, open{' '}
-              <strong className="text-ink">Automation</strong> and choose{' '}
-              <strong className="text-ink">Notification</strong>, from the app{' '}
-              <strong className="text-ink">Wallet</strong>.
+              <strong className="text-ink">Automation</strong> and add three triggers, one under the
+              other:
+              <ul className="mt-1 list-disc space-y-1 pl-5">
+                <li>
+                  <strong className="text-ink">Notification</strong> from the app Wallet
+                </li>
+                <li>
+                  <strong className="text-ink">Message</strong> that contains{' '}
+                  <code className="text-ink">Nashti</code> (TBC)
+                </li>
+                <li>
+                  <strong className="text-ink">Message</strong> from{' '}
+                  <code className="text-ink">4444</code> (Bank of Georgia)
+                </li>
+              </ul>
             </li>
             <li>
-              Search for <strong className="text-ink">Log payment</strong> and add it below. Tap its{' '}
-              <strong className="text-ink">Notification</strong> field and choose the notification
-              from step 1. Open the action’s arrow and do the same for{' '}
+              Search for <strong className="text-ink">Log payment</strong> and add it last. Set its{' '}
+              <strong className="text-ink">Notification</strong> field to{' '}
+              <strong className="text-ink">Shortcut Input</strong>. Open the action’s arrow and set{' '}
               <strong className="text-ink">Title</strong> and{' '}
-              <strong className="text-ink">Subtitle</strong>; tap each one to pick the message, the
-              title and the subtitle.
+              <strong className="text-ink">Subtitle</strong> to it too, then tap each to pick the
+              notification’s title and subtitle.
             </li>
             <li>
-              Tap the arrow on the trigger: <strong className="text-ink">Automation</strong> on,{' '}
+              Tap the arrow on every trigger: <strong className="text-ink">Automation</strong> on,{' '}
               <strong className="text-ink">Confirm Before Run</strong> off, and allowed to run while
               locked.
             </li>
           </ol>
-          <p className="font-medium text-ink">Bank messages, the fallback</p>
-          <p>
-            The same, with <strong className="text-ink">Message</strong> as the trigger: one that
-            contains <code className="text-ink">Nashti</code> for TBC, one from{' '}
-            <code className="text-ink">4444</code> for Bank of Georgia. Only{' '}
-            <strong className="text-ink">Notification</strong> needs filling, with the message.
-          </p>
           <p className="text-xs">
             A payment that arrives both ways is counted once. Without a connection a payment is not logged, and Shortcuts says so.
           </p>
