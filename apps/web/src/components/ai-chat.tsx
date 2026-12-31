@@ -979,7 +979,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
   };
 
   return (
-    <div data-kb-frame className={clsx('relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4', DESK_CHAT_FRAME)} style={frame.style}>
+    <div data-kb-frame className={clsx('relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-gutter', DESK_CHAT_FRAME)} style={frame.style}>
       {/* Owner, 2026-12-07: no bar, as in people's chats: round glass buttons (drawn by iOS in the
           app), the coach in a glass pill, the messages scrolling under a fading veil. */}
       <div className="chat-header pointer-events-none absolute inset-x-0 top-0 z-30">
@@ -1046,7 +1046,7 @@ export function AiConversation({ draft, scan }: { draft?: string; scan?: string 
         )}
       </div>
 
-      <div className={clsx('-mx-4 shrink-0 border-t border-border bg-surface px-4 pt-3', frame.keyboard ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
+      <div className={clsx('-mx-gutter shrink-0 border-t border-border bg-surface px-gutter pt-3', frame.keyboard ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
         {!data.enabled ? (
           <>
             {data.creditsOut ? <CreditsWall out={data.creditsOut} /> : <p className="py-2 text-center text-sm text-ink-muted">{data.limitMessage}</p>}

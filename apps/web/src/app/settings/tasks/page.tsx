@@ -132,7 +132,7 @@ function Board() {
           </div>
         }
       />
-      <div className="-mx-4 mb-3 flex gap-1.5 overflow-x-auto px-4 pb-1" data-no-tab-swipe>
+      <div className="-mx-gutter mb-3 flex gap-1.5 overflow-x-auto px-gutter pb-1" data-no-tab-swipe>
         {[{ id: 'all', name: 'All' }, ...board.data.epics].map((each) => (
           <button
             key={each.id}
@@ -150,7 +150,7 @@ function Board() {
       </div>
       <NewEpic open={newEpic} onClose={() => setNewEpic(false)} onCreated={(id) => { setNewEpic(false); setEpic(id); }} />
       {moveError && <ErrorNote message={moveError} />}
-      <div ref={columns} className={clsx('-mx-4 flex items-start gap-3 overflow-x-auto px-4 pb-4', !drag && 'snap-x snap-mandatory')} data-no-tab-swipe>
+      <div ref={columns} className={clsx('-mx-gutter flex items-start gap-3 overflow-x-auto px-gutter pb-4', !drag && 'snap-x snap-mandatory scroll-px-gutter')} data-no-tab-swipe>
         {TEAM_TASK_STATUSES.map((status) => {
           const column = tasks.filter((task) => task.status === status);
           return (

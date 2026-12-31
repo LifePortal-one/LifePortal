@@ -421,6 +421,20 @@ html {
   }
 }
 
+/*
+ * LP-572: the space between the screen's side and what is on it, on every page: change it here and
+ * nowhere else. Use it as `px-gutter`, and `-mx-gutter px-gutter` for a strip or a feed that runs to the
+ * screen's edges (tailwind.config.js); never a number. The desktop layout has its own, wider one.
+ */
+:root {
+  --page-gutter: 0.5rem;
+}
+@media (min-width: 1024px) {
+  html:not([data-app]):not([data-native]) {
+    --page-gutter: 1rem;
+  }
+}
+
 /* Home's widget strip (components/widget-carousel.tsx): a plain pager. Every card is the same
    width, a little narrower than the strip, so the next one always shows as a slice of itself. */
 .widget-carousel-viewport {
@@ -429,8 +443,8 @@ html {
   overscroll-behavior-x: contain;
   /* LP-571: the strip runs to both edges of the screen and its cards rest inside this padding, so
      a half-seen card slides off the screen itself. */
-  --strip-pad: var(--page-gutter, 1rem);
-  margin-inline: calc(var(--page-gutter, 1rem) * -1);
+  --strip-pad: var(--page-gutter);
+  margin-inline: calc(var(--page-gutter) * -1);
   padding-inline: var(--strip-pad);
   scroll-padding-inline: var(--strip-pad);
   container-type: inline-size;
@@ -1187,16 +1201,9 @@ html[data-wallpaper] .wallpaper-glass {
   overflow: hidden;
 }
 @media (max-width: 639px) {
-  /* On a phone the panel reaches closer to the screen's edges than the page's own gutter. */
-  html[data-wallpaper] .wallpaper-glass {
-    margin-inline: calc(var(--page-gutter, 1rem) * -0.5);
-  }
-}
-
-@media (max-width: 639px) {
   /* On a phone the feed runs edge to edge; over a wallpaper the cards line up with the widgets. */
   html[data-wallpaper='on'] .portal-post {
-    margin-inline: var(--page-gutter, 1rem);
+    margin-inline: var(--page-gutter);
     margin-bottom: 0.25rem;
   }
 }

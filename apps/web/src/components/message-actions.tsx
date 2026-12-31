@@ -163,7 +163,7 @@ export function MessageActions({
         onClick={onClose}
       />
       {/* The message itself, where it was on screen: drawn across the chat's width, as in the list. */}
-      <div className="pointer-events-none absolute inset-x-0 mx-auto max-w-2xl px-4" style={{ top: rect.top }}>
+      <div className="pointer-events-none absolute inset-x-0 mx-auto max-w-2xl px-gutter" style={{ top: rect.top }}>
         {bubble}
       </div>
       {onReact && (

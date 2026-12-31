@@ -5315,3 +5315,10 @@ reaches both edges of the screen and a card leaves it like anything else that sc
 scroll listener that drew them are gone. Cards rest inside the page's own margin, in line with the cards below (the owner's call, after 8 px), so
 the snap points, the sizes people chose and the "plain pager" rule are unchanged. The desktop grid is not a strip
 and is untouched.
+
+## 2026-12-31: One narrow side margin for every page (LP-572)
+
+The owner wanted 4 px everywhere; seen side by side, plain text (titles, the For You tab) then almost touched the
+screen's edge, and friends had already found 4 px cramped on Home. 8 px was chosen: a portal's margin, now
+everyone's. It is one variable, `--page-gutter`, so changing it is one line; what bleeds to the edges is
+written against it (`-mx-gutter`). Over a wallpaper the panels no longer reach past it. The desktop keeps 16 px.

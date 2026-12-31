@@ -28,7 +28,7 @@ function PostDetail() {
   const result = useApi<FoodPost>(`/posts/${id}${key ? `?k=${encodeURIComponent(key)}` : ''}`, SOCIAL_REFRESH);
   return (
     // Edge to edge on a phone, like the post in the feed: no title, no frame around it.
-    <div className="-mx-4 -mt-6 sm:mx-auto sm:mt-0 sm:max-w-2xl desk:max-w-5xl">
+    <div className="-mx-gutter -mt-6 sm:mx-auto sm:mt-0 sm:max-w-2xl desk:max-w-5xl">
       {/* Only the server's refusal means the post is gone; with no connection the post already
           shown stays, so it can still be liked or commented on offline (spec 031). */}
       {result.error instanceof ApiError ? (

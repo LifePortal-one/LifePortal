@@ -16,6 +16,8 @@ module.exports = {
   ],
   theme: {
     extend: {
+      // LP-572: the page's side margin, set once in global.css.
+      spacing: { gutter: 'var(--page-gutter)' },
       // Spec 037: every colour is a role (`THEME_ROLES` in libs/shared/types/src/lib/theme.ts),
       // an `r g b` variable the active theme sets. Keep this list in step with it: a test fails
       // if a role is missing here.

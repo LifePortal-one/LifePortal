@@ -303,7 +303,7 @@ function FriendBalloons({
     <div className="mb-2">
       <ul
         ref={strip}
-        className="no-scrollbar -mx-4 flex gap-3 overflow-x-auto px-4 pb-3 pt-1"
+        className="no-scrollbar -mx-gutter flex gap-3 overflow-x-auto px-gutter pb-3 pt-1"
         aria-label="Friends"
       >
         {loading
@@ -423,7 +423,7 @@ function mergeMessages(
  */
 function ConversationSkeleton({ frame }: { frame: ReturnType<typeof useKeyboardFrame> }) {
   return (
-    <div data-kb-frame className={clsx('relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4', DESK_CHAT_FRAME)} style={frame.style} aria-busy="true">
+    <div data-kb-frame className={clsx('relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-gutter', DESK_CHAT_FRAME)} style={frame.style} aria-busy="true">
       <div className="chat-header pointer-events-none absolute inset-x-0 top-0 z-30">
         <div aria-hidden className="chat-header-veil absolute inset-0" />
         <div className="pointer-events-auto relative flex items-center gap-2 px-3 pb-3 pt-[var(--chat-top)]">
@@ -437,7 +437,7 @@ function ConversationSkeleton({ frame }: { frame: ReturnType<typeof useKeyboardF
         </div>
       </div>
       <div className="min-h-0 flex-1" />
-      <div className={clsx('-mx-4 shrink-0 border-t border-border bg-surface px-4 pt-3', frame.keyboard ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
+      <div className={clsx('-mx-gutter shrink-0 border-t border-border bg-surface px-gutter pt-3', frame.keyboard ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
         <div className="h-10 rounded-full bg-ink/10" />
       </div>
     </div>
@@ -770,7 +770,7 @@ export function Conversation({ id }: { id: string }) {
     : null;
 
   return (
-    <div data-kb-frame className={clsx('relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-4', DESK_CHAT_FRAME)} style={frame.style}>
+    <div data-kb-frame className={clsx('relative mx-auto flex max-w-2xl flex-col overflow-hidden bg-surface px-gutter', DESK_CHAT_FRAME)} style={frame.style}>
       {/* Owner, 2026-12-07: no bar. Round glass buttons (drawn by iOS in the app) and the person's
           name float over the messages, which scroll under a soft veil, as in Instagram. */}
       <div className="chat-header pointer-events-none absolute inset-x-0 top-0 z-30">
@@ -923,7 +923,7 @@ export function Conversation({ id }: { id: string }) {
       </div>
 
       {error && <ErrorNote message={error} />}
-      <div className={clsx('-mx-4 shrink-0 border-t border-border bg-surface px-4 pt-3', frame.keyboard ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
+      <div className={clsx('-mx-gutter shrink-0 border-t border-border bg-surface px-gutter pt-3', frame.keyboard ? 'pb-3' : 'pb-[calc(0.75rem+env(safe-area-inset-bottom))]')}>
         {canSend ? (
           <>
             {replying && (

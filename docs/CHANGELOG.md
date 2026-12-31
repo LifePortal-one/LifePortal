@@ -2,9 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-31: Smaller side margins
+
+- Every screen on a phone now has the same narrow margin at its sides as a portal, about 8 px instead of 15, so
+  cards are wider (LP-572).
+
 ## 2026-12-31: Home's top widgets have more room
 
-- The margin beside the top widgets is the same as beside the cards below them (about 15 px, was 4). A half-seen widget now
+- The margin beside the top widgets is the same as beside the cards below them (it was 4 px). A half-seen widget now
   runs to the very edge of the screen, without the rounded cut and the line there (LP-571).
 
 ## 2026-12-31: Apple Pay payments log themselves (Money, iPhone)

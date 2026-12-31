@@ -45,7 +45,7 @@ export function ProgressGrid({ photos, onOpen }: { photos: ProgressPhoto[]; onOp
   const newest = photos[start].day;
   const oldest = photos[Math.min(start + COLUMNS, photos.length) - 1].day;
   return (
-    <div className="-mx-[calc(var(--page-gutter,1rem)+1rem)] sm:mx-0">
+    <div className="-mx-gutter sm:mx-0">
       {/* Above the photos at first, so it covers no face; they slide under it as the page scrolls. */}
       <div className="pointer-events-none sticky top-[max(var(--header-offset,0px),var(--top-chrome,0px))] z-10 px-2 py-2">
         <p ref={label} aria-hidden className="w-fit rounded-full bg-surface/85 px-3 py-1 text-sm font-semibold text-ink" data-testid="grid-day">

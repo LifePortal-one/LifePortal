@@ -88,7 +88,7 @@ export function PeopleSearch() {
         onChange={(event) => setText(event.target.value)}
       />
       {/* Scrolls sideways; at either end a swipe changes tabs (tab-host). */}
-      <div className="no-scrollbar -mx-4 mt-3 flex gap-2 overflow-x-auto px-4" role="group" aria-label="Filters">
+      <div className="no-scrollbar -mx-gutter mt-3 flex gap-2 overflow-x-auto px-gutter" role="group" aria-label="Filters">
         {FILTERS.map((filter) => {
           const on = chosen.includes(filter.id);
           return (
@@ -106,7 +106,7 @@ export function PeopleSearch() {
         })}
       </div>
 
-      <div className="-mx-4 mt-3 sm:mx-0">
+      <div className="-mx-gutter mt-3 sm:mx-0">
         {!searching ? (
           <div className="px-1.5 sm:px-0">
             <ExploreGrid />

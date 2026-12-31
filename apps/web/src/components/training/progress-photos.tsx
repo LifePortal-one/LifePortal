@@ -78,7 +78,7 @@ export function ProgressPhotos() {
   const filmAngle = angle !== 'all' ? (several(angle) ? { angle } : null) : (data.angles.filter(several).map((each) => ({ angle: each }))[0] ?? (several() ? {} : null));
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5 px-4 pb-10 pt-2">
+    <div className="mx-auto max-w-2xl space-y-5 pb-10 pt-2">
       <div>
         <h1 className="text-xl font-bold">Progress photos</h1>
         <p className="flex items-center gap-1.5 text-xs text-ink-faint">
@@ -134,7 +134,7 @@ export function ProgressPhotos() {
       )}
 
       {data.plus && data.angles.length > 0 && (
-        <div className="no-scrollbar -mx-4 flex gap-1.5 overflow-x-auto px-4" role="group" aria-label="Angle" data-no-tab-swipe>
+        <div className="no-scrollbar -mx-gutter flex gap-1.5 overflow-x-auto px-gutter" role="group" aria-label="Angle" data-no-tab-swipe>
           {(['all', ...data.angles] as const).map((option) => (
             <button
               key={option}

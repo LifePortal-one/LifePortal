@@ -60,7 +60,7 @@ export function PageLibrary() {
       ) : (
         <PageHeader title="Library" subtitle="What this page publishes from. Post any of it for people to save." />
       )}
-      <div className="no-scrollbar -mx-4 mb-4 flex gap-1 overflow-x-auto px-4" role="tablist" aria-label="Library">
+      <div className="no-scrollbar -mx-gutter mb-4 flex gap-1 overflow-x-auto px-gutter" role="tablist" aria-label="Library">
         {SECTIONS.map((item) => (
           <button
             key={item.id}

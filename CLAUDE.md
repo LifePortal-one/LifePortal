@@ -193,6 +193,8 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   from the build, `data-native` at run time), so an iPad keeps the phone layout. The phone layout
   must not change when you style the desktop; put desktop-only pieces (the rail, the chats
   column) in the tree always, hidden below `desk:`, after the phone's own.
+- **The side margin of every page is `--page-gutter`** (LP-572, `global.css`), set once. Use `px-gutter`, and
+  `-mx-gutter px-gutter` for what runs to the screen's edges; never `-mx-4` against the page.
 - **Screens slide with view transitions, never by transforming a screen** (LP-263,
   `lib/screen-nav.ts`, `global.css` "Screen slides"). A screen that is not a tab is wrapped in
   `<ViewTransition>`; direction is `html[data-nav]`, set from the pressed element's `data-nav`

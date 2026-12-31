@@ -53,7 +53,7 @@ export function PublicPortalView({ username }: { username: string }) {
           </Link>
         </span>
       </header>
-      <main className="mx-auto max-w-3xl px-4 pt-4">
+      <main className="mx-auto max-w-3xl px-gutter pt-4">
         {portal.error ? (
           <section className="card p-6 text-center">
             <h1 className="text-lg font-semibold">This portal is private</h1>

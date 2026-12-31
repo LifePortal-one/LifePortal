@@ -699,12 +699,8 @@ const NO_ACCESS = {} as PortalState['access'];
 /** The page padding for a route. The tab pager's previews use it too, so they line up exactly. */
 function mainClassFor(pathname: string): string {
   const chat = /^\/messages\/[^/]+/.test(pathname) || isCaptureRoute(pathname);
-  // A portal sits close to the screen's edges, like a phone's home screen (owner, 2026-11-28).
-  // `--page-gutter` is the side padding, so edge-to-edge content (the feed) can bleed by it exactly.
-  const portal = pathname === '/profile' || pathname.startsWith('/people/');
   return clsx(
-    'mx-auto max-w-7xl px-[var(--page-gutter)]',
-    portal ? '[--page-gutter:0.5rem]' : '[--page-gutter:1rem]',
+    'mx-auto max-w-7xl px-gutter',
     chat ? 'pb-0' : 'pb-[calc(6rem+env(safe-area-inset-bottom))]',
     // A portal starts right under the header, like the feed: the card is its own top.
     pathname === '/' || pathname === '/profile' || pathname.startsWith('/people/') ? 'pt-2' : chat ? 'pt-0' : 'pt-6',

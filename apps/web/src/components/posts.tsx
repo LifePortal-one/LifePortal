@@ -300,7 +300,7 @@ export function PostsList({
     <div>
     {result.error && <LoadProblemBarAbove error={result.error} onRetry={() => void mutateFirst()} />}
     <div className="space-y-5">
-      <div className="-mx-[var(--page-gutter,1rem)] space-y-0.5 sm:mx-0 sm:space-y-5">
+      <div className="-mx-gutter space-y-0.5 sm:mx-0 sm:space-y-5">
         {posts.map((post, position) => {
           const key = post.repost?.id ?? post.id;
           const hiddenBy = hiddenAuthors[post.author.userId];

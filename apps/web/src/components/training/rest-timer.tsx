@@ -37,7 +37,7 @@ export function RestTimer({ since, seconds, next }: { since?: string; seconds: n
       ref={stuck.ref}
       data-testid="rest-timer"
       data-stuck={stuck.value || undefined}
-      className="sticky top-[max(var(--header-offset,0px),var(--top-chrome,0px))] z-30 -mx-4 bg-surface px-4 pb-2 pt-2 [html[data-header-settling]_&]:transition-[top] [html[data-header-settling]_&]:duration-200 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:hidden before:h-[var(--top-chrome,0px)] before:bg-surface before:content-[''] data-[stuck]:before:block"
+      className="sticky top-[max(var(--header-offset,0px),var(--top-chrome,0px))] z-30 -mx-gutter bg-surface px-gutter pb-2 pt-2 [html[data-header-settling]_&]:transition-[top] [html[data-header-settling]_&]:duration-200 before:pointer-events-none before:absolute before:inset-x-0 before:bottom-full before:hidden before:h-[var(--top-chrome,0px)] before:bg-surface before:content-[''] data-[stuck]:before:block"
     >
       {children}
     </div>

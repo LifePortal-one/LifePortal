@@ -54,7 +54,7 @@ export function HomeSkeleton() {
   return (
     <div className="mx-auto max-w-3xl" role="status" aria-label="Opening Home">
       <WidgetSkeleton />
-      <div className="-mx-[var(--page-gutter)] mt-6">
+      <div className="-mx-gutter mt-6">
         <PostsSkeleton count={2} />
       </div>
     </div>

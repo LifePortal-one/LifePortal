@@ -121,7 +121,7 @@ export function HomeFeed() {
         aria-label="Feed"
         data-no-tab-swipe
         onKeyDown={onKeyDown}
-        className="desk-picture-glass -mx-4 mb-3 flex gap-6 border-b border-border px-4 desk:mx-0 desk:px-1"
+        className="desk-picture-glass -mx-gutter mb-3 flex gap-6 border-b border-border px-gutter desk:mx-0 desk:px-1"
       >
         {FEED_TABS.map((t) => {
           const selected = t.id === tab;
