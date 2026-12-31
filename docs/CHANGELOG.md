@@ -7,6 +7,7 @@ User-visible changes. Newest first.
 - Money received card to card is named "Transfer in" in Payments, not "TBC_P2P" (LP-583).
 - Tapping money you received opens a sheet that says it never counts as spending, without asking what it was for
   (LP-585).
+- That sheet shows the amount received in green with a "+" ("+₾500"), as the Payments list does (LP-586).
 - Home's Money card says how many bank messages are left to sort ("2 bank messages to sort"), in one line that
   fits a phone (LP-584).
 

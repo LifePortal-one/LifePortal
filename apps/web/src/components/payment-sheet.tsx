@@ -262,7 +262,13 @@ export function PaymentSheet({
         ) : (
           <>
             <div className="flex flex-wrap items-baseline justify-between gap-x-3">
-              <p className="tabular text-lg font-semibold text-ink">
+              <p
+                className={clsx(
+                  'tabular text-lg font-semibold',
+                  payment.direction === 'in' ? 'text-success' : 'text-ink',
+                )}
+              >
+                {payment.direction === 'in' ? '+' : ''}
                 {formatCents(payment.amountCents, payment.currency)}
               </p>
               <p className="shrink-0 text-xs text-ink-faint">
