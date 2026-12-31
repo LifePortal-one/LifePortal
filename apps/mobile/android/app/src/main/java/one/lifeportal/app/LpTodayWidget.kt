@@ -113,7 +113,7 @@ class LpTodayWidget : AppWidgetProvider() {
             )
             val paint = Paint(Paint.ANTI_ALIAS_FLAG)
             fun ring(cx: Float, cy: Float, radius: Float, metric: Metric) {
-                val stroke = radius * 0.16f
+                val stroke = radius * RingsLayout.STROKE
                 paint.style = Paint.Style.STROKE
                 paint.strokeWidth = stroke
                 paint.strokeCap = Paint.Cap.ROUND
@@ -141,11 +141,9 @@ class LpTodayWidget : AppWidgetProvider() {
             }
             if (wide) {
                 val column = width / 4f
-                val labelSize = min(column * 0.16f, height * 0.11f)
-                val radius = min(column * 0.38f, (height - labelSize * 2.6f) / 2f)
+                val (radius, cy, labelSize) = RingsLayout.wide(width.toFloat(), height.toFloat())
                 metrics.forEachIndexed { index, metric ->
                     val cx = column * index + column / 2
-                    val cy = radius + 2
                     ring(cx, cy, radius, metric)
                     paint.textAlign = Paint.Align.CENTER
                     paint.color = text
@@ -160,12 +158,9 @@ class LpTodayWidget : AppWidgetProvider() {
             } else {
                 // The app's half-width card: calories as a ring, the three macros as bars beside it.
                 // Sized to the narrower of height and width, so labels and values never run together.
-                val labelSize = min(height * 0.1f, width * 0.07f)
-                val radius = min(width * 0.2f, (height - labelSize * 1.6f) / 2f)
-                // The ring and its "left" line, centred top to bottom, like the bars beside them.
-                val block = radius * 2 + labelSize * 1.6f
-                val cx = radius + 4
-                val cy = (height - block) / 2f + radius
+                // The ring and its "left" line are centred top to bottom, like the bars beside them.
+                val (radius, cy, labelSize) = RingsLayout.narrow(width.toFloat(), height.toFloat())
+                val cx = radius * RingsLayout.OUTER + 2
                 ring(cx, cy, radius, metrics[0])
                 paint.textAlign = Paint.Align.CENTER
                 paint.color = muted
