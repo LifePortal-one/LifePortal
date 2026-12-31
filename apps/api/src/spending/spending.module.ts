@@ -26,10 +26,12 @@ import { IngestTokenService } from './ingest-token.service';
 import {
   CreateIngestTokenDto,
   CreatePaymentDto,
+  ImportMessagesDto,
   IngestDto,
   PromotePurposeDto,
   SetDecisionDto,
   SetSpendOrderDto,
+  StartSortTestDto,
   UpdatePaymentDto,
 } from './spending.dto';
 import {
@@ -40,6 +42,8 @@ import {
   SpendPayment,
   SpendPaymentSchema,
 } from './spending.schemas';
+import { AiCoreModule } from '../ai/ai-core.module';
+import { SpendSortRun, SpendSortRunSchema, SpendSortService } from './spend-sort';
 import { SpendingService } from './spending.service';
 
 /**
@@ -83,6 +87,7 @@ export class SpendingController {
     private readonly spending: SpendingService,
     private readonly tokens: IngestTokenService,
     private readonly settings: SettingsService,
+    private readonly sorting: SpendSortService,
   ) {}
 
   /** Everything the detail page needs in one round trip: ladder, figures, payments. */
@@ -222,6 +227,29 @@ export class SpendingController {
     return this.spending.removeBankText(userId, id);
   }
 
+  /** LP-578: many older messages at once. `save: false` only shows what it would add. */
+  @Post('import')
+  importMessages(@CurrentUser('userId') userId: string, @Body() dto: ImportMessagesDto) {
+    return this.spending.importMessages(userId, dto.text, dto.save);
+  }
+
+  // ------------------------------------------------------------ the AI sorting test (LP-577)
+
+  @Get('sort-tests')
+  sortTests(@CurrentUser('userId') userId: string) {
+    return this.sorting.view(userId);
+  }
+
+  @Post('sort-tests')
+  startSortTest(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: StartSortTestDto) {
+    return this.sorting.start(userId, today, dto.model);
+  }
+
+  @Post('sort-tests/:id/stop')
+  stopSortTest(@CurrentUser('userId') userId: string, @Param('id') id: string) {
+    return this.sorting.stop(userId, id);
+  }
+
   // ---------------------------------------------------------------- tokens
 
   @Get('tokens')
@@ -251,14 +279,16 @@ export class SpendingController {
       { name: SpendPayment.name, schema: SpendPaymentSchema },
       { name: BankText.name, schema: BankTextSchema },
       { name: IngestToken.name, schema: IngestTokenSchema },
+      { name: SpendSortRun.name, schema: SpendSortRunSchema },
     ]),
     CashflowModule,
     SettingsModule,
     FxModule,
     NutritionModule,
+    AiCoreModule,
   ],
   controllers: [SpendingIngestController, SpendingController],
-  providers: [SpendingService, IngestTokenService, IngestTokenGuard],
+  providers: [SpendingService, SpendSortService, IngestTokenService, IngestTokenGuard],
   exports: [SpendingService],
 })
 export class SpendingModule {}

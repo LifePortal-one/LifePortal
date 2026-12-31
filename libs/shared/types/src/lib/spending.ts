@@ -253,3 +253,78 @@ export interface IngestTokenSummary extends Timestamped {
 export interface IngestTokenCreated extends IngestTokenSummary {
   token: string;
 }
+
+// ------------------------------------------------------------------ history import (LP-578)
+
+/** What a paste of bank messages holds. `saved` is 0 until it is really saved. */
+export interface BankImportResult {
+  found: number;
+  already: number;
+  fresh: { day: IsoDate; merchant?: string; amountCents: Cents; currency: Currency; direction: SpendDirection }[];
+  /** Text that belongs to no message the app can read. Not stored. */
+  unread: string[];
+  saved: number;
+}
+
+// ------------------------------------------------------------------ the AI sorting test (LP-577)
+
+/** The models the test can compare; the first is the default. */
+export const SPEND_SORT_MODELS = ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'] as const;
+export type SpendSortModel = (typeof SPEND_SORT_MODELS)[number];
+
+/** What a payment was for, as the AI or the owner says it. */
+export interface SpendSortAnswer {
+  kind: 'confirmed' | 'custom';
+  allocations?: ConfirmedAllocation[];
+  purpose?: string;
+}
+
+/** `close`: the right lines with another split or other days. `none`: no usable answer came back. */
+export const SPEND_SORT_VERDICTS = ['right', 'close', 'wrong', 'none'] as const;
+export type SpendSortVerdict = (typeof SPEND_SORT_VERDICTS)[number];
+
+export interface SpendSortCase {
+  paymentId: Id;
+  day: IsoDate;
+  merchant?: string;
+  amountCents: Cents;
+  currency: Currency;
+  confidence?: number;
+  verdict: SpendSortVerdict;
+  /** In words, for the list. */
+  said: string;
+  was: string;
+}
+
+/** Of the payments the AI was at least this sure of: how many, and how many it got right. */
+export interface SpendSortLevel {
+  atLeast: number;
+  payments: number;
+  right: number;
+  close: number;
+}
+
+export interface SpendSortReport {
+  id: Id;
+  model: SpendSortModel;
+  status: 'running' | 'done' | 'stopped';
+  total: number;
+  done: number;
+  costMicros: number;
+  startedAt: IsoDate;
+  /** Why it stopped, when it did not finish. */
+  problem?: string;
+  levels: SpendSortLevel[];
+  /** The same payments answered without AI: the last answer given at the same shop. */
+  sameShop: { answered: number; right: number };
+  cases: SpendSortCase[];
+}
+
+export interface SpendSortView {
+  /** Confirmed payments a test would use now. */
+  payments: number;
+  /** False when the server has no key for the models. */
+  available: boolean;
+  /** The newest test of each model, newest first. */
+  tests: SpendSortReport[];
+}

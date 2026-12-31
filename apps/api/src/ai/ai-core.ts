@@ -186,7 +186,8 @@ AiQualitySchema.index({ day: 1, model: 1 }, { unique: true });
 /** `summary` (LP-82): the coach summarising older messages: the person's chat tokens and cost, never a message. */
 /** `progress` (spec 055): a paid-Plus analysis of two progress photos; it counts as one photo. */
 /** `passOn` (LP-516): the assistant coach reading a message it passed to the head coach; it costs, but is not a message. */
-export type AiFeature = 'photo' | 'followUp' | 'label' | 'chat' | 'passOn' | 'summary' | 'progress';
+/** `spending` (LP-577): sorting payments; counted in the day's totals and the provider's cap, in no person's allowance. */
+export type AiFeature = 'photo' | 'followUp' | 'label' | 'chat' | 'passOn' | 'summary' | 'progress' | 'spending';
 
 // ------------------------------------------------------------------ defaults
 
@@ -1017,6 +1018,17 @@ export class AiCoreService implements OnModuleInit {
     if (!overBudget && this.providerOpen(first, settings, spend)) return { tier, settings: tierSettings, model: first, onStandard: false };
     if (this.providerOpen(fallback, settings, spend)) return { tier, settings: tierSettings, model: fallback, onStandard: true };
     throw new ForbiddenException({ code: 'AI_OFF', message: 'The AI is resting for a moment. Search instead; it will be back soon.' });
+  }
+
+  /**
+   * LP-577: sorting payments. No tier has it (Money is for the internal cohort), so the caller
+   * names the model; the provider's switch, key and monthly cap still decide.
+   */
+  async grantSpending(today: string, modelId: string): Promise<MealGuessModel> {
+    const [settings, spend] = await Promise.all([this.settings(), this.providerSpend(today)]);
+    const model = modelById(modelId);
+    if (this.providerOpen(model, settings, spend)) return model;
+    throw new ForbiddenException({ code: 'AI_OFF', message: 'This AI is switched off, has no key, or has reached its monthly limit.' });
   }
 
   /**
