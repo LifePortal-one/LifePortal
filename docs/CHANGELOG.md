@@ -2,6 +2,10 @@
 
 User-visible changes. Newest first.
 
+## 2027-01-01: Small fixes
+
+- Money received card to card is named "Transfer in" in Payments, not "TBC_P2P" (LP-583).
+
 ## 2026-12-31: Small fixes
 
 - A declined payment written in Latin-letter Georgian ("Operacia uarkofilia") is kept with the other bank texts

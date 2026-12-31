@@ -2,6 +2,7 @@ import {
   parseBankMessage,
   parseBogMessage,
   parseTbcMessage,
+  isTransferRoute,
 } from './sms-parsers';
 
 /** Verbatim from the owner's phone. If a bank changes its wording, one of these fails. */
@@ -214,5 +215,18 @@ describe('money that moves without a purchase (LP-576)', () => {
     expect(parseTbcMessage('Konvertacia:\n20.72 GEL\nKursi: 2.59')).toBeNull();
     expect(parseBogMessage('გადახდა ვერ შესრულდა: GEL60.00\nCard:***1111\nShop')).toBeNull();
     expect(parseBogMessage('კონვერტაცია\nUSD2.00\n11.10.2026')).toBeNull();
+  });
+});
+
+describe('isTransferRoute (LP-583)', () => {
+  it.each([
+    ['TBC_P2P', true],
+    ['BOG P2P', true],
+    ['P2P', true],
+    ['Wolt', false],
+    ['P2P Market', false],
+    [undefined, false],
+  ])('%s → %s', (merchant, expected) => {
+    expect(isTransferRoute(merchant)).toBe(expected);
   });
 });

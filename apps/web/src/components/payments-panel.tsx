@@ -11,7 +11,7 @@ import type {
   SpendPayment,
   WidgetTone,
 } from '@life-portal/shared-types';
-import { formatCents, formatDay, isSpending } from '@life-portal/shared-domain';
+import { formatCents, formatDay, isSpending, isTransferRoute } from '@life-portal/shared-domain';
 import { api } from '../lib/api';
 import { useAction, useApi, useDefaultCurrency } from '../lib/hooks';
 import type { SheetPayment } from './payment-sheet';
@@ -54,7 +54,8 @@ const KIND_LABEL: Record<SpendKind, string> = { transfer: 'transfer', own: 'betw
 
 /** Who it was with, or what it was when the bank named nobody (LP-576). */
 export function paymentName(payment: Pick<SpendPayment, 'merchant' | 'kind' | 'direction'>): string {
-  if (payment.merchant) return payment.merchant;
+  // A card-to-card route label (`TBC_P2P`) says how the money came, not who sent it (LP-583).
+  if (payment.merchant && !(payment.kind === 'transfer' && isTransferRoute(payment.merchant))) return payment.merchant;
   if (payment.kind === 'own') return 'Between my accounts';
   if (payment.kind === 'exchange') return 'Currency exchange';
   if (payment.kind === 'cash') return 'Cash withdrawn';

@@ -140,6 +140,8 @@ ladder uses the function; `CashflowService.readOutByDay` says the same in Mongo:
 
 - Money in with no card, or from `…_P2P`, is a `transfer`; from a named shop onto a card it is a refund and has no
   kind; taken from another card into the account it is `own`.
+- A transfer whose merchant is only its route (`TBC_P2P`, `isTransferRoute()`) is named by its kind, "Transfer in"; the
+  stored merchant is unchanged (LP-583).
 - Only purchases pair with a Wallet notification.
 - `likelyPairs()` marks, on read, two undecided transfers at most a day apart that look like one move: two currencies
   worth the same within 2% at that day's National Bank rate (exchanged outside the bank), or the same amount between

@@ -97,6 +97,13 @@ const BOG_P2P = /(?:^|[_\s])P2P(?:$|[_\s>])/i;
 const BOG_EXCHANGE = /^კონვერტაცია\s*:?$/;
 const BOG_MONEY = /^([A-Za-z]{3})\s*([\d,.]+)$/;
 
+/**
+ * A merchant that is only a transfer's route (`TBC_P2P`), not someone who was paid or paid you: the
+ * row is then named by its kind, "Transfer in" (LP-583). The raw text keeps the label.
+ */
+export const isTransferRoute = (merchant: string | undefined): boolean =>
+  !!merchant && /^(?:[A-Z]+[_\s])?P2P$/i.test(merchant.trim());
+
 export const opensBogMessage = (line: string) => BOG_AMOUNT.test(line) || BOG_EXCHANGE.test(line);
 
 /** `კონვერტაცია`, then what was given and what was got, each on its own line. */
