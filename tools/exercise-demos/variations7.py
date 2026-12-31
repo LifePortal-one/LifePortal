@@ -140,7 +140,9 @@ class SideThenFront(Arms):
     def glow(s,u): return .55+.45*max(Duo.halves(s,u))
     span=.58
     def pose(s,F,u):
-        a,b=Duo.halves(s,u); p=s.body(F); p['clav']=(0,lerp(0,-4,b)); f=lerp(9,90,a); r=math.radians(lerp(9,86,b)); fr=b/(a+b+1e-6); u1=sag(f-2,.10); u2=V((math.sin(r)*.976,-math.sin(r)*.22,-math.cos(r))).normalized(); w=ease01(fr) if a+b>1e-3 else 0; w=w if a<.02 or b<.02 else fr; uu=(u1*(1-w)+u2*w).normalized() if max(a,b)>.001 else u1; l=vslerp(X,Y,ease01(clamp((u-.44)/.10))*(1-ease01(clamp((u-.92)/.08)))); fk(F,p,uu,(uu+V((-.06,-.03,0))).normalized(),l); return s.done(F,p)
+        a,b=Duo.halves(s,u); p=s.body(F); p['clav']=(0,lerp(0,-4,b)); f=math.radians(85*a); r=math.radians(78*b)   # both raises start from the same hang, and the grip turns with the lift
+        d=V((.13*math.cos(f)+.976*math.sin(r),-.08-math.sin(f)-.22*math.sin(r),-math.cos(f)*math.cos(r))).normalized(); m=.5+.5*ease01(b*2.5)-.5*ease01(a*2.5)
+        fk(F,p,d,(d+V((-.06,-.03,0))).normalized(),vslerp(X,Y,m)); return s.done(F,p)
 class AroundWorld(DBBench):
     """lying, the dumbbells sweep from the hips out and over the head, palms up"""
     prim=['chest']; sec=['front_delts','side_delts']; cam=CAM(38,34,.66,5.4,.14); lift='first'
