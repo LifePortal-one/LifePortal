@@ -14,7 +14,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { SPEND_BANKS, SPEND_SORT_MODELS, SUPPORTED_CURRENCIES, type SpendSortModel } from '@life-portal/shared-types';
+import { SPEND_BANKS, SPEND_KINDS, SPEND_SORT_MODELS, SUPPORTED_CURRENCIES, type SpendSortModel } from '@life-portal/shared-types';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MESSAGE = 'Must be a calendar date in YYYY-MM-DD form';
@@ -65,6 +65,9 @@ export class CreatePaymentDto {
 
   @IsOptional() @IsIn(['out', 'in']) direction?: string;
 
+  /** LP-576: `payment` is a purchase, stored as no kind at all. */
+  @IsOptional() @IsIn(['payment', ...SPEND_KINDS]) kind?: string;
+
   @IsOptional() @IsInt() @Min(0) notReallySpentCents?: number;
 }
 
@@ -88,6 +91,9 @@ export class UpdatePaymentDto {
   @IsOptional() @Matches(DAY, { message: DAY_MESSAGE }) day?: string;
 
   @IsOptional() @IsIn(['out', 'in']) direction?: string;
+
+  /** LP-576: `payment` is a purchase, stored as no kind at all. */
+  @IsOptional() @IsIn(['payment', ...SPEND_KINDS]) kind?: string;
 
   /**
    * Money paid back — a share of a dinner, or a refund.

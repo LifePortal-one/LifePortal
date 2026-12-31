@@ -72,6 +72,7 @@ import {
   weekdayOf,
   yearOf,
 } from './dates';
+import { isSpending } from './spend-kinds';
 import { toDisplayCents } from './fx';
 import { clampPositive, splitCentsEvenly, sumCents } from './money';
 
@@ -347,10 +348,10 @@ export function spendWaterfall(input: WaterfallInput): WaterfallResult {
   const orphanedAllocations: OrphanedAllocation[] = [];
 
   // ---- step 1: resolve ------------------------------------------------------------------
-  // Money in is recorded but is never spending; an unparsed row counts towards no figure
-  // until the owner completes it. Neither is half-recorded — both are simply absent here.
+  // Money in is recorded but is never spending, nor is a transfer nobody has explained (LP-576);
+  // an unparsed row counts towards no figure until the owner completes it. None is half-recorded — they are simply absent here.
   const resolved: ResolvedPayment[] = input.payments
-    .filter((p) => p.direction !== 'in' && p.status !== 'unparsed')
+    .filter(isSpending)
     .map((payment) => {
       const spendableSource = clampPositive(
         payment.amountCents - (payment.notReallySpentCents ?? 0),

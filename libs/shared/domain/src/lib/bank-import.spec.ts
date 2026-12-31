@@ -16,9 +16,44 @@ describe('splitBankMessages', () => {
   });
 
   it('gives back what it cannot read, and what has no usable date', () => {
-    const { messages, unread } = splitBankMessages(['Transfer sent\nto someone', '', bog('4.00', 'Cafe', '23.08.2026'), 'stray line', '', 'გადახდა: GEL9.00\nCafe', '', bog('5.00', 'Cafe', '45.13.2026')].join('\n'));
+    const { messages, unread, skipped } = splitBankMessages(['Transfer sent\nto someone', '', bog('4.00', 'Cafe', '23.08.2026'), 'stray line', '', 'გადახდა: GEL9.00\nCafe', '', bog('5.00', 'Cafe', '45.13.2026')].join('\n'));
     expect(messages).toHaveLength(1);
-    expect(unread).toEqual(['Transfer sent\nto someone', 'stray line', 'გადახდა: GEL9.00\nCafe', bog('5.00', 'Cafe', '45.13.2026')]);
+    // Texts without money have nothing to record, so they are only counted.
+    expect(skipped).toBe(2);
+    expect(unread).toEqual(['გადახდა: GEL9.00\nCafe', bog('5.00', 'Cafe', '45.13.2026')]);
+  });
+});
+
+describe('a whole conversation pasted', () => {
+  it('reads transfers and conversions beside payments, whose amounts stand alone on a line too', () => {
+    const { messages, unread } = splitBankMessages(
+      ['Gadaricxva:\n50.00 GEL\nTBC CARD\n30/12/2026', 'Konvertacia:\n20.00 GEL\n8.00 USD\nKursi: 2.5\n30/12/2026', '1.00 GEL\n(*2222)\nTRANSPORT\n30/12/26 14:48\nhttps://link.example/tr', 'Charicxva: 150.00 GEL\nTBC CARD\n30/12/2026', 'კონვერტაცია\nUSD2.00\nGEL5.00\nკურსი: 2.5\n11.10.2026', tbc('9.00', 'Market', '30/12/26 12:10')].join('\n'),
+    );
+    expect(unread).toEqual([]);
+    expect(messages.map((m) => [m.bank, m.parsed.kind, m.parsed.direction, m.parsed.amountCents, m.day])).toEqual([
+      ['tbc', 'transfer', 'out', 5000, '2026-12-30'],
+      ['tbc', 'exchange', 'out', 2000, '2026-12-30'],
+      ['tbc', undefined, 'out', 100, '2026-12-30'],
+      ['tbc', 'transfer', 'in', 15000, '2026-12-30'],
+      ['bog', 'exchange', 'out', 200, '2026-10-11'],
+      ['tbc', undefined, 'out', 900, '2026-12-30'],
+    ]);
+  });
+
+  it('counts ads, codes and declined payments, and hides nothing that closes with a date', () => {
+    const { messages, unread, skipped } = splitBankMessages(
+      [bog('4.00', 'Cafe', '23.08.2026'), '', 'Fee: GEL3.00\n24.08.2026', '', '🚀 Win for $1!', '', 'More here: https://go.bog.app/x/y\n#OFF 12345', '', 'Code: 11111\nSHOP\nUSD0.00 (***2222)', '', 'გადახდა ვერ შესრულდა: GEL60.00\nCard:***1111\nShop', '', bog('5.00', 'Cafe', '25.08.2026')].join('\n'),
+    );
+    expect(messages).toHaveLength(2);
+    expect(unread).toEqual(['Fee: GEL3.00\n24.08.2026']);
+    expect(skipped).toBe(3);
+  });
+
+  it('never takes a transfer for a Wallet purchase of the same amount, but knows one entered by hand', () => {
+    const { messages } = splitBankMessages('Gadaricxva:\n50.00 GEL\nTBC CARD\n30/12/2026');
+    const known: KnownPayment = { amountCents: 5000, currency: 'GEL', direction: 'out', day: '2026-12-30', source: 'notification', raw: 'Wallet\nShop\n50,00 ₾' };
+    expect(newBankMessages(messages, [known]).already).toBe(0);
+    expect(newBankMessages(messages, [{ ...known, source: 'manual', raw: undefined }]).already).toBe(1);
   });
 });
 

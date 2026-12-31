@@ -314,6 +314,9 @@ export interface PhotoTask {
   name: string;
   /** The tier's photo effort (spec 053); low when absent. */
   effort?: AiEffort;
+  /** For a long answer (LP-577); a minute and 8,000 tokens when absent. Anthropic only. */
+  timeoutMs?: number;
+  maxTokens?: number;
 }
 
 /** What a provider answered: the parsed JSON (unchecked), or a refusal, and what it cost. */
@@ -386,7 +389,7 @@ export class AnthropicGuesser implements MealGuesser {
         const response = await this.client.messages.create({
           model: model.id,
           // Thinking is always on with the 5.x models and counts here: room for it and a long list.
-          max_tokens: 8000,
+          max_tokens: task.maxTokens ?? 8000,
           // Low effort: naming foods and estimating amounts gains little from long reasoning.
           output_config: { effort: task.effort ?? 'low', format: { type: 'json_schema', schema: task.schema } },
           system: task.system,
@@ -399,7 +402,7 @@ export class AnthropicGuesser implements MealGuesser {
               ],
             },
           ],
-        });
+        }, task.timeoutMs ? { timeout: task.timeoutMs } : undefined);
         const cacheRead = response.usage.cache_read_input_tokens ?? 0;
         const cacheWrite = response.usage.cache_creation_input_tokens ?? 0;
         spent.inputTokens += response.usage.input_tokens + cacheRead + cacheWrite;

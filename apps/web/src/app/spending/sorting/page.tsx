@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { MEAL_GUESS_MODELS, SPEND_SORT_MODELS, type SpendSortModel, type SpendSortReport, type SpendSortVerdict, type SpendSortView, type WidgetTone } from '@life-portal/shared-types';
-import { aiCallCostMicros, formatCents, formatDay } from '@life-portal/shared-domain';
+import { aiCallCostMicros, formatCents, formatDay, SORT_TOGETHER } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
 import { Chip, EmptyState, ErrorNote, Field, Panel, Select, Spinner } from '../../../components/ui';
 import { api } from '../../../lib/api';
@@ -19,8 +19,8 @@ const VERDICT: Record<SpendSortVerdict, { label: string; tone: WidgetTone }> = {
 const modelOf = (id: SpendSortModel) => MEAL_GUESS_MODELS.find((model) => model.id === id);
 const nameOf = (id: SpendSortModel) => modelOf(id)?.label ?? id;
 const dollars = (micros: number) => `$${(micros / 1_000_000).toFixed(2)}`;
-/** A guess before the first test: about this much is read and written for one payment. */
-const ASKED = { inputTokens: 4000, outputTokens: 400 };
+/** A guess before the test: about this much is read and written for one group of payments. */
+const ASKED = { inputTokens: 12_000, outputTokens: 3000 };
 
 export default function SortingTestPage() {
   return (
@@ -58,7 +58,7 @@ function SortingTest() {
         }
       />
       <div className="space-y-5">
-        <Panel title="Sort payments you already sorted" description="The AI sees only what came before each payment, never your answer to it. Nothing in Money changes.">
+        <Panel title="Sort payments you already sorted" description={`The AI is asked about ${SORT_TOGETHER} at a time. It sees your answers from before them, never the ones it is tested on. Nothing in Money changes.`}>
           {!available ? (
             <EmptyState message="The server has no Anthropic key, so the test cannot run." />
           ) : payments === 0 ? (
@@ -90,7 +90,7 @@ function SortingTest() {
                 </div>
               ) : (
                 <button type="button" className="btn-primary" disabled={pending} onClick={() => ask('/spending/sort-tests', { model })}>
-                  {pending ? 'Starting…' : `Send ${payments} payments (about ${dollars(chosen ? Math.max(10_000, aiCallCostMicros(chosen, ASKED) * payments) : 0)})`}
+                  {pending ? 'Starting…' : `Send ${payments} payments (about ${dollars(chosen ? Math.max(10_000, aiCallCostMicros(chosen, ASKED) * Math.ceil(payments / SORT_TOGETHER)) : 0)})`}
                 </button>
               )}
             </div>

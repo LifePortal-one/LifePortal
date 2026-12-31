@@ -23,10 +23,12 @@ export type NotificationReading =
   /** `isMessage`: the words are a bank message's own, whichever way they were handed over. */
   | { kind: 'payment'; parsed: ParsedMessage; bank?: SpendBank; isMessage?: true }
   | { kind: 'unsure' }
-  | { kind: 'ignored'; why: 'code' | 'declined' | 'noMoney' };
+  | { kind: 'ignored'; why: 'code' | 'declined' | 'ad' | 'noMoney' };
 
 /** A one-time code beside its word: "code 123456", "123456 is your code", "კოდი: 1234". */
 const CODE = /(?:\bcode|\botp|\bkodi|კოდი)[^\d\n]{0,12}\d{4,8}(?![\d.,])|(?<![\d.,])\d{4,8}\s*(?:is your|[-–—:]?\s*(?:კოდი|code\b|otp\b))/i;
+/** How both banks close an offer: the way to stop them, or a link into their app's shop window. */
+const AD = /#OFF\s*\d{4,6}|\bgo\.bog\.app\/|\bapp\.tbcbank\.ge\/Yild\//i;
 const DECLINED = /\bdeclined\b|\bunsuccessful\b|\bpayment failed\b|insufficient funds|უარყოფ|ვერ შესრულდა|არ შესრულდა|არასაკმარისი/i;
 
 /**
@@ -121,9 +123,10 @@ export function readPaymentNotification(raw: string): NotificationReading {
     const bog = parseBogMessage(candidate);
     if (bog) return { kind: 'payment', parsed: bog, bank: 'bog', isMessage: true };
     const tbc = parseTbcMessage(candidate);
-    if (tbc && (tbc.cardLast4 || tbc.reportedBalanceCents !== undefined)) return { kind: 'payment', parsed: tbc, bank: 'tbc', isMessage: true };
+    if (tbc && (tbc.kind || tbc.cardLast4 || tbc.reportedBalanceCents !== undefined)) return { kind: 'payment', parsed: tbc, bank: 'tbc', isMessage: true };
   }
 
+  if (AD.test(text)) return { kind: 'ignored', why: 'ad' };
   // A code further from its word than `CODE` looks: any figure of its length that is no amount.
   if (SECRET.test(text) && /(?<![\d.,*•·])\d{4,8}(?![\d.,])/.test(text.replace(AMOUNT, ' ').replace(CARD, ' '))) return { kind: 'ignored', why: 'code' };
   // An unclear text is stored word for word, so never one that may hold a code.

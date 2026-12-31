@@ -7,10 +7,11 @@ import type {
   BankText,
   Currency,
   SpendAllocation,
+  SpendKind,
   SpendPayment,
   WidgetTone,
 } from '@life-portal/shared-types';
-import { formatCents, formatDay } from '@life-portal/shared-domain';
+import { formatCents, formatDay, isSpending } from '@life-portal/shared-domain';
 import { api } from '../lib/api';
 import { useAction, useApi, useDefaultCurrency } from '../lib/hooks';
 import type { SheetPayment } from './payment-sheet';
@@ -49,11 +50,45 @@ export interface OrphanedAllocation {
   forDay: string;
 }
 
+const KIND_LABEL: Record<SpendKind, string> = { transfer: 'transfer', own: 'between my accounts', exchange: 'exchange', cash: 'cash' };
+
+/** Who it was with, or what it was when the bank named nobody (LP-576). */
+export function paymentName(payment: Pick<SpendPayment, 'merchant' | 'kind' | 'direction'>): string {
+  if (payment.merchant) return payment.merchant;
+  if (payment.kind === 'own') return 'Between my accounts';
+  if (payment.kind === 'exchange') return 'Currency exchange';
+  if (payment.kind === 'cash') return 'Cash withdrawn';
+  if (payment.kind === 'transfer') return payment.direction === 'in' ? 'Transfer in' : 'Transfer out';
+  return 'No merchant given';
+}
+
+/** The other half: the bank's own words for an exchange, or a transfer that looks like it. */
+export function PairNote({ payment }: { payment: SpendPayment }) {
+  if (payment.kind === 'exchange' && payment.exchangedCents && payment.exchangedCurrency) {
+    return <span className="tabular"> · for {formatCents(payment.exchangedCents, payment.exchangedCurrency)}</span>;
+  }
+  const pair = payment.likelyPair;
+  if (!pair) return null;
+  const same = pair.currency === payment.currency;
+  return (
+    <span className="tabular">
+      {' '}
+      · likely {same ? 'between my accounts' : `exchanged for ${formatCents(pair.amountCents, pair.currency)}`}
+      <EstimateMark
+        still
+        basis={same ? 'The same amount left one bank and reached the other within a day.' : "A transfer the other way within a day, worth the same at the National Bank's rate."}
+      />
+    </span>
+  );
+}
+
 /** What the owner has said about a payment, or that nothing has been said yet. */
 export function decisionChip(payment: SpendPayment): { label: string; tone: WidgetTone } | null {
   if (payment.direction === 'in' || payment.status === 'unparsed') return null;
   if (payment.decision?.kind === 'confirmed') return { label: 'confirmed', tone: 'good' };
   if (payment.decision?.kind === 'custom') return { label: 'custom', tone: 'neutral' };
+  // Counts for nothing until it is explained, so it is no projection either.
+  if (payment.kind) return { label: KIND_LABEL[payment.kind], tone: 'neutral' };
   return { label: 'projected', tone: 'neutral' };
 }
 
@@ -119,13 +154,14 @@ export function PaymentsPanel({
                 >
                   <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate text-sm">{payment.merchant ?? 'No merchant given'}</p>
+                      <p className="truncate text-sm">{paymentName(payment)}</p>
                       {payment.direction === 'in' && <Chip tone="good">money in</Chip>}
                       {chip && <Chip tone={chip.tone}>{chip.label}</Chip>}
                     </div>
                     <p className="mt-0.5 text-xs text-ink-faint">
                       {formatDay(payment.day)} ·{' '}
                       {sourceLabel(payment)}
+                      <PairNote payment={payment} />
                     </p>
                   </div>
                   <span
@@ -275,13 +311,17 @@ function PaymentRow({
     <li className="flex items-start justify-between gap-3 py-2.5">
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="truncate text-sm font-medium">{payment.merchant ?? 'No merchant given'}</p>
+          <p className="truncate text-sm font-medium">{paymentName(payment)}</p>
           {incoming && <Chip tone="good">money in</Chip>}
+          {!incoming && payment.kind && <Chip>{KIND_LABEL[payment.kind]}</Chip>}
           <Chip>
             {sourceLabel(payment)}
           </Chip>
         </div>
-        <p className="mt-0.5 text-xs text-ink-faint">{meta.join(' · ')}</p>
+        <p className="mt-0.5 text-xs text-ink-faint">
+          {meta.join(' · ')}
+          <PairNote payment={payment} />
+        </p>
 
         {!incoming && allocations && allocations.length > 0 && (
           <button
@@ -618,6 +658,7 @@ export function PaymentModal({
     merchant: existing?.merchant ?? '',
     cardLast4: existing?.cardLast4 ?? '',
     direction: existing?.direction ?? 'out',
+    kind: existing?.kind ?? ('payment' as SpendKind | 'payment'),
     at: localInputValue(existing ? new Date(existing.at) : new Date()),
     notReallySpentCents: existing?.notReallySpentCents,
   });
@@ -638,6 +679,7 @@ export function PaymentModal({
           currency,
           merchant: form.merchant || undefined,
           direction: form.direction,
+          kind: form.kind,
           // Sent as an instant; the server decides which day it belongs to from the profile's
           // day-start hour, exactly as it does for an ingested message.
           at: new Date(form.at).toISOString(),
@@ -681,6 +723,16 @@ export function PaymentModal({
           value={form.merchant}
           onChange={(event) => setForm({ ...form, merchant: event.target.value })}
         />
+      </Field>
+
+      <Field label="What it is" hint={form.kind === 'payment' ? undefined : 'Not counted as spending until you say what it was for.'}>
+        <Select value={form.kind} onChange={(event) => setForm({ ...form, kind: event.target.value as SpendKind | 'payment' })}>
+          <option value="payment">Purchase</option>
+          <option value="transfer">Transfer</option>
+          <option value="own">Between my accounts</option>
+          <option value="exchange">Currency exchange</option>
+          <option value="cash">Cash withdrawal</option>
+        </Select>
       </Field>
 
       <div className="grid grid-cols-2 gap-3">
@@ -752,7 +804,7 @@ function groupByDay(payments: SpendPayment[]): { day: string; payments: SpendPay
 function capturedThatDay(payments: SpendPayment[]): string {
   const totals = new Map<string, number>();
   for (const payment of payments) {
-    if (payment.direction === 'in') continue;
+    if (!isSpending(payment)) continue;
     totals.set(payment.currency, (totals.get(payment.currency) ?? 0) + payment.amountCents);
   }
   if (totals.size === 0) return '';

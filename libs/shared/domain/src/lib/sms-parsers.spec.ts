@@ -60,6 +60,7 @@ describe('parseBogMessage', () => {
   it('records an incoming credit as direction "in", with the sender as the merchant', () => {
     expect(parseBogMessage(BOG_CREDIT)).toEqual({
       direction: 'in',
+      kind: 'transfer',
       amountCents: 18546,
       currency: 'GEL',
       merchant: 'იმ ანი ბეროშვილი',
@@ -180,5 +181,38 @@ describe('parseBankMessage', () => {
     expect(parseBankMessage(BOG_PAYMENT)?.cardLast4).toBe('9582');
     expect(parseBankMessage(TBC_PAYMENT)?.cardLast4).toBe('6810');
     expect(parseBankMessage('Your OTP is 4821')).toBeNull();
+  });
+});
+
+describe('money that moves without a purchase (LP-576)', () => {
+  it.each([
+    ['Gadaricxva:\n50.00 GEL\nTBC CARD\n30/12/2026', { direction: 'out', kind: 'transfer', amountCents: 5000, currency: 'GEL', statedAt: '2026-12-30' }],
+    ['Charicxva: 1,250.00 USD\nTBC CARD\n04/12/2026', { direction: 'in', kind: 'transfer', amountCents: 125000, currency: 'USD', statedAt: '2026-12-04' }],
+    ['Sakutar angarishebze gadaricxva:\n1250.00 USD\n04/12/2026', { direction: 'out', kind: 'own', amountCents: 125000, currency: 'USD', statedAt: '2026-12-04' }],
+    ['Konvertacia:\n20.72 GEL\n8.00 USD\nKursi: 2.59\n30/12/2026', { direction: 'out', kind: 'exchange', amountCents: 2072, currency: 'GEL', exchangedCents: 800, exchangedCurrency: 'USD', statedAt: '2026-12-30' }],
+  ])('TBC: %s', (raw, parsed) => {
+    expect(parseTbcMessage(raw)).toEqual(parsed);
+    expect(parseBogMessage(raw)).toBeNull();
+  });
+
+  it.each([
+    ['გასავალი: GEL50.00\nGE00***0000GEL\n19.12.2026', { direction: 'out', kind: 'transfer', amountCents: 5000, currency: 'GEL', statedAt: '2026-12-19' }],
+    ['განაღდება: GEL10.00\nCard:***1111\n05.12.2026', { direction: 'out', kind: 'cash', amountCents: 1000, currency: 'GEL', cardLast4: '1111', statedAt: '2026-12-05' }],
+    ['ჩარიცხვა: GEL50.00\nCard:***1111\nTBC_P2P>Tbilisi GE\n19.12.2026', { direction: 'in', kind: 'transfer', amountCents: 5000, currency: 'GEL', cardLast4: '1111', merchant: 'TBC_P2P', statedAt: '2026-12-19' }],
+    ['ჩარიცხვა: GEL100.00\nCard:***2222-დან\nGE00BG***0000GEL-ზე\n07.11.2026', { direction: 'in', kind: 'own', amountCents: 10000, currency: 'GEL', cardLast4: '2222', statedAt: '2026-11-07' }],
+    ['კონვერტაცია\nUSD2.00\nGEL5.17\nკურსი: 2.5890\n11.10.2026', { direction: 'out', kind: 'exchange', amountCents: 200, currency: 'USD', exchangedCents: 517, exchangedCurrency: 'GEL', statedAt: '2026-10-11' }],
+    // A refund to the card, and a bill paid from the account, are a shop's.
+    ['ჩარიცხვა: GEL9.00\nCard:***1111\nCorner Shop\n19.12.2026', { direction: 'in', amountCents: 900, currency: 'GEL', cardLast4: '1111', merchant: 'Corner Shop', statedAt: '2026-12-19' }],
+    ['გადახდა: GEL51.00\nGE00***0000GEL\nInternet company\nდაგერიცხა: 102.00 PLUS\nსულ: 2,576.00 PLUS\n02.11.2026', { direction: 'out', amountCents: 5100, currency: 'GEL', merchant: 'Internet company', statedAt: '2026-11-02' }],
+  ])('BOG: %s', (raw, parsed) => {
+    expect(parseBogMessage(raw)).toEqual(parsed);
+    expect(parseTbcMessage(raw)).toBeNull();
+  });
+
+  it('refuses an amount it cannot read, a declined payment and half an exchange', () => {
+    expect(parseTbcMessage('Gadaricxva:\nTBC CARD\n30/12/2026')).toBeNull();
+    expect(parseTbcMessage('Konvertacia:\n20.72 GEL\nKursi: 2.59')).toBeNull();
+    expect(parseBogMessage('გადახდა ვერ შესრულდა: GEL60.00\nCard:***1111\nShop')).toBeNull();
+    expect(parseBogMessage('კონვერტაცია\nUSD2.00\n11.10.2026')).toBeNull();
   });
 });

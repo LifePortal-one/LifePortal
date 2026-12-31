@@ -13,6 +13,7 @@ import { CASHFLOW_CADENCES } from '@life-portal/shared-types';
 import { formatCents, formatDay } from '@life-portal/shared-domain';
 import { api } from '../lib/api';
 import { useAction } from '../lib/hooks';
+import { paymentName } from './payments-panel';
 import { Chip, EstimateMark, Field, Input, Modal, MoneyInput, Select } from './ui';
 
 /** A payment as the overview serves it: the row, plus where the waterfall thinks it went. */
@@ -196,7 +197,7 @@ export function PaymentSheet({
       open
       wide
       onClose={onClose}
-      title={payment.merchant ?? 'This payment'}
+      title={payment.kind ? paymentName(payment) : (payment.merchant ?? 'This payment')}
       submitLabel={
         mode === 'confirm' && decision?.kind === 'confirmed' ? 'Save changes' : SUBMIT_LABEL[mode]
       }
@@ -272,6 +273,11 @@ export function PaymentSheet({
                 </button>
               </p>
             </div>
+            {payment.kind && (
+              <p className="mt-0.5 text-xs text-ink-faint">
+                {decision ? 'Counted as spending, because you said what it was for.' : 'Not counted as spending until you say what it was for.'}
+              </p>
+            )}
             {payment.notReallySpentCents != null && payment.notReallySpentCents > 0 && (
               <p className="tabular mt-0.5 text-[11px] text-ink-faint">
                 {formatCents(payment.notReallySpentCents, payment.currency)} of it was paid back, so{' '}

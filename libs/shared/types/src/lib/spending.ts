@@ -26,6 +26,14 @@ export type SpendBank = (typeof SPEND_BANKS)[number];
 export const SPEND_STATUSES = ['recorded', 'unparsed'] as const;
 export type SpendStatus = (typeof SPEND_STATUSES)[number];
 
+/**
+ * LP-576: what a movement is when it is no purchase. Absent on a purchase. `own` is a move between
+ * the owner's accounts; `exchange` is one currency for another at the bank; `cash` is a withdrawal. None is
+ * spending until the owner says what it was for (`isSpending`): rent is often a transfer.
+ */
+export const SPEND_KINDS = ['transfer', 'own', 'exchange', 'cash'] as const;
+export type SpendKind = (typeof SPEND_KINDS)[number];
+
 /** Money in is recorded but is never spending and never reaches the ladder. */
 export type SpendDirection = 'out' | 'in';
 
@@ -87,6 +95,15 @@ export interface SpendPayment extends Timestamped {
   /** `YYYY-MM-DD`. Written once at ingest from `localDay(at, dayStartHour)`, never recomputed. */
   day: IsoDate;
   direction: SpendDirection;
+  kind?: SpendKind;
+  /** `exchange` only: what `amountCents` was exchanged for. */
+  exchangedCents?: Cents;
+  exchangedCurrency?: Currency;
+  /**
+   * Derived on read, never stored: the transfer that looks like this one's other half. In another
+   * currency, it was exchanged outside the bank; in the same, it went between the owner's two banks.
+   */
+  likelyPair?: { amountCents: Cents; currency: Currency };
   source: SpendSource;
   bank?: SpendBank;
   /** The original message, kept for every submission, recognised or not. */
@@ -260,9 +277,11 @@ export interface IngestTokenCreated extends IngestTokenSummary {
 export interface BankImportResult {
   found: number;
   already: number;
-  fresh: { day: IsoDate; merchant?: string; amountCents: Cents; currency: Currency; direction: SpendDirection }[];
-  /** Text that belongs to no message the app can read. Not stored. */
+  fresh: { day: IsoDate; merchant?: string; amountCents: Cents; currency: Currency; direction: SpendDirection; kind?: SpendKind }[];
+  /** Text with money in it that is no message the app can read. Not stored. */
   unread: string[];
+  /** Ads, codes, declined payments and notices: nothing to record in them, so only counted. */
+  skipped: number;
   saved: number;
 }
 

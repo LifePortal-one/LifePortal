@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ConflictException, HttpException, HttpStatus, Injectable, Logger, NotFoundException, BadRequestException } from '@nestjs/common';
 import { InjectModel, Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { Model, isValidObjectId } from 'mongoose';
-import { earlierAnswered, readSpendSort, sameShopAnswer, scoreSpendSort, spendSortLevels, spendSortPrompt, SPEND_SORT_SCHEMA, SPEND_SORT_SYSTEM, formatCents, type SortLine, type SortPayment } from '@life-portal/shared-domain';
+import { earlierAnswered, isSpending, readSpendSort, sameShopAnswer, scoreSpendSort, sortGroups, spendSortLevels, spendSortPrompt, SPEND_SORT_SCHEMA, SPEND_SORT_SYSTEM, formatCents, type SortLine, type SortPayment } from '@life-portal/shared-domain';
 import { SPEND_SORT_MODELS, type Expense, type SpendPayment, type SpendSortAnswer, type SpendSortCase, type SpendSortModel, type SpendSortReport, type SpendSortView } from '@life-portal/shared-types';
 import { AiCoreService } from '../ai/ai-core';
 import { CashflowService } from '../cashflow/cashflow.service';
@@ -15,13 +15,17 @@ import { SpendingService } from './spending.service';
 const TEST_PAYMENTS = 100;
 /** Fewer earlier answers than this and the AI has nothing to go by. */
 const LEARN_FROM = 10;
-const AT_ONCE = 4;
+/** Requests at the same time, each about `SORT_TOGETHER` payments. */
+const AT_ONCE = 3;
+/** Twenty answers take longer to write than one. */
+const ANSWER_MS = 120_000;
+const ANSWER_TOKENS = 16_000;
 /** A test costs real money: this many started per person and day. */
 const TESTS_PER_DAY = 10;
 /** No word from a running test for this long: the server restarted under it. */
-const SILENT_MS = 3 * 60_000;
-/** One bad answer is a case; this many in a row that never arrived is an outage. */
-const FAILURES_IN_A_ROW = 5;
+const SILENT_MS = 6 * 60_000;
+/** A payment without a usable answer is a case; this many requests failing in a row is an outage. */
+const FAILURES_IN_A_ROW = 4;
 
 /** What the AI said of one payment. How it scored is worked out on read, never stored. */
 export interface SortedRow {
@@ -113,25 +117,26 @@ export class SpendSortService {
     if (!run) return;
     const done = new Set(run.rows.map((row) => row.paymentId));
     const byId = new Map(book.testable.map((payment) => [payment.id, payment]));
-    const queue = run.paymentIds.flatMap((paymentId) => (done.has(paymentId) ? [] : (byId.get(paymentId) ?? [])));
+    const queue = sortGroups(run.paymentIds.flatMap((paymentId) => (done.has(paymentId) ? [] : (byId.get(paymentId) ?? []))));
     let failures = 0;
     let going = true;
     let problem: string | undefined;
 
     const one = async () => {
-      for (let target = queue.shift(); target && going; target = queue.shift()) {
+      for (let group = queue.shift(); group && going; group = queue.shift()) {
         try {
-          const { json, usage } = await this.claude.ask(model, [], { name: 'payment', system: SPEND_SORT_SYSTEM, prompt: spendSortPrompt(target, book.payments, book.lines), schema: SPEND_SORT_SCHEMA as unknown as Record<string, unknown> });
-          failures = 0;
+          const { json, usage } = await this.claude.ask(model, [], { name: 'payments', timeoutMs: ANSWER_MS, maxTokens: ANSWER_TOKENS, system: SPEND_SORT_SYSTEM, prompt: spendSortPrompt(group, book.payments, book.lines), schema: SPEND_SORT_SCHEMA as unknown as Record<string, unknown> });
           void this.ai.recordDaily(today, model, 'spending', usage);
-          const read = readSpendSort(json, target, book.lines);
-          const row: SortedRow = { paymentId: target.id, ...(read ? { answer: read.answer, confidence: read.confidence } : {}) };
-          const saved = await this.runs.updateOne(mine, { $push: { rows: row }, $inc: { costMicros: usage.costMicros } });
+          const read = readSpendSort(json, group, book.lines);
+          const rows: SortedRow[] = read ? group.map((target) => ({ paymentId: target.id, ...read.get(target.id) })) : [];
+          const saved = await this.runs.updateOne(mine, { $push: { rows: { $each: rows } }, $inc: { costMicros: usage.costMicros } });
           if (!saved.matchedCount) going = false;
+          else if (!read) throw new Error('The AI gave no usable answer.');
+          else failures = 0;
         } catch (error) {
           failures += 1;
           problem = error instanceof Error ? error.message : 'The AI could not be reached.';
-          queue.push(target);
+          queue.push(group);
           if (failures >= FAILURES_IN_A_ROW) going = false;
           else await new Promise((resolve) => setTimeout(resolve, 2000 * failures));
         }
@@ -146,7 +151,7 @@ export class SpendSortService {
   private async book(userId: string): Promise<Book> {
     const [all, expenses, profile] = await Promise.all([this.spending.list(userId), this.cashflow.listExpenses(userId), this.nutrition.profile(userId)]);
     const known = new Set(expenses.map((expense) => expense.id));
-    const payments = all.filter((payment) => payment.status === 'recorded' && payment.direction === 'out').map((payment) => sortPayment(payment, known, profile.timeZone));
+    const payments = all.filter((payment) => isSpending(payment)).map((payment) => sortPayment(payment, known, profile.timeZone));
     const used = new Set(payments.flatMap((payment) => payment.answer?.allocations?.map((part) => part.expenseId) ?? []));
     const lines = expenses.filter((expense) => expense.active !== false || used.has(expense.id)).map(sortLine);
     const testable = payments

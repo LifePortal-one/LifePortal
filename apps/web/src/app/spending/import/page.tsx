@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { BankImportResult } from '@life-portal/shared-types';
 import { formatCents, formatDay } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
+import { paymentName } from '../../../components/payments-panel';
 import { ErrorNote, Panel, Textarea } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { useAction } from '../../../lib/hooks';
@@ -66,7 +67,7 @@ function ImportMessages() {
         {result && (
           <Panel
             title={result.saved ? `${result.saved} added` : result.fresh.length ? `${result.fresh.length} new` : 'Nothing new'}
-            description={`${result.found} read${result.already ? `, ${result.already} already in the app` : ''}`}
+            description={`${result.found} read${result.already ? `, ${result.already} already in the app` : ''}${result.skipped ? `, ${result.skipped} left out (ads, codes, notices)` : ''}`}
             actions={
               !result.saved && result.fresh.length > 0 ? (
                 <button type="button" className="btn-primary" disabled={pending} onClick={() => send(true)}>
@@ -79,8 +80,11 @@ function ImportMessages() {
               {result.fresh.slice(0, SHOWN).map((payment, index) => (
                 <li key={index} className="flex items-center justify-between gap-3 py-2">
                   <div className="min-w-0">
-                    <p className="truncate text-sm">{payment.merchant ?? 'No shop named'}</p>
-                    <p className="text-xs text-ink-faint">{formatDay(payment.day)}</p>
+                    <p className="truncate text-sm">{payment.kind ? paymentName(payment) : (payment.merchant ?? 'No shop named')}</p>
+                    <p className="text-xs text-ink-faint">
+                      {formatDay(payment.day)}
+                      {payment.kind && payment.direction === 'out' && ' · not counted as spending until you say what it was for'}
+                    </p>
                   </div>
                   <span className={payment.direction === 'in' ? 'tabular shrink-0 text-sm text-success' : 'tabular shrink-0 text-sm text-ink'}>
                     {payment.direction === 'in' ? '+' : ''}
@@ -94,7 +98,7 @@ function ImportMessages() {
         )}
 
         {result && result.unread.length > 0 && (
-          <Panel title={`${result.unread.length} not read`} description="Not saved. Transfers are here for now: the app cannot read them yet.">
+          <Panel title={`${result.unread.length} not read`} description="Not saved. They mention money, but the app cannot read them.">
             <ul className="space-y-2">
               {result.unread.slice(0, SHOWN).map((each, index) => (
                 <li key={index} className="whitespace-pre-wrap break-words rounded-lg border border-border bg-surface p-3 text-xs text-ink-muted">

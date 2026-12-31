@@ -5342,3 +5342,14 @@ confidence, and next to a rule that needs no AI (the last answer at the same sho
 **What it costs:** real money per test, and spending data sent to Anthropic. It goes only on a tap, names no person or
 card, and the privacy page says so. **Not decided here:** storing AI decisions, the level for confirming, and which model.
 
+---
+
+## 2026-12-31 · A transfer is not spending until the owner explains it (LP-576)
+
+A bank's transfer text says neither who got the money nor why. Counted as spending, a move between the owner's own banks
+would look like the biggest purchase of the month; left out for good, rent paid by transfer would vanish. So it is
+recorded, shown, and counted only once it has a decision. Pairs that look like an outside exchange are only labelled: a
+2% match on amount can be chance, and a label can be wrong without moving a figure.
+
+**What it costs:** real spending by transfer or cash is missing from the totals until someone taps it.
+

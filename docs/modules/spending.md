@@ -113,12 +113,40 @@ Both parsers are keyword-anchored and return `null` rather than a half-filled ob
 money in. `დაგერიცხა:` and `სულ:` are **PLUS loyalty points, not money** — a parser taking the last
 number on a line reads them as a balance.
 
+BOG also sends `გასავალი:` (out of the account, no name), `განაღდება:` (cash), and `კონვერტაცია` (what was given,
+then what was got). A masked account line (`GE00***0000GEL`) is the owner's own and never a merchant: a bill paid from
+the account names the company below it. `Card:***0000-დან` on money in is the *other* card it was taken from.
+
 **TBC** — transliterated Latin, currency suffix, has a time. `Nashti:` is the account balance,
 `dagibrunda:` is cashback that accrues to a loyalty pot (verified: it never moves `Nashti`), and
 `Ertgul kulabashi gaqvs:` is a loyalty balance. Only the payment amount is money.
 
 `Nashti`'s currency is kept apart from the payment's (`reportedBalanceCurrency`): a $10 charge on
 a lari card prints a USD amount over a GEL balance.
+
+TBC also sends `Gadaricxva:` (transfer out), `Charicxva:` (in), `Sakutar angarishebze gadaricxva:` (between own
+accounts) and `Konvertacia:`, all with a date and no time. `TBC CARD` there is the account, not a person.
+
+Ads (`#OFF 00000`, or the banks' offer links) and codes are never stored, however they arrive.
+
+## Money that is no purchase (LP-576)
+
+`kind` is absent on a purchase; otherwise `transfer`, `own` (between the owner's accounts), `exchange` (with
+`exchangedCents`/`exchangedCurrency`, what it was exchanged for) or `cash`. **Such a row is spending only once it has a
+decision** (`isSpending()`): rent is often a transfer, so the owner's word makes it count, and nothing else does. The
+ladder uses the function; `CashflowService.readOutByDay` says the same in Mongo: change both. `kind` can be edited
+(`payment` on `PATCH` removes it).
+
+- Money in with no card, or from `…_P2P`, is a `transfer`; from a named shop onto a card it is a refund and has no
+  kind; taken from another card into the account it is `own`.
+- Only purchases pair with a Wallet notification.
+- `likelyPairs()` marks, on read, two undecided transfers at most a day apart that look like one move: two currencies
+  worth the same within 2% at that day's National Bank rate (exchanged outside the bank), or the same amount between
+  the two banks. An estimate shown beside the row; no figure uses it. The list looks only at the days it loads.
+- On start, texts waiting as `unparsed` are read again, and those that turn out to be one of these kinds are recorded
+  on the day they already had.
+- Not done: matching salary to the planned income. A card top-up from TBC to BOG may also reach TBC's side as a card
+  payment, which would count as spending until its kind is changed.
 
 ## Balances in messages
 
@@ -213,7 +241,8 @@ dismissal on.
 
 `splitBankMessages()` cuts a paste into messages: a BOG one opens with its keyword, a TBC one with a bare amount line, and
 both end with the date. Each is dated by the bank's own print (TBC's clock, through `dayStartHour`; BOG's date as it is).
-Without a readable amount and date it is given back as `unread` and **not stored**. `newBankMessages()` leaves out what
+Without a readable amount and date it is given back as `unread` and **not stored**; ads, codes, declined
+payments and texts without money are only counted (`skipped`). `newBankMessages()` leaves out what
 is recorded: first the same text, each row answering for one message (two equal BOG coffees are the same text twice),
 then a row that has no bank message (by hand, from Wallet) with the same day, direction, currency and amount. Imported
 rows have `source: 'sms'` and **no `rawReceivedAt`**, so a payment captured minutes later never pairs with one.
@@ -221,8 +250,9 @@ rows have `source: 'sms'` and **no `rawReceivedAt`**, so a payment captured minu
 ## Testing the AI (LP-577)
 
 `SpendSortService` asks a Claude model about the newest 100 payments the owner has already decided, each with at least 10
-decided ones before it. For each, `spendSortPrompt()` shows the budget lines, up to 20 earlier decided payments at the
-same shop and the newest 40 others; never a later one, and never the answer being tested. Sent: day, time, shop, amount,
+decided ones before it. They are asked about 20 neighbours at a time (`SORT_TOGETHER`): the history is most of the cost,
+so it is sent once for all 20. `spendSortPrompt()` shows the budget lines and the newest 300 decided payments from
+before the group; never a later one, and never an answer being tested. Sent: day, time, shop, amount,
 what was paid back, and the owner's answers. Never sent: name, card digits, bank text, balance.
 
 - `readSpendSort()` is strict: an unknown line, or parts that miss the amount by more than 2 cents, is no answer.
@@ -231,8 +261,9 @@ what was paid back, and the owner's answers. Never sent: name, card digits, bank
   correcting an old decision corrects the result.
 - `spendSortLevels()` counts, for each level of confidence, the payments at or above it and how many were right. This is
   what will set the level for confirming without asking.
-- `sameShopAnswer()` is the comparison without AI: the last decision at the same shop, scaled.
-- A test runs in this process, 4 at a time, 10 a day. A restart leaves it `stopped` (3 minutes of silence); starting the
+- `sameShopAnswer()` is the comparison without AI: the last decision at the same shop, scaled. It
+  sees up to the payment itself, so up to 19 more payments than the AI does.
+- A test runs in this process, 3 groups at a time, 10 a day. A restart leaves it `stopped` (6 minutes of silence); starting the
   same model carries on. It writes nothing to payments. Cost counts in the day's AI totals and the provider's cap
   (`grantSpending`, `recordDaily`), in no person's allowance.
 

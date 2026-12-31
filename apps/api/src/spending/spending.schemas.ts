@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import {
   SPEND_BANKS,
+  SPEND_KINDS,
   SPEND_SOURCES,
   SPEND_STATUSES,
   SUPPORTED_CURRENCIES,
@@ -99,6 +100,14 @@ export class SpendPayment {
   @Prop({ ...requiredDayField, index: true }) day!: string;
 
   @Prop({ required: true, enum: ['out', 'in'], default: 'out' }) direction!: string;
+
+  /** LP-576: absent on a purchase, so rows from before it read the same. */
+  @Prop({ enum: SPEND_KINDS }) kind?: string;
+
+  /** The other side of an `exchange`. */
+  @Prop(centsField) exchangedCents?: number;
+
+  @Prop({ enum: SUPPORTED_CURRENCIES }) exchangedCurrency?: string;
 
   @Prop({ required: true, enum: SPEND_SOURCES, default: 'manual' }) source!: string;
 

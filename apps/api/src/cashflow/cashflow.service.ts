@@ -85,14 +85,14 @@ export class CashflowService {
   /**
    * LP-380: every payment ever, so only the four facts it needs of each and no document. Not added up
    * in Mongo: each payment is converted and rounded by itself, as the waterfall does, or the two
-   * would differ by a cent here and there.
+   * would differ by a cent here and there. The filter is `isSpending()` (LP-576), said in Mongo.
    */
   private async readOutByDay(
     userId: string,
     displayCurrency: Currency,
   ): Promise<Record<string, number>> {
     const rows = await this.spendPayments
-      .find({ userId, direction: 'out', status: 'recorded' })
+      .find({ userId, direction: 'out', status: 'recorded', $or: [{ kind: null }, { decision: { $ne: null } }] })
       .select('day amountCents notReallySpentCents currency')
       .batchSize(1000)
       .lean();

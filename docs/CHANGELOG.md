@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-31: Transfers, cash and exchanges are read (Money)
+
+- Transfers in and out, moves between your own accounts, cash withdrawals and currency exchanges from TBC and Bank of
+  Georgia are recorded and named. They do not count as spending until you say what one was for (LP-576).
+- Two transfers that look like one exchange, or one move between your banks, say so (LP-576).
+- Bills paid from a Bank of Georgia account show the company, not the account number. Ads are no longer kept (LP-576).
+- Test the AI asks about 20 payments at a time, which costs about a fifth as much (LP-577).
+
 ## 2026-12-31: Older bank messages, and a test of the AI (Money)
 
 - Money → Anything missing? → Add older messages: paste many TBC and Bank of Georgia messages at once. Each payment

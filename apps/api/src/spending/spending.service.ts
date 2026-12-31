@@ -1,5 +1,5 @@
 import { perRequestCopy } from '../common/request-memo';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, type OnApplicationBootstrap } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { plainRow } from '../common/mongoose';
 import { Model, isValidObjectId } from 'mongoose';
@@ -24,6 +24,7 @@ import {
   eachDay,
   fxContext,
   isNewLineProposal,
+  likelyPairs,
   newBankMessages,
   parseBankMessage,
   readPaymentNotification,
@@ -94,8 +95,26 @@ export interface IngestResult {
   day?: string;
 }
 
+/** What a read text says of the money, as it is stored. */
+function factsOf(parsed: ParsedMessage) {
+  return {
+    amountCents: parsed.amountCents ?? 0,
+    currency: parsed.currency ?? 'GEL',
+    direction: parsed.direction,
+    kind: parsed.kind,
+    exchangedCents: parsed.exchangedCents,
+    exchangedCurrency: parsed.exchangedCurrency,
+    merchant: parsed.merchant?.slice(0, 200),
+    cardLast4: parsed.cardLast4,
+    reportedBalanceCents: parsed.reportedBalanceCents,
+    reportedBalanceCurrency: parsed.reportedBalanceCurrency,
+    cashbackCents: parsed.cashbackCents,
+  };
+}
+
 @Injectable()
-export class SpendingService {
+export class SpendingService implements OnApplicationBootstrap {
+  private readonly logger = new Logger(SpendingService.name);
   /**
    * LP-570: one submission at a time per person. A bank message and Wallet's notification of the
    * same payment can arrive in the same second, and each must see what the other wrote.
@@ -110,6 +129,28 @@ export class SpendingService {
     private readonly settings: SettingsService,
     private readonly fx: FxService,
   ) {}
+
+  /**
+   * LP-576: texts that waited as unread are read again after a release that can read them. The day
+   * stays as it was stored, and a row is taken only while it still waits.
+   */
+  onApplicationBootstrap(): void {
+    void this.readWaiting().catch((error) => this.logger.warn(`Waiting bank texts were not read again: ${error instanceof Error ? error.message : String(error)}`));
+  }
+
+  async readWaiting(): Promise<number> {
+    const waiting = await this.payments.find({ status: 'unparsed', raw: { $ne: null } }).select('userId raw bank source at').lean();
+    let read = 0;
+    for (const row of waiting) {
+      const reading = row.source === 'notification' ? readPaymentNotification(row.raw as string) : undefined;
+      const parsed = reading ? (reading.kind === 'payment' ? reading.parsed : null) : parseBankMessage(row.raw as string, row.bank as SpendBank | undefined);
+      // Only the kinds that could not be read before: anything else stays the owner's to complete.
+      if (!parsed?.kind || parsed.amountCents == null) continue;
+      const { modifiedCount } = await this.payments.updateOne({ _id: row._id, userId: row.userId, status: 'unparsed' }, { $set: { ...factsOf(parsed), ...(reading?.kind === 'payment' && reading.bank ? { bank: reading.bank } : {}), ...(reading ? { source: 'sms' } : {}), at: parsed.statedAt ?? row.at, status: 'recorded' } });
+      read += modifiedCount;
+    }
+    return read;
+  }
 
   /** Every read funnels through here, so the owner clause can never be omitted. */
   private scoped(userId: string, extra: Record<string, unknown> = {}) {
@@ -184,10 +225,16 @@ export class SpendingService {
     }
 
     const reading = dto.source === 'notification' ? readPaymentNotification(dto.raw) : undefined;
-    if (reading?.kind === 'ignored') return this.keepText(userId, reading.why === 'code' ? null : bankTextToKeep(dto.raw), dto, receivedAt);
+    if (reading?.kind === 'ignored') return this.keepText(userId, reading.why === 'code' || reading.why === 'ad' ? null : bankTextToKeep(dto.raw), dto, receivedAt);
     const parsed = reading
       ? reading.kind === 'payment' ? reading.parsed : null
       : parseBankMessage(dto.raw, dto.bank as SpendBank | undefined);
+
+    // A message nobody can read is kept word for word, so never one with a code in it, nor an ad.
+    if (!reading && !parsed) {
+      const text = readPaymentNotification(dto.raw);
+      if (text.kind === 'ignored' && (text.why === 'code' || text.why === 'ad')) return { recorded: false, duplicate: false, status: 'ignored' };
+    }
 
     const bank = dto.bank ?? (reading?.kind === 'payment' ? reading.bank : undefined);
     // The phone's action may be handed a bank message too: it is then the message, and pairs as one.
@@ -206,21 +253,17 @@ export class SpendingService {
       userId,
       // An unparsed row keeps its text and nothing else; it counts towards no figure until the
       // owner completes it, which is safer than recording a guessed amount.
-      amountCents: parsed?.amountCents ?? 0,
-      currency: parsed?.currency ?? 'GEL',
-      merchant: parsed?.merchant,
-      cardLast4: parsed?.cardLast4,
+      amountCents: 0,
+      currency: 'GEL',
+      direction: 'out',
+      ...(parsed ? factsOf(parsed) : {}),
       at: parsed?.statedAt ?? at,
       day,
-      direction: parsed?.direction ?? 'out',
       source,
       bank,
       raw: dto.raw,
       rawReceivedAt: receivedAt,
       status: parsed && parsed.amountCents != null ? 'recorded' : 'unparsed',
-      reportedBalanceCents: parsed?.reportedBalanceCents,
-      reportedBalanceCurrency: parsed?.reportedBalanceCurrency,
-      cashbackCents: parsed?.cashbackCents,
     });
 
     const row = created.toJSON() as unknown as SpendPaymentDto;
@@ -255,7 +298,7 @@ export class SpendingService {
   importMessages(userId: string, text: string, save: boolean): Promise<BankImportResult> {
     return this.inTurn(userId, async () => {
       const { dayStartHour } = await this.nutrition.profile(userId);
-      const { messages, unread } = splitBankMessages(text, dayStartHour ?? 4);
+      const { messages, unread, skipped } = splitBankMessages(text, dayStartHour ?? 4);
       const days = messages.map((message) => message.day).sort();
       const known = days.length ? await this.payments.find(this.scoped(userId, { status: 'recorded', day: { $gte: days[0], $lte: days[days.length - 1] } })).lean() : [];
       const { fresh, already } = newBankMessages(messages, known as unknown as SpendPaymentDto[]);
@@ -263,28 +306,22 @@ export class SpendingService {
         await this.payments.insertMany(
           fresh.map(({ bank, raw, parsed, day }) => ({
             userId,
-            amountCents: parsed.amountCents,
-            currency: parsed.currency,
-            merchant: parsed.merchant?.slice(0, 200),
-            cardLast4: parsed.cardLast4,
+            ...factsOf(parsed),
             at: parsed.statedAt,
             day,
-            direction: parsed.direction,
             source: 'sms',
             bank,
             raw,
             status: 'recorded',
-            reportedBalanceCents: parsed.reportedBalanceCents,
-            reportedBalanceCurrency: parsed.reportedBalanceCurrency,
-            cashbackCents: parsed.cashbackCents,
           })),
         );
       }
       return {
         found: messages.length,
         already,
-        fresh: fresh.map(({ parsed, day }) => ({ day, merchant: parsed.merchant, amountCents: parsed.amountCents as number, currency: parsed.currency as Currency, direction: parsed.direction })),
+        fresh: fresh.map(({ parsed, day }) => ({ day, merchant: parsed.merchant, amountCents: parsed.amountCents as number, currency: parsed.currency as Currency, direction: parsed.direction, ...(parsed.kind ? { kind: parsed.kind } : {}) })),
         unread,
+        skipped,
         saved: save ? fresh.length : 0,
       };
     });
@@ -339,11 +376,12 @@ export class SpendingService {
     receivedAt: string,
   ): Promise<SpendPaymentDto | null> {
     const source = dto.source ?? 'sms';
-    if (source === 'manual' || parsed.amountCents == null || !parsed.currency) return null;
+    // Only a purchase is told twice: Wallet knows nothing of transfers (LP-576).
+    if (parsed.kind || source === 'manual' || parsed.amountCents == null || !parsed.currency) return null;
     const other = source === 'notification' ? 'sms' : 'notification';
     const since = new Date(Date.parse(receivedAt) - SAME_PAYMENT_WINDOW_MS).toISOString();
     const rows = await this.payments.find(
-      this.scoped(userId, { source: other, status: 'recorded', amountCents: parsed.amountCents, twin: { $exists: false }, rawReceivedAt: { $gte: since } }),
+      this.scoped(userId, { source: other, status: 'recorded', kind: null, amountCents: parsed.amountCents, twin: { $exists: false }, rawReceivedAt: { $gte: since } }),
     );
     const match = samePayment(
       { amountCents: parsed.amountCents, currency: parsed.currency, direction: parsed.direction, cardLast4: parsed.cardLast4, bank: dto.bank, receivedAt },
@@ -402,7 +440,15 @@ export class SpendingService {
       { $sort: { _id: 1 } },
       { $limit: 1 },
     ]);
-    return oldest ? this.list(userId, oldest._id) : [];
+    return oldest ? this.withPairs(await this.list(userId, oldest._id)) : [];
+  }
+
+  /** Marks the transfers that look like two halves of one move. Derived, never stored. */
+  private async withPairs(payments: SpendPaymentDto[]): Promise<SpendPaymentDto[]> {
+    if (!payments.some((payment) => payment.kind === 'transfer' && payment.direction === 'in')) return payments;
+    const archive = await this.fx.archive();
+    const found = likelyPairs(payments, (day, into) => fxContext(archive, day, into));
+    return payments.map((payment) => (found.has(payment.id) ? { ...payment, likelyPair: found.get(payment.id) } : payment));
   }
 
   async create(userId: string, today: string, dto: CreatePaymentDto): Promise<SpendPaymentDto> {
@@ -411,6 +457,7 @@ export class SpendingService {
     this.assertNotOverRefunded(dto.amountCents, dto.notReallySpentCents);
     const created = await this.payments.create({
       ...dto,
+      kind: dto.kind === 'payment' ? undefined : dto.kind,
       userId,
       at,
       day,
@@ -448,10 +495,16 @@ export class SpendingService {
     // An empty string means "no card", which is an $unset, not a value — the schema's four-digit
     // match would reject '' and a null would still occupy the field.
     const update: Record<string, unknown> = { $set: patch };
+    const unset: Record<string, ''> = {};
     if (dto.cardLast4 === '') {
       delete patch['cardLast4'];
-      update['$unset'] = { cardLast4: '' };
+      unset['cardLast4'] = '';
     }
+    if (dto.kind === 'payment') {
+      delete patch['kind'];
+      unset['kind'] = '';
+    }
+    if (Object.keys(unset).length) update['$unset'] = unset;
 
     const updated = await this.payments.findOneAndUpdate(
       this.scoped(userId, { _id: id }),
@@ -656,7 +709,7 @@ export class SpendingService {
     const ladder = result.ladderFor(today);
     // Everything is read already (the waterfall needs it), so the window is taken from it (LP-380).
     const every = await this.list(userId);
-    const payments = every.filter((payment) => payment.day >= addDays(today, -30) && payment.day <= today);
+    const payments = await this.withPairs(every.filter((payment) => payment.day >= addDays(today, -30) && payment.day <= today));
     const unparsed = every.filter((payment) => payment.status === 'unparsed');
 
     const spent = ladder.tiers.reduce((sum, t) => sum + t.consumedCents, 0) + ladder.extraCents;

@@ -58,6 +58,7 @@ import {
   MissingPanel,
   PaymentsPanel,
   decisionChip,
+  paymentName,
   timeOf,
   type OrphanedAllocation,
 } from '../../components/payments-panel';
@@ -1011,12 +1012,12 @@ function DatePanel({
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <p className="truncate text-sm">
-                          {payment.merchant ?? 'No merchant given'}
+                          {paymentName(payment)}
                         </p>
                         {payment.direction === 'in' && <Chip tone="good">money in</Chip>}
                         {chip && <Chip tone={chip.tone}>{chip.label}</Chip>}
                       </div>
-                      <p className="text-xs text-ink-faint">captured · {timeOf(payment.at)}</p>
+                      <p className="text-xs text-ink-faint">captured{payment.at.length > 10 ? ` · ${timeOf(payment.at)}` : ''}</p>
                     </div>
                     <span className="shrink-0">
                       <span
