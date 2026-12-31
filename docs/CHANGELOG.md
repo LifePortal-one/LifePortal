@@ -5,6 +5,8 @@ User-visible changes. Newest first.
 ## 2027-01-01: Small fixes
 
 - Money received card to card is named "Transfer in" in Payments, not "TBC_P2P" (LP-583).
+- Home's Money card says how many bank messages are left to sort ("2 bank messages to sort"), in one line that
+  fits a phone (LP-584).
 
 ## 2026-12-31: Small fixes
 

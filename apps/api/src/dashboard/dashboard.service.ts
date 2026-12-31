@@ -469,8 +469,10 @@ export class DashboardService {
           tone: spending.extraThisMonthCents > 0 ? 'warn' : 'neutral',
         },
       ],
+      // One short line with the count, so it fits the card on a phone (LP-584): the merged Money
+      // card drops this card's subtitle, and "Spent today" is already marked as an estimate.
       alert: needsAttention
-        ? 'Some bank messages could not be read, so today may be understated. Open it to sort them'
+        ? `${needsAttention} bank ${needsAttention === 1 ? 'message' : 'messages'} to sort`
         : undefined,
       order: 3,
     };

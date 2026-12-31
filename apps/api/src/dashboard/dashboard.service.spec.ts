@@ -152,6 +152,23 @@ describe('Wishlist card (LP-487)', () => {
   });
 });
 
+describe('Spending alert (LP-584)', () => {
+  const alert = (unparsedCount: number) =>
+    (
+      fixture([]).service as unknown as {
+        spendingCard(spending: unknown): { alert?: string };
+      }
+    ).spendingCard({ remainingTodayCents: 1000, dailyBudgetCents: 2000, currency: 'GEL', spentTodayCents: 0, extraThisMonthCents: 0, unparsedCount }).alert;
+
+  it('says how many bank messages are left to sort, in a few words', () => {
+    expect(alert(2)).toBe('2 bank messages to sort');
+    expect(alert(1)).toBe('1 bank message to sort');
+  });
+  it('has no alert when every message was read', () => {
+    expect(alert(0)).toBeUndefined();
+  });
+});
+
 describe('Debts card (LP-298)', () => {
   const card = (loans: Record<string, unknown>) =>
     (
