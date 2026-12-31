@@ -470,7 +470,7 @@ export class DashboardService {
         },
       ],
       alert: needsAttention
-        ? 'Some messages are unread or may be missing, so today may be understated'
+        ? 'Some bank messages could not be read, so today may be understated. Open it to sort them'
         : undefined,
       order: 3,
     };
