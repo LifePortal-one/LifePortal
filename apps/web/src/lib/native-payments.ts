@@ -51,6 +51,12 @@ export async function stopPaymentCapture(tokenId: string): Promise<void> {
   await LpPayments.clear();
 }
 
+/**
+ * The ready-made shortcut (LP-570), shared from the owner's phone. An iCloud link is a frozen copy:
+ * after changing the shortcut, share it again and put the new link here. It holds no token.
+ */
+export const PAYMENT_SHORTCUT_URL = 'https://www.icloud.com/shortcuts/25edc232139e45fbb32beb2d22900f03';
+
 export const openShortcuts = () => LpPayments.openShortcuts().catch(() => undefined);
 
 /** Sign-out: the phone forgets its token. */

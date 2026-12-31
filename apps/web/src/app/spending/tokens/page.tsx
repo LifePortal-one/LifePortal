@@ -17,7 +17,7 @@ import {
 } from '../../../components/ui';
 import { api, externalApiUrl } from '../../../lib/api';
 import { useAction, useApi } from '../../../lib/hooks';
-import { openShortcuts, paymentCapture, startPaymentCapture, stopPaymentCapture, type PaymentCapture } from '../../../lib/native-payments';
+import { openShortcuts, PAYMENT_SHORTCUT_URL, paymentCapture, startPaymentCapture, stopPaymentCapture, type PaymentCapture } from '../../../lib/native-payments';
 
 const ingestUrl = () => `${externalApiUrl()}/spending/ingest`;
 
@@ -143,51 +143,33 @@ function PhoneCapture({ today, tokens, onChanged }: { today: string | null; toke
           ? 'Apple Pay payments logged from Wallet’s notifications. Needs iOS 27.'
           : token.lastUsedAt
             ? 'On. Payments are arriving from this iPhone.'
-            : 'Ready. Now make the shortcut; nothing has arrived yet.'
+            : 'Ready. Now add the shortcut; nothing has arrived yet.'
       }
     >
       {error && <ErrorNote message={error} />}
       {token ? (
         <div className="space-y-4 text-sm text-ink-muted">
-          <p>One shortcut does it all: any of its triggers starts it.</p>
           <ol className="list-decimal space-y-2 pl-5">
             <li>
-              In Shortcuts, tap <strong className="text-ink">+</strong>, open{' '}
-              <strong className="text-ink">Automation</strong> and add three triggers, one under the
-              other:
-              <ul className="mt-1 list-disc space-y-1 pl-5">
-                <li>
-                  <strong className="text-ink">Notification</strong> from the app Wallet
-                </li>
-                <li>
-                  <strong className="text-ink">Message</strong> that contains{' '}
-                  <code className="text-ink">Nashti</code> (TBC)
-                </li>
-                <li>
-                  <strong className="text-ink">Message</strong> from{' '}
-                  <code className="text-ink">4444</code> (Bank of Georgia)
-                </li>
-              </ul>
+              Tap <strong className="text-ink">Add the shortcut</strong> below, then add it in
+              Shortcuts. It listens to Wallet, TBC and Bank of Georgia.
             </li>
             <li>
-              Search for <strong className="text-ink">Log payment</strong> and add it last. Set its{' '}
-              <strong className="text-ink">Notification</strong> field to{' '}
-              <strong className="text-ink">Shortcut Input</strong>. Open the action’s arrow and set{' '}
-              <strong className="text-ink">Title</strong> and{' '}
-              <strong className="text-ink">Subtitle</strong> to it too, then tap each to pick the
-              notification’s title and subtitle.
+              Open it, tap <strong className="text-ink">Edit</strong>, then the arrow on every
+              trigger: <strong className="text-ink">Enabled</strong> on,{' '}
+              <strong className="text-ink">Notify</strong> off. iOS adds a shared shortcut with its
+              triggers off.
             </li>
-            <li>
-              Tap the arrow on every trigger: <strong className="text-ink">Automation</strong> on,{' '}
-              <strong className="text-ink">Confirm Before Run</strong> off, and allowed to run while
-              locked.
-            </li>
+            <li>Make a small Apple Pay payment: it should show up under Money.</li>
           </ol>
           <p className="text-xs">
             A payment that arrives both ways is counted once. Without a connection a payment is not logged, and Shortcuts says so.
           </p>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn-primary" onClick={() => void openShortcuts()}>
+            <a href={PAYMENT_SHORTCUT_URL} target="_blank" rel="noopener noreferrer" className="btn-primary">
+              Add the shortcut
+            </a>
+            <button type="button" className="btn-ghost" onClick={() => void openShortcuts()}>
               Open Shortcuts
             </button>
             <button type="button" className="btn-ghost" disabled={pending} onClick={() => change(() => stopPaymentCapture(token.id))}>

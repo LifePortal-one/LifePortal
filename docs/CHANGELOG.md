@@ -28,7 +28,7 @@ User-visible changes. Newest first.
 
 - From the next iPhone version, Money → message capture has **Turn on payment capture**. A shortcut then needs
   two blocks: a Wallet notification arrives, **Log payment**. No token to copy (LP-570).
-- The same place has the steps: one shortcut for Apple Pay and both banks' messages (LP-570).
+- The same place has a button that adds a ready-made shortcut for Apple Pay and both banks' messages (LP-570).
 - Bank messages keep working as the fallback. A payment that arrives both ways is counted once (LP-570).
 
 ## 2026-12-31: Swipe a set away
