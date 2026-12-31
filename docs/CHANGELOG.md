@@ -22,6 +22,7 @@ User-visible changes. Newest first.
   bands, cardio machines, cables, stomach exercises, dumbbells and barbells. 384 exercises have one now (LP-259).
 - Six demos are corrected: Machine Bicep Curl shows a seated curl machine with a back pad, no rod runs through the
   elbows on the preacher and triceps machines, and the three front squats keep the elbows forward (LP-259).
+- Calf Press shows its own seated machine instead of the leg press (LP-259).
 
 ## 2026-12-31: Smaller side margins
 
