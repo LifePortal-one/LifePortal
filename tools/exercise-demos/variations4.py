@@ -109,6 +109,21 @@ class HackCalf(HackSquat):
             if (H+V((F.hip.x,0,0))-A).length<L: lo=m
             else: hi=m
         p=dict(pelvis=H,pelvisR=s.R,chestR=s.R,headR=rot(X,-16),ankle=A,footR=fR,toeR=g0,knee=V((.10,-1,.6)),clav=(0,0)); S=shoulder(F,p); s.S=S; g=S+s.n*.13+V((.045,0,.075)); p.update(grip=g,hl=rot(X,-s.tl)@V((0,-1,0)),hd=s.u,elbow=V((.5,-.5,-1)),r=.016,curl=FLAT); s.H=H; return s.done(F,p)
+class SeatCalfPress(Machine):
+    """sitting against the pad, legs nearly straight; the balls of the feet push a plate away on a low rail"""
+    prim=['calves']; sec=[]; cam=CAM(76,10,.62,4.9,-.22); lo,hi=-18,34
+    def scene(s,F):
+        s.sz=.52; upright(F,s.sz,-14,.66); fr=FR(); s.han=grips(); s.hc=[gear.rod(.016,fr) for _ in(0,1)]; L=F.thigh+F.shin
+        s.bz=s.sz+.17; s.plate=gear.box((0,0,0),(.52,.035,.22),RB(),None,.010); s.post=gear.box((0,0,0),(.08,.05,.68),fr); s.car=gear.box((0,0,0),(.24,.20,.07),ST(),None,.008)
+        gear.box((0,-L*.5-.05,.045),(.10,L+.75,.07),fr); gear.box((0,-L-.36,.03),(.62,.08,.06),fr); gear.box((0,.62,.03),(.50,.30,.06),fr); gear.box((0,.40,.045),(.10,.5,.07),fr)
+        gear.box((0,.66,.55),(.26,.12,.90),RB(),None,.006); s.st=gear.box((0,.66,1.06),(.27,.13,.10),AC(),None,.006); [gear.cyl((k*.07,.66,.9),(k*.07,.66,1.42),.010,ST()) for k in(1,-1)]
+    def pose(s,F,t):
+        s.t=t; f0=rot(X,-90); fR=f0@rot(X,lerp(s.lo,s.hi,t)); o=fR@(F.ankle-F.ball); H=V((0,0,s.sz+.095)); x=.12; az=s.bz+o.z; L=(F.thigh+F.shin)*.992
+        A=V((x,H.y-math.sqrt(L*L-(az-H.z)**2-(x-F.hip.x)**2),az)); s.B=V((x,A.y-o.y,s.bz)); R=rot(X,-14)
+        p=dict(pelvis=H,pelvisR=R,chestR=R,headR=rot(X,-4),ankle=A,footR=fR,toeR=f0,knee=V((.10,-.1,1)),clav=(-2,0)); p.update(grip=V((.262,-.02,s.sz+.03)),hl=Y,hd=nrm(.05,.05,-1),elbow=V((.5,1,-.1)),r=.016,curl=FLAT); return s.done(F,p)
+    def gearpose(s,F,t):
+        y=s.B.y-F.ball.z-.018; s.plate.location=(0,y,s.bz+.065); s.post.location=(0,y-.04,.43); s.car.location=(0,y-.03,.115)
+        a,b=s.hold(); s.both(s.han,a,b); s.both(s.hc,b if b.y>a.y else a,V((.10,.06,s.sz-.05))); s.st.location=(0,.66,1.06+.12*t)
 # ================================================= Smith machine
 class SmithClose(SmithPress): gx=.0; prim=['triceps']; sec=['chest','front_delts']; flare=(.5,-1,-.9); low=-.20
 class SmithDecline(SmithPress):
@@ -193,7 +208,7 @@ class CableLift(WoodChop):
     sec=['front_delts']; cam=CAM(-14,9,1.02,6.0,-.05,.22)
     def scene(s,F): s.T=tower(-.04,.16,x=1.20,side=-1,arm=.14,top=1.95); s.han=gear.rod(.016,RB()); s.ro=[gear.rod(.005,RB()) for _ in(0,1)]; s.pose(F,0); s.gearpose(F,0)
     def pose(s,F,t): return WoodChop.pose(s,F,1-t)
-VAR4={'Leverage_Chest_Press':IsoPress,'Leverage_Incline_Chest_Press':IsoIncline,'Leverage_Decline_Chest_Press':IsoDecline,'Leverage_Shoulder_Press':IsoShoulder,'Leverage_Iso_Row':IsoRow,'Leverage_High_Row':IsoHighRow,'Standing_Leg_Curl':StandLegCurl,'Ab_Crunch_Machine':AbMachine,'Machine_Triceps_Extension':TriMachine,'Machine_Bicep_Curl':CurlMachine,'Narrow_Stance_Leg_Press':NarrowPressLeg,'Narrow_Stance_Hack_Squats':NarrowHack,
+VAR4={'Leverage_Chest_Press':IsoPress,'Leverage_Incline_Chest_Press':IsoIncline,'Leverage_Decline_Chest_Press':IsoDecline,'Leverage_Shoulder_Press':IsoShoulder,'Leverage_Iso_Row':IsoRow,'Leverage_High_Row':IsoHighRow,'Standing_Leg_Curl':StandLegCurl,'Ab_Crunch_Machine':AbMachine,'Machine_Triceps_Extension':TriMachine,'Machine_Bicep_Curl':CurlMachine,'Calf_Press':SeatCalfPress,'Narrow_Stance_Leg_Press':NarrowPressLeg,'Narrow_Stance_Hack_Squats':NarrowHack,
 'Smith_Machine_Close-Grip_Bench_Press':SmithClose,'Smith_Machine_Decline_Press':SmithDecline,'Smith_Machine_Bent_Over_Row':SmithRow,'Smith_Machine_Upright_Row':SmithUpright,'Smith_Machine_Calf_Raise':SmithCalf,'Smith_Machine_Stiff-Legged_Deadlift':SmithStiff,'Smith_Single-Leg_Split_Squat':SmithSplit,
 'Cable_Shoulder_Press':CableOverPress,'Flat_Bench_Cable_Flyes':BenchCableFly,'Incline_Cable_Flye':InclineCableFly,'Cable_Rope_Rear-Delt_Rows':RopeRearRow,'Single-Arm_Cable_Crossover':OneCross,'Standing_Low-Pulley_One-Arm_Triceps_Extension':LowTriOne,'External_Rotation_with_Cable':CableExternal,'Cable_Internal_Rotation':CableInternal,'Standing_Cable_Lift':CableLift}
 VARIATIONS4={**{'fedb:'+k:v for k,v in VAR4.items()},'lp:Captains_Chair_Knee_Raise':CaptainKnee,'lp:Hack_Squat_Calf_Raise':HackCalf,'lp:One_Arm_Machine_Reverse_Fly':OneRevFly}
