@@ -30,7 +30,27 @@ class LpCameraPlugin : Plugin() {
         intent.putExtra(LpCameraActivity.EXTRA_POSE, call.getString("pose") ?: "front")
         call.getString("guideUrl")?.let { intent.putExtra(LpCameraActivity.EXTRA_GUIDE, it) }
         call.getString("overlay")?.let { intent.putExtra(LpCameraActivity.EXTRA_OVERLAY, it) }
+        // LP-568: the last photo itself, when the page had fetched it ahead. An Intent cannot carry it.
+        LpCameraActivity.guideAhead = picture(call.getString("guide"))
         startActivityForResult(call, intent, "cameraResult")
+    }
+
+    /**
+     * LP-568: the last photo for a camera that opened before the page knew it (`guide`, a data URL,
+     * or `guideUrl`, its link). Nothing happens when the camera is closed again.
+     */
+    @PluginMethod
+    fun setGuide(call: PluginCall) {
+        val picture = picture(call.getString("guide"))
+        val address = call.getString("guideUrl")
+        LpCameraActivity.onScreen?.get()?.let { camera -> camera.runOnUiThread { camera.setGuide(picture, address) } }
+        call.resolve()
+    }
+
+    private fun picture(dataUrl: String?): ByteArray? = try {
+        dataUrl?.let { Base64.decode(it.substringAfter(","), Base64.DEFAULT) }
+    } catch (_: IllegalArgumentException) {
+        null
     }
 
     @ActivityCallback

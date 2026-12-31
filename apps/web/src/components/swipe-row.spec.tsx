@@ -1,6 +1,9 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { Pencil, X } from 'lucide-react';
 import { SwipeRow, settle, shown } from './swipe-row';
+import { haptic } from '../lib/haptics';
+
+jest.mock('../lib/haptics', () => ({ haptic: jest.fn() }));
 
 describe('settle', () => {
   it('closes a short swipe, opens past half the actions, and goes all the way past most of the row', () => {
@@ -71,6 +74,24 @@ describe('SwipeRow', () => {
     expect(remove).not.toHaveBeenCalled();
     swipe(300, 60);
     expect(remove).toHaveBeenCalledTimes(1);
+  });
+
+  it('is felt once where letting go would delete, and lightly when pulled back (LP-567)', () => {
+    mount();
+    const buzz = haptic as jest.Mock;
+    buzz.mockClear();
+    const row = screen.getByText('Oats').closest('[data-no-tab-swipe]') as HTMLElement;
+    const to = (clientX: number) => act(() => void fireEvent.touchMove(row, { touches: [{ clientX, clientY: 10 }] }));
+    act(() => void fireEvent.touchStart(row, { touches: [{ clientX: 310, clientY: 10 }] }));
+    to(200);
+    expect(buzz).not.toHaveBeenCalled();
+    to(100);
+    to(60);
+    expect(buzz.mock.calls).toEqual([['tap']]);
+    to(220);
+    expect(buzz.mock.calls).toEqual([['tap'], ['select']]);
+    act(() => void fireEvent.touchEnd(row));
+    expect(remove).not.toHaveBeenCalled();
   });
 
   it('leaves a vertical move alone', () => {

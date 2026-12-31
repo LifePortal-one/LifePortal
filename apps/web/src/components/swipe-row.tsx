@@ -3,6 +3,7 @@
 import clsx from 'clsx';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
+import { haptic } from '../lib/haptics';
 
 export interface SwipeAction {
   label: string;
@@ -58,7 +59,7 @@ export function SwipeRow({
   const row = useRef<HTMLDivElement>(null);
   const [offset, setOffset] = useState(0);
   const [dragging, setDragging] = useState(false);
-  const gesture = useRef<{ x: number; y: number; base: number; locked: boolean | null } | null>(null);
+  const gesture = useRef<{ x: number; y: number; base: number; locked: boolean | null; full?: boolean } | null>(null);
   const live = useRef({ offset: 0, actions });
   live.current = { offset, actions };
   const actionsWidth = actions.length * ACTION_WIDTH;
@@ -95,7 +96,13 @@ export function SwipeRow({
       }
       if (!state.locked) return;
       event.preventDefault();
-      setOffset(Math.max(-width(), Math.min(0, state.base + dx)));
+      const next = Math.max(-width(), Math.min(0, state.base + dx));
+      // LP-567: felt when letting go would now delete the row, and again when it no longer would.
+      const actions = live.current.actions;
+      const full = settle(next, actions.length * ACTION_WIDTH, width(), actions.some((action) => action.danger && !action.disabled)) === 'full';
+      if (full !== Boolean(state.full)) haptic(full ? 'tap' : 'select');
+      state.full = full;
+      setOffset(next);
     };
     const end = () => {
       const state = gesture.current;

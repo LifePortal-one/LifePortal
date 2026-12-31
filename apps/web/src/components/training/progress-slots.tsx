@@ -1,10 +1,13 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Camera, X } from 'lucide-react';
 import { PROGRESS_ANGLE_INFO, type ProgressAngle, type ProgressPhotosView } from '@life-portal/shared-types';
 import { api } from '../../lib/api';
 import { workoutPhotoDraft, type WorkoutPhotoDraft } from '../../lib/after-finish';
+import { nativePluginAvailable } from '../../lib/native';
+import { cameraTakesGuide } from '../../lib/native-camera';
+import { prepareGuides } from '../../lib/progress-guide';
 import { Modal } from '../ui';
 import { OUTLINE, PoseOutline, ProgressCamera } from './progress-camera';
 
@@ -91,6 +94,17 @@ export function ProgressSlots({
   const target = useRef<ProgressSlot | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [camera, setCamera] = useState<ProgressSlot | null>(null);
+  // LP-568: the last photo of each slot still empty is on its way before the camera is opened.
+  const empty = guided && consented ? slots.filter((slot) => !drafts[slot.key]).map((slot) => slot.angle ?? 'none').join() : '';
+  useEffect(() => {
+    if (!empty) return;
+    let live = true;
+    const angles = empty.split(',').map((angle) => (angle === 'none' ? undefined : (angle as ProgressAngle)));
+    void prepareGuides(angles, !nativePluginAvailable('LpCamera') || cameraTakesGuide(), () => live);
+    return () => {
+      live = false;
+    };
+  }, [empty]);
   return (
     <div>
       <input

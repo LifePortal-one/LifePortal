@@ -56,6 +56,9 @@ import com.google.mlkit.vision.pose.PoseLandmark
 import com.google.mlkit.vision.pose.defaults.PoseDetectorOptions
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
+import java.lang.ref.WeakReference
+import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
 import kotlin.math.ceil
@@ -92,6 +95,11 @@ class LpCameraActivity : AppCompatActivity() {
         const val RESULT_KIND = "result"
         private const val MAX_EDGE = 2400
         private const val PERMISSION = 7
+        /** LP-568: the last photo for the camera about to open; taken once. */
+        @Volatile var guideAhead: ByteArray? = null
+        /** The camera on screen, for a last photo that comes later. */
+        @Volatile var onScreen: WeakReference<LpCameraActivity>? = null
+
         /** The timer's Auto, beside its seconds (0: off). */
         private const val AUTO = -1
         private val JOINTS = mapOf(
@@ -120,6 +128,9 @@ class LpCameraActivity : AppCompatActivity() {
     private var countdown: CountDownTimer? = null
     private var busy = false
     private val worker = Executors.newSingleThreadExecutor()
+    /** Fetches the last photo, apart from `worker`, so a slow one never holds up a photo just taken. */
+    private val guideLoader = Executors.newSingleThreadExecutor()
+    private var guided = false
 
     // LP-501: Auto. All but `lastLook` (the analyser's thread) belong to the main thread.
     private lateinit var adviceLabel: TextView
@@ -156,6 +167,7 @@ class LpCameraActivity : AppCompatActivity() {
         front = intent.getBooleanExtra(EXTRA_FRONT, true)
         timer = intent.getIntExtra(EXTRA_TIMER, 3)
         setContentView(layout())
+        onScreen = WeakReference(this)
         loadGuide()
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) start()
         else ActivityCompat.requestPermissions(this, arrayOf(Manifest.permission.CAMERA), PERMISSION)
@@ -182,6 +194,8 @@ class LpCameraActivity : AppCompatActivity() {
     override fun onDestroy() {
         countdown?.cancel()
         worker.shutdown()
+        guideLoader.shutdownNow()
+        if (onScreen?.get() === this) onScreen = null
         looker.shutdown()
         detector?.close()
         super.onDestroy()
@@ -432,23 +446,59 @@ class LpCameraActivity : AppCompatActivity() {
             } catch (_: IllegalArgumentException) {
             }
         }
-        val address = intent.getStringExtra(EXTRA_GUIDE)
-        if (address == null || !address.startsWith("https://")) return
-        worker.execute {
-            val bitmap = try {
-                URL(address).openStream().use { BitmapFactory.decodeStream(it) }
-            } catch (_: Exception) {
-                null
-            } ?: return@execute
-            runOnUiThread {
-                guideView.setImageBitmap(bitmap)
-                prepareMatcher(bitmap)
-                // The last photo is the guide; the example outline is only for a first photo.
-                outlineView.visibility = View.GONE
-                hintLabel.text = "Line yourself up with your last photo."
-                slider.visibility = View.VISIBLE
+        val ahead = guideAhead
+        guideAhead = null
+        setGuide(ahead, intent.getStringExtra(EXTRA_GUIDE))
+    }
+
+    /** The last photo: here already, or fetched from its link until it arrives (LP-568). */
+    fun setGuide(picture: ByteArray?, address: String?) {
+        if (guided || isDestroyed) return
+        val bitmap = picture?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }
+        if (bitmap != null) return showGuide(bitmap)
+        if (address != null && address.startsWith("https://")) guideLoader.execute { fetchGuide(address) }
+    }
+
+    /**
+     * A gym's connection drops: tried again every two seconds while the camera is open. A refusal
+     * (the link ran out) would answer the same again, so it ends there.
+     */
+    private fun fetchGuide(address: String) {
+        while (!isDestroyed && !guideLoader.isShutdown) {
+            try {
+                val connection = URL(address).openConnection() as HttpURLConnection
+                connection.connectTimeout = 10_000
+                connection.readTimeout = 20_000
+                try {
+                    val status = connection.responseCode
+                    if (status in 400..499) return
+                    val bitmap = if (status == 200) connection.inputStream.use { BitmapFactory.decodeStream(it) } else null
+                    if (bitmap != null) return runOnUiThread { if (!guided && !isDestroyed) showGuide(bitmap) }
+                } finally {
+                    connection.disconnect()
+                }
+            } catch (_: IOException) {
+                // No connection just now: again below.
+            }
+            try {
+                Thread.sleep(2000)
+            } catch (_: InterruptedException) {
+                return
             }
         }
+    }
+
+    private fun showGuide(bitmap: Bitmap) {
+        guided = true
+        guideView.setImageBitmap(bitmap)
+        // The timer was tapped before Auto could be chosen: that was no choice against it.
+        timerTouched = false
+        // The picture's place on screen is needed, so once it has been laid out.
+        previewView.post { if (!isDestroyed) prepareMatcher(bitmap) }
+        // The last photo is the guide; the example outline is only for a first photo.
+        outlineView.visibility = View.GONE
+        hintLabel.text = "Line yourself up with your last photo."
+        slider.visibility = View.VISIBLE
     }
 
     // ---- layout
