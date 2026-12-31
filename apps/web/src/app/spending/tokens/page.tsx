@@ -116,6 +116,10 @@ function IngestTokens() {
   );
 }
 
+/** What Siri (Apple Intelligence) builds the shortcut from; the names are the ones Shortcuts shows. */
+const SIRI_PROMPT =
+  'Make a shortcut with an automation: when I receive a notification from Wallet, run the LifePortal action “Log payment”. Set Notification to the notification’s text, Title to its title and Subtitle to its subtitle. Run it immediately, without asking me first and without notifying me.';
+
 /**
  * LP-570: inside the iPhone app the phone keeps its own token, so the shortcut is two blocks with
  * nothing to copy. Shown only by an app build that has the "Log payment" action.
@@ -149,6 +153,17 @@ function PhoneCapture({ today, tokens, onChanged }: { today: string | null; toke
       {error && <ErrorNote message={error} />}
       {token ? (
         <div className="space-y-4 text-sm text-ink-muted">
+          <div>
+            <p>Ask Siri to make it: type to Siri and paste this.</p>
+            <p className="mt-2 select-text rounded-lg border border-line bg-surface-sunken p-3 text-ink">{SIRI_PROMPT}</p>
+            <div className="mt-2">
+              <CopyButton value={SIRI_PROMPT} label="Copy prompt" />
+            </div>
+            <p className="mt-2 text-xs">
+              Needs Apple Intelligence. Then check it against the steps below, step 3 above all.
+            </p>
+          </div>
+          <p>Or make it by hand:</p>
           <ol className="list-decimal space-y-2 pl-5">
             <li>
               In Shortcuts make a new shortcut and add the automation{' '}
