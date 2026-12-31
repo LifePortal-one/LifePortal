@@ -5,8 +5,8 @@ User-visible changes. Newest first.
 ## 2026-12-30: Shoulders in the exercise demos
 
 - In exercises with raised arms (presses, pull-ups, pulldowns, overhead triceps) the figure's shoulders looked
-  out of their sockets and the shirt tore. The shoulder now lifts with the arm; 59 demos are being replaced
-  over the day (LP-565).
+  out of their sockets and the shirt tore. The shoulder now lifts with the arm; 59 demos are
+  replaced (LP-565).
 
 ## 2026-12-30: 101 more exercises show how they are done
 

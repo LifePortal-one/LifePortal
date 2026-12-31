@@ -40,7 +40,7 @@ clips (plate-loaded machines, Smith machine, cables, abs, treadmill, barbells, s
 that are the same movement as one already made and get its clips (`SAME` in `upload.py`). All 101 are in the app
 since 2026-12-30, checked the same way. On 2026-12-30 the owner asked for a fourth hundred, and
 reported shoulders that looked out of their sockets with raised arms: that is repaired in the figure (LP-565) and the
-59 exercises it touched are rendered again first.
+59 exercises it touched were rendered again first, all in the app since 2026-12-31.
 The owner then asked for the Full Range-Of-Motion Lat Pulldown by name (2026-12-26): two single handles, arms crossed
 overhead, so no other pulldown's clip fits it.
 
