@@ -2,7 +2,7 @@
 
 import { Capacitor, registerPlugin } from '@capacitor/core';
 import type { ProgressPhotoCamera } from '@life-portal/shared-types';
-import { nativePlatform, nativePluginAvailable } from './native';
+import { nativePlatform, nativePluginAvailable, nativePluginMethod } from './native';
 
 /**
  * LP-179: the phone's own camera screen (`LpCameraPlugin.swift`, `LpCameraActivity.kt`), for
@@ -14,7 +14,10 @@ interface LpCameraPlugin {
   capture(options: {
     title: string;
     hint: string;
+    /** The last photo's link: the camera fetches it itself (builds since LP-568 until it arrives). */
     guideUrl?: string;
+    /** LP-568: the last photo itself, when it was fetched ahead. Older builds ignore it. */
+    guide?: string;
     overlay?: string;
     facing: 'user' | 'environment';
     timer: number;
@@ -24,6 +27,8 @@ interface LpCameraPlugin {
     pose?: 'front' | 'back' | 'side';
     guideOpacity: number;
   }): Promise<{ result: 'photo' | 'cancel' | 'denied'; dataUrl?: string; camera?: { down: number[]; focal: number } }>;
+  /** LP-568: the guide for a camera that opened before it was known. */
+  setGuide(options: { guide?: string; guideUrl?: string }): Promise<void>;
   pickPhotos(options: { limit: number; videos?: boolean }): Promise<{
     photos: string[];
     /** LP-181: in order; a video is a file the page reads through Capacitor's file address. */
@@ -38,6 +43,22 @@ export async function openNativeCamera(options: Parameters<LpCameraPlugin['captu
   if (answer.result !== 'photo' || !answer.dataUrl) return null;
   const camera = heldAs(answer.camera);
   return { photo: dataUrlToBlob(answer.dataUrl), ...(camera ? { camera } : {}) };
+}
+
+/** LP-568: this build's camera takes the guide's picture, also after it opened. */
+export const cameraTakesGuide = () => nativePluginMethod('LpCamera', 'setGuide');
+
+export async function setNativeGuide(options: { guide?: string; guideUrl?: string }): Promise<void> {
+  await LpCamera.setGuide(options).catch(() => undefined);
+}
+
+export function blobToDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error ?? new Error('The photo could not be read.'));
+    reader.readAsDataURL(blob);
+  });
 }
 
 /** Only what the server will take: a wrong reading must never cost the person their photo. */

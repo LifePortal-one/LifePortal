@@ -30,9 +30,22 @@ public class LpCameraPlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "capture", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "pickPhotos", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setGuide", returnType: CAPPluginReturnPromise),
     ]
 
     private var picker: LpPhotoPicker?
+    private weak var camera: LpCameraViewController?
+
+    /// LP-568: the last photo for a camera that opened before the page knew it (`guide`, a data URL,
+    /// or `guideUrl`, its link). Nothing happens when the camera is closed again.
+    @objc func setGuide(_ call: CAPPluginCall) {
+        let guide = call.getString("guide")
+        let address = call.getString("guideUrl")
+        DispatchQueue.main.async {
+            self.camera?.setGuide(guide, address)
+            call.resolve()
+        }
+    }
 
     /// LP-180: the photo library straight away (PHPicker: no permission, no "Take Photo / Choose
     /// Files" menu), for the camera's glass library button. `{photos: [dataUrl]}`, JPEG, at most
@@ -62,6 +75,7 @@ public class LpCameraPlugin: CAPPlugin, CAPBridgedPlugin {
             title: call.getString("title") ?? "",
             hint: call.getString("hint") ?? "",
             guideUrl: call.getString("guideUrl"),
+            guide: call.getString("guide"),
             overlay: call.getString("overlay"),
             front: (call.getString("facing") ?? "user") == "user",
             timer: call.getInt("timer") ?? 3,
@@ -77,6 +91,7 @@ public class LpCameraPlugin: CAPPlugin, CAPBridgedPlugin {
                 }
                 let controller = LpCameraViewController(options: options) { result in call.resolve(result) }
                 controller.modalPresentationStyle = .fullScreen
+                self.camera = controller
                 self.bridge?.viewController?.present(controller, animated: true)
             }
         }
@@ -87,6 +102,8 @@ struct LpCameraOptions {
     let title: String
     let hint: String
     let guideUrl: String?
+    /// LP-568: the last photo itself (a data URL), when the page had fetched it ahead.
+    let guide: String?
     let overlay: String?
     var front: Bool
     var timer: Int
@@ -401,22 +418,46 @@ final class LpCameraViewController: UIViewController, AVCapturePhotoCaptureDeleg
         if let overlay = options.overlay, let data = Data(base64Encoded: overlay.components(separatedBy: ",").last ?? "") {
             outlineView.image = UIImage(data: data)
         }
-        guard let address = options.guideUrl, let url = URL(string: address), url.scheme == "https" else {
-            slider.isHidden = true
-            return
+        setGuide(options.guide, options.guideUrl)
+    }
+
+    /// The last photo: here already, or fetched from its link until it arrives (LP-568).
+    func setGuide(_ picture: String?, _ address: String?) {
+        guard guideImage == nil else { return }
+        if let picture, let data = Data(base64Encoded: picture.components(separatedBy: ",").last ?? ""), let image = UIImage(data: data) {
+            return showGuide(image)
         }
-        URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
-            guard let data, let image = UIImage(data: data) else { return }
+        if let address, let url = URL(string: address), url.scheme == "https" { fetchGuide(url) }
+    }
+
+    /// A gym's connection drops: tried again every two seconds while the camera is open. A refusal
+    /// (the link ran out) would answer the same again, so it ends there.
+    private func fetchGuide(_ url: URL) {
+        URLSession.shared.dataTask(with: URLRequest(url: url, timeoutInterval: 20)) { [weak self] data, response, _ in
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let image = status == 200 ? data.flatMap { UIImage(data: $0) } : nil
             DispatchQueue.main.async {
-                self?.guideView.image = image
-                self?.guideImage = image.cgImage
-                self?.prepareMatcher()
-                // The last photo is the guide; the example outline is only for a first photo.
-                self?.outlineView.isHidden = true
-                self?.hintLabel.text = "Line yourself up with your last photo."
-                self?.slider.isHidden = false
+                guard let self, !self.finished, self.guideImage == nil else { return }
+                if let image { return self.showGuide(image) }
+                if (400..<500).contains(status) { return }
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in
+                    guard let self, !self.finished, self.guideImage == nil else { return }
+                    self.fetchGuide(url)
+                }
             }
         }.resume()
+    }
+
+    private func showGuide(_ image: UIImage) {
+        guideView.image = image
+        guideImage = image.cgImage
+        // The timer was tapped before Auto could be chosen: that was no choice against it.
+        timerTouched = false
+        prepareMatcher()
+        // The last photo is the guide; the example outline is only for a first photo.
+        outlineView.isHidden = true
+        hintLabel.text = "Line yourself up with your last photo."
+        slider.isHidden = false
     }
 
     @objc private func guideStrength() { guideView.alpha = CGFloat(slider.value) }

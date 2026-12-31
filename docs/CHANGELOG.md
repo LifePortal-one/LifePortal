@@ -2,6 +2,22 @@
 
 User-visible changes. Newest first.
 
+## 2026-12-31: Swipe a set away
+
+- In a workout, swipe a set to the left to delete it: a short swipe shows Delete, a long one deletes at once.
+  Works for ticked sets too, and a deleted set no longer comes back as an empty row (LP-567).
+- The phone gives a small tap when a swipe has gone far enough to delete, in workouts and in Food (LP-567).
+
+## 2026-12-31: The Food widget on Android
+
+- From the next app version, the rings are no longer cut at the top and sit in the middle of the widget (LP-569).
+
+## 2026-12-31: The progress camera has your last photo
+
+- The progress camera often showed no last photo to line up with, because it was given a link that had run
+  out. It now gets a fresh one, already while the finish screen or Progress photos is open (LP-568).
+- From the next app version: a photo that loads slowly appears once it is there, and Auto turns on (LP-568).
+
 ## 2026-12-30: Shoulders in the exercise demos
 
 - In exercises with raised arms (presses, pull-ups, pulldowns, overhead triceps) the figure's shoulders looked

@@ -156,7 +156,11 @@ the `{userId, 'plan.planId', day}` index.
   tick at the end. Logged sets, then sets still in the queue, then open rows, then rows added with
   "Add set". An open row is never data; ticking it sends the set, un-ticking a logged one deletes
   it and keeps its numbers in an open row. A logged row's numbers save (`PATCH /sets/:id`) when
-  the row is left. Type and RPE sit behind the set number. Any open row can be removed.
+  the row is left. Type and RPE sit behind the set number. Any row can be
+  deleted: swipe it left (`SwipeRow`, a long swipe deletes at once,
+  and the phone taps back where it would; LP-567), or tap the set number.
+  Deleting a logged set takes its row away too (`extra` goes down by one), where un-ticking leaves
+  it open; the open rows below move up with what was typed into them.
 - **What an exercise starts with (issue #32): last time wins over the plan.** Domain
   `startingRowCount(previousSets, targets)` and `startingSet(measure, position, previousSets,
   target)`. An exercise with `previous` (planned, unplanned or added) starts with **exactly**
@@ -1327,6 +1331,11 @@ angles[]}`), both owned, the photos in `FILE_COLLECTIONS`.
   is the last photo of that angle at adjustable opacity, mirrored with the preview, or a drawn
   outline of the pose (`OUTLINES`, nothing shipped). The frame is captured unmirrored and re-drawn
   like any photo.
+- **The guide is ready early (LP-568)**: `lib/progress-guide.ts` reads the last photo of every empty
+  slot when the slots show (the finish sheet, Progress photos), one after another, picture included,
+  in memory only. Never read it through `useApi`: the app keeps that answer on the phone, link
+  included, and a signed link works for two hours, so the camera got a dead one and showed no photo.
+  A photo that is not there when the camera opens is asked for every 3 s and shown when it comes.
 - **Lining up (LP-501)**: a row may hold `pose` (the joints, `PROGRESS_POSE_POINTS` × x, y, visibility
   as fractions of the photo; empty: nobody found) and `camera` (`{down, focal}`: gravity in the
   photo's axes and the focal length over its longer edge, from the app's camera only, sent with the

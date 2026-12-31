@@ -13,6 +13,7 @@ interface CapacitorGlobal {
   isNativePlatform?: () => boolean;
   getPlatform?: () => string;
   isPluginAvailable?: (name: string) => boolean;
+  PluginHeaders?: { name: string; methods?: { name: string }[] }[];
 }
 
 export const NATIVE_USER_AGENT = 'LifePortalApp';
@@ -41,4 +42,11 @@ export function nativePluginAvailable(name: string): boolean {
   if (typeof window === 'undefined') return false;
   const capacitor = (window as Window & { Capacitor?: CapacitorGlobal }).Capacitor;
   return Boolean(capacitor?.isNativePlatform?.() && capacitor.isPluginAvailable?.(name));
+}
+
+/** Whether this app build's plugin has a method, for one added to a plugin later (LP-568). */
+export function nativePluginMethod(name: string, method: string): boolean {
+  if (!nativePluginAvailable(name)) return false;
+  const capacitor = (window as Window & { Capacitor?: CapacitorGlobal }).Capacitor;
+  return Boolean(capacitor?.PluginHeaders?.find((header) => header.name === name)?.methods?.some((each) => each.name === method));
 }

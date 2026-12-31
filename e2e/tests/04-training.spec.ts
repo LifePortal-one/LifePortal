@@ -120,3 +120,44 @@ test('with every set logged, the workout bar says so in full beside the rest cou
   expect(await line.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   await snap(page, '04-workout-bar-done');
 });
+
+test('a set is deleted by swiping its row to the left (LP-567)', async ({ page }) => {
+  const ana = await account('Ana');
+  const exercise = await call<{ id: string }>(ana, 'POST', '/training/exercises', { name: `Reverse fly ${randomUUID().slice(0, 4)}`, primaryMuscles: ['shoulders'], equipmentType: 'machine', measure: 'weight_reps' });
+  const session = await call<{ id: string }>(ana, 'POST', '/training/sessions', { requestId: randomUUID(), day: today() });
+  const added = await call<{ id: string }>(ana, 'POST', `/training/sessions/${session.id}/exercises`, { requestId: randomUUID(), exerciseId: exercise.id });
+  for (const reps of [15, 14]) await call(ana, 'POST', `/training/sessions/${session.id}/exercises/${added.id}/sets`, { requestId: randomUUID(), reps, weightGrams: 65_000 });
+  await signIn(page, ana);
+  await page.goto('/training');
+  // An exercise with all its sets done is folded; opening it keeps it open.
+  await page.getByText('1/1').click();
+  await page.getByRole('button', { name: 'Add set' }).click();
+  const numbers = page.getByRole('button', { name: /^Set \d, / });
+  await expect(numbers).toHaveCount(3);
+
+  const cdp = await page.context().newCDPSession(page);
+  const swipe = async (set: number, distance: number, snapshot?: string) => {
+    const chip = page.getByRole('button', { name: new RegExp(`^Set ${set}, `) });
+    await chip.scrollIntoViewIfNeeded();
+    const box = (await chip.boundingBox())!;
+    const y = box.y + box.height / 2;
+    // From the reps box at the right, as a thumb does.
+    const x = page.viewportSize()!.width - 110;
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let step = 1; step <= 10; step += 1) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x - (distance * step) / 10, y }] });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    if (snapshot) await snap(page, snapshot);
+  };
+
+  // The set added by accident: a long swipe.
+  await swipe(3, 270);
+  await expect(numbers).toHaveCount(2);
+  // A logged one: a short swipe shows Delete, and its row does not come back as an open one.
+  await swipe(2, 60, '04-set-swipe');
+  await page.getByRole('button', { name: 'Delete set 2' }).click();
+  await expect(numbers).toHaveCount(1);
+  await expect.poll(async () => (await call<{ exercises: { sets: { reps: number }[] }[] }>(ana, 'GET', `/training/sessions/${session.id}`)).exercises[0].sets.map((set) => set.reps)).toEqual([15]);
+  await page.reload();
+  await page.getByText('1/1').click();
+  await expect(numbers).toHaveCount(1);
+});

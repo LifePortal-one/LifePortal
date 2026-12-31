@@ -64,7 +64,8 @@ jobs:
       # LP-489: nothing is kept: the account has 500 MB of artifact storage in all, and a test app
       # for a phone is built by hand when one is wanted.
       # LP-566: and the bundle, which is what Google Play gets.
-      - run: ./gradlew assembleDebug assembleRelease bundleRelease --no-daemon
+      # LP-569: with the app's own unit tests (the camera's pose rules, the widget's rings).
+      - run: ./gradlew :app:testDebugUnitTest assembleDebug assembleRelease bundleRelease --no-daemon
         working-directory: apps/mobile/android
       - name: Say which native libraries carry function names for Play's crash reports
         working-directory: apps/mobile/android

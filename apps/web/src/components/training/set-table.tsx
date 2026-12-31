@@ -29,6 +29,7 @@ import {
   type SetFields,
   type SetFormValue,
 } from './set-row';
+import { SwipeRow } from '../swipe-row';
 import { haptic } from '../../lib/haptics';
 
 const message = (error: unknown) =>
@@ -119,8 +120,8 @@ export function SetTable({
   exercise: SessionExercise;
   /** Sets ticked but not yet answered by the server, in order. */
   onLog: (value: SetFormValue) => void;
-  /** Opens the full editor for a logged set (type, RPE, delete). */
-  onEdit: (set: WorkoutSet) => void;
+  /** Opens the full editor for a logged set (type, RPE); `remove` is its Delete, the swipe's own. */
+  onEdit: (set: WorkoutSet, remove: () => Promise<void>) => void;
 }) {
   const unit = useWeightUnit();
   const measure = exercise.snapshot.measure;
@@ -137,6 +138,9 @@ export function SetTable({
   const [extra, setExtra] = useState(() => kept?.extra ?? 0);
   const [problem, setProblem] = useState<{ position: number; text: string } | null>(null);
   const [options, setOptions] = useState<number | null>(null);
+  /** Open rows are keyed by position, so after a removal they mount anew: the next row must not
+   * take over the swiped-away place of the one that left (LP-567). */
+  const [removals, setRemovals] = useState(0);
 
   // A draft kept from before a reload arrives from the device; it never replaces this visit's typing.
   const touched = useRef(Boolean(kept));
@@ -225,6 +229,17 @@ export function SetTable({
     setOptions(null);
     dropRow(position, (other) => (other > position ? other - 1 : other));
     setExtra((current) => current - 1);
+    setRemovals((current) => current + 1);
+  };
+
+  /** LP-567: deleting a logged set takes its row away too (un-ticking leaves it open). */
+  const removeLogged = async (set: WorkoutSet) => {
+    await trainingWrites.removeSet(exercise.sessionId, set.id);
+    touch();
+    // The open rows below move up one, with what was typed into them.
+    dropRow(-1, (other) => other - 1);
+    // Within the rows the exercise started with, the row would come back by itself.
+    if (done <= base) setExtra((current) => current - 1);
   };
 
   const addRow = () => {
@@ -268,13 +283,14 @@ export function SetTable({
             set={set}
             measure={measure}
             columns={columns}
-            onEdit={() => onEdit(set)}
+            onEdit={() => onEdit(set, () => removeLogged(set))}
+            onRemove={() => removeLogged(set)}
             onUntick={(fields) => untick(set, fields)}
           />
         ))}
         {drafts.map((draft, index) => (
           <Row
-            key={`draft-${draft.position}`}
+            key={`draft-${removals}-${draft.position}`}
             index={draft.position + 1}
             fields={draft.fields}
             columns={columns}
@@ -282,6 +298,7 @@ export function SetTable({
             onChange={(patch) => change(draft.position, draft.fields, patch)}
             onChip={() => setOptions(draft.position)}
             onTick={() => tick(draft.position, draft.fields)}
+            onRemove={() => removeRow(draft.position)}
             problem={problem?.position === draft.position ? problem.text : undefined}
             caption={
               index !== 0
@@ -330,6 +347,7 @@ function LoggedRow({
   columns,
   onEdit,
   onUntick,
+  onRemove,
 }: {
   index: number;
   sessionId: string;
@@ -338,6 +356,7 @@ function LoggedRow({
   columns: SetColumn[];
   onEdit: () => void;
   onUntick: (fields: SetFields) => Promise<unknown>;
+  onRemove: () => Promise<unknown>;
 }) {
   const unit = useWeightUnit();
   const allowed = setFieldsFor(measure).allowed;
@@ -387,11 +406,11 @@ function LoggedRow({
     void latest.current();
   }, [fields]);
 
-  const untick = async () => {
+  const takeAway = async (how: () => Promise<unknown>) => {
     setBusy(true);
     setProblem(null);
     try {
-      await onUntick(fields);
+      await how();
     } catch (caught) {
       setProblem(message(caught));
       setBusy(false);
@@ -419,7 +438,8 @@ function LoggedRow({
       }}
       onBlur={() => setTimeout(() => void latest.current(), 0)}
       onChip={onEdit}
-      onTick={() => void untick()}
+      onTick={() => void takeAway(() => onUntick(fields))}
+      onRemove={() => void takeAway(onRemove)}
       problem={problem ?? undefined}
       caption={notes.join(' · ') || undefined}
       badge={
@@ -448,6 +468,7 @@ function Row({
   onBlur,
   onChip,
   onTick,
+  onRemove,
   problem,
   caption,
   badge,
@@ -462,6 +483,8 @@ function Row({
   onBlur?: () => void;
   onChip?: () => void;
   onTick?: () => void;
+  /** Swiping the row left (LP-567). The same is behind the set's number, for a mouse or keyboard. */
+  onRemove: () => void;
   problem?: string;
   caption?: string;
   badge?: React.ReactNode;
@@ -469,71 +492,76 @@ function Row({
   const ticked = state === 'done' || state === 'saving';
   const typeLabel = SET_TYPE_LABELS[fields.type];
   return (
-    <li
-      ref={ref}
-      onBlur={onBlur}
-      className={clsx(
-        'rounded-xl p-1 transition-colors',
-        ticked && 'bg-success-solid/10',
-        state === 'next' && 'bg-accent/[0.07]',
-        state === 'saving' && 'opacity-60',
-      )}
-    >
-      <div className="flex items-center gap-2 text-sm">
-        {/* A record's badge sits on the corner of the set's number, so the row keeps its height. */}
-        <span className="relative shrink-0">
-          {badge && <span className="absolute -right-2 -top-1.5 z-10 flex">{badge}</span>}
-        <button
-          type="button"
+    <li ref={ref} onBlur={onBlur}>
+      <SwipeRow
+        className="rounded-xl"
+        actions={[{ label: `Delete set ${index}`, short: 'Delete', icon: Trash2, onClick: onRemove, danger: true, disabled: state === 'saving' }]}
+      >
+        <div
           className={clsx(
-            'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xs font-bold tabular-nums',
-            SET_TYPE_CHIPS[fields.type],
-            !ticked && 'border border-dashed border-current bg-transparent',
+            'rounded-xl p-1 transition-colors',
+            ticked && 'bg-success-solid/10',
+            state === 'next' && 'bg-accent/[0.07]',
+            state === 'saving' && 'opacity-60',
           )}
-          disabled={!onChip || state === 'saving'}
-          onClick={onChip}
-          title={`${typeLabel} set. Change type and RPE`}
-          aria-label={`Set ${index}, ${typeLabel.toLowerCase()}. Change type and RPE`}
         >
-          {SET_TYPE_SHORT[fields.type] || index}
-        </button>
-        </span>
-        {columns.map((column) => (
-          <div key={column.key} className="flex-1">
-            <SetInput
-              column={column}
-              fields={fields}
-              disabled={!onChange || state === 'saving'}
-              className={clsx(INPUT, ticked && 'border-transparent bg-transparent')}
-              onChange={(key, value) => onChange?.({ [key]: value })}
-            />
+          <div className="flex items-center gap-2 text-sm">
+            {/* A record's badge sits on the corner of the set's number, so the row keeps its height. */}
+            <span className="relative shrink-0">
+              {badge && <span className="absolute -right-2 -top-1 z-10 flex">{badge}</span>}
+            <button
+              type="button"
+              className={clsx(
+                'flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-xs font-bold tabular-nums',
+                SET_TYPE_CHIPS[fields.type],
+                !ticked && 'border border-dashed border-current bg-transparent',
+              )}
+              disabled={!onChip || state === 'saving'}
+              onClick={onChip}
+              title={`${typeLabel} set. Change type and RPE`}
+              aria-label={`Set ${index}, ${typeLabel.toLowerCase()}. Change type and RPE`}
+            >
+              {SET_TYPE_SHORT[fields.type] || index}
+            </button>
+            </span>
+            {columns.map((column) => (
+              <div key={column.key} className="flex-1">
+                <SetInput
+                  column={column}
+                  fields={fields}
+                  disabled={!onChange || state === 'saving'}
+                  className={clsx(INPUT, ticked && 'border-transparent bg-transparent')}
+                  onChange={(key, value) => onChange?.({ [key]: value })}
+                />
+              </div>
+            ))}
+            <button
+              type="button"
+              role="checkbox"
+              data-press
+              aria-checked={ticked}
+              aria-label={ticked ? `Set ${index} done. Untick to take it back` : `Mark set ${index} done`}
+              title={ticked ? 'Done. Tap to take it back' : 'Mark as done'}
+              disabled={!onTick || state === 'saving'}
+              onClick={onTick}
+              className={clsx(
+                'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 transition-colors',
+                ticked
+                  ? 'border-success-solid bg-success-solid text-white'
+                  : 'border-border text-ink-faint hover:border-success-solid hover:text-success',
+                state === 'saving' && 'animate-pulse',
+              )}
+            >
+              <Check className="h-5 w-5" strokeWidth={3} />
+            </button>
           </div>
-        ))}
-        <button
-          type="button"
-          role="checkbox"
-          data-press
-          aria-checked={ticked}
-          aria-label={ticked ? `Set ${index} done. Untick to take it back` : `Mark set ${index} done`}
-          title={ticked ? 'Done. Tap to take it back' : 'Mark as done'}
-          disabled={!onTick || state === 'saving'}
-          onClick={onTick}
-          className={clsx(
-            'flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border-2 transition-colors',
-            ticked
-              ? 'border-success-solid bg-success-solid text-white'
-              : 'border-border text-ink-faint hover:border-success-solid hover:text-success',
-            state === 'saving' && 'animate-pulse',
+          {(caption || problem) && (
+            <p className="mt-0.5 flex items-center gap-1.5 pl-11 pr-12 text-[11px] text-ink-faint">
+              {problem ? <span className="text-danger">{problem}</span> : <span className="truncate">{caption}</span>}
+            </p>
           )}
-        >
-          <Check className="h-5 w-5" strokeWidth={3} />
-        </button>
-      </div>
-      {(caption || problem) && (
-        <p className="mt-0.5 flex items-center gap-1.5 pl-11 pr-12 text-[11px] text-ink-faint">
-          {problem ? <span className="text-danger">{problem}</span> : <span className="truncate">{caption}</span>}
-        </p>
-      )}
+        </div>
+      </SwipeRow>
     </li>
   );
 }

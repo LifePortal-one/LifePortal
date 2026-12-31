@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type { PlanTarget, SessionExercise, WorkoutSet } from '@life-portal/shared-types';
 import { SetTable } from './set-table';
+import { trainingWrites } from '../../lib/training-offline';
 import { clearDrafts, forgetDraftsInMemory } from '../../lib/training-drafts';
 
 /**
@@ -169,5 +170,46 @@ describe('drafts', () => {
     fireEvent.click(screen.getByRole('button', { name: /Set 2, working/i }));
     fireEvent.click(screen.getByRole('button', { name: /Remove set/ }));
     expect(weights()).toEqual(['85']);
+  });
+});
+
+describe('swiping a row away (LP-567)', () => {
+  const history = [set(1, 85, 10), set(2, 80, 9), set(3, 75, 8)];
+  const swipe = (label: RegExp) => {
+    const row = screen.getByRole('button', { name: label }).closest('[data-no-tab-swipe]') as HTMLElement;
+    act(() => {
+      fireEvent.touchStart(row, { touches: [{ clientX: 300, clientY: 10 }] });
+      fireEvent.touchMove(row, { touches: [{ clientX: 200, clientY: 10 }] });
+      fireEvent.touchMove(row, { touches: [{ clientX: 20, clientY: 10 }] });
+    });
+    act(() => void fireEvent.touchEnd(row));
+  };
+  beforeEach(() => {
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', { configurable: true, get: () => 320 });
+  });
+
+  it('removes an open row, and the next one stays in its place', async () => {
+    render(<SetTable exercise={exercise({ previous: history })} onLog={jest.fn()} onEdit={jest.fn()} />);
+    await flush();
+    fireEvent.change(screen.getAllByLabelText('Reps')[2], { target: { value: '4' } });
+    swipe(/Set 2, working/i);
+    await flush();
+    expect(reps()).toEqual(['10', '4']);
+    // The row that moved up must not be left where the finger dragged the other one.
+    const moved = screen.getByRole('button', { name: /Set 2, working/i }).closest('[data-no-tab-swipe]') as HTMLElement;
+    expect((moved.lastElementChild as HTMLElement).style.transform).toBe('translateX(0px)');
+  });
+
+  it('deletes a logged set with its row, and keeps what was typed below it', async () => {
+    const logged = [set(1, 85, 10), set(2, 85, 9)];
+    const { rerender } = render(<SetTable exercise={exercise({ previous: history, sets: logged })} onLog={jest.fn()} onEdit={jest.fn()} />);
+    await flush();
+    fireEvent.change(screen.getAllByLabelText('Reps')[2], { target: { value: '4' } });
+    swipe(/Set 2, working/i);
+    await flush();
+    expect(trainingWrites.removeSet).toHaveBeenCalledWith('w1', 's2');
+    rerender(<SetTable exercise={exercise({ previous: history, sets: logged.slice(0, 1) })} onLog={jest.fn()} onEdit={jest.fn()} />);
+    await flush();
+    expect(reps()).toEqual(['10', '4']);
   });
 });

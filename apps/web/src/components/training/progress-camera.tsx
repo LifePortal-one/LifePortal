@@ -5,12 +5,11 @@ import clsx from 'clsx';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Images, RefreshCw, Timer, X } from 'lucide-react';
-import { PROGRESS_ANGLE_INFO, type ProgressAngle, type ProgressPhoto, type ProgressPhotoCamera, type ProgressPhotosView } from '@life-portal/shared-types';
+import { PROGRESS_ANGLE_INFO, type ProgressAngle, type ProgressPhotoCamera } from '@life-portal/shared-types';
 import { acquireCamera, releaseCamera } from '../../lib/camera-stream';
-import { useApi } from '../../lib/hooks';
-import { todayLocal } from '../../lib/local-day';
 import { nativePluginAvailable } from '../../lib/native';
-import { openNativeCamera } from '../../lib/native-camera';
+import { blobToDataUrl, cameraTakesGuide, openNativeCamera, setNativeGuide } from '../../lib/native-camera';
+import { GUIDE_RETRY_MS, guideFor, guidePicture, guidePictureNow, type ProgressGuide } from '../../lib/progress-guide';
 
 type Facing = 'environment' | 'user';
 type Outline = 'front' | 'back' | 'side' | 'arms_up' | 'arms_up_back' | 'hands_head' | 'lower' | 'lower_back' | 'upper';
@@ -70,36 +69,98 @@ export function ProgressCamera({
   return <WebProgressCamera angle={angle} onCapture={onCapture} onLibrary={onLibrary} onClose={onClose} />;
 }
 
+/** How long the native camera waits for the last photo's link before it opens. */
+const OPEN_WAIT_MS = 1500;
+const pause = (ms: number) => new Promise<'late'>((resolve) => setTimeout(() => resolve('late'), ms));
+
 /**
- * LP-179: the native camera, asked once the guide is known (the last photo of this angle, or the
- * example outline drawn as an image). It shows itself over the app and answers with the photo,
- * taken or chosen from the library there, which goes on like a photo from the web camera.
+ * LP-179: the native camera, with the last photo of this angle as the guide, or the example outline
+ * drawn as an image. It shows itself over the app and answers with the photo, taken or chosen from
+ * the library there, which goes on like a photo from the web camera. LP-568: it does not wait long
+ * for the last photo; one that comes later is handed to the open camera (`setNativeGuide`), which
+ * then turns Auto on. An older build cannot take it later, so there the link is waited for.
  */
 function NativeProgressCamera({ angle, onCapture, onClose }: { angle?: ProgressAngle; onCapture: (photo: Blob, held?: ProgressPhotoCamera) => void; onClose: () => void }) {
-  const last = useApi<ProgressPhotosView>(`/training/progress?angle=${angle ?? 'none'}&today=${todayLocal()}`);
-  const lastId = last.data?.photos[0]?.id;
-  const lastFull = useApi<ProgressPhoto>(lastId ? `/training/progress/photos/${lastId}` : null);
-  const known = (last.data !== undefined || last.error !== undefined) && (!lastId || lastFull.data !== undefined || lastFull.error !== undefined);
-  const ghost = lastFull.data?.photoUrl ?? last.data?.photos[0]?.thumbUrl;
   const opened = useRef(false);
   const handlers = useRef({ onCapture, onClose });
   handlers.current = { onCapture, onClose };
   useEffect(() => {
-    if (!known || opened.current) return;
+    if (opened.current) return;
     opened.current = true;
-    void openNativeCamera({
-      title: angle ? PROGRESS_ANGLE_INFO[angle].label : SINGLE_LABEL,
-      hint: PROGRESS_ANGLE_INFO[angle ?? 'front'].hint,
-      ...(ghost ? { guideUrl: ghost } : { overlay: outlinePng(OUTLINE[angle ?? 'front']) }),
-      facing: 'user',
-      timer: 3,
-      // LP-501: takes the photo itself once the person stands as in the last one and holds still.
-      auto: !!ghost,
-      pose: FACING[OUTLINE[angle ?? 'front']],
-      guideOpacity: 0.35,
-    }).then((taken) => (taken ? handlers.current.onCapture(taken.photo, taken.camera) : handlers.current.onClose()));
-  }, [known, ghost, angle]);
+    void nativeCapture(angle).then((taken) => (taken ? handlers.current.onCapture(taken.photo, taken.camera) : handlers.current.onClose()));
+  }, [angle]);
   return null;
+}
+
+/** The guide for the bridge: the picture when it is here, else its link for the camera to fetch. */
+async function guideOptions(guide: ProgressGuide): Promise<{ guide?: string; guideUrl: string }> {
+  const picture = cameraTakesGuide() ? guidePictureNow(guide) : undefined;
+  const data = picture && (await blobToDataUrl(picture).catch(() => undefined));
+  return { guideUrl: guide.url, ...(data ? { guide: data } : {}) };
+}
+
+export async function nativeCapture(angle?: ProgressAngle) {
+  const later = cameraTakesGuide();
+  const answer = guideFor(angle).catch(() => 'late' as const);
+  const first = await Promise.race([answer, pause(later ? OPEN_WAIT_MS : OPEN_WAIT_MS * 4)]);
+  let closed = false;
+  const camera = openNativeCamera({
+    title: angle ? PROGRESS_ANGLE_INFO[angle].label : SINGLE_LABEL,
+    hint: PROGRESS_ANGLE_INFO[angle ?? 'front'].hint,
+    ...(first && first !== 'late' ? await guideOptions(first) : {}),
+    // An older build shows no outline beside a guide it is still fetching, or never gets.
+    overlay: outlinePng(OUTLINE[angle ?? 'front']),
+    facing: 'user',
+    timer: 3,
+    // LP-501: takes the photo itself once the person stands as in the last one and holds still.
+    auto: first !== null,
+    pose: FACING[OUTLINE[angle ?? 'front']],
+    guideOpacity: 0.35,
+  }).finally(() => {
+    closed = true;
+  });
+  if (first === 'late' && later) {
+    void (async () => {
+      while (!closed) {
+        const guide = await guideFor(angle).catch(() => 'late' as const);
+        if (closed || guide === null) return;
+        if (guide !== 'late') return setNativeGuide(await guideOptions(guide));
+        await pause(GUIDE_RETRY_MS);
+      }
+    })();
+  }
+  return camera;
+}
+
+/** LP-568, the web camera: the small copy first, then the photo, asked for until it is there. */
+function useGuide(angle?: ProgressAngle): string | undefined {
+  const [shown, setShown] = useState<string>();
+  useEffect(() => {
+    let live = true;
+    let made: string | undefined;
+    void (async () => {
+      while (live) {
+        try {
+          const guide = await guideFor(angle);
+          if (!live || !guide) return;
+          const ready = guidePictureNow(guide);
+          if (!ready && guide.thumbUrl) setShown(guide.thumbUrl);
+          const picture = ready ?? (await guidePicture(guide, angle));
+          if (!live) return;
+          made = URL.createObjectURL(picture);
+          setShown(made);
+          return;
+        } catch {
+          await pause(GUIDE_RETRY_MS);
+        }
+      }
+    })();
+    return () => {
+      live = false;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [angle]);
+  return shown;
 }
 
 /** The example outline as a PNG for the native camera: the same shapes, dashed white, on clear. */
@@ -155,10 +216,7 @@ function WebProgressCamera({
   const [opacity, setOpacity] = useState(0.35);
   const [timer, setTimer] = useState<0 | 3 | 10>(3);
   const [count, setCount] = useState<number | null>(null);
-  const last = useApi<ProgressPhotosView>(`/training/progress?angle=${angle ?? 'none'}&today=${todayLocal()}`);
-  const lastId = last.data?.photos[0]?.id;
-  const lastFull = useApi<ProgressPhoto>(lastId ? `/training/progress/photos/${lastId}` : null);
-  const ghost = lastFull.data?.photoUrl ?? last.data?.photos[0]?.thumbUrl;
+  const ghost = useGuide(angle);
 
   useEffect(() => {
     let active = true;
@@ -221,7 +279,7 @@ function WebProgressCamera({
       <div className="relative min-h-0 flex-1 overflow-hidden">
         <video ref={video} playsInline muted className={clsx('absolute inset-0 h-full w-full object-cover', mirrored && '-scale-x-100')} />
         {ghost ? (
-          // eslint-disable-next-line @next/next/no-img-element -- a signed, expiring link.
+          // eslint-disable-next-line @next/next/no-img-element -- made here, or a signed link.
           <img src={ghost} alt="" aria-hidden className={clsx('pointer-events-none absolute inset-0 h-full w-full object-cover', mirrored && '-scale-x-100')} style={{ opacity }} />
         ) : (
           <ExampleOutline outline={OUTLINE[angle ?? 'front']} />

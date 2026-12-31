@@ -103,3 +103,7 @@ GET /widgets/today?today=  →  web app (lib/native-widgets.ts)  →  LpWidgets 
 The widgets show today's calories, protein, the streak and the next workout wherever the person
 puts them, the lock screen included; the privacy policy says so. Nothing else is handed over, and
 nothing about money or other people.
+
+**The Android rings' place (LP-569).** Android draws the Food widget's rings as one picture;
+`RingsLayout.kt` says where they go: whole (a ring's line reaches 8% past its radius) and in the
+middle of the height under the title. `RingsLayoutTest.kt` holds it at every widget size, on each push.

@@ -367,6 +367,13 @@ library with `LpCamera.pickPhotos` (PHPicker) instead of the web file input (LP-
 button's pressed glass on screen beside it. Photos come back as JPEG data URLs (≤ 2400 px) and go
 through `addFiles` like chosen files. Android keeps the file input, which opens its picker directly.
 
+**The guide may come late (LP-568).** `capture` also takes `guide`, the last photo itself when the page
+had it ready. With only `guideUrl` the camera fetches it, again every two seconds while it is open
+(a 4xx ends it: the link ran out). `setGuide({guide?, guideUrl?})` gives it to a camera already open,
+when even the link was not known in time; the page checks for that method (`nativePluginMethod`), since
+older builds have neither. When the photo arrives, Auto turns on, also if the timer was tapped before:
+Auto could not be chosen then.
+
 **Automatic shutter (LP-501).** With `auto` and a last photo that shows enough of the body, the timer
 starts on Auto. The camera reads the body's joints about six times a second on the phone (Vision's
 `VNDetectHumanBodyPoseRequest`; ML Kit `pose-detection`) and compares them with the last photo's, read
