@@ -75,6 +75,16 @@ class TriMachine(PreacherMachine):
     prim=['triceps']; sec=[]; cam=CAM(56,10,.80,4.5,-.10)
     def pose(s,F,t):
         p=seat(F,s.sz,0,8); p['clav']=(2,10); shoulder(F,p); e=s.e; a=lerp(126,90-s.tilt+10,t); r=math.radians(a); R=F.fa*.985+F.handlen*.84; bar(F,p,(.15,e.y-math.sin(r)*R,e.z-math.cos(r)*R),X,V((-.04,s.u.y,s.u.z)),0,sag(a)); return s.done(F,p)
+class CurlMachine(Machine):
+    """back against the pad, the upper arms at the sides, a lever beside each elbow"""
+    prim=['biceps']; sec=['forearms']; cam=CAM(50,9,.80,4.6,-.05)
+    def scene(s,F):
+        upright(F,s.sz,-8,.62); fr=FR(); s.han=grips(); s.lv=[gear.rod(.020,fr) for _ in(0,1)]; s.x=[gear.rod(.017,fr) for _ in(0,1)]; s.pose(F,0); e=F.elp.copy(); s.pv=V((e.x+.085,e.y,e.z)); a=s.pv; b=V((a.x,.42,a.z))
+        s.both([gear.rod(.034,RB()) for _ in(0,1)],a-X*.018,a+X*.022); s.both([gear.rod(.022,fr) for _ in(0,1)],a+X*.02,b+X*.02); [gear.box((k*(a.x+.02),.42,a.z/2),(.06,.07,a.z),fr) for k in(1,-1)]; gear.box((0,.42,.03),(2*a.x+.12,.09,.06),fr)
+        gear.box((0,.62,.55),(.26,.12,.90),RB(),None,.006); s.st=gear.box((0,.62,1.06),(.27,.13,.10),AC(),None,.006); [gear.cyl((k*.07,.62,.9),(k*.07,.62,1.42),.010,ST()) for k in(1,-1)]
+    def pose(s,F,t): p=seat(F,s.sz,0,-8); p['clav']=(0,-2); s.t=t; fk(F,p,V((.20,-.10,-1)),sag(lerp(24,138,t),.10),-X); return s.done(F,p)
+    def gearpose(s,F,t):
+        a,b=s.hold(); s.both(s.han,a,b); k=V((s.pv.x,s.g.y,s.g.z)); s.both(s.lv,s.pv,k); s.both(s.x,k,a if a.x>b.x else b); s.st.location=(0,.62,1.06+.18*t)
 class OneRevFly(RevFly):
     """the left arm opens, the right one stays in front"""
     def scene(s,F): F.only=1; RevFly.scene(s,F)
@@ -183,7 +193,7 @@ class CableLift(WoodChop):
     sec=['front_delts']; cam=CAM(-14,9,1.02,6.0,-.05,.22)
     def scene(s,F): s.T=tower(-.04,.16,x=1.20,side=-1,arm=.14,top=1.95); s.han=gear.rod(.016,RB()); s.ro=[gear.rod(.005,RB()) for _ in(0,1)]; s.pose(F,0); s.gearpose(F,0)
     def pose(s,F,t): return WoodChop.pose(s,F,1-t)
-VAR4={'Leverage_Chest_Press':IsoPress,'Leverage_Incline_Chest_Press':IsoIncline,'Leverage_Decline_Chest_Press':IsoDecline,'Leverage_Shoulder_Press':IsoShoulder,'Leverage_Iso_Row':IsoRow,'Leverage_High_Row':IsoHighRow,'Standing_Leg_Curl':StandLegCurl,'Ab_Crunch_Machine':AbMachine,'Machine_Triceps_Extension':TriMachine,'Narrow_Stance_Leg_Press':NarrowPressLeg,'Narrow_Stance_Hack_Squats':NarrowHack,
+VAR4={'Leverage_Chest_Press':IsoPress,'Leverage_Incline_Chest_Press':IsoIncline,'Leverage_Decline_Chest_Press':IsoDecline,'Leverage_Shoulder_Press':IsoShoulder,'Leverage_Iso_Row':IsoRow,'Leverage_High_Row':IsoHighRow,'Standing_Leg_Curl':StandLegCurl,'Ab_Crunch_Machine':AbMachine,'Machine_Triceps_Extension':TriMachine,'Machine_Bicep_Curl':CurlMachine,'Narrow_Stance_Leg_Press':NarrowPressLeg,'Narrow_Stance_Hack_Squats':NarrowHack,
 'Smith_Machine_Close-Grip_Bench_Press':SmithClose,'Smith_Machine_Decline_Press':SmithDecline,'Smith_Machine_Bent_Over_Row':SmithRow,'Smith_Machine_Upright_Row':SmithUpright,'Smith_Machine_Calf_Raise':SmithCalf,'Smith_Machine_Stiff-Legged_Deadlift':SmithStiff,'Smith_Single-Leg_Split_Squat':SmithSplit,
 'Cable_Shoulder_Press':CableOverPress,'Flat_Bench_Cable_Flyes':BenchCableFly,'Incline_Cable_Flye':InclineCableFly,'Cable_Rope_Rear-Delt_Rows':RopeRearRow,'Single-Arm_Cable_Crossover':OneCross,'Standing_Low-Pulley_One-Arm_Triceps_Extension':LowTriOne,'External_Rotation_with_Cable':CableExternal,'Cable_Internal_Rotation':CableInternal,'Standing_Cable_Lift':CableLift}
 VARIATIONS4={**{'fedb:'+k:v for k,v in VAR4.items()},'lp:Captains_Chair_Knee_Raise':CaptainKnee,'lp:Hack_Squat_Calf_Raise':HackCalf,'lp:One_Arm_Machine_Reverse_Fly':OneRevFly}

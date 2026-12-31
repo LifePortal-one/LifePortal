@@ -80,7 +80,7 @@ class PreacherReverse(Preacher):
 class PreacherMachine(Preacher):
     """preacher pad with a lever arm instead of a free bar"""
     def scene(s,F):
-        Preacher.scene(s,F); [setattr(o,'hide_render',True) for o in s.bar.children]; s.han=grips(); s.lv=[gear.rod(.018,FR()) for _ in(0,1)]; s.x=gear.rod(.016,FR()); p=seat(F,s.sz,0,8); p['clav']=(2,10); S=shoulder(F,p); s.e=S+V((-.04,s.u.y,s.u.z)).normalized()*F.ua; gear.cyl((-.40,s.e.y,s.e.z),(.40,s.e.y,s.e.z),.026,ST()); [gear.box((k*.40,s.e.y,s.e.z/2),(.06,.08,s.e.z),FR()) for k in(1,-1)]
+        Preacher.scene(s,F); [setattr(o,'hide_render',True) for o in s.bar.children]; s.han=grips(); s.lv=[gear.rod(.018,FR()) for _ in(0,1)]; s.x=gear.rod(.016,FR()); p=seat(F,s.sz,0,8); p['clav']=(2,10); S=shoulder(F,p); s.e=S+V((-.04,s.u.y,s.u.z)).normalized()*F.ua; [gear.cyl((k*.30,s.e.y,s.e.z),(k*.42,s.e.y,s.e.z),.026,ST()) for k in(1,-1)]; [gear.box((k*.40,s.e.y,s.e.z/2),(.06,.08,s.e.z),FR()) for k in(1,-1)]
     def pose(s,F,t):
         p=seat(F,s.sz,0,8); p['clav']=(2,10); S=shoulder(F,p); e=s.e; a=lerp(90-s.tilt+8,140,t); r=math.radians(a); R=F.fa*.985+F.handlen*.84; bar(F,p,(.15,e.y-math.sin(r)*R,e.z-math.cos(r)*R),-X,e-S,0,sag(a)); return s.done(F,p)
     def gearpose(s,F,t):

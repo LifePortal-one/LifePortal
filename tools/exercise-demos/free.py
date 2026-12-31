@@ -181,7 +181,7 @@ class FrontSquat(SquatBase,BB):
     def load(s,F,p): return shoulder(F,p).y-.075
     def pose(s,F,t):
         p=s.legs(F,t); p['clav']=(5,6); R=p['chestR']; shoulder(F,p)
-        p.update(wrist=F.chest@V((F.sh.x+.055,F.sh.y-.150,F.sh.z+.012)),hd=R@V((-.05,.80,.60)),hl=X,elbow=R@V((.30,-1,-.45)),curl=(30,58,40)); ease(F,p); D=s.done(F,p); s.barp=F.chest@V((0,F.sh.y-.080,F.sh.z+.050)); return D
+        p.update(wrist=F.chest@V((F.sh.x+.03,F.sh.y-.10,F.sh.z+.10)),hd=R@V((-.05,.9,.1)),hl=X,elbow=R@V((0.05,-1,.2)),curl=(30,58,40)); ease(F,p,70); D=s.done(F,p); s.barp=F.chest@V((0,F.sh.y-.072,F.sh.z+.070)); return D
 class SmithSquat(Squat):
     def setup(s,F):
         s.bar=gear.barbell(.20); s.rails=[gear.cyl((k*.60,0,.03),(k*.60,0,2.15),.016,gear.STEEL()) for k in(1,-1)]; fr=gear.FRAME(); s.fix=False
