@@ -11,7 +11,8 @@ PILOT={'squat':'fedb:Barbell_Squat','curl':'fedb:Dumbbell_Bicep_Curl','pushup':'
 SAME={'fedb__'+a:b if '__' in b else 'fedb__'+b for a,b in {'Incline_Push-Up_Medium':'Incline_Push-Up','Push-Ups_With_Feet_Elevated':'Decline_Push-Up','Barbell_Shoulder_Press':'Seated_Barbell_Military_Press','Dumbbell_Shoulder_Press':'Seated_Dumbbell_Press',
 'Lying_Triceps_Press':'EZ-Bar_Skullcrusher','Preacher_Curl':'lp__EZ_Bar_Preacher_Curl','Front_Squat_Clean_Grip':'Front_Barbell_Squat','Incline_Dumbbell_Bench_With_Palms_Facing_In':'Hammer_Grip_Incline_DB_Bench_Press','Standing_One-Arm_Dumbbell_Triceps_Extension':'Dumbbell_One-Arm_Triceps_Extension',
 'Overhead_Cable_Curl':'High_Cable_Curls','Rope_Crunch':'Cable_Crunch','Knee_Hip_Raise_On_Parallel_Bars':'lp__Captains_Chair_Knee_Raise','Decline_Smith_Press':'Smith_Machine_Decline_Press',
-'Olympic_Squat':'Barbell_Full_Squat','Axle_Deadlift':'Barbell_Deadlift','Clean_Deadlift':'Barbell_Deadlift','Cable_Rope_Overhead_Triceps_Extension':'Triceps_Overhead_Extension_with_Rope'}.items()}
+'Olympic_Squat':'Barbell_Full_Squat','Axle_Deadlift':'Barbell_Deadlift','Clean_Deadlift':'Barbell_Deadlift','Cable_Rope_Overhead_Triceps_Extension':'Triceps_Overhead_Extension_with_Rope',
+'Bench_Press_-_Powerlifting':'Barbell_Bench_Press_-_Medium_Grip','Barbell_Guillotine_Bench_Press':'Neck_Press','Suspended_Row':'Inverted_Row_with_Straps','Speed_Squats':'Barbell_Full_Squat','Speed_Box_Squat':'Box_Squat','Standing_Bent-Over_Two-Arm_Dumbbell_Triceps_Extension':'Tricep_Dumbbell_Kickback','Seated_Leg_Tucks':'Seated_Flat_Bench_Leg_Pull-In','Barbell_Walking_Lunge':'Barbell_Lunge','Seated_Two-Arm_Palms-Up_Low-Pulley_Wrist_Curl':'Cable_Wrist_Curl','Dumbbell_Prone_Incline_Curl':'Spider_Curl'}.items()}
 files=lambda folder,n: [f'{folder}/{SAME.get(n,n)}_{f}_{m}.mp4' for f,m in CLIPS]
 CLIPS=[(f,m) for f in('male','female') for m in('light','dark')]
 
