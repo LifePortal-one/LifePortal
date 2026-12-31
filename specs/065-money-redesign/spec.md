@@ -42,6 +42,10 @@ else is one tap deeper.
   person typed) and every movement after it. Bank of Georgia payment texts print none, so its accounts
   are always "about" until corrected. A figure in a text belongs to that card's account only: this
   replaces LP-575's "used for nothing", which was right while there was one balance for everything.
+- **FR-001a A bank can have many accounts, and an account many currencies.** Each currency keeps its own
+  figure and is never merged; the one total is converted on read at the day's official rate. A text finds
+  its account by the card's last digits. A transfer text names no card: it goes to that bank's only
+  spending account with that currency, and asks when there are several. An unknown card asks once what it is for.
 - **FR-002 An account has a role**: spending, savings or investment. Only spending accounts are in the
   balance.
 - **FR-003 A pot's content is the sum of its moves**, never stored. What the savings accounts hold beyond
@@ -54,6 +58,10 @@ else is one tap deeper.
   three months; then stocks and pots with no limit. A debt without interest keeps its agreed amount.
 - **FR-006 Moving money is never spending.** Savings, investments and moves between accounts stay out of the
   spending figures. A debt repayment is counted once, by its cash-flow expense (principle IV).
+- **FR-006a Payments has its own screen**: every movement by day, with its label and who set it (You, AI, To
+  review), and filters. Money shows only what waits for an answer, at most three.
+- **FR-006b A move of the plan is done when its text arrives**: same kind, amount and currency, within the pay
+  period. A transfer text does not say who got it, so another amount, or two moves with the same amount, asks.
 - **FR-007 The app never moves money.** No Georgian bank offers that to us; the plan is a list to do.
 - **FR-008 The future is a pure function** in `libs/shared/domain`, using what was really spent in the last
   three months, not the budget. It says what it assumes and gives shares no growth unless asked.
