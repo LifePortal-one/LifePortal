@@ -72,6 +72,11 @@ export function PaymentSheet({
   const rungs = flattenRungs(ladder);
   const spendableCents = Math.max(0, payment.amountCents - (payment.notReallySpentCents ?? 0));
   const decision = payment.decision;
+  /**
+   * Money in is never spending (`isSpending()`), whatever the owner says it was for, so the sheet
+   * asks nothing about it: only the payment's own facts can be edited (LP-585).
+   */
+  const incoming = payment.direction === 'in';
 
   const [mode, setMode] = useState<Mode>(decision?.kind === 'custom' ? 'custom' : 'confirm');
   const [rows, setRows] = useState<AllocationRow[]>(() =>
@@ -203,7 +208,7 @@ export function PaymentSheet({
       }
       pending={pending}
       error={error ?? notice}
-      onSubmit={() => void submit()}
+      onSubmit={incoming ? undefined : () => void submit()}
     >
       <header className="rounded-lg border border-border bg-surface px-3 py-2.5">
         {editing ? (
@@ -273,12 +278,14 @@ export function PaymentSheet({
                 </button>
               </p>
             </div>
-            {payment.kind && (
+            {incoming ? (
+              <p className="mt-0.5 text-xs text-ink-faint">Money in, so it never counts as spending.</p>
+            ) : payment.kind && (
               <p className="mt-0.5 text-xs text-ink-faint">
                 {decision ? 'Counted as spending, because you said what it was for.' : 'Not counted as spending until you say what it was for.'}
               </p>
             )}
-            {payment.notReallySpentCents != null && payment.notReallySpentCents > 0 && (
+            {!incoming && payment.notReallySpentCents != null && payment.notReallySpentCents > 0 && (
               <p className="tabular mt-0.5 text-[11px] text-ink-faint">
                 {formatCents(payment.notReallySpentCents, payment.currency)} of it was paid back, so{' '}
                 {formatCents(spendableCents, payment.currency)} counts as spending.
@@ -288,150 +295,154 @@ export function PaymentSheet({
         )}
       </header>
 
-      {orphaned.length > 0 && (
-        <div className="rounded-lg border border-warning-solid/40 bg-warning-solid/5 px-3 py-2 text-xs text-warning">
-          You confirmed this against a budget line that no longer exists, so it is counting as
-          unplanned spending until you decide again. Pick a line below, or give it a purpose of its
-          own.
-        </div>
-      )}
-
-      <Decomposition
-        allocations={payment.allocations}
-        currency={displayCurrency}
-        decided={decision?.kind}
-      />
-
-      {decision && (
-        <div className="flex flex-wrap items-center gap-2">
-          <Chip tone="good">
-            {decision.kind === 'custom'
-              ? 'given its own purpose'
-              : 'confirmed by you — the rows below are editable'}
-          </Chip>
-          <button
-            type="button"
-            className="text-xs text-ink-faint underline hover:text-ink"
-            disabled={pending}
-            onClick={() =>
-              void run(async () => {
-                await api.put(`/spending/payments/${payment.id}/decision`, { kind: 'none' });
-                await onChanged();
-                onClose();
-              })
-            }
-          >
-            Undo — let the app work it out again
-          </button>
-        </div>
-      )}
-
-      <div className="flex flex-wrap gap-1 rounded-lg border border-border p-1 text-sm">
-        {(['confirm', 'custom', 'promote', 'repaid'] as Mode[])
-          .filter((option) => option !== 'promote' || promotable || mode === 'promote')
-          .map((option) => (
-            <button
-              key={option}
-              type="button"
-              className={clsx(
-                'rounded-md px-2.5 py-1',
-                mode === option ? 'bg-surface-raised text-ink' : 'text-ink-muted hover:text-ink',
-              )}
-              onClick={() => setMode(option)}
-            >
-              {MODE_LABEL[option]}
-            </button>
-          ))}
-      </div>
-
-      {mode === 'confirm' && (
-        <ConfirmForm
-          rows={rows}
-          setRows={setRows}
-          rungs={rungs}
-          payment={payment}
-          spendableCents={spendableCents}
-          leftoverCents={leftoverCents}
-        />
-      )}
-
-      {mode === 'custom' && (
+      {!incoming && (
         <>
-          <Field label="What was it, then?" hint="Free text. Nothing reads it but you.">
-            <Input
-              placeholder="A vase"
-              value={purpose}
-              onChange={(event) => setPurpose(event.target.value)}
-            />
-          </Field>
-          <p className="text-xs text-ink-faint">
-            A purpose of its own consumes no planned allowance: the whole payment counts as
-            unplanned spending for the month, and every budget line keeps whatever it had left.
-          </p>
-        </>
-      )}
+          {orphaned.length > 0 && (
+            <div className="rounded-lg border border-warning-solid/40 bg-warning-solid/5 px-3 py-2 text-xs text-warning">
+              You confirmed this against a budget line that no longer exists, so it is counting as
+              unplanned spending until you decide again. Pick a line below, or give it a purpose of its
+              own.
+            </div>
+          )}
 
-      {mode === 'promote' && (
-        <>
-          <p className="text-xs text-ink-muted">
-            Turn this into a budget line and future payments can land on it, instead of counting as
-            unplanned every time.
-          </p>
-          <Field label="Call it">
-            <Input
-              placeholder="Homeware"
-              value={promotion.label}
-              onChange={(event) => setPromotion({ ...promotion, label: event.target.value })}
-            />
-          </Field>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="How often">
-              <Select
-                value={promotion.cadence}
-                onChange={(event) =>
-                  setPromotion({ ...promotion, cadence: event.target.value as Cadence })
+          <Decomposition
+            allocations={payment.allocations}
+            currency={displayCurrency}
+            decided={decision?.kind}
+          />
+
+          {decision && (
+            <div className="flex flex-wrap items-center gap-2">
+              <Chip tone="good">
+                {decision.kind === 'custom'
+                  ? 'given its own purpose'
+                  : 'confirmed by you — the rows below are editable'}
+              </Chip>
+              <button
+                type="button"
+                className="text-xs text-ink-faint underline hover:text-ink"
+                disabled={pending}
+                onClick={() =>
+                  void run(async () => {
+                    await api.put(`/spending/payments/${payment.id}/decision`, { kind: 'none' });
+                    await onChanged();
+                    onClose();
+                  })
                 }
               >
-                {CASHFLOW_CADENCES.map((cadence) => (
-                  <option key={cadence} value={cadence}>
-                    {CADENCE_LABEL[cadence]}
-                  </option>
-                ))}
-              </Select>
-            </Field>
-            <Field label="How much each time">
-              <MoneyInput
-                required
-                valueCents={promotion.amountCents}
-                onChangeCents={(cents) => setPromotion({ ...promotion, amountCents: cents })}
-                currency={promotion.currency}
-                onChangeCurrency={(currency) => setPromotion({ ...promotion, currency })}
-              />
-            </Field>
-          </div>
-          <p className="text-xs text-ink-faint">
-            This creates a cash-flow expense, which is the only place a budget lives. The ladder
-            picks it up on the next read.
-          </p>
-        </>
-      )}
+                Undo — let the app work it out again
+              </button>
+            </div>
+          )}
 
-      {mode === 'repaid' && (
-        <>
-          <Field
-            label="How much of this was never really yours"
-            hint={`In ${payment.currency}. Leave blank if all of it was.`}
-          >
-            <MoneyInput
-              valueCents={repaidCents}
-              onChangeCents={setRepaidCents}
-              currency={payment.currency}
+          <div className="flex flex-wrap gap-1 rounded-lg border border-border p-1 text-sm">
+            {(['confirm', 'custom', 'promote', 'repaid'] as Mode[])
+              .filter((option) => option !== 'promote' || promotable || mode === 'promote')
+              .map((option) => (
+                <button
+                  key={option}
+                  type="button"
+                  className={clsx(
+                    'rounded-md px-2.5 py-1',
+                    mode === option ? 'bg-surface-raised text-ink' : 'text-ink-muted hover:text-ink',
+                  )}
+                  onClick={() => setMode(option)}
+                >
+                  {MODE_LABEL[option]}
+                </button>
+              ))}
+          </div>
+
+          {mode === 'confirm' && (
+            <ConfirmForm
+              rows={rows}
+              setRows={setRows}
+              rungs={rungs}
+              payment={payment}
+              spendableCents={spendableCents}
+              leftoverCents={leftoverCents}
             />
-          </Field>
-          <p className="text-xs text-ink-faint">
-            A share of a dinner someone sent back, or a refund. It counts as neither spending nor
-            consumption, so it uses none of your allowances — only the rest of the payment does.
-          </p>
+          )}
+
+          {mode === 'custom' && (
+            <>
+              <Field label="What was it, then?" hint="Free text. Nothing reads it but you.">
+                <Input
+                  placeholder="A vase"
+                  value={purpose}
+                  onChange={(event) => setPurpose(event.target.value)}
+                />
+              </Field>
+              <p className="text-xs text-ink-faint">
+                A purpose of its own consumes no planned allowance: the whole payment counts as
+                unplanned spending for the month, and every budget line keeps whatever it had left.
+              </p>
+            </>
+          )}
+
+          {mode === 'promote' && (
+            <>
+              <p className="text-xs text-ink-muted">
+                Turn this into a budget line and future payments can land on it, instead of counting as
+                unplanned every time.
+              </p>
+              <Field label="Call it">
+                <Input
+                  placeholder="Homeware"
+                  value={promotion.label}
+                  onChange={(event) => setPromotion({ ...promotion, label: event.target.value })}
+                />
+              </Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label="How often">
+                  <Select
+                    value={promotion.cadence}
+                    onChange={(event) =>
+                      setPromotion({ ...promotion, cadence: event.target.value as Cadence })
+                    }
+                  >
+                    {CASHFLOW_CADENCES.map((cadence) => (
+                      <option key={cadence} value={cadence}>
+                        {CADENCE_LABEL[cadence]}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="How much each time">
+                  <MoneyInput
+                    required
+                    valueCents={promotion.amountCents}
+                    onChangeCents={(cents) => setPromotion({ ...promotion, amountCents: cents })}
+                    currency={promotion.currency}
+                    onChangeCurrency={(currency) => setPromotion({ ...promotion, currency })}
+                  />
+                </Field>
+              </div>
+              <p className="text-xs text-ink-faint">
+                This creates a cash-flow expense, which is the only place a budget lives. The ladder
+                picks it up on the next read.
+              </p>
+            </>
+          )}
+
+          {mode === 'repaid' && (
+            <>
+              <Field
+                label="How much of this was never really yours"
+                hint={`In ${payment.currency}. Leave blank if all of it was.`}
+              >
+                <MoneyInput
+                  valueCents={repaidCents}
+                  onChangeCents={setRepaidCents}
+                  currency={payment.currency}
+                />
+              </Field>
+              <p className="text-xs text-ink-faint">
+                A share of a dinner someone sent back, or a refund. It counts as neither spending nor
+                consumption, so it uses none of your allowances — only the rest of the payment does.
+              </p>
+            </>
+          )}
         </>
       )}
     </Modal>
