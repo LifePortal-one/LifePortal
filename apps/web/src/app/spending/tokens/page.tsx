@@ -117,18 +117,6 @@ function IngestTokens() {
 }
 
 /**
- * What "Describe a shortcut" builds from. It refuses any other app's action ("To create a shortcut
- * using LifePortal, you'll need to use the editor", iOS 27), so a prompt must not name ours: it stops
- * at one text, and the person adds Log payment as the last block. The triggers are explained in
- * docs/modules/spending.md ("Capture").
- */
-const SHORTCUT_PROMPTS = [
-  { title: 'Apple Pay', prompt: 'When I receive a notification from Wallet, make a text with its title, subtitle and body, each on its own line.' },
-  { title: 'TBC messages', prompt: 'When I receive a message that contains “Nashti”, make a text with the content of the message.' },
-  { title: 'Bank of Georgia messages', prompt: 'When I receive a message from 4444, make a text with the content of the message.' },
-];
-
-/**
  * LP-570: inside the iPhone app the phone keeps its own token, so the shortcut is two blocks with
  * nothing to copy. Shown only by an app build that has the "Log payment" action.
  */
@@ -161,37 +149,37 @@ function PhoneCapture({ today, tokens, onChanged }: { today: string | null; toke
       {error && <ErrorNote message={error} />}
       {token ? (
         <div className="space-y-4 text-sm text-ink-muted">
-          <p>One shortcut for Apple Pay, and one per bank as the fallback. For each:</p>
+          <p className="font-medium text-ink">Apple Pay</p>
           <ol className="list-decimal space-y-2 pl-5">
             <li>
-              In Shortcuts, tap <strong className="text-ink">+</strong> and paste its prompt into{' '}
-              <strong className="text-ink">Describe a shortcut</strong>.
+              In Shortcuts, tap <strong className="text-ink">+</strong>, open{' '}
+              <strong className="text-ink">Automation</strong> and choose{' '}
+              <strong className="text-ink">Notification</strong>, from the app{' '}
+              <strong className="text-ink">Wallet</strong>.
             </li>
             <li>
-              Tap <strong className="text-ink">Edit</strong> and add{' '}
-              <strong className="text-ink">Log payment</strong> from LifePortal as the last action.
-              Its <strong className="text-ink">Notification</strong> should be the text above it; if
-              it is empty, tap it and choose that text.
+              Search for <strong className="text-ink">Log payment</strong> and add it below. Tap its{' '}
+              <strong className="text-ink">Notification</strong> field and choose the notification
+              from step 1. Open the action’s arrow and do the same for{' '}
+              <strong className="text-ink">Title</strong> and{' '}
+              <strong className="text-ink">Subtitle</strong>; tap each one to pick the message, the
+              title and the subtitle.
             </li>
             <li>
-              Turn off <strong className="text-ink">Confirm Before Run</strong> and allow it to run
-              while locked. Turn off <strong className="text-ink">Notify</strong> to see no banner.
+              Tap the arrow on the trigger: <strong className="text-ink">Automation</strong> on,{' '}
+              <strong className="text-ink">Confirm Before Run</strong> off, and allowed to run while
+              locked.
             </li>
           </ol>
-          <ul className="space-y-3">
-            {SHORTCUT_PROMPTS.map(({ title, prompt }) => (
-              <li key={title} className="rounded-lg border border-border bg-surface-sunken p-3">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="font-medium text-ink">{title}</p>
-                  <CopyButton value={prompt} label="Copy prompt" />
-                </div>
-                <p className="mt-2 select-text text-xs">{prompt}</p>
-              </li>
-            ))}
-          </ul>
+          <p className="font-medium text-ink">Bank messages, the fallback</p>
+          <p>
+            The same, with <strong className="text-ink">Message</strong> as the trigger: one that
+            contains <code className="text-ink">Nashti</code> for TBC, one from{' '}
+            <code className="text-ink">4444</code> for Bank of Georgia. Only{' '}
+            <strong className="text-ink">Notification</strong> needs filling, with the message.
+          </p>
           <p className="text-xs">
-            Without Apple Intelligence, add the same blocks by hand. A payment that arrives both ways
-            is counted once. Without a connection a payment is not logged, and Shortcuts says so.
+            A payment that arrives both ways is counted once. Without a connection a payment is not logged, and Shortcuts says so.
           </p>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-primary" onClick={() => void openShortcuts()}>

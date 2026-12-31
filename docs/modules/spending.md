@@ -87,9 +87,8 @@ wide gap, its city, then the amount alone. Three answers:
 
 **Messages are the fallback**, not replaced: they see card payments Wallet does not, and carry the balance.
 The action also takes a bank message's text; it is recognised and stored as `sms`, with its bank. The token page
-has a prompt per shortcut for Shortcuts' "Describe a shortcut" (Wallet, TBC, BOG), with the message triggers above.
-It builds only with Apple's own actions (iOS 27), so the prompts never name LifePortal: they end at one text, and
-the person adds Log payment after it.
+gives the steps by hand. Prompts for Shortcuts' "Describe a shortcut" were tried and removed: it refuses other apps'
+actions (iOS 27), and refused the one tried without ours too.
 
 **One payment told twice is one row.** A message and a notification pair when user, amount, currency and
 direction agree, neither card nor bank contradicts, and they arrive within 10 minutes; the nearest wins. The second
