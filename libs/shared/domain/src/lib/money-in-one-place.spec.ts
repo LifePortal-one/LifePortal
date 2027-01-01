@@ -125,11 +125,26 @@ describe('what an account holds', () => {
     it('takes dollars from the dollars, and the sum is not lari', () => {
       expect(balances([main], [before, dollars, text(14, 1_000, 'USD', 2_000 + 9_000 * 2.55)])).toEqual([['GEL', 2_000, false], ['USD', 9_000, false]]);
     });
-    it('lets lari go below zero until the conversion’s text comes', () => {
-      const short = text(14, 5_000, 'GEL', -3_000 + 10_000 * 2.55);
-      expect(balances([main], [before, dollars, short])).toEqual([['GEL', -3_000, false], ['USD', 10_000, false]]);
+    it('pays what lari do not cover from the dollars, at the rate the text gives away, rounded up (LP-612)', () => {
+      // 30 lari short at 2.55 is $11.7647: $11.77 goes, and the $88.23 left are the whole balance.
+      const short = text(14, 5_000, 'GEL', Math.round(8_823 * 2.55));
+      expect(balances([main], [before, dollars, short])).toEqual([['GEL', 0, false], ['USD', 8_823, false]]);
+      // The next one with nothing but dollars left: 10 lari is $3.9216.
+      expect(balances([main], [before, dollars, short, text(15, 1_000, 'GEL', Math.round(8_430 * 2.55))])).toEqual([['GEL', 0, false], ['USD', 8_430, false]]);
+      // A whole cent stays itself: 25.50 lari is exactly $10.
+      expect(balances([main], [before, dollars, text(14, 4_550, 'GEL', 9_000 * 2.55)])).toEqual([['GEL', 0, false], ['USD', 9_000, false]]);
+    });
+    it('uses the last known rate, about, when the text says no balance', () => {
+      const known = text(14, 1_000, 'USD', 2_000 + 9_000 * 2.55);
+      const silent = pay(4_550, { cardLast4: '1111', at: '2026-12-10T15:00:00' });
+      expect(balances([main], [before, dollars, known, silent])).toEqual([['GEL', 0, true], ['USD', 8_000, true]]);
+    });
+    it('leaves lari below zero after a transfer, or when the dollars do not reach', () => {
+      const sent = pay(5_000, { kind: 'transfer', at: '2026-12-10', rawReceivedAt: '2026-12-10T10:00:00Z' });
+      expect(balances([main], [before, dollars, sent])).toEqual([['GEL', -3_000, false], ['USD', 10_000, true]]);
       const exchange = pay(2_000, { kind: 'exchange', currency: 'USD', exchangedCents: 5_100, exchangedCurrency: 'GEL', at: '2026-12-10', rawReceivedAt: '2026-12-10T10:05:00Z' });
-      expect(balances([main], [before, dollars, short, exchange])).toEqual([['GEL', 2_100, false], ['USD', 8_000, false]]);
+      expect(balances([main], [before, dollars, sent, exchange])).toEqual([['GEL', 2_100, false], ['USD', 8_000, true]]);
+      expect(balances([main], [before, dollars, pay(90_000, { cardLast4: '1111', at: '2026-12-10T15:00:00' })])).toEqual([['GEL', -88_000, false], ['USD', 10_000, true]]);
     });
     it('takes a dollar price from lari when there are too few dollars', () => {
       const rich = text(12, 500, 'GEL', 50_000);

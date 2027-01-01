@@ -269,7 +269,7 @@ test('two cards are typed on a number pad, which has no comma', async ({ page })
   await expect.poll(async () => (await call<{ accounts: { cards: string[] }[] }>(me, 'GET', `/money?today=${day()}`)).accounts.map((each) => each.cards)).toEqual([['1111', '2222']]);
 });
 
-test('LP-611: a text’s balance is lari and dollars together, and lari may wait below zero', async ({ page }) => {
+test('LP-611: a text’s balance is lari and dollars together, and dollars cover missing lari', async ({ page }) => {
   const me = await account('Both');
   await (await db()).collection('fx_rate_history').updateOne({ base: 'GEL' }, { $set: { points: [{ date: '2026-01-01', rates: { USD: 2.6, EUR: 3 } }] } }, { upsert: true });
   const { token } = await call<{ token: string }>(me, 'POST', '/spending/tokens', { label: 'Phone', expiresAt: '2099-01-01' });
@@ -286,10 +286,11 @@ test('LP-611: a text’s balance is lari and dollars together, and lari may wait
   await page.goto('/money/accounts');
   await expect(page.getByText('₾20', { exact: true })).toBeVisible();
   await expect(page.getByText('$90', { exact: true })).toBeVisible();
-  await text(`50.00GEL\n(*1111)\nCorner Market\nNashti: 199.50GEL\n${short} 13:00`, '13:00');
+  // 30 lari short at 2.55 takes $11.77, and no text says so (LP-612).
+  await text(`50.00GEL\n(*1111)\nCorner Market\nNashti: 199.49GEL\n${short} 13:00`, '13:00');
   await page.reload();
-  await expect(page.getByText('-₾30', { exact: true })).toBeVisible();
-  await expect(page.getByText(/Below zero until the bank/)).toBeVisible();
-  await fits(page, 'below zero');
-  await snap(page, '42-below-zero');
+  await expect(page.getByText('$78.23', { exact: true })).toBeVisible();
+  await expect(page.getByText('₾0', { exact: true }).last()).toBeVisible();
+  await fits(page, 'dollars covered lari');
+  await snap(page, '42-covered');
 });

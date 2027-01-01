@@ -54,6 +54,8 @@ export function accountOf(
 
 /** The bank's own rate is worse than the National Bank's: how far apart the two sums may be. */
 const BANK_SPREAD = 0.04;
+/** Where the bank's card rate usually is, for a payment whose text gives nothing to read it from. */
+const CARD_RATE = 0.977;
 
 interface Movement {
   at: number;
@@ -141,6 +143,35 @@ function replay(account: MoneyAccount, movements: Movement[], main: Currency | u
     return canConvert(from, fx) ? toDisplayCents(cents, from, fx).cents : undefined;
   };
 
+  /** The bank's last card rate, as its own texts gave it away. */
+  const rates = new Map<Currency, number>();
+
+  /**
+   * LP-612: TBC pays what lari do not cover from another currency and sends no text about it. It takes
+   * the missing part at its card rate, rounded up to a cent. The payment's text says what is left in
+   * all, and with no lari left that is the other currency alone, so the rate can be read from it.
+   */
+  const coverFromAnother = ({ day, states }: Movement, into: Currency) => {
+    const own = of(into);
+    const missing = -own.cents;
+    const others = [...held].filter(([currency, each]) => currency !== into && each.cents > 0);
+    const [from, other] = others.find(([currency]) => currency === 'USD') ?? others[0] ?? [];
+    const official = from && worth(1_000_000, from, into, day);
+    if (missing <= 0 || !from || !other || !official) return;
+    const usual = official / 1_000_000;
+    const read = states?.currency === into && others.length === 1 ? (states.cents + missing) / other.cents : undefined;
+    const sure = read !== undefined && Math.abs(read / usual - 1) <= BANK_SPREAD;
+    const rate = sure ? read : (rates.get(from) ?? usual * CARD_RATE);
+    // A hair less than the quotient: the rate read from a rounded sum must not push a whole cent up.
+    const taken = Math.ceil(missing / rate - 0.01);
+    if (taken > other.cents) return;
+    other.cents -= taken;
+    other.fuzzy ||= own.fuzzy || !sure;
+    own.cents = 0;
+    own.fuzzy ||= !sure;
+    if (sure) rates.set(from, rate);
+  };
+
   const typed = (at: number) => {
     const together = figures.filter((each) => each.at === at);
     for (const figure of together) {
@@ -169,6 +200,8 @@ function replay(account: MoneyAccount, movements: Movement[], main: Currency | u
     if (own.known && Math.abs(rest - own.cents) <= slack) {
       // The whole agrees with what was counted, so the parts are right, one below zero included.
       own.known = known;
+      const [only] = others;
+      if (others.length === 1 && !own.fuzzy && !only[1].fuzzy) rates.set(only[0], (states.cents - own.cents) / only[1].cents);
       for (const [, each] of others) each.known ??= known;
       return;
     }
@@ -197,6 +230,7 @@ function replay(account: MoneyAccount, movements: Movement[], main: Currency | u
       const running = of(currency);
       running.cents += cents;
       running.fuzzy ||= fuzzy;
+      if (movement.card && cents < 0 && account.bank === 'tbc' && currency === main) coverFromAnother(movement, currency);
     }
     stated(movement);
   }
