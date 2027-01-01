@@ -284,7 +284,7 @@ export class LoansService {
       rows?.plans ?? this.listPlans(userId, loanId),
       this.cashflow.linkedExpenseAmounts(userId),
       this.items.proceedsForLoan(userId, loanId),
-      this.stocks.proceedsForLoan(userId, loanId, today, settings.capitalGainsTaxRate),
+      this.fx.context(loan.currency as Currency, today).then((fx) => this.stocks.proceedsForLoan(userId, loanId, today, settings.capitalGainsTaxRate, fx)),
     ]);
 
     const outstanding = remainingCents(loan, payments);
@@ -368,7 +368,7 @@ export class LoansService {
       const [linkedExpenseAmounts, itemsProceeds, stocksProceeds, plans] = await Promise.all([
         this.cashflow.linkedExpenseAmounts(userId),
         this.items.proceedsForLoan(userId, focusLoan.id),
-        this.stocks.proceedsForLoan(userId, focusLoan.id, today, settings.capitalGainsTaxRate),
+        this.fx.context(focusLoan.currency as Currency, today).then((loanFx) => this.stocks.proceedsForLoan(userId, focusLoan.id, today, settings.capitalGainsTaxRate, loanFx)),
         this.listPlans(userId).then((all) => all.filter((plan) => plan.loanId === focusLoan.id)),
       ]);
 

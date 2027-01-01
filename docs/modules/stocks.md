@@ -3,7 +3,7 @@
 Share holdings recorded as immutable lots, with live prices, target prices, a suggested-target
 heuristic, and the EPAM employee share purchase plan projected forward.
 
-**Code:** `apps/api/src/stocks/` · `apps/web/src/app/stocks/page.tsx`
+**Code:** `apps/api/src/stocks/` · `apps/web/src/app/stocks/page.tsx`, `apps/web/src/components/stocks/`
 **Domain logic:** `stock-positions.ts`, `target-price.ts`, `espp.ts`
 
 ## Collections
@@ -20,6 +20,19 @@ heuristic, and the EPAM employee share purchase plan projected forward.
 Positions are folded on read by `foldPositions()`: average cost is weighted across **open** lots
 only, so selling a cheap lot does not distort the remaining average. A quote older than 4 days
 is marked stale on read, so an unrefreshed price starts flagging itself.
+
+## Currencies
+
+A lot, a price and a target stay in the currency the share trades in (`currency`, USD today).
+Only sums are restated, on read: `summary()` converts **each holding on its own** into the display
+currency before adding, so two holdings in two currencies never meet as plain numbers (LP-608).
+`proceedsForLoan()` answers in the **loan's** currency with the rates it is given: before LP-608 a
+debt in lari counted dollars as lari. A holding with no price is left out of the worth, the gain and
+the gain's percentage, and the screen names it.
+
+`GET /api/stocks` carries `fx`; the screen shows a holding's worth in the chosen currency with the
+real amount under it, and share prices always as they trade. The button by the total is the
+app-wide display currency (the one from Money). `dayChangePct` is a decimal, like the other ratios.
 
 ## EPAM ESPP
 
@@ -136,7 +149,8 @@ refresh is also reachable by endpoint — a free host that sleeps the process wi
 
 ## Open questions
 
-- Currency is assumed USD throughout. A non-USD holding would need FX at the position level.
+- The purchase form records dollars only: Finnhub's free tier prices US listings. The API takes a
+  `currency`, but one symbol's lots and price must share it.
 - ESPP contributions are not modelled as cash outflows in the cashflow widget. They should
   probably appear as a recurring expense; today they only appear as future shares.
 - Partial sale of a lot keeps one `soldPricePerShareCents`, so selling the same lot twice at

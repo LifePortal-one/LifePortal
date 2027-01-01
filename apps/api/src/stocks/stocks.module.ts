@@ -111,6 +111,8 @@ export class StocksController {
       espp,
       esppPlans,
       targets,
+      // The screen shows each holding in its own currency and in the one chosen.
+      fx: display.fx,
       provider: {
         name: this.finnhub.isConfigured ? 'finnhub' : 'manual',
         live: this.finnhub.isConfigured,

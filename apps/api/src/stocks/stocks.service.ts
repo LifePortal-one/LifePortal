@@ -479,40 +479,29 @@ export class StocksService {
 
     /**
      * Shares trade in the currency of their listing — EPAM in USD — while the dashboard
-     * reports in the user's display currency, so every figure below is restated on the way
-     * out. Positions themselves keep their listed currency.
+     * reports in the user's display currency. Each holding is restated on its own before it
+     * joins a total: two holdings may trade in two currencies (LP-608).
      */
     const display = (options.currency ?? 'GEL') as Currency;
-    const conv = (cents: number | undefined, from: Currency): number | undefined =>
-      cents == null || !options.fx ? cents : toDisplayCents(cents, from, options.fx).cents;
-    const listed = (positions[0]?.currency ?? display) as Currency;
+    const total = (of: (position: StockPosition) => number | undefined, from = positions): number =>
+      from.reduce((sum, position) => sum + inCurrency(of(position) ?? 0, position.currency, options.fx), 0);
+    const liquidation = (atTarget: boolean) => total((p) => liquidationValueCents({ positions: [p], taxRate: options.taxRate, atTarget }));
+    // A holding without a price has no gain or loss yet; its cost must not read as one.
+    const priced = positions.filter((p) => p.marketValueCents != null);
+    const pricedCost = total((p) => p.totalCostCents, priced);
+    const marketValue = total((p) => p.marketValueCents, priced);
 
     return {
       currency: display,
       positionCount: positions.length,
-      totalCostCents: conv(positions.reduce((sum, p) => sum + p.totalCostCents, 0), listed) ?? 0,
-      totalMarketValueCents: hasQuotes
-        ? conv(positions.reduce((sum, p) => sum + (p.marketValueCents ?? 0), 0), listed)
-        : undefined,
-      totalUnrealisedPnlCents: hasQuotes
-        ? conv(positions.reduce((sum, p) => sum + (p.unrealisedPnlCents ?? 0), 0), listed)
-        : undefined,
-      // A percentage is currency-free, so it is deliberately left alone.
-      totalUnrealisedPnlPct: this.totalPnlPct(positions, hasQuotes),
-      totalValueAtTargetCents:
-        conv(positions.reduce((sum, p) => sum + (p.valueAtTargetCents ?? 0), 0), listed) ?? 0,
-      liquidationNowCents: hasQuotes
-        ? conv(liquidationValueCents({ positions, taxRate: options.taxRate, atTarget: false }), listed)
-        : undefined,
-      liquidationAtTargetCents: conv(
-        liquidationValueCents({ positions, taxRate: options.taxRate, atTarget: true }),
-        listed,
-      ),
-      earmarkedByLoan: Object.fromEntries(
-        Object.entries(earmarkedByLoan(positions, { taxRate: options.taxRate, atTarget: true })).map(
-          ([loanId, cents]) => [loanId, conv(cents, listed) ?? 0],
-        ),
-      ),
+      totalCostCents: total((p) => p.totalCostCents),
+      totalMarketValueCents: hasQuotes ? marketValue : undefined,
+      totalUnrealisedPnlCents: hasQuotes ? marketValue - pricedCost : undefined,
+      totalUnrealisedPnlPct: hasQuotes && pricedCost > 0 ? marketValue / pricedCost - 1 : undefined,
+      totalValueAtTargetCents: total((p) => p.valueAtTargetCents),
+      liquidationNowCents: hasQuotes ? liquidation(false) : undefined,
+      liquidationAtTargetCents: liquidation(true),
+      earmarkedByLoan: earmarkedIn(positions, { taxRate: options.taxRate, atTarget: true }, options.fx),
       nextEsppDate: nextGrant?.date,
       nextEsppEstimatedShares: nextGrant?.estimatedShares,
       quotesStale: positions.some((p) => p.quoteStale) || !hasQuotes,
@@ -520,28 +509,28 @@ export class StocksService {
     };
   }
 
-  /** Proceeds available to one loan, now and at target, after tax and allocation ratios. */
-  async proceedsForLoan(userId: string, loanId: string, today: string, taxRate: number) {
+  /** Proceeds available to one loan in the loan's own currency, now and at target, after tax and allocation ratios. */
+  async proceedsForLoan(userId: string, loanId: string, today: string, taxRate: number, fx: FxContext) {
     const positions = await this.positions(userId, today);
-    const now = earmarkedByLoan(positions, { taxRate, atTarget: false });
-    const atTarget = earmarkedByLoan(positions, { taxRate, atTarget: true });
     return {
-      nowCents: now[loanId] ?? 0,
-      atTargetCents: atTarget[loanId] ?? 0,
+      nowCents: earmarkedIn(positions, { taxRate, atTarget: false }, fx)[loanId] ?? 0,
+      atTargetCents: earmarkedIn(positions, { taxRate, atTarget: true }, fx)[loanId] ?? 0,
       targetHorizonMonths: maxTargetHorizonMonths(positions),
     };
-  }
-
-  private totalPnlPct(positions: StockPosition[], hasQuotes: boolean): number | undefined {
-    if (!hasQuotes) return undefined;
-    const cost = positions.reduce((sum, p) => sum + p.totalCostCents, 0);
-    if (cost <= 0) return undefined;
-    const value = positions.reduce((sum, p) => sum + (p.marketValueCents ?? 0), 0);
-    return value / cost - 1;
   }
 
   private oid(id: string): string {
     if (!isValidObjectId(id)) throw new NotFoundException(`Lot ${id} not found`);
     return id;
   }
+}
+
+const inCurrency = (cents: number, from: Currency, fx?: FxContext): number => (fx ? toDisplayCents(cents, from, fx).cents : cents);
+
+/** `earmarkedByLoan()` with every holding restated before the sums (LP-608). */
+function earmarkedIn(positions: StockPosition[], options: { taxRate: number; atTarget: boolean }, fx?: FxContext): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const position of positions)
+    for (const [loanId, cents] of Object.entries(earmarkedByLoan([position], options))) out[loanId] = (out[loanId] ?? 0) + inCurrency(cents, position.currency, fx);
+  return out;
 }

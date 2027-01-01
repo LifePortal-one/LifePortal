@@ -20,6 +20,13 @@ User-visible changes. Newest first.
 - Money coach: straight advice from your own figures. What it offers happens only when you tap Do it (LP-592).
 - "Free money" is now "Bills and budget", opened from Money (LP-587).
 
+## 2027-01-01: Stocks, redrawn
+
+- Stocks opens on what your shares are worth and what they earned, in the currency you choose with one tap, with the real
+  amount under it. Each share has its price chart, what you paid, its target and its purchases (LP-608).
+- Shares meant for a debt in lari were counted as if a dollar were a lari, so the debt looked slower to pay off. Fixed (LP-608).
+- What you earned on sold shares is shown, and deleting a purchase asks first (LP-608).
+
 ## 2027-01-01: Small fixes
 
 - Several cards on one account: type their digits one after another, the app separates them.

@@ -134,6 +134,8 @@ export interface StockPosition {
   currentPricePerShareCents?: Cents;
   quoteFetchedAt?: IsoDate;
   quoteStale?: boolean;
+  /** How the price moved on its last trading day, as a decimal (0.012 = 1.2%). */
+  dayChangePct?: number;
   marketValueCents?: Cents;
   unrealisedPnlCents?: Cents;
   unrealisedPnlPct?: number;

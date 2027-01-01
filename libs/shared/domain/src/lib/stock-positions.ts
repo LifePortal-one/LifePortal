@@ -87,6 +87,7 @@ export function foldPositions(input: FoldPositionsInput): StockPosition[] {
       currentPricePerShareCents,
       quoteFetchedAt: quote?.fetchedAt,
       quoteStale: quote?.stale,
+      dayChangePct: quote?.dayChangePct,
       marketValueCents,
       unrealisedPnlCents: marketValueCents != null ? marketValueCents - totalCostCents : undefined,
       unrealisedPnlPct:
