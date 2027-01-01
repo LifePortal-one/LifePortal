@@ -251,3 +251,18 @@ test('LP-605: the evening review is approved, changed, and the chat says who ans
   await page.getByRole('button', { name: /^Change / }).first().click();
   await expect(page.getByText('What it was', { exact: true }).first()).toBeVisible();
 });
+
+test('two cards are typed on a number pad, which has no comma', async ({ page }) => {
+  const me = await account('Pad');
+  await signIn(page, me);
+  await page.goto('/money/accounts');
+  await page.getByRole('button', { name: 'Add an account' }).first().click();
+  await page.getByLabel('Name').fill('Main card');
+  const cards = page.getByLabel(/^Cards on it/);
+  await cards.pressSequentially('111122223');
+  await expect(cards).toHaveValue('1111, 2222, 3');
+  await cards.press('Backspace');
+  await expect(cards).toHaveValue('1111, 2222');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect.poll(async () => (await call<{ accounts: { cards: string[] }[] }>(me, 'GET', `/money?today=${day()}`)).accounts.map((each) => each.cards)).toEqual([['1111', '2222']]);
+});

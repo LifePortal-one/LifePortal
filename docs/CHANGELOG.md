@@ -22,6 +22,7 @@ User-visible changes. Newest first.
 
 ## 2027-01-01: Small fixes
 
+- Several cards on one account: type their digits one after another, the app separates them.
 - At 10 in the evening, a reminder when today has payments to sort. It opens the Money coach with the day's spending and
   what the AI thinks each was for: approve, change, or write what to change (LP-605).
 - Choose who answers in the Money coach: Haiku for quick changes, Opus for advice (LP-605).

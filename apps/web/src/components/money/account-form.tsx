@@ -7,6 +7,9 @@ import { revalidate, useAction } from '../../lib/hooks';
 import { ErrorNote, Field, Input, Modal, MoneyInput, Select } from '../ui';
 import { BANK_NAME, Card, Note, ROLE } from './parts';
 
+/** A phone's number pad has no comma, so the cards are told apart by every fourth digit. */
+const inFours = (typed: string) => (typed.replace(/\D/g, '').match(/\d{1,4}/g) ?? []).join(', ');
+
 const ALL: Currency[] = ['GEL', 'USD', 'EUR'];
 
 /** Add an account, or change one. What it holds is asked once; after that the bank's texts keep it. */
@@ -44,8 +47,8 @@ export function AccountForm({ account, onClose }: { account?: AccountView; onClo
           {ACCOUNT_ROLES.map((each) => <option key={each} value={each}>{ROLE[each].label}</option>)}
         </Select>
       </Field>
-      <Field label="Cards on it" hint="The last four digits. Several: separate them with a comma.">
-        <Input inputMode="numeric" placeholder="1111" value={cards} onChange={(event) => setCards(event.target.value)} />
+      <Field label="Cards on it" hint="The last four digits. Several: just keep typing.">
+        <Input inputMode="numeric" placeholder="1111" value={cards} onChange={(event) => setCards(inFours(event.target.value))} />
       </Field>
       {role === 'savings' && (
         <Field label="What it pays a year, %">
