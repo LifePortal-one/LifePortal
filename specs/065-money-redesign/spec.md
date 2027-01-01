@@ -77,6 +77,16 @@ else is one tap deeper.
 - **FR-013** An investment sign-in code is never stored. That one came may be noted, as a hint that the next
   transfer out is an investment; it does not always come, so past answers and a share order decide too.
 
+## Words and colours (owner, 2027-01-01)
+
+- **One colour per kind of money, the same on every screen**: bills grey, daily life green, savings violet (each
+  pot a shade of it), stocks yellow, debts red. A card, a payment, a plan line and a bar all use it. Each is a
+  theme role, checked in light and dark; a name always stands beside it, so colour is never the only sign.
+- **A bank is shown by its logo**, never by colouring its money, or TBC's blue and Bank of Georgia's orange
+  would read as kinds of money.
+- **Plain words**: "Spend this month" and "Put away this month", not "stays to live on" and "goes to work". Each
+  plan line says what it is first ("Savings: Japan trip") and why it stands where it does.
+
 ## New collections
 
 `money_accounts`, `savings_pots`, `pot_moves`, `payday_plan`: all owned, all in `ACCOUNT_PLAN`.
