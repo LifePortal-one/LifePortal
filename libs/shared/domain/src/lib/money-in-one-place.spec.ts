@@ -117,6 +117,34 @@ describe('what an account holds', () => {
     expect(balances([pot], [sent])).toEqual([['GEL', 2_000, true]]);
     expect(balances([{ ...pot, figures: [{ currency: 'GEL', amountCents: 9_000, at: '2026-12-20T00:00:00Z' }] }], [sent])).toEqual([['GEL', 9_000, false]]);
   });
+  describe('with lari and dollars on one card, where the text says what both are worth (LP-611)', () => {
+    const text = (hour: number, cents: number, currency: 'GEL' | 'USD', left: number) => pay(cents, { cardLast4: '1111', currency, at: `2026-12-10T${hour}:00:00`, reportedBalanceCents: left, reportedBalanceCurrency: 'GEL' });
+    const dollars = pay(10_000, { kind: 'transfer', direction: 'in', currency: 'USD', at: '2026-12-10', rawReceivedAt: '2026-12-10T09:00:00Z' });
+    // 20 lari, then 100 dollars at 13:00, and the bank buys a dollar for 2.55 where the official rate is 2.6.
+    const before = text(12, 500, 'GEL', 2_000);
+    it('takes dollars from the dollars, and the sum is not lari', () => {
+      expect(balances([main], [before, dollars, text(14, 1_000, 'USD', 2_000 + 9_000 * 2.55)])).toEqual([['GEL', 2_000, false], ['USD', 9_000, false]]);
+    });
+    it('lets lari go below zero until the conversion’s text comes', () => {
+      const short = text(14, 5_000, 'GEL', -3_000 + 10_000 * 2.55);
+      expect(balances([main], [before, dollars, short])).toEqual([['GEL', -3_000, false], ['USD', 10_000, false]]);
+      const exchange = pay(2_000, { kind: 'exchange', currency: 'USD', exchangedCents: 5_100, exchangedCurrency: 'GEL', at: '2026-12-10', rawReceivedAt: '2026-12-10T10:05:00Z' });
+      expect(balances([main], [before, dollars, short, exchange])).toEqual([['GEL', 2_100, false], ['USD', 8_000, false]]);
+    });
+    it('takes a dollar price from lari when there are too few dollars', () => {
+      const rich = text(12, 500, 'GEL', 50_000);
+      expect(balances([main], [rich, dollars, text(14, 11_000, 'USD', 50_000 - 28_600 + 25_500)])).toEqual([['GEL', 21_400, true], ['USD', 10_000, false]]);
+    });
+    it('believes the text when something was missed', () => {
+      expect(balances([main], [before, dollars, text(14, 500, 'GEL', 90_000)])).toEqual([['GEL', 64_000, true], ['USD', 10_000, true]]);
+    });
+    it('takes dollars typed after a text out of its sum, unless lari were typed too', () => {
+      const figure = (currency: 'GEL' | 'USD', amountCents: number) => ({ currency, amountCents, at: '2026-12-10T12:00:00Z' });
+      const sum = text(12, 500, 'GEL', 50_000);
+      expect(balances([{ ...main, figures: [figure('USD', 10_000)] }], [sum])).toEqual([['GEL', 24_000, true], ['USD', 10_000, false]]);
+      expect(balances([{ ...main, figures: [figure('USD', 10_000), figure('GEL', 700)] }], [sum])).toEqual([['GEL', 700, false], ['USD', 10_000, false]]);
+    });
+  });
   it('reads the bank’s clock as Georgia’s', () => {
     expect(movedAt(pay(1))).toBe(Date.parse('2026-12-10T08:00:00Z'));
     expect(movedAt(pay(1, { at: '2026-12-10', rawReceivedAt: '2026-12-15T08:00:00Z' }))).toBe(Date.parse('2026-12-10T19:59:59Z'));

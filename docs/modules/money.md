@@ -22,8 +22,13 @@ Balances, pot totals, the split and the future are derived on every read.
 
 ## Formulas
 
-- **Balance** (`accountBalances`), per account and currency: the newest stated figure (a text's balance or the person's)
-  plus every movement after it. "About" when nothing stated it, when the bank prints none (Bank of Georgia), after a
+- **Balance** (`accountBalances`), per account and currency: the account is replayed in order from what texts and the
+  person stated. A TBC text's balance is the **whole account in lari**, dollars included (LP-611), so it is lari only
+  when nothing else is held. Otherwise a payment comes off its own currency, and the sum is a check: within 4% of the
+  other currencies' worth (the bank's rate is worse than the official one) the counted parts stand; beyond it, something
+  was missed and lari becomes the sum less the rest, "about". A dollar price with too few dollars is taken from lari.
+  Lari may be below zero until the conversion's text (`Konvertacia`) comes or the person types what there is. Dollars
+  first typed after a text are taken out of that text's sum. "About" when nothing stated it, when the bank prints none (Bank of Georgia), after a
   foreign price, or while a move between own accounts of that bank is unexplained. A savings or investment account with
   no figure counts every known move to it.
 - **Which account** (`accountOf`): what the person said, else the card on the text, else that bank's only spending account.

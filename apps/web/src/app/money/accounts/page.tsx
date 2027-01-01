@@ -83,6 +83,7 @@ function Accounts() {
                         {account.balances.map((balance) => <span key={balance.currency} className="tabular rounded-[10px] bg-surface px-3 py-2 text-[15px] font-semibold">{balanceText(balance)}</span>)}
                         {account.balances.length === 0 && <span className="rounded-[10px] bg-surface px-3 py-2 text-[15px] font-semibold text-accent">Say what it holds</span>}
                       </span>
+                      {account.balances.some((balance) => balance.cents < 0) && <span className="block text-[13px] text-ink-muted">Below zero until the bank’s text about the conversion comes. If none comes, tap and type what it holds.</span>}
                     </span>
                   </button>
                 </div>

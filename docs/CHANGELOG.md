@@ -20,6 +20,11 @@ User-visible changes. Newest first.
 - Money coach: straight advice from your own figures. What it offers happens only when you tap Do it (LP-592).
 - "Free money" is now "Bills and budget", opened from Money (LP-587).
 
+## 2027-01-02: Dollars are no longer counted twice
+
+- The balance in a TBC text is everything on the account turned into lari. A card with lari and dollars showed that as lari
+  and the dollars again. Dollars now pay for dollar prices, and lari can go below zero until the conversion's text (LP-611).
+
 ## 2027-01-01: Stocks, redrawn
 
 - Stocks opens on what your shares are worth and what they earned, in the currency you choose with one tap, with the real

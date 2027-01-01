@@ -1,8 +1,9 @@
 /**
  * What each account holds (spec 065, FR-001). Pure.
  *
- * A figure is counted from the last one known for that account and currency (a TBC text's `Nashti`,
- * or what the person typed) and every movement after it. Nothing is stored.
+ * An account is replayed in order: what the person typed sets a currency, each movement changes the
+ * currency it was made in, and a TBC text's `Nashti` is checked against the whole account, because
+ * the bank prints everything on it turned into lari (LP-611). Nothing is stored.
  */
 import type { AccountBalance, Currency, FxContext, MoneyAccount, SpendPayment, UnknownCard } from '@life-portal/shared-types';
 import { canConvert, toDisplayCents } from './fx';
@@ -51,13 +52,19 @@ export function accountOf(
   return fits.length === 1 ? { account: fits[0] } : { ask: true };
 }
 
+/** The bank's own rate is worse than the National Bank's: how far apart the two sums may be. */
+const BANK_SPREAD = 0.04;
+
 interface Movement {
   at: number;
+  day: string;
   currency: Currency;
   cents: number;
   /** Worked out rather than read: a foreign price, or a bank that never states a balance. */
   fuzzy?: boolean;
-  /** The text stated the balance after it. */
+  /** A card payment: in a currency the account has too little of, it is taken from its main one. */
+  card?: true;
+  /** The text stated what the whole account is worth after it. */
   states?: { currency: Currency; cents: number };
 }
 
@@ -83,7 +90,7 @@ export function accountBalances(
     const at = movedAt(row);
     const target = (row.move?.to === 'savings' || row.move?.to === 'investment') && accounts.find((account) => account.id === row.move?.targetId);
     const sign = cameIn(row) ? 1 : -1;
-    if (target) moved.get(target.id)?.push({ at, currency: row.currency, cents: -sign * row.amountCents });
+    if (target) moved.get(target.id)?.push({ at, day: row.day, currency: row.currency, cents: -sign * row.amountCents });
 
     // Between own accounts, the text does not say from where: counted once the person has answered.
     if (row.kind === 'own' && (!row.move || row.move.to === 'own')) {
@@ -92,56 +99,118 @@ export function accountBalances(
     }
     const { account } = accountOf(row, accounts, heldBy);
     if (!account || account.id === (target && target.id)) continue;
-    const movement: Movement = { at, currency: row.currency, cents: sign * row.amountCents };
+    const movement: Movement = { at, day: row.day, currency: row.currency, cents: sign * row.amountCents, ...(row.kind ? {} : { card: true }) };
     if (account.bank === 'bog') movement.fuzzy = true;
     if (row.reportedBalanceCents !== undefined && row.reportedBalanceCurrency) movement.states = { currency: row.reportedBalanceCurrency, cents: row.reportedBalanceCents };
-    // A foreign price on a card that does not hold that currency is taken from the card's own.
-    const main = mainOf(account);
-    if (!row.kind && main && !heldBy(account).has(row.currency)) {
-      const fx = fxOn(row.day, main);
-      if (!canConvert(row.currency, fx)) continue;
-      movement.cents = sign * toDisplayCents(row.amountCents, row.currency, fx).cents;
-      movement.currency = main;
-      movement.fuzzy = true;
-    }
     moved.get(account.id)?.push(movement);
-    if (row.kind === 'exchange' && row.exchangedCents && row.exchangedCurrency) moved.get(account.id)?.push({ at, currency: row.exchangedCurrency, cents: row.exchangedCents, fuzzy: movement.fuzzy });
+    if (row.kind === 'exchange' && row.exchangedCents && row.exchangedCurrency) moved.get(account.id)?.push({ at, day: row.day, currency: row.exchangedCurrency, cents: row.exchangedCents, fuzzy: movement.fuzzy });
   }
 
   return new Map(
     accounts.map((account) => {
-      const movements = (moved.get(account.id) as Movement[]).sort((a, b) => a.at - b.at);
-      const currencies = new Set<Currency>([...heldBy(account), ...movements.map((each) => each.currency)]);
-      const anchors = new Map<Currency, { at: number; cents: number; asOf: string; from: 'text' | 'person' }>();
-      for (const currency of currencies) {
-        const known = [
-          ...account.figures.filter((figure) => figure.currency === currency).map((figure) => ({ at: Date.parse(figure.at), cents: figure.amountCents, asOf: figure.at, from: 'person' as const })),
-          ...movements.flatMap((each) => (each.states?.currency === currency ? [{ at: each.at, cents: each.states.cents, asOf: new Date(each.at).toISOString(), from: 'text' as const }] : [])),
-        ];
-        const last = known.reduce<(typeof known)[number] | undefined>((best, each) => (!best || each.at >= best.at ? each : best), undefined);
-        if (last) anchors.set(currency, last);
-      }
-      // A currency nobody has stated starts empty when the account was first known.
-      // Savings nobody gave a figure for hold at least what was sent there, the first move included.
-      const start = account.role !== 'spending' && anchors.size === 0 ? -Infinity : Math.min(Date.parse(account.createdAt), ...[...anchors.values()].map((anchor) => anchor.at));
-      const balances = [...currencies].map((currency): AccountBalance => {
-        const anchor = anchors.get(currency);
-        const since = anchor?.at ?? start;
-        const later = movements.filter((each) => each.at > since && each.currency === currency);
-        const cents = (anchor?.cents ?? 0) + later.reduce((sum, each) => sum + each.cents, 0);
-        const unexplained = account.role === 'spending' && open.some((each) => each.bank === account.bank && each.at > since);
-        return {
-          currency,
-          cents: anchor ? cents : Math.max(0, cents),
-          about: !anchor || unexplained || later.some((each) => each.fuzzy),
-          ...(anchor ? { asOf: anchor.asOf, from: anchor.from } : {}),
-        };
-      });
-      // An empty currency nobody stated is noise.
-      const shown = balances.filter((balance) => balance.cents !== 0 || balance.from);
-      return [account.id, shown.sort((a, b) => Number(b.currency === 'GEL') - Number(a.currency === 'GEL') || a.currency.localeCompare(b.currency))];
+      const unexplainedSince = (since: number) => account.role === 'spending' && open.some((each) => each.bank === account.bank && each.at > since);
+      return [account.id, replay(account, moved.get(account.id) as Movement[], mainOf(account), fxOn, unexplainedSince)];
     }),
   );
+}
+
+/** What is known of one currency while the account is replayed. */
+interface Running {
+  cents: number;
+  fuzzy: boolean;
+  /** Who last stated or confirmed it, and when. */
+  known?: { at: number; asOf: string; from: 'text' | 'person' };
+}
+
+function replay(account: MoneyAccount, movements: Movement[], main: Currency | undefined, fxOn: (day: string, into: Currency) => FxContext, unexplainedSince: (at: number) => boolean): AccountBalance[] {
+  const figures = account.figures.map((figure) => ({ ...figure, at: Date.parse(figure.at), asOf: figure.at }));
+  const last = new Map<Currency, number>();
+  for (const [currency, at] of [...figures.map((each) => [each.currency, each.at] as const), ...movements.flatMap((each) => (each.states ? [[each.states.currency, each.at] as const] : []))]) last.set(currency, Math.max(at, last.get(currency) ?? -Infinity));
+  // A currency nobody has stated starts empty when the account was first known.
+  // Savings nobody gave a figure for hold at least what was sent there, the first move included.
+  const start = account.role !== 'spending' && last.size === 0 ? -Infinity : Math.min(Date.parse(account.createdAt), ...last.values());
+
+  const held = new Map<Currency, Running>();
+  const of = (currency: Currency): Running => {
+    const found = held.get(currency) ?? { cents: 0, fuzzy: false };
+    held.set(currency, found);
+    return found;
+  };
+  const worth = (cents: number, from: Currency, into: Currency, day: string) => {
+    const fx = fxOn(day, into);
+    return canConvert(from, fx) ? toDisplayCents(cents, from, fx).cents : undefined;
+  };
+
+  const typed = (at: number) => {
+    const together = figures.filter((each) => each.at === at);
+    for (const figure of together) {
+      const running = of(figure.currency);
+      // Dollars first named after a text: that text's sum had them in it already.
+      if (!running.known && running.cents === 0 && main && main !== figure.currency && held.get(main)?.known?.from === 'text' && !together.some((each) => each.currency === main)) {
+        const inMain = worth(figure.amountCents, figure.currency, main, figure.asOf.slice(0, 10));
+        const rest = inMain === undefined ? undefined : of(main).cents - inMain;
+        if (inMain !== undefined && rest !== undefined && rest >= -inMain * BANK_SPREAD) Object.assign(of(main), { cents: Math.max(0, rest), fuzzy: true });
+      }
+      Object.assign(running, { cents: figure.amountCents, fuzzy: false, known: { at, asOf: figure.asOf, from: 'person' } });
+    }
+  };
+
+  const stated = ({ at, day, states }: Movement) => {
+    if (!states) return;
+    const own = of(states.currency);
+    const known = { at, asOf: new Date(at).toISOString(), from: 'text' as const };
+    const others = [...held].filter(([currency, each]) => currency !== states.currency && each.cents !== 0);
+    const worths = others.map(([currency, each]) => worth(each.cents, currency, states.currency, day));
+    if (!others.length) return void Object.assign(own, { cents: states.cents, fuzzy: false, known });
+    // Without a rate the sum cannot be taken apart.
+    if (worths.some((each) => each === undefined)) return void (own.known ? undefined : Object.assign(own, { cents: states.cents, fuzzy: true, known }));
+    const rest = (worths as number[]).reduce((left, each) => left - each, states.cents);
+    const slack = (worths as number[]).reduce((sum, each) => sum + Math.abs(each), 0) * BANK_SPREAD;
+    if (own.known && Math.abs(rest - own.cents) <= slack) {
+      // The whole agrees with what was counted, so the parts are right, one below zero included.
+      own.known = known;
+      for (const [, each] of others) each.known ??= known;
+      return;
+    }
+    Object.assign(own, { cents: Math.abs(rest) <= slack ? 0 : rest, fuzzy: true, known });
+  };
+
+  const steps = [...movements.map((movement) => ({ at: movement.at, movement })), ...[...new Set(figures.map((each) => each.at))].map((at) => ({ at, movement: undefined }))];
+  for (const { at, movement } of steps.sort((a, b) => a.at - b.at || Number(!a.movement) - Number(!b.movement))) {
+    if (!movement) {
+      typed(at);
+      continue;
+    }
+    let { currency, cents } = movement;
+    let fuzzy = !!movement.fuzzy;
+    const has = held.get(currency);
+    const covers = cents < 0 ? (has?.cents ?? 0) >= -cents : !!has?.known || (has?.cents ?? 0) > 0;
+    if (movement.card && main && main !== currency && !covers) {
+      const inMain = worth(cents, currency, main, movement.day);
+      if (inMain === undefined) {
+        stated(movement);
+        continue;
+      }
+      [currency, cents, fuzzy] = [main, inMain, true];
+    }
+    if (at >= start || held.get(currency)?.known) {
+      const running = of(currency);
+      running.cents += cents;
+      running.fuzzy ||= fuzzy;
+    }
+    stated(movement);
+  }
+
+  return [...held]
+    .map(([currency, { cents, fuzzy, known }]): AccountBalance => ({
+      currency,
+      cents: known ? cents : Math.max(0, cents),
+      about: !known || fuzzy || unexplainedSince(known.at),
+      ...(known ? { asOf: known.asOf, from: known.from } : {}),
+    }))
+    // An empty currency nobody stated is noise.
+    .filter((balance) => balance.cents !== 0 || balance.from)
+    .sort((a, b) => Number(b.currency === 'GEL') - Number(a.currency === 'GEL') || a.currency.localeCompare(b.currency));
 }
 
 /**

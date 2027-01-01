@@ -24,6 +24,8 @@ async function full(): Promise<{ me: Account; text: (raw: string, back: number) 
   await call(me, 'POST', '/money/accounts', { name: 'Card', bank: 'bog', role: 'spending', cards: ['3333'], figures: [{ currency: 'GEL', amountCents: 55_000 }] });
   await call(me, 'POST', '/money/accounts', { name: 'Savings account', bank: 'tbc', role: 'savings', figures: [{ currency: 'GEL', amountCents: 1_300_000 }], yearlyRate: 0.1 });
   await call(me, 'POST', '/money/accounts', { name: 'Cash at home', role: 'savings', figures: [{ currency: 'GEL', amountCents: 120_000 }] });
+  // Typed this morning: after eight in the evening UTC a text dated today would else be older than they are.
+  await (await db()).collection('money_accounts').updateMany({ 'figures.0': { $exists: true } }, { $set: { 'figures.$[].at': `${day()}T00:00:00.000Z` } });
   const pot = (body: object) => call(me, 'POST', `/money/pots?today=${day()}`, body);
   await pot({ name: 'Safety fund', targetMonths: 3, startCents: 630_000 });
   await pot({ name: 'Japan trip', targetCents: 350_000, by: ahead(120), startCents: 190_000 });
@@ -42,8 +44,8 @@ test('spec 065: what there is, the plan, and a text that ticks a move off', asyn
   await signIn(page, me);
   await page.goto('/money');
   await expect(page.getByText('You can spend')).toBeVisible();
-  // 4,200 and $300 on one card, 550 on the other, at 2.6.
-  await expect(page.getByText('₾5,530', { exact: true })).toBeVisible();
+  // 4,200 on one card, its $300 among them (LP-611), and 550 on the other.
+  await expect(page.getByText('₾4,750', { exact: true })).toBeVisible();
   await expect(page.getByText('New card: TBC, ends 4444')).toBeVisible();
 
   const { debts, pots } = await call<{ debts: { id: string }[]; pots: { id: string; name: string }[] }>(me, 'GET', `/money?today=${day()}`);
@@ -265,4 +267,29 @@ test('two cards are typed on a number pad, which has no comma', async ({ page })
   await expect(cards).toHaveValue('1111, 2222');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect.poll(async () => (await call<{ accounts: { cards: string[] }[] }>(me, 'GET', `/money?today=${day()}`)).accounts.map((each) => each.cards)).toEqual([['1111', '2222']]);
+});
+
+test('LP-611: a text’s balance is lari and dollars together, and lari may wait below zero', async ({ page }) => {
+  const me = await account('Both');
+  await (await db()).collection('fx_rate_history').updateOne({ base: 'GEL' }, { $set: { points: [{ date: '2026-01-01', rates: { USD: 2.6, EUR: 3 } }] } }, { upsert: true });
+  const { token } = await call<{ token: string }>(me, 'POST', '/spending/tokens', { label: 'Phone', expiresAt: '2099-01-01' });
+  const short = printed(1).replace(/\/20(\d\d)$/, '/$1');
+  const text = (raw: string, clock: string) => call(null, 'POST', '/spending/ingest', { source: 'notification', raw, at: `${day(1)}T${clock}:00+04:00` }, { 'X-Ingest-Token': token });
+  await call(me, 'POST', '/money/accounts', { name: 'Main card', bank: 'tbc', role: 'spending', cards: ['1111'], figures: [] });
+  await (await db()).collection('money_accounts').updateMany({ name: 'Main card' }, { $set: { createdAt: new Date(`${day(3)}T00:00:00Z`) } });
+  await text(`5.00GEL\n(*1111)\nCorner Market\nNashti: 20.00GEL\n${short} 10:00`, '10:00');
+  await text(`Charicxva: 100.00 USD\nTBC CARD\n${printed(1)}`, '11:00');
+  // It prints no clock, so the moment it arrived is its time.
+  await (await db()).collection('spend_payments').updateOne({ amountCents: 10_000, currency: 'USD', kind: 'transfer', day: day(1) }, { $set: { rawReceivedAt: `${day(1)}T07:00:00.000Z` } });
+  await text(`10.00USD\n(*1111)\nHOSTING\nNashti: 249.50GEL\n${short} 12:00`, '12:00');
+  await signIn(page, me);
+  await page.goto('/money/accounts');
+  await expect(page.getByText('₾20', { exact: true })).toBeVisible();
+  await expect(page.getByText('$90', { exact: true })).toBeVisible();
+  await text(`50.00GEL\n(*1111)\nCorner Market\nNashti: 199.50GEL\n${short} 13:00`, '13:00');
+  await page.reload();
+  await expect(page.getByText('-₾30', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Below zero until the bank/)).toBeVisible();
+  await fits(page, 'below zero');
+  await snap(page, '42-below-zero');
 });

@@ -150,7 +150,8 @@ ladder uses the function; `CashflowService.readOutByDay` says the same in Mongo:
 
 ## Balances in messages
 
-`Nashti` is stored (`reportedBalanceCents`) and **used for nothing** (LP-575). A check once chained one card's
+`Nashti` is stored (`reportedBalanceCents`): everything on the account turned into lari, which Money takes apart
+(`docs/modules/money.md`, Balance). It is not used to check for lost messages (LP-575). A check once chained one card's
 readings to find lost messages; with several accounts and transfers between them it mostly raised false alarms, so it was removed.
 
 ## The waterfall
