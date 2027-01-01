@@ -9,6 +9,8 @@ User-visible changes. Newest first.
 
 ## 2027-01-01: Money in one place
 
+- More of your bank's texts are read: bills and phone top-ups paid in TBC's app, instalments, payments taken back,
+  transfers between your two banks, exchanges at Bank of Georgia and cash put in. Older ones can be added too (LP-613).
 - Money opens on what you can spend now, in every currency and from every card, and how much of it is for bills, for
   putting away and for daily life. Your bank's texts keep it current (LP-587).
 - Savings are apart from spending and split into pots: a safety fund in months of life, a trip with a date, a house

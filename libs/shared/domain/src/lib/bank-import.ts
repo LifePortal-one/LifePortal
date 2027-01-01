@@ -18,7 +18,7 @@ export interface PastedMessage {
 /** A TBC payment opens with a bare `12.00GEL` on its own line; every other text with its keyword. */
 const TBC_START = /^[\d,.]+\s*[A-Za-z]{3}$/;
 /** Both banks print the date last. */
-const LAST_LINE = /^(\d{2}\.\d{2}\.\d{4}|\d{2}\/\d{2}\/\d{2}\s+\d{2}:\d{2}|\d{2}\/\d{2}\/\d{4})$/;
+const LAST_LINE = /^(\d{2}\.\d{2}\.\d{4}|\d{2}\/\d{2}\/\d{2}\s+\d{2}:\d{2}|\d{2}\/\d{2}\/\d{4}(?:\s+\d{2}:\d{2}:\d{2})?)$/;
 /** TBC puts a link under some payments, after the date. */
 const LINK = /^https?:\/\/\S+$/i;
 

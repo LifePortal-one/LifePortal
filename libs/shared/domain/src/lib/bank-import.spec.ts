@@ -2,6 +2,7 @@ import { newBankMessages, splitBankMessages, type KnownPayment } from './bank-im
 
 const bog = (amount: string, shop: string, date: string) => `გადახდა: GEL${amount}\nCard:***1111\n${shop}\n${date}`;
 const tbc = (amount: string, shop: string, when: string) => `${amount}GEL\n(*2222)\n${shop}\nNashti: 10.00GEL\ndagibrunda: 0.01GEL\nErtgul kulabashi gaqvs: 1.00GEL\n${when}`;
+import { readPaymentNotification } from './notification-parser';
 
 describe('splitBankMessages', () => {
   it('splits both banks from one paste, with or without blank lines, and dates each by itself', () => {
@@ -75,5 +76,31 @@ describe('newBankMessages', () => {
   it('knows a message told second (the twin), and does not count that row twice', () => {
     const row = known({ source: 'notification', raw: 'Wallet\nCafe\n4,00 ₾', twin: { raw: coffee } });
     expect(newBankMessages(pasted(coffee, coffee), [row])).toMatchObject({ already: 1, fresh: [{}] });
+  });
+});
+
+describe('the texts banks send for bills, instalments and money taken back (LP-613)', () => {
+  const real = [
+    'gadaxda\n80.00GEL \nPower company\nID:000000\n19/06/2026 22:28:11',
+    'Ganvadeba-s daparva: 51,5GEL\nNashti: 154,5GEL\n24/06/2026',
+    'Ukugatareba:\n2.45 GEL\n(*1111)\nCorner Shop\nnashti: 100.54 GEL \n15/06/26 18:42',
+    'charitskhva: 200.00GEL\n(*1111) JSC BOG P2P TRANSFER Nashti: 223.96GEL \n01/07/26 08:39',
+    'Nagdi pulis shetana:\nTanxa: 500.00 USD\nAngarishi: TBC CARD\n08/09/2026\nGmadlobt',
+    'ნაწილ-ნაწილ გადახდა: 129.00 GEL\nსახელი: ნაწილ-ნაწილ, 00000000\n08.08.2026',
+  ];
+  const notNow = [
+    'CORNER SHOP LLC-shi  12.52 gadaxdistvis dagericxa  0.13GEL',
+    'MC TBC CARD (*1111) CORNER SHOP-s mier dainitsirebulia  28.00 EUR-is  dabruneba, khelmisatsvdomi ikneba 2-5 dgheshi.',
+    'გადახდა: 129.00 GEL\nობიექტი: მაღაზია\nნაწილ-ნაწილ \nI გადახდის თარიღი: 19.08.2026',
+  ];
+  it('reads each from a paste, and from the phone as it comes', () => {
+    const { messages, unread } = splitBankMessages(real.join('\n\n'));
+    expect(unread).toEqual([]);
+    expect(messages.map((each) => each.parsed.amountCents)).toEqual([8000, 5150, 245, 20000, 50000, 12900]);
+    for (const text of real) expect(readPaymentNotification(text)).toMatchObject({ kind: 'payment', isMessage: true });
+  });
+  it('records nothing for cashback, a refund still to come, or the day something is bought in instalments', () => {
+    for (const text of notNow) expect(readPaymentNotification(text)).toEqual({ kind: 'ignored', why: 'noMoney' });
+    expect(splitBankMessages(notNow.join('\n\n'))).toMatchObject({ messages: [], unread: [], skipped: 3 });
   });
 });

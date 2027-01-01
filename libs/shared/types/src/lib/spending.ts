@@ -28,7 +28,7 @@ export type SpendStatus = (typeof SPEND_STATUSES)[number];
 
 /**
  * LP-576: what a movement is when it is no purchase. Absent on a purchase. `own` is a move between
- * the owner's accounts; `exchange` is one currency for another at the bank; `cash` is a withdrawal. None is
+ * the owner's accounts; `exchange` is one currency for another at the bank; `cash` is a withdrawal, or cash put in. None is
  * spending until the owner says what it was for (`isSpending`): rent is often a transfer.
  */
 export const SPEND_KINDS = ['transfer', 'own', 'exchange', 'cash'] as const;

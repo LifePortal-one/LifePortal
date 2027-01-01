@@ -124,6 +124,14 @@ a lari card prints a USD amount over a GEL balance.
 TBC also sends `Gadaricxva:` (transfer out), `Charicxva:` (in), `Sakutar angarishebze gadaricxva:` (between own
 accounts) and `Konvertacia:`, all with a date and no time. `TBC CARD` there is the account, not a person.
 
+Read since LP-613, from half a year of real texts: TBC's `gadaxda` and `Mobiluris shevseba` (a bill or a top-up paid in
+the app), `Ganvadeba-s daparva:` (a repaid instalment; its `Nashti` is what is still **owed**, never a balance, and it
+has a decimal comma), `Ukugatareba:` (taken back: money in, no kind), `charitskhva:` (onto a card from outside) and `Nagdi
+pulis shetana:` (cash put in: `cash`, `in`); BOG's `გადაირიცხა:`/`გადარიცხვა:` (transfers out; `Card:***0000-ზე` is the
+card it went *to*, so it is not kept as the row's card) and `ნაწილ-ნაწილ გადახდა:` (an instalment). Something
+bought in instalments is not recorded on the day, because each part has its own text; neither is cashback (`…gadaxdistvis
+dagericxa`) or a refund still to come (`…dabruneba`). A TBC card payment to `… P2P TRANSFER` is a `transfer`.
+
 Ads (`#OFF 00000`, or the banks' offer links) and codes are never stored, however they arrive.
 
 ## Money that is no purchase (LP-576)

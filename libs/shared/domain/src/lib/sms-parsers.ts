@@ -87,7 +87,11 @@ function cleanMerchant(text: string): string | undefined {
  * `გადახდა: GEL4.00` (paid), `ჩარიცხვა:` (money in), `გასავალი:` (sent from the account) or
  * `განაღდება:` (cash withdrawn). The keyword carries the direction and the kind (LP-576).
  */
-const BOG_AMOUNT = /^(გადახდა|ჩარიცხვა|გასავალი|განაღდება)\s*:\s*([A-Za-z]{3})\s*([\d,.]+)$/;
+const BOG_AMOUNT = /^(გადახდა|ჩარიცხვა|გასავალი|განაღდება|გადაირიცხა|გადარიცხვა)\s*:\s*([A-Za-z]{3})\s*([\d,.]+)$/;
+/** LP-613: a part of something bought in instalments, taken from the account. The amount stands first. */
+const BOG_INSTALMENT = /^ნაწილ-ნაწილ\s+გადახდა\s*:\s*([\d,.]+)\s*([A-Za-z]{3})$/;
+/** What a repaid part is called: the bank names no shop. */
+const INSTALMENT = 'Instalment';
 /** `-დან` ("from") marks the card the money was taken from, `-ზე` ("to") where it went. */
 const BOG_CARD = /^Card\s*:\s*\**(\d{4})(-დან|-ზე)?$/i;
 /** The owner's own account, masked: `GE00***0000GEL`. Never a merchant. */
@@ -95,16 +99,17 @@ const BOG_ACCOUNT = /^GE\d{2}[A-Z]{0,2}\*+\d+[A-Z]{3}(?:-დან|-ზე)?$/i;
 /** A card-to-card transfer, printed where a shop would be: `TBC_P2P>Tbilisi GE`. */
 const BOG_P2P = /(?:^|[_\s])P2P(?:$|[_\s>])/i;
 const BOG_EXCHANGE = /^კონვერტაცია\s*:?$/;
-const BOG_MONEY = /^([A-Za-z]{3})\s*([\d,.]+)$/;
+/** The account it left or reached may stand before the money: `GE00***0000GEL-დან GEL100.00`. */
+const BOG_MONEY = /^(?:GE\d{2}[A-Z]{0,2}\*+\d+[A-Z]{3}(?:-დან|-ზე)?\s+)?([A-Za-z]{3})\s*([\d,.]+)$/;
 
 /**
  * A merchant that is only a transfer's route (`TBC_P2P`), not someone who was paid or paid you: the
  * row is then named by its kind, "Transfer in" (LP-583). The raw text keeps the label.
  */
 export const isTransferRoute = (merchant: string | undefined): boolean =>
-  !!merchant && /^(?:[A-Z]+[_\s])?P2P$/i.test(merchant.trim());
+  !!merchant && /^(?:[A-Z]+[_\s]){0,2}P2P(?:\s+TRANSFER)?$/i.test(merchant.trim());
 
-export const opensBogMessage = (line: string) => BOG_AMOUNT.test(line) || BOG_EXCHANGE.test(line);
+export const opensBogMessage = (line: string) => BOG_AMOUNT.test(line) || BOG_EXCHANGE.test(line) || BOG_INSTALMENT.test(line);
 
 /** `კონვერტაცია`, then what was given and what was got, each on its own line. */
 function parseBogExchange(rows: string[]): ParsedMessage | null {
@@ -140,6 +145,11 @@ export function parseBogMessage(raw: string): ParsedMessage | null {
   if (typeof raw !== 'string') return null;
   const rows = lines(raw);
   if (rows.length > 0 && BOG_EXCHANGE.test(rows[0])) return parseBogExchange(rows);
+  const part = BOG_INSTALMENT.exec(rows[0] ?? '');
+  if (part) {
+    const [cents, code] = [parseAmountCents(part[1]), asCurrency(part[2])];
+    return cents && code ? { direction: 'out', amountCents: cents, currency: code, merchant: INSTALMENT, ...bogDate(rows) } : null;
+  }
 
   const amountIndex = rows.findIndex((line) => BOG_AMOUNT.test(line));
   if (amountIndex < 0) return null;
@@ -160,7 +170,9 @@ export function parseBogMessage(raw: string): ParsedMessage | null {
 
   const cardIndex = rows.findIndex((line) => BOG_CARD.test(line));
   const card = cardIndex >= 0 ? (BOG_CARD.exec(rows[cardIndex]) as RegExpExecArray) : null;
-  if (card) parsed.cardLast4 = card[1];
+  // Sent *to* a card: another bank's, so it says nothing of the account the money left.
+  const toCard = keyword !== 'ჩარიცხვა' && card?.[2] === '-ზე';
+  if (card && !toCard) parsed.cardLast4 = card[1];
 
   // The merchant is the line after the card, or after the account a bill was paid from; a credit
   // has neither, and there the line after the amount is the counterparty. Either way it must not be
@@ -173,7 +185,7 @@ export function parseBogMessage(raw: string): ParsedMessage | null {
   }
 
   if (keyword === 'განაღდება') parsed.kind = 'cash';
-  else if (keyword === 'გასავალი') parsed.kind = 'transfer';
+  else if (keyword === 'გასავალი' || keyword === 'გადაირიცხა' || keyword === 'გადარიცხვა') parsed.kind = 'transfer';
   // Taken from another card into this account: only its owner can do that.
   else if (keyword === 'ჩარიცხვა' && card?.[2] === '-დან') parsed.kind = 'own';
   // Money back onto a card from a shop is a refund, and stays a payment's other half.
@@ -205,7 +217,71 @@ const TBC_RATE = /^Kursi\s*:/i;
 /** Which account it was, printed for money in and out alike: nobody's name. */
 const TBC_ACCOUNT = /^TBC\s+CARD$/i;
 
-export const opensTbcMove = (line: string) => TBC_MOVE.test(line);
+/**
+ * LP-613: TBC's other texts that open with a keyword. A bill or a phone top-up paid in the app, a
+ * repaid instalment (`Nashti` there is what is still owed, never a balance), a payment taken back,
+ * money onto a card from outside, and cash put in.
+ */
+const TBC_BILL = /^(?:gadaxda|Mobiluris\s+shevseba)$/i;
+const TBC_INSTALMENT = /^Ganvadeba-s\s+daparva\s*:\s*(\d+)(?:,(\d{1,2}))?\s*([A-Za-z]{3})$/i;
+const TBC_REVERSED = /^Ukugatareba\s*:$/i;
+const TBC_ONTO_CARD = /^charitskhva\s*:\s*([\d,.]+\s*[A-Za-z]{3})$/i;
+/** Card, sender and balance share one line there. */
+const TBC_ONTO_CARD_FROM = /^\(\*(\d{4})\)\s*(.*?)\s*(Nashti\s*:.*)?$/i;
+const TBC_CASH_IN = /^Nagdi\s+pulis\s+shetana\s*:$/i;
+const TBC_ANY_DATE = /^(\d{2})\/(\d{2})\/(?:20)?(\d{2})(?:\s+(\d{2}:\d{2})(:\d{2})?)?$/;
+
+export const opensTbcMove = (line: string) => [TBC_MOVE, TBC_BILL, TBC_INSTALMENT, TBC_REVERSED, TBC_ONTO_CARD, TBC_CASH_IN].some((opening) => opening.test(line));
+
+function tbcMoney(line: string | undefined): { amountCents: Cents; currency: Currency } | null {
+  const match = TBC_AMOUNT.exec(line ?? '');
+  const amountCents = match && parseAmountCents(match[1]);
+  const currency = match && asCurrency(match[2]);
+  return amountCents && currency ? { amountCents, currency } : null;
+}
+
+/** `Nashti` as `reported…`, in the account's own currency. */
+function tbcBalance(line: string | undefined): Pick<ParsedMessage, 'reportedBalanceCents' | 'reportedBalanceCurrency'> {
+  const match = TBC_BALANCE.exec(line?.trim() ?? '');
+  const cents = match && parseAmountCents(match[1]);
+  const currency = match && asCurrency(match[2]);
+  return cents != null && currency ? { reportedBalanceCents: cents, reportedBalanceCurrency: currency } : {};
+}
+
+function parseTbcOther(rows: string[]): ParsedMessage | null {
+  const date = rows.map((line) => TBC_ANY_DATE.exec(line)).find(Boolean);
+  const stated = date ? { statedAt: `20${date[3]}-${date[2]}-${date[1]}${date[4] ? `T${date[4]}${date[5] ?? ':00'}` : ''}` } : {};
+
+  const part = TBC_INSTALMENT.exec(rows[0]);
+  if (part) {
+    const currency = asCurrency(part[3]);
+    const amountCents = Number(part[1]) * 100 + Number((part[2] ?? '').padEnd(2, '0'));
+    return currency && amountCents ? { direction: 'out', amountCents, currency, merchant: INSTALMENT, ...stated } : null;
+  }
+  const onto = TBC_ONTO_CARD.exec(rows[0]);
+  if (onto) {
+    const money = tbcMoney(onto[1]);
+    const [, card, from, balance] = TBC_ONTO_CARD_FROM.exec(rows[1] ?? '') ?? [];
+    return money && { direction: 'in', kind: 'transfer', ...money, ...(card ? { cardLast4: card } : {}), ...(from ? { merchant: cleanMerchant(from) } : {}), ...tbcBalance(balance), ...stated };
+  }
+  if (TBC_CASH_IN.test(rows[0])) {
+    const money = tbcMoney(rows.map((line) => /^Tanxa\s*:\s*(.+)$/i.exec(line)?.[1]).find(Boolean));
+    return money && { direction: 'in', kind: 'cash', ...money, ...stated };
+  }
+  const money = tbcMoney(rows[1]);
+  if (!money) return null;
+  const card = TBC_CARD.exec(rows[2] ?? '');
+  const name = rows[card ? 3 : 2];
+  return {
+    // Taken back by the shop: money in from a shop, which is how a refund is kept.
+    direction: TBC_REVERSED.test(rows[0]) ? 'in' : 'out',
+    ...money,
+    ...(card ? { cardLast4: card[1] } : {}),
+    ...(name && !isTbcNoise(name) && !TBC_ANY_DATE.test(name) ? { merchant: cleanMerchant(name) } : {}),
+    ...tbcBalance(rows.find((line) => TBC_BALANCE.test(line))),
+    ...stated,
+  };
+}
 
 function parseTbcMove(rows: string[]): ParsedMessage | null {
   const head = TBC_MOVE.exec(rows[0]);
@@ -253,7 +329,8 @@ export function parseTbcMessage(raw: string): ParsedMessage | null {
   const rows = lines(raw);
   if (rows.length === 0) return null;
 
-  if (opensTbcMove(rows[0])) return parseTbcMove(rows);
+  if (TBC_MOVE.test(rows[0])) return parseTbcMove(rows);
+  if (opensTbcMove(rows[0])) return parseTbcOther(rows);
 
   // Only the *first* line may be the amount. Anywhere else, a bare `10.14GEL` is a loyalty figure.
   const head = TBC_AMOUNT.exec(rows[0]);
@@ -278,6 +355,8 @@ export function parseTbcMessage(raw: string): ParsedMessage | null {
     !TBC_AMOUNT.test(merchantLine)
   ) {
     parsed.merchant = cleanMerchant(merchantLine);
+    // Sent to a card at another bank, printed as if that bank were a shop (LP-613).
+    if (isTransferRoute(parsed.merchant)) parsed.kind = 'transfer';
   }
 
   const balanceLine = rows.find((line) => TBC_BALANCE.test(line));

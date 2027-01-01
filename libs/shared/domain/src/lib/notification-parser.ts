@@ -17,7 +17,7 @@
  * Pure: no clock, no I/O (principle V).
  */
 import type { Cents, Currency, SpendBank } from '@life-portal/shared-types';
-import { parseBogMessage, parseTbcMessage, type ParsedMessage } from './sms-parsers';
+import { opensTbcMove, parseBogMessage, parseTbcMessage, type ParsedMessage } from './sms-parsers';
 
 export type NotificationReading =
   /** `isMessage`: the words are a bank message's own, whichever way they were handed over. */
@@ -41,6 +41,12 @@ const SECRET = /\bcode|\botp|\bpassword|\bpasscode|\bpin\b|kod[ia]|parol|კო�
 /** A figure alone on its line, with no money beside it: a code sent without a word. */
 const BARE_NUMBER = /^\d{4,8}$/m;
 const mayHoldSecret = (text: string) => SECRET.test(text) || BARE_NUMBER.test(text);
+
+/**
+ * LP-613: words about money that is not moving now. Cashback for a payment already told of, a refund
+ * that is still to come, and something bought in instalments (each part has its own text).
+ */
+const NOT_NOW = /\bgadaxdistvis\s+dagericxa\b|\bdainitsirebulia\b.*\bdabruneba\b|^ნაწილ-ნაწილ\s*$[\s\S]*^I\s+გადახდის\s+თარიღი/im;
 
 const CURRENCIES: Record<string, Currency> = {
   '₾': 'GEL', GEL: 'GEL', 'ლარი': 'GEL',
@@ -112,6 +118,7 @@ export function readPaymentNotification(raw: string): NotificationReading {
   const text = typeof raw === 'string' ? raw : '';
   if (CODE.test(text)) return { kind: 'ignored', why: 'code' };
   if (DECLINED.test(text)) return { kind: 'ignored', why: 'declined' };
+  if (NOT_NOW.test(text)) return { kind: 'ignored', why: 'noMoney' };
 
   const rows = text.split(/\r?\n/).map((row) => row.trim()).filter(Boolean);
 
@@ -124,7 +131,7 @@ export function readPaymentNotification(raw: string): NotificationReading {
     const bog = parseBogMessage(candidate);
     if (bog) return { kind: 'payment', parsed: bog, bank: 'bog', isMessage: true };
     const tbc = parseTbcMessage(candidate);
-    if (tbc && (tbc.kind || tbc.cardLast4 || tbc.reportedBalanceCents !== undefined)) return { kind: 'payment', parsed: tbc, bank: 'tbc', isMessage: true };
+    if (tbc && (tbc.kind || opensTbcMove(candidate.split('\n')[0]) || tbc.cardLast4 || tbc.reportedBalanceCents !== undefined)) return { kind: 'payment', parsed: tbc, bank: 'tbc', isMessage: true };
   }
 
   if (AD.test(text)) return { kind: 'ignored', why: 'ad' };

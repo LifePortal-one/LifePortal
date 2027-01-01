@@ -58,7 +58,7 @@ export function paymentName(payment: Pick<SpendPayment, 'merchant' | 'kind' | 'd
   if (payment.merchant && !(payment.kind === 'transfer' && isTransferRoute(payment.merchant))) return payment.merchant;
   if (payment.kind === 'own') return 'Between my accounts';
   if (payment.kind === 'exchange') return 'Currency exchange';
-  if (payment.kind === 'cash') return 'Cash withdrawn';
+  if (payment.kind === 'cash') return payment.direction === 'in' ? 'Cash put in' : 'Cash withdrawn';
   if (payment.kind === 'transfer') return payment.direction === 'in' ? 'Transfer in' : 'Transfer out';
   return 'No merchant given';
 }

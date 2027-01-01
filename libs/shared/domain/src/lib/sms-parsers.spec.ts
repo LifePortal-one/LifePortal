@@ -210,6 +210,30 @@ describe('money that moves without a purchase (LP-576)', () => {
     expect(parseTbcMessage(raw)).toBeNull();
   });
 
+  it.each([
+    ['gadaxda\n80.00GEL \nPower company\nID:000000\n19/06/2026 22:28:11', { direction: 'out', amountCents: 8000, currency: 'GEL', merchant: 'Power company', statedAt: '2026-06-19T22:28:11' }],
+    ['Mobiluris shevseba\n35.00GEL\nAccount refill (mobile)\nID: 000000000\n01/08/2026', { direction: 'out', amountCents: 3500, currency: 'GEL', merchant: 'Account refill (mobile)', statedAt: '2026-08-01' }],
+    // What is still owed is no balance, and this text alone has a decimal comma.
+    ['Ganvadeba-s daparva: 51,5GEL\nNashti: 154,5GEL\n24/06/2026', { direction: 'out', amountCents: 5150, currency: 'GEL', merchant: 'Instalment', statedAt: '2026-06-24' }],
+    ['Ukugatareba:\n2.45 GEL\n(*1111)\nCorner Shop\nnashti: 100.54 GEL \n15/06/26 18:42', { direction: 'in', amountCents: 245, currency: 'GEL', cardLast4: '1111', merchant: 'Corner Shop', reportedBalanceCents: 10054, reportedBalanceCurrency: 'GEL', statedAt: '2026-06-15T18:42:00' }],
+    ['charitskhva: 200.00GEL\n(*1111) JSC BOG P2P TRANSFER Nashti: 223.96GEL \n01/07/26 08:39', { direction: 'in', kind: 'transfer', amountCents: 20000, currency: 'GEL', cardLast4: '1111', merchant: 'JSC BOG P2P TRANSFER', reportedBalanceCents: 22396, reportedBalanceCurrency: 'GEL', statedAt: '2026-07-01T08:39:00' }],
+    ['51.00GEL\n(*1111)\nJSC BOG P2P TRANSFER\nNashti: 69.97GEL\n \n26/06/26 18:22', { direction: 'out', kind: 'transfer', amountCents: 5100, currency: 'GEL', cardLast4: '1111', merchant: 'JSC BOG P2P TRANSFER', reportedBalanceCents: 6997, reportedBalanceCurrency: 'GEL', statedAt: '2026-06-26T18:22:00' }],
+    ['Nagdi pulis shetana:\nTanxa: 500.00 USD\nAngarishi: TBC CARD\n08/09/2026\nGmadlobt', { direction: 'in', kind: 'cash', amountCents: 50000, currency: 'USD', statedAt: '2026-09-08' }],
+  ])('TBC, LP-613: %s', (raw, parsed) => {
+    expect(parseTbcMessage(raw)).toEqual(parsed);
+    expect(parseBogMessage(raw)).toBeNull();
+  });
+
+  it.each([
+    ['გადაირიცხა: GEL200.00\nGE00BG***0000GEL-დან\nCard:***2222-ზე\n01.07.2026', { direction: 'out', kind: 'transfer', amountCents: 20000, currency: 'GEL', statedAt: '2026-07-01' }],
+    ['გადარიცხვა: GEL32.00\nCard:***1111\nTBC_P2P>Tbilisi GE\n14.07.2026', { direction: 'out', kind: 'transfer', amountCents: 3200, currency: 'GEL', cardLast4: '1111', merchant: 'TBC_P2P', statedAt: '2026-07-14' }],
+    ['კონვერტაცია\nGE00***0000GEL-დან GEL100.00\nGE00***0000EUR-ზე EUR32.70\nკურსი: 3.0580\n05.07.2026', { direction: 'out', kind: 'exchange', amountCents: 10000, currency: 'GEL', exchangedCents: 3270, exchangedCurrency: 'EUR', statedAt: '2026-07-05' }],
+    ['ნაწილ-ნაწილ გადახდა: 129.00 GEL\nსახელი: ნაწილ-ნაწილ, 00000000\n08.08.2026', { direction: 'out', amountCents: 12900, currency: 'GEL', merchant: 'Instalment', statedAt: '2026-08-08' }],
+  ])('BOG, LP-613: %s', (raw, parsed) => {
+    expect(parseBogMessage(raw)).toEqual(parsed);
+    expect(parseTbcMessage(raw)).toBeNull();
+  });
+
   it('refuses an amount it cannot read, a declined payment and half an exchange', () => {
     expect(parseTbcMessage('Gadaricxva:\nTBC CARD\n30/12/2026')).toBeNull();
     expect(parseTbcMessage('Konvertacia:\n20.72 GEL\nKursi: 2.59')).toBeNull();
@@ -222,6 +246,7 @@ describe('isTransferRoute (LP-583)', () => {
   it.each([
     ['TBC_P2P', true],
     ['BOG P2P', true],
+    ['JSC BOG P2P TRANSFER', true],
     ['P2P', true],
     ['Wolt', false],
     ['P2P Market', false],
