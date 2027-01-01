@@ -9,6 +9,8 @@ User-visible changes. Newest first.
 
 ## 2027-01-01: Money in one place
 
+- Payments abroad are read in any currency (lira, lei, pounds and so on), and what they took from your card is worked out
+  from the bank's own balance. Older payments in dollars and euros get the rate of their own day (LP-614).
 - More of your bank's texts are read: bills and phone top-ups paid in TBC's app, instalments, payments taken back,
   transfers between your two banks, exchanges at Bank of Georgia and cash put in. Older ones can be added too (LP-613).
 - Money opens on what you can spend now, in every currency and from every card, and how much of it is for bills, for

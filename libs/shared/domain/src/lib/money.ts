@@ -39,6 +39,8 @@ const CURRENCY_SYMBOLS: Record<string, string> = {
   USD: '$',
   EUR: '€',
   GEL: '₾',
+  GBP: '£',
+  TRY: '₺',
 };
 
 /**

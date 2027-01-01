@@ -43,7 +43,16 @@ export class FxService {
     private readonly history: Model<FxRateHistory>,
     private readonly nbg: NbgProvider,
     private readonly settings: SettingsService,
+    @Inject(CONFIG) private readonly config: AppConfig,
   ) {}
+
+  /** One at a time each (LP-614): the start's backfill and a payment's rates may run together, and a save must see the last. */
+  private readonly last = new Map<'ask' | 'store', Promise<unknown>>();
+  private inTurn<T>(what: 'ask' | 'store', work: () => Promise<T>): Promise<T> {
+    const run = (this.last.get(what) ?? Promise.resolve()).catch(() => undefined).then(work);
+    this.last.set(what, run);
+    return run;
+  }
 
   /** The whole archive for the base currency, or `null` before the first successful fetch. */
   async archive(): Promise<FxRateHistoryDto | null> {
@@ -143,8 +152,44 @@ export class FxService {
     return { added: news.filter((point) => !held.has(point.date)).length, failed };
   }
 
+  /**
+   * LP-614: the rates payments need, for the days they were made on. An old payment added later, or
+   * one in a currency nobody used before, has no rate in the archive yet. Only what is missing is
+   * asked for, and a rate already filed never changes.
+   */
+  async ensureFor(needs: readonly { day: string; currency: string }[], today = new Date().toISOString().slice(0, 10)): Promise<{ asked: number; failed: number }> {
+    if (this.config.disableSchedules) return { asked: 0, failed: 0 };
+    return this.inTurn('ask', () => this.askFor(needs, today));
+  }
+
+  private async askFor(needs: readonly { day: string; currency: string }[], today: string): Promise<{ asked: number; failed: number }> {
+    const archive = await this.archive();
+    const missing = new Map<string, Set<string>>();
+    for (const { day, currency } of needs) {
+      if (currency === FX_BASE_CURRENCY || day > today) continue;
+      // Today's own rate may not be out yet: the last one serves until the morning job.
+      const known = (day === today || rateKnownOn(archive, day)) && ratePointFor(archive, day)?.rates[currency];
+      if (!known) missing.set(day, (missing.get(day) ?? new Set()).add(currency));
+    }
+    let failed = 0;
+    for (const [day, currencies] of [...missing].sort(([a], [b]) => b.localeCompare(a))) {
+      const point = await this.nbg.fetchRates(day, [...currencies]);
+      if (!point) {
+        failed += 1;
+        continue;
+      }
+      // Stored day by day, so a restart in the middle loses nothing.
+      await this.store([{ ...point, ...(day > point.date && day < today ? { until: day } : {}) }], true);
+    }
+    return { asked: missing.size, failed };
+  }
+
   /** Upserts points by date, so re-running a day corrects it rather than duplicating it. */
-  private async store(points: FxRatePoint[]): Promise<void> {
+  private store(points: FxRatePoint[], onlyNew = false): Promise<void> {
+    return this.inTurn('store', () => this.save(points, onlyNew));
+  }
+
+  private async save(points: FxRatePoint[], onlyNew: boolean): Promise<void> {
     const existing = await this.history.findOne({ base: FX_BASE_CURRENCY });
     const latest = points
       .map((p) => p.date)
@@ -163,7 +208,9 @@ export class FxService {
     for (const point of points) {
       const index = existing.points.findIndex((p) => p.date === point.date);
       if (index >= 0) {
-        existing.points[index].rates = point.rates;
+        // Merged, never replaced: a currency only some days needed must survive a correction.
+        const before = existing.points[index].rates;
+        existing.points[index].rates = onlyNew ? { ...point.rates, ...before } : { ...before, ...point.rates };
         if (point.until && point.until > (existing.points[index].until ?? '')) existing.points[index].until = point.until;
       } else existing.points.push({ ...point });
     }

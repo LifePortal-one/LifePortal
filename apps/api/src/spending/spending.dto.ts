@@ -14,7 +14,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { SPEND_BANKS, SPEND_KINDS, SPEND_SORT_MODELS, SUPPORTED_CURRENCIES, type SpendSortModel } from '@life-portal/shared-types';
+import { PAYMENT_CURRENCIES, SPEND_BANKS, SPEND_KINDS, SPEND_SORT_MODELS, SUPPORTED_CURRENCIES, type SpendSortModel } from '@life-portal/shared-types';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MESSAGE = 'Must be a calendar date in YYYY-MM-DD form';
@@ -51,7 +51,7 @@ export class StartSortTestDto {
 export class CreatePaymentDto {
   @IsInt() @Min(0) amountCents!: number;
 
-  @IsOptional() @IsIn(SUPPORTED_CURRENCIES) currency?: string;
+  @IsOptional() @IsIn(PAYMENT_CURRENCIES) currency?: string;
 
   @IsOptional() @IsString() @MaxLength(200) merchant?: string;
 
@@ -75,7 +75,7 @@ export class CreatePaymentDto {
 export class UpdatePaymentDto {
   @IsOptional() @IsInt() @Min(0) amountCents?: number;
 
-  @IsOptional() @IsIn(SUPPORTED_CURRENCIES) currency?: string;
+  @IsOptional() @IsIn(PAYMENT_CURRENCIES) currency?: string;
 
   @IsOptional() @IsString() @MaxLength(200) merchant?: string;
 

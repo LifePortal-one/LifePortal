@@ -134,6 +134,9 @@ dagericxa`) or a refund still to come (`â€¦dabruneba`). A TBC card payment to `â
 
 Ads (`#OFF 00000`, or the banks' offer links) and codes are never stored, however they arrive.
 
+**Any currency (LP-614).** A payment may be in any currency the National Bank publishes (`PAYMENT_CURRENCIES`); accounts,
+budgets and settings keep to `SUPPORTED_CURRENCIES`. It is stored as charged and converted on read at its own day's rate.
+
 ## Money that is no purchase (LP-576)
 
 `kind` is absent on a purchase; otherwise `transfer`, `own` (between the owner's accounts), `exchange` (with

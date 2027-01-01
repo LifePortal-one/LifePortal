@@ -1,8 +1,8 @@
-import type { SpendPayment } from '@life-portal/shared-types';
+import type { Currency, SpendPayment } from '@life-portal/shared-types';
 import { isSpending, likelyPairs } from './spend-kinds';
 
 const rates = { GEL_USD: 1 / 2.6, USD_GEL: 2.6 };
-const fxOn = (_day: string, into: 'GEL' | 'USD' | 'EUR') => ({ displayCurrency: into, rates });
+const fxOn = (_day: string, into: Currency) => ({ displayCurrency: into, rates });
 const move = (id: string, direction: 'in' | 'out', amountCents: number, currency: 'GEL' | 'USD', over: Partial<SpendPayment> = {}) =>
   ({ id, direction, amountCents, currency, kind: 'transfer', status: 'recorded', day: '2026-12-04', bank: 'tbc', ...over }) as SpendPayment;
 

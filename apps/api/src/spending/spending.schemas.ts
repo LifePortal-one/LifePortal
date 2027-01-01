@@ -5,6 +5,7 @@ import {
   SPEND_MOVES,
   SPEND_SOURCES,
   SPEND_STATUSES,
+  PAYMENT_CURRENCIES,
   SUPPORTED_CURRENCIES,
 } from '@life-portal/shared-types';
 import {
@@ -110,7 +111,7 @@ export class SpendPayment {
 
   @Prop(requiredCentsField) amountCents!: number;
 
-  @Prop({ required: true, enum: SUPPORTED_CURRENCIES, default: 'GEL' }) currency!: string;
+  @Prop({ required: true, enum: PAYMENT_CURRENCIES, default: 'GEL' }) currency!: string;
 
   /** Shown so a payment is recognisable. Deliberately never interpreted — the same shop sells
    * dinner one visit and a vase the next, so a merchant does not predict a purpose. */

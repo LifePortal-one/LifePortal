@@ -52,8 +52,9 @@ const CURRENCIES: Record<string, Currency> = {
   '₾': 'GEL', GEL: 'GEL', 'ლარი': 'GEL',
   $: 'USD', US$: 'USD', USD: 'USD',
   '€': 'EUR', EUR: 'EUR',
+  '£': 'GBP', '₺': 'TRY',
 };
-const CODES = '₾|US\\$|(?<![A-Z])\\$|€|(?<![A-Za-z])(?:GEL|USD|EUR)(?![A-Za-z])|ლარი';
+const CODES = '₾|£|₺|US\\$|(?<![A-Z])\\$|€|(?<![A-Za-z])(?:GEL|USD|EUR)(?![A-Za-z])|ლარი';
 /** Groups of three may be split by a comma, a dot, an apostrophe or any space. */
 const NUMBER = "(?<![\\d.,])(?:\\d{1,3}(?:[ \\u00a0\\u202f,.']\\d{3})+|\\d+)(?:[.,]\\d{1,2})?(?![\\d]|[.,]\\d)";
 const AMOUNT = new RegExp(`(${CODES})[ \\u00a0\\u202f]*[-−]?[ \\u00a0\\u202f]*(${NUMBER})|(${NUMBER})[ \\u00a0\\u202f]*(${CODES})`, 'gi');

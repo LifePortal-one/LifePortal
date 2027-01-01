@@ -218,6 +218,7 @@ describe('money that moves without a purchase (LP-576)', () => {
     ['Ukugatareba:\n2.45 GEL\n(*1111)\nCorner Shop\nnashti: 100.54 GEL \n15/06/26 18:42', { direction: 'in', amountCents: 245, currency: 'GEL', cardLast4: '1111', merchant: 'Corner Shop', reportedBalanceCents: 10054, reportedBalanceCurrency: 'GEL', statedAt: '2026-06-15T18:42:00' }],
     ['charitskhva: 200.00GEL\n(*1111) JSC BOG P2P TRANSFER Nashti: 223.96GEL \n01/07/26 08:39', { direction: 'in', kind: 'transfer', amountCents: 20000, currency: 'GEL', cardLast4: '1111', merchant: 'JSC BOG P2P TRANSFER', reportedBalanceCents: 22396, reportedBalanceCurrency: 'GEL', statedAt: '2026-07-01T08:39:00' }],
     ['51.00GEL\n(*1111)\nJSC BOG P2P TRANSFER\nNashti: 69.97GEL\n \n26/06/26 18:22', { direction: 'out', kind: 'transfer', amountCents: 5100, currency: 'GEL', cardLast4: '1111', merchant: 'JSC BOG P2P TRANSFER', reportedBalanceCents: 6997, reportedBalanceCurrency: 'GEL', statedAt: '2026-06-26T18:22:00' }],
+    ['1200.00TRY\n(*1111)\nAirport Cafe\nNashti: 415.30GEL\n \n20/11/26 14:05', { direction: 'out', amountCents: 120000, currency: 'TRY', cardLast4: '1111', merchant: 'Airport Cafe', reportedBalanceCents: 41530, reportedBalanceCurrency: 'GEL', statedAt: '2026-11-20T14:05:00' }],
     ['Nagdi pulis shetana:\nTanxa: 500.00 USD\nAngarishi: TBC CARD\n08/09/2026\nGmadlobt', { direction: 'in', kind: 'cash', amountCents: 50000, currency: 'USD', statedAt: '2026-09-08' }],
   ])('TBC, LP-613: %s', (raw, parsed) => {
     expect(parseTbcMessage(raw)).toEqual(parsed);

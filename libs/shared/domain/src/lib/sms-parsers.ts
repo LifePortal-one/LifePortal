@@ -16,7 +16,7 @@
  * recorded wrong is worse than one obviously missing.
  */
 import type { Cents, Currency, IsoDate, SpendKind } from '@life-portal/shared-types';
-import { SUPPORTED_CURRENCIES } from '@life-portal/shared-types';
+import { PAYMENT_CURRENCIES } from '@life-portal/shared-types';
 import { toCents } from './money';
 
 export interface ParsedMessage {
@@ -65,7 +65,7 @@ function parseAmountCents(text: string): Cents | null {
 
 function asCurrency(code: string): Currency | null {
   const upper = code.toUpperCase() as Currency;
-  return SUPPORTED_CURRENCIES.includes(upper) ? upper : null;
+  return PAYMENT_CURRENCIES.includes(upper) ? upper : null;
 }
 
 function lines(raw: string): string[] {

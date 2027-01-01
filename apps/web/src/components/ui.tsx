@@ -209,7 +209,7 @@ export function MoneyInput({
           value={currency}
           onChange={(event) => onChangeCurrency(event.target.value as Currency)}
         >
-          {SUPPORTED_CURRENCIES.map((code) => (
+          {[...SUPPORTED_CURRENCIES, ...(SUPPORTED_CURRENCIES.some((each) => each === currency) ? [] : [currency])].map((code) => (
             <option key={code} value={code}>
               {code}
             </option>
@@ -220,7 +220,7 @@ export function MoneyInput({
   );
 }
 
-const CURRENCY_SIGN: Record<string, string> = { USD: '$', EUR: '€', GEL: '₾' };
+const CURRENCY_SIGN: Record<string, string> = { USD: '$', EUR: '€', GEL: '₾', GBP: '£', TRY: '₺' };
 
 /** Right-aligned, tabular money for tables and stat rows. */
 export function Money({

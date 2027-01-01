@@ -52,7 +52,7 @@ import type {
   ParsedMessage,
   WaterfallResult,
 } from '@life-portal/shared-domain';
-import { CASHFLOW_CADENCES } from '@life-portal/shared-types';
+import { CASHFLOW_CADENCES, FOREIGN_CURRENCIES } from '@life-portal/shared-types';
 import { CashflowService } from '../cashflow/cashflow.service';
 import { FxService } from '../fx/fx.module';
 import { NutritionService } from '../nutrition/nutrition.service';
@@ -148,7 +148,24 @@ export class SpendingService implements OnApplicationBootstrap {
    * stays as it was stored, and a row is taken only while it still waits.
    */
   onApplicationBootstrap(): void {
-    void this.readWaiting().catch((error) => this.logger.warn(`Waiting bank texts were not read again: ${error instanceof Error ? error.message : String(error)}`));
+    void this.readWaiting()
+      .catch((error) => this.logger.warn(`Waiting bank texts were not read again: ${error instanceof Error ? error.message : String(error)}`))
+      .then(() => this.ratesSoon());
+  }
+
+  /** LP-614: rates for the days and currencies payments were made in, where the archive has none. */
+  async readRates(userId?: string): Promise<void> {
+    const rows = await this.payments.aggregate<{ _id: { day: string; currency: string } }>([
+      { $match: { ...(userId ? { userId } : {}), status: 'recorded', currency: { $ne: 'GEL' } } },
+      { $group: { _id: { day: '$day', currency: '$currency' } } },
+    ]);
+    const { asked, failed } = await this.fx.ensureFor(rows.map((row) => row._id));
+    if (asked) this.logger.log(`Rates for payments: ${asked} day(s) asked for, ${failed} failed`);
+  }
+
+  /** Detached: nobody waits for an outside service, and the next start asks again for what failed. */
+  private ratesSoon(userId?: string): void {
+    void this.readRates(userId).catch((error) => this.logger.warn(`Rates for payments were not read: ${error instanceof Error ? error.message : String(error)}`));
   }
 
   async readWaiting(): Promise<number> {
@@ -157,8 +174,9 @@ export class SpendingService implements OnApplicationBootstrap {
     for (const row of waiting) {
       const reading = row.source === 'notification' ? readPaymentNotification(row.raw as string) : undefined;
       const parsed = reading ? (reading.kind === 'payment' ? reading.parsed : null) : parseBankMessage(row.raw as string, row.bank as SpendBank | undefined);
-      // Only the kinds that could not be read before: anything else stays the owner's to complete.
-      if (!parsed?.kind || parsed.amountCents == null) continue;
+      // Only what could not be read before: anything else stays the owner's to complete.
+      const foreign = FOREIGN_CURRENCIES.some((each) => each === parsed?.currency);
+      if (!parsed || (!parsed.kind && !foreign) || parsed.amountCents == null) continue;
       const { modifiedCount } = await this.payments.updateOne({ _id: row._id, userId: row.userId, status: 'unparsed' }, { $set: { ...factsOf(parsed), ...(reading?.kind === 'payment' && reading.bank ? { bank: reading.bank } : {}), ...(reading ? { source: 'sms' } : {}), at: parsed.statedAt ?? row.at, status: 'recorded' } });
       read += modifiedCount;
     }
@@ -288,6 +306,7 @@ export class SpendingService implements OnApplicationBootstrap {
 
     const row = created.toJSON() as unknown as SpendPaymentDto;
     await this.watcher?.recorded(userId, row);
+    if (row.currency !== 'GEL') this.ratesSoon(userId);
     return {
       recorded: true,
       duplicate: false,
@@ -351,6 +370,7 @@ export class SpendingService implements OnApplicationBootstrap {
             status: 'recorded',
           })),
         );
+        this.ratesSoon(userId);
       }
       return {
         found: messages.length,

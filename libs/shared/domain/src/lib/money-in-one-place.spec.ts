@@ -6,7 +6,7 @@ import { averageLife, lineKind, payPeriod, paydaysUntil, projectFuture, salaryFo
 /** 2.6 lari to the dollar, 3 to the euro. */
 const fxOn = (_day: string, into: string): FxContext => ({
   displayCurrency: into as never,
-  rates: into === 'GEL' ? { USD_GEL: 2.6, EUR_GEL: 3 } : into === 'USD' ? { GEL_USD: 1 / 2.6 } : {},
+  rates: into === 'GEL' ? { USD_GEL: 2.6, EUR_GEL: 3, TRY_GEL: 0.05 } : into === 'USD' ? { GEL_USD: 1 / 2.6 } : {},
 });
 const account = (id: string, over: Partial<MoneyAccount> = {}): MoneyAccount => ({ id, userId: 'u', name: id, bank: 'tbc', role: 'spending', cards: [], figures: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: '', ...over });
 let next = 0;
@@ -133,6 +133,24 @@ describe('what an account holds', () => {
       expect(balances([main], [before, dollars, short, text(15, 1_000, 'GEL', Math.round(8_430 * 2.55))])).toEqual([['GEL', 0, false], ['USD', 8_430, false]]);
       // A whole cent stays itself: 25.50 lari is exactly $10.
       expect(balances([main], [before, dollars, text(14, 4_550, 'GEL', 9_000 * 2.55)])).toEqual([['GEL', 0, false], ['USD', 9_000, false]]);
+    });
+    it('reads what a price in lira took from how far the balance fell, and says about without one (LP-614)', () => {
+      // 1,000 lira are 50 lari officially; the bank took 51.20.
+      const lira = (hour: number, left?: number) => pay(100_000, { cardLast4: '1111', currency: 'TRY', at: `2026-12-10T${hour}:00:00`, ...(left === undefined ? {} : { reportedBalanceCents: left, reportedBalanceCurrency: 'GEL' as const }) });
+      const lari = text(12, 500, 'GEL', 20_000);
+      expect(balances([main], [lari, lira(13, 14_880)])).toEqual([['GEL', 14_880, false]]);
+      expect(balances([main], [lari, lira(13)])).toEqual([['GEL', 15_000, true]]);
+      // With dollars on the card too, the lari are still exact: 200 - 51.20, and the dollars untouched.
+      expect(balances([main], [lari, dollars, text(14, 1_000, 'GEL', 19_000 + 10_000 * 2.55), lira(15, 13_880 + 10_000 * 2.55)])).toEqual([['GEL', 13_880, false], ['USD', 10_000, false]]);
+    });
+    it('takes what lari do not cover from dollars, and from euros when the dollars do not reach (LP-614)', () => {
+      const few = pay(500, { kind: 'transfer', direction: 'in', currency: 'USD', at: '2026-12-10', rawReceivedAt: '2026-12-10T09:00:00Z' });
+      const euros = pay(10_000, { kind: 'transfer', direction: 'in', currency: 'EUR', at: '2026-12-10', rawReceivedAt: '2026-12-10T09:01:00Z' });
+      const price = pay(5_000, { cardLast4: '1111', at: '2026-12-10T15:00:00' });
+      const left = balances([main], [before, few, euros, price]);
+      expect(left?.[0]).toEqual(['GEL', 0, true]);
+      expect(left?.[1][1]).toBeLessThan(9_000);
+      expect(left?.[2]).toEqual(['USD', 500, expect.any(Boolean)]);
     });
     it('uses the last known rate, about, when the text says no balance', () => {
       const known = text(14, 1_000, 'USD', 2_000 + 9_000 * 2.55);

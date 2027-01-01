@@ -127,6 +127,10 @@ number is recoverable; a wrongly converted one is not. Two consequences callers 
   UI can mark the figure approximate (principle VI). `fxBasis()` builds that label.
 - `ratePointFor()` does **not** extrapolate backwards. An amount dated before the archive begins
   stays unconverted rather than being valued at a rate that did not exist yet.
+- **Rates payments need are asked for by themselves (LP-614).** `ensureFor()` takes the days and currencies of payments
+  (at start, after an import, after a payment not in lari) and fetches only what the archive lacks, however old. That
+  is also how a currency outside `SUPPORTED_CURRENCIES` gets a rate: only on the days somebody paid in it. Rates are
+  merged into a day, so the morning job never drops one. Off with `DISABLE_SCHEDULES`.
 
 ## Cross-links
 

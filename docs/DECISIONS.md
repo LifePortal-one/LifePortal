@@ -5404,3 +5404,15 @@ cannot be worked out again on read, so it is kept on the payment as `suggestion`
 it until the person approves. Sorting runs when the review is opened, not on a schedule, so nothing is sent on a day nobody
 looks. It uses Haiku; Opus stays for analysis. Model names are shown here, unlike in the food coach, because the owner asked
 to choose.
+
+## 2027-01-02 · A payment may be in any currency, an account may not (LP-614)
+
+`PAYMENT_CURRENCIES` is what a card abroad can be charged in; `SUPPORTED_CURRENCIES` stays lari, dollars and euros, and
+is what every picker, account, budget and setting uses. The rates of the other currencies are filed only for the days
+somebody paid in them, asked for by the payment itself, however old it is.
+
+**Why:** adding lira to the supported list would offer it in every form in the app, and storing all 42 rates every day
+would grow the archive for nothing. What the bank really took is read from its own balance before and after the payment;
+the official rate is used only when there is no balance to compare, and then the figure says "about".
+
+**Costs:** for a moment after such a payment arrives, until the rate is read, it shows unconverted.

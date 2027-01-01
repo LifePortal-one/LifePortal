@@ -82,7 +82,8 @@ describe('readPaymentNotification', () => {
   it('asks when it cannot tell', () => {
     expect(readPaymentNotification('Get 50 GEL cashback this weekend')).toEqual({ kind: 'unsure' });
     expect(readPaymentNotification('Corner Shop\n₾12.00\n₾3.00')).toEqual({ kind: 'unsure' });
-    expect(readPaymentNotification('London Shop\n£5.00')).toEqual({ kind: 'unsure' });
+    expect(readPaymentNotification('London Shop\n£5.00')).toMatchObject({ kind: 'payment', parsed: { amountCents: 500, currency: 'GBP', merchant: 'London Shop' } });
+    expect(readPaymentNotification('Oslo Shop\nkr 5.00')).toEqual({ kind: 'unsure' });
   });
 });
 
