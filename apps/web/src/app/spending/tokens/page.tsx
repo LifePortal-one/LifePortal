@@ -45,7 +45,17 @@ function CaptureScreen() {
       />
       <div className="space-y-5">
         {capture.supported ? (
-          <PhoneCapture today={today} tokens={tokens.data} onChanged={() => tokens.mutate()} />
+          <PhoneCapture
+            capture={capture}
+            today={today}
+            tokens={tokens.data}
+            onChanged={async () => {
+              // One copy of what the phone holds (LP-593): the list below filters on it, so a token
+              // this iPhone just made must never show up there as another phone's.
+              setCapture(await paymentCapture());
+              await tokens.mutate();
+            }}
+          />
         ) : (
           <EmptyState message="Open this page in the iPhone app to log payments from your bank’s messages and Apple Pay." />
         )}
@@ -59,18 +69,24 @@ function CaptureScreen() {
  * LP-570: inside the iPhone app the phone keeps its own token, so the shortcut is two blocks with
  * nothing to copy. Shown only by an app build that has the "Log payment" action.
  */
-function PhoneCapture({ today, tokens, onChanged }: { today: string | null; tokens: IngestTokenSummary[]; onChanged: () => Promise<unknown> }) {
-  const [capture, setCapture] = useState<PaymentCapture | null>(null);
+function PhoneCapture({
+  capture,
+  today,
+  tokens,
+  onChanged,
+}: {
+  capture: PaymentCapture;
+  today: string | null;
+  tokens: IngestTokenSummary[];
+  onChanged: () => Promise<unknown>;
+}) {
   const { run, pending, error } = useAction();
-  useEffect(() => void paymentCapture().then(setCapture), []);
-  if (!capture?.supported) return null;
 
   // A token revoked from another device leaves this phone holding one that no longer works.
   const token = tokens.find((each) => each.id === capture.tokenId && !each.revokedAt && (!today || each.expiresAt >= today));
   const change = (work: () => Promise<unknown>) =>
     void run(async () => {
       await work();
-      setCapture(await paymentCapture());
       await onChanged();
     });
 
