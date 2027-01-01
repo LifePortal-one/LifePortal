@@ -1,0 +1,61 @@
+# Module: money (spec 065)
+
+What there is to spend, save, invest and owe, on one screen; where the next salary goes; what the future looks like
+living as now. Behind the Money feature, online only, never kept on the device.
+
+**Code:** `apps/api/src/money/` · `apps/web/src/app/money/` · `apps/web/src/components/money/`
+**Domain:** `libs/shared/domain/src/lib/money-accounts.ts`, `money-plan.ts`, `money-moves.ts` (tests: `money-in-one-place.spec.ts`)
+**Spec:** `specs/065-money-redesign/`
+
+## Collections
+
+| Collection | Holds |
+| --- | --- |
+| `money_accounts` | Name, bank, role (`spending`, `savings`, `investment`), cards (last four), `figures`: what the person said it held, when; `yearlyRate` |
+| `savings_pots` | Name, currency, `targetCents` or `targetMonths` (months of bills and daily life) or neither, `by`, order |
+| `pot_moves` | Signed amounts in and out of a pot, with the `paymentId` that caused one |
+| `payday_plan` | One row a person: their `lines` (absent: the starting plan) and `coachConsentAt` |
+| `money_messages` | The coach's chat: words and offered cards |
+
+What a payment was (`move`) and which account it touched live on `spend_payments` (`docs/modules/spending.md`).
+Balances, pot totals, the split and the future are derived on every read.
+
+## Formulas
+
+- **Balance** (`accountBalances`), per account and currency: the newest stated figure (a text's balance or the person's)
+  plus every movement after it. "About" when nothing stated it, when the bank prints none (Bank of Georgia), after a
+  foreign price, or while a move between own accounts of that bank is unexplained. A savings or investment account with
+  no figure counts every known move to it.
+- **Which account** (`accountOf`): what the person said, else the card on the text, else that bank's only spending account.
+- **You can spend** = all spending accounts. It divides into bills before the next salary, what the plan still moves,
+  and daily life (the rest, also a day).
+- **Bill or daily life** (`lineKind`): settled by hand, housing, utilities, subscriptions, yearly or once is a bill. A debt's line and a savings line belong to the plan.
+- **Payday split** (`splitPayday`): salary minus bills minus daily life runs down the lines in order. `fixed`, `percent`
+  (of what is left after bills and daily life), `byDate` (what is missing over the paydays left), `agreed`, `rest`. A
+  full line passes its share on. Everything always adds up to the salary.
+- **Starting plan**: agreed debt payments; one month of life safe; debts dearer than savings earn; dated pots; the safety
+  fund; then half to stocks and the rest to pots with no limit.
+- **Moves to make** tick off when a payment answers them; an amount equal to an open one is taken as it by itself (`by: 'plan'`).
+- **Future** (`projectFuture`): month by month with interest on debts and savings, the plan re-run each payday. Exchange
+  rates and share prices stay as today. Daily life is the real average of 90 days, or the budget until there are 21 days
+  of payments. Shown with its `basis`.
+
+## Endpoints
+
+`GET /money`, `/money/questions`, `/money/savings`, `/money/payday`, `/money/future?life=&extra=` · `POST|PATCH|DELETE
+/money/accounts`, `PUT /money/accounts/:id/figure` · `POST|PATCH|DELETE /money/pots`, `POST /money/pots/move` ·
+`PUT|DELETE /money/plan` · `PUT /money/answers/:paymentId` · `GET|POST|DELETE /money/coach`, `PUT /money/coach/consent`,
+`POST /money/coach/:messageId/cards/:cardId`. All take `?today=`.
+
+## Cross-links
+
+- A debt answer writes a loan payment; the loan's figures stay with Loans. Taking the answer back removes it.
+- Stocks' value comes from `/stocks`; the texts only say money went there. A share order in a text is a hint, never a figure.
+- Bills, daily life and the salary are the cash-flow lines.
+
+## The coach
+
+`money-coach.ts`. Needs its own consent. The context (`coachContext`) and the tools `spending` and `look_ahead` use the
+functions above; `propose_pot`, `propose_pot_move` and `propose_plan` make cards, applied only by a tap. Card numbers,
+bank texts and the other side of a transfer are never sent: keep it so when adding a figure. The answer is written in the
+background and polled; one cut off by a restart says so after four minutes.

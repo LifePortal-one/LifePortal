@@ -158,8 +158,13 @@ export function readPaymentNotification(raw: string): NotificationReading {
 export function bankTextToKeep(raw: string): SpendBank | null {
   const text = raw.trim();
   if (mayHoldSecret(text.split(/\r?\n/).slice(1).join('\n'))) return null;
-  const from = text.split(/\r?\n/)[0].trim();
-  return bankOf(from) ?? SENDERS.find(([, name]) => name.test(from))?.[0] ?? null;
+  return bankNamed(raw) ?? null;
+}
+
+/** The bank a text opens with, whatever else it holds. */
+export function bankNamed(raw: string): SpendBank | undefined {
+  const from = raw.trim().split(/\r?\n/)[0].trim();
+  return bankOf(from) ?? SENDERS.find(([, name]) => name.test(from))?.[0];
 }
 
 /** How far apart one payment's bank message and its notification may arrive. */

@@ -21,6 +21,12 @@ export interface SheetPayment extends SpendPayment {
   allocations?: SpendAllocation[];
 }
 
+/** What `/spending` answers that a payment's sheet needs. */
+export interface SheetSource {
+  payments: SheetPayment[];
+  ladder: SpendLadder;
+}
+
 /** What the sheet is currently asking the owner. One question at a time. */
 type Mode = 'confirm' | 'custom' | 'promote' | 'repaid';
 

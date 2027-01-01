@@ -10,7 +10,7 @@
 export interface ThemeRole {
   id: string;
   label: string;
-  group: 'Surfaces and text' | 'Accent' | 'Status' | 'Nutrition' | 'Training';
+  group: 'Surfaces and text' | 'Accent' | 'Status' | 'Nutrition' | 'Training' | 'Money';
   /** `r g b`, each 0 to 255. */
   light: string;
   dark: string;
@@ -69,6 +69,15 @@ export const THEME_ROLES: readonly ThemeRole[] = [
   role('train-core-solid', 'Core fill', 'Training', '180 83 9'),
   role('train-arms-solid', 'Arms fill', 'Training', '124 58 237'),
   role('train-cardio-solid', 'Cardio fill', 'Training', '219 39 119'),
+
+  // Spec 065: one colour for each kind of money, on every Money screen. Fills only: words stay ink.
+  role('money-bill', 'Bills', 'Money', '100 116 139', '148 163 184'),
+  role('money-life', 'Daily life', 'Money', '5 150 105', '52 211 153'),
+  role('money-debt', 'Debts', 'Money', '225 29 72', '251 113 133'),
+  role('money-save', 'Savings', 'Money', '139 92 246', '167 139 250'),
+  role('money-save-soft', 'Savings, first pot', 'Money', '167 139 250', '196 181 253'),
+  role('money-save-deep', 'Savings, third pot', 'Money', '91 33 182', '124 58 237'),
+  role('money-stock', 'Stocks', 'Money', '202 138 4', '250 204 21'),
 ];
 
 export const THEME_ROLE_IDS: readonly string[] = THEME_ROLES.map((item) => item.id);
@@ -175,6 +184,13 @@ export const THEME_PRESETS: readonly ThemePreset[] = [
       'train-core-solid': '200 108 0',
       'train-arms-solid': '131 58 240',
       'train-cardio-solid': '232 30 112',
+      'money-bill': '100 116 139',
+      'money-life': '5 150 105',
+      'money-debt': '225 29 72',
+      'money-save': '139 92 246',
+      'money-save-soft': '167 139 250',
+      'money-save-deep': '91 33 182',
+      'money-stock': '202 138 4',
     },
     dark: {
       'surface': '0 0 0',
@@ -220,6 +236,13 @@ export const THEME_PRESETS: readonly ThemePreset[] = [
       'train-core-solid': '200 108 0',
       'train-arms-solid': '131 58 240',
       'train-cardio-solid': '232 30 112',
+      'money-bill': '148 163 184',
+      'money-life': '52 211 153',
+      'money-debt': '251 113 133',
+      'money-save': '167 139 250',
+      'money-save-soft': '196 181 253',
+      'money-save-deep': '124 58 237',
+      'money-stock': '250 204 21',
     },
   },
 ];

@@ -356,6 +356,14 @@ const MACROS = [
   ['Fat', 'bg-macro-fat', 'text-macro-fat-text'],
 ] as const;
 
+const MONEY = [
+  ['Bills', 'bg-money-bill'],
+  ['Daily life', 'bg-money-life'],
+  ['Debts', 'bg-money-debt'],
+  ['Savings', 'bg-money-save'],
+  ['Stocks', 'bg-money-stock'],
+] as const;
+
 /** A small piece of the app drawn in the theme being edited, in the chosen mode. */
 function Preview({ values }: { values: ThemeValues }) {
   return (
@@ -383,6 +391,13 @@ function Preview({ values }: { values: ThemeValues }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
         {MACROS.map(([label, dot, text]) => (
           <span key={label} className={clsx('flex items-center gap-1.5 text-xs font-semibold', text)}>
+            <span className={clsx('h-2.5 w-2.5 rounded-full', dot)} /> {label}
+          </span>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        {MONEY.map(([label, dot]) => (
+          <span key={label} className="flex items-center gap-1.5 text-xs">
             <span className={clsx('h-2.5 w-2.5 rounded-full', dot)} /> {label}
           </span>
         ))}

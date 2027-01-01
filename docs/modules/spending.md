@@ -23,6 +23,7 @@ in whole or in part, or replace it with a custom purpose.
 | Collection | Purpose |
 | --- | --- |
 | `spend_payments` | One row per payment. What happened, plus the owner's decision. Never what it was for. |
+| (fields since LP-587) | `move` `{to, targetId, by, noPot}`: where a movement went when it was no purchase, never beside a `decision`; `accountId`: the account it touched when the text did not say. Both are written only by the Money module through `setMove()`. Editing the amount, currency, day or direction asks again. |
 | `spend_sort_runs` | LP-577: a test of the AI: which payments were asked about and what it answered. Scores are worked out on read. |
 | `bank_texts` | LP-575: a bank's text that is no payment (declined, a notice). Apart from payments, so no figure can count one. |
 | `ingest_tokens` | Credentials letting a phone automation submit. Kept as `sha256:<hex>` of a 32-byte random secret, never recoverable. One made before LP-379 is a bcrypt hash until the first message that proves it. |

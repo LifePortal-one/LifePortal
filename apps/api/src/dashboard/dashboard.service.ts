@@ -42,7 +42,7 @@ type FailableCard = Extract<ModuleId, 'loans' | 'money' | 'items' | 'stocks' | '
 /** What is fixed about each card: enough to draw it, where the person put it, without its numbers. */
 const CARD_FACE: Record<FailableCard, Pick<WidgetCard, 'key' | 'id' | 'title' | 'href' | 'icon' | 'accent' | 'order'>> = {
   loans: { key: 'loans', id: 'loans', title: 'Debts', href: '/loans', icon: 'hand-coins', accent: 'rose', order: 1 },
-  money: { key: 'cashflow', id: 'cashflow', title: 'Money', href: '/cashflow', icon: 'wallet', accent: 'emerald', order: 2 },
+  money: { key: 'cashflow', id: 'cashflow', title: 'Money', href: '/money', icon: 'wallet', accent: 'emerald', order: 2 },
   items: { key: 'items', id: 'items', title: 'Items to sell', href: '/items', icon: 'tag', accent: 'amber', order: 3 },
   stocks: { key: 'stocks', id: 'stocks', title: 'Stocks', href: '/stocks', icon: 'trending-up', accent: 'sky', order: 4 },
   projects: { key: 'projects', id: 'projects', title: 'Projects', href: '/projects', icon: 'folder', accent: 'violet', order: 10 },
@@ -379,7 +379,7 @@ export class DashboardService {
       id: 'cashflow',
       title: 'Free money',
       subtitle: `Reconciled ${formatDay(cashflow.balanceAsOf)}`,
-      href: '/cashflow',
+      href: '/money',
       icon: 'wallet',
       accent: 'emerald',
       tone,
@@ -441,9 +441,9 @@ export class DashboardService {
       subtitle: needsAttention
         ? `${needsAttention} to look at`
         : `${formatCentsCompact(spending.spentTodayCents, currency)} today`,
-      // The spending view lives inside the Free money page — the owner merged the two, since
+      // The spending view lives inside the Money pages — the owner merged the two, since
       // both answer one question. The module keeps its own API namespace; only the route merged.
-      href: '/cashflow',
+      href: '/money',
       icon: 'wallet',
       accent: 'sky',
       tone,
@@ -822,7 +822,7 @@ export class DashboardService {
         out.push({
           tone: 'good',
           message: `Salary lands ${relativeDays(input.today, input.cashflow?.nextIncomeDate)} — review the plan before it does.`,
-          href: '/cashflow',
+          href: '/money/payday',
         });
       }
     }
@@ -832,7 +832,7 @@ export class DashboardService {
         tone: 'bad',
         message:
           'Committed spending exceeds your balance before the next salary.',
-        href: '/cashflow',
+        href: '/money',
       });
     }
 

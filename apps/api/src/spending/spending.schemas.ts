@@ -2,6 +2,7 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import {
   SPEND_BANKS,
   SPEND_KINDS,
+  SPEND_MOVES,
   SPEND_SOURCES,
   SPEND_STATUSES,
   SUPPORTED_CURRENCIES,
@@ -56,6 +57,20 @@ export class DecisionSub {
 }
 
 const DecisionSchema = SchemaFactory.createForClass(DecisionSub);
+
+/** LP-587: where a movement went when it was no purchase. Never beside a decision. */
+@Schema({ _id: false })
+export class SpendMoveSub {
+  @Prop({ required: true, enum: SPEND_MOVES }) to!: string;
+
+  @Prop() targetId?: string;
+
+  @Prop({ required: true, enum: ['person', 'plan', 'salary'] }) by!: string;
+
+  @Prop() noPot?: boolean;
+}
+
+const SpendMoveSchema = SchemaFactory.createForClass(SpendMoveSub);
 
 /** LP-570: the other source's telling of the same payment, so it is counted once. */
 @Schema({ _id: false })
@@ -125,10 +140,8 @@ export class SpendPayment {
   @Prop({ required: true, enum: SPEND_STATUSES, default: 'recorded' }) status!: string;
 
   /**
-   * The account balance a message reported.
-   *
-   * Recorded and used for nothing (LP-575): it covers one account of several across two banks, so
-   * neither a balance nor a check on what was captured can be built on it.
+   * The balance a message reported, of that card's account only (LP-587): `accountBalances()` counts
+   * from the last one. Never the owner's whole balance, and no check on what was captured.
    */
   @Prop(centsField) reportedBalanceCents?: number;
 
@@ -145,6 +158,12 @@ export class SpendPayment {
   @Prop(centsField) notReallySpentCents?: number;
 
   @Prop({ type: DecisionSchema }) decision?: DecisionSub;
+
+  /** LP-587. Written by the Money module through `SpendingService.setMove()`. */
+  @Prop({ type: SpendMoveSchema }) move?: SpendMoveSub;
+
+  /** The account it touched, when the text did not say and the owner did. */
+  @Prop() accountId?: string;
 }
 
 export const SpendPaymentSchema = SchemaFactory.createForClass(SpendPayment);

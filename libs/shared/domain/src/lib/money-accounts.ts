@@ -1,0 +1,155 @@
+/**
+ * What each account holds (spec 065, FR-001). Pure.
+ *
+ * A figure is counted from the last one known for that account and currency (a TBC text's `Nashti`,
+ * or what the person typed) and every movement after it. Nothing is stored.
+ */
+import type { AccountBalance, Currency, FxContext, MoneyAccount, SpendPayment, UnknownCard } from '@life-portal/shared-types';
+import { canConvert, toDisplayCents } from './fx';
+
+/** Georgia has one clock and never changes it: what its banks print has no zone of its own. */
+const BANK_ZONE = '+04:00';
+const CLOCK = /T\d{2}:\d{2}/;
+const ZONED = /(?:Z|[+-]\d{2}:?\d{2})$/;
+
+/**
+ * When a movement happened, in milliseconds. The bank's printed clock first; then the moment its text
+ * arrived; then the day alone, read as its start, so a figure typed that day already includes it.
+ */
+export function movedAt(payment: Pick<SpendPayment, 'at' | 'day' | 'rawReceivedAt'>): number {
+  if (CLOCK.test(payment.at)) return Date.parse(ZONED.test(payment.at) ? payment.at : `${payment.at}${BANK_ZONE}`);
+  const day = payment.at.slice(0, 10) || payment.day;
+  if (payment.rawReceivedAt) {
+    // A text that came days late is no reason to move the payment to today.
+    const end = Date.parse(`${day}T23:59:59${BANK_ZONE}`);
+    return Math.min(Date.parse(payment.rawReceivedAt), end);
+  }
+  return Date.parse(`${day}T00:00:00${BANK_ZONE}`);
+}
+
+/**
+ * The account a movement left or reached: what the person said, the card on the text, or, when the
+ * text names no card, that bank's only spending account (in that currency when several fit).
+ * `ask`: several fit and nothing says which.
+ */
+export function accountOf(
+  payment: Pick<SpendPayment, 'accountId' | 'cardLast4' | 'bank' | 'currency' | 'kind'>,
+  accounts: readonly MoneyAccount[],
+  held: (account: MoneyAccount) => ReadonlySet<Currency> = (account) => new Set(account.figures.map((figure) => figure.currency)),
+): { account?: MoneyAccount; ask?: true } {
+  const said = payment.accountId && accounts.find((account) => account.id === payment.accountId);
+  if (said) return { account: said };
+  // A move between the owner's own cards names the other card, so it says nothing of this one.
+  if (payment.cardLast4 && payment.kind !== 'own') {
+    return { account: accounts.find((account) => account.cards.includes(payment.cardLast4 as string) && (!payment.bank || !account.bank || account.bank === payment.bank)) };
+  }
+  if (!payment.bank) return {};
+  const here = accounts.filter((account) => account.bank === payment.bank && account.role === 'spending');
+  if (here.length < 2) return { account: here[0] };
+  const fits = here.filter((account) => held(account).has(payment.currency));
+  return fits.length === 1 ? { account: fits[0] } : { ask: true };
+}
+
+interface Movement {
+  at: number;
+  currency: Currency;
+  cents: number;
+  /** Worked out rather than read: a foreign price, or a bank that never states a balance. */
+  fuzzy?: boolean;
+  /** The text stated the balance after it. */
+  states?: { currency: Currency; cents: number };
+}
+
+export function accountBalances(
+  accounts: readonly MoneyAccount[],
+  payments: readonly SpendPayment[],
+  fxOn: (day: string, into: Currency) => FxContext,
+): Map<string, AccountBalance[]> {
+  const rows = payments.filter((payment) => payment.status === 'recorded');
+  const held = new Map<string, Set<Currency>>(accounts.map((account) => [account.id, new Set(account.figures.map((figure) => figure.currency))]));
+  for (const row of rows) {
+    if (row.reportedBalanceCents === undefined || !row.reportedBalanceCurrency) continue;
+    const { account } = accountOf(row, accounts);
+    if (account) held.get(account.id)?.add(row.reportedBalanceCurrency);
+  }
+  const heldBy = (account: MoneyAccount) => held.get(account.id) as Set<Currency>;
+  const mainOf = (account: MoneyAccount): Currency | undefined => [...heldBy(account)].sort((a, b) => Number(b === 'GEL') - Number(a === 'GEL'))[0];
+
+  const moved = new Map<string, Movement[]>(accounts.map((account) => [account.id, []]));
+  /** A move between own accounts nobody has explained: that bank's figures may be off by it. */
+  const open: { bank: string; at: number }[] = [];
+  for (const row of rows) {
+    const at = movedAt(row);
+    const target = (row.move?.to === 'savings' || row.move?.to === 'investment') && accounts.find((account) => account.id === row.move?.targetId);
+    const sign = row.direction === 'in' ? 1 : -1;
+    if (target) moved.get(target.id)?.push({ at, currency: row.currency, cents: -sign * row.amountCents });
+
+    // Between own accounts, the text does not say from where: counted once the person has answered.
+    if (row.kind === 'own' && (!row.move || row.move.to === 'own')) {
+      if (row.bank) open.push({ bank: row.bank, at });
+      continue;
+    }
+    const { account } = accountOf(row, accounts, heldBy);
+    if (!account || account.id === (target && target.id)) continue;
+    const movement: Movement = { at, currency: row.currency, cents: sign * row.amountCents };
+    if (account.bank === 'bog') movement.fuzzy = true;
+    if (row.reportedBalanceCents !== undefined && row.reportedBalanceCurrency) movement.states = { currency: row.reportedBalanceCurrency, cents: row.reportedBalanceCents };
+    // A foreign price on a card that does not hold that currency is taken from the card's own.
+    const main = mainOf(account);
+    if (!row.kind && main && !heldBy(account).has(row.currency)) {
+      const fx = fxOn(row.day, main);
+      if (!canConvert(row.currency, fx)) continue;
+      movement.cents = sign * toDisplayCents(row.amountCents, row.currency, fx).cents;
+      movement.currency = main;
+      movement.fuzzy = true;
+    }
+    moved.get(account.id)?.push(movement);
+    if (row.kind === 'exchange' && row.exchangedCents && row.exchangedCurrency) moved.get(account.id)?.push({ at, currency: row.exchangedCurrency, cents: row.exchangedCents, fuzzy: movement.fuzzy });
+  }
+
+  return new Map(
+    accounts.map((account) => {
+      const movements = (moved.get(account.id) as Movement[]).sort((a, b) => a.at - b.at);
+      const currencies = new Set<Currency>([...heldBy(account), ...movements.map((each) => each.currency)]);
+      const anchors = new Map<Currency, { at: number; cents: number; asOf: string; from: 'text' | 'person' }>();
+      for (const currency of currencies) {
+        const known = [
+          ...account.figures.filter((figure) => figure.currency === currency).map((figure) => ({ at: Date.parse(figure.at), cents: figure.amountCents, asOf: figure.at, from: 'person' as const })),
+          ...movements.flatMap((each) => (each.states?.currency === currency ? [{ at: each.at, cents: each.states.cents, asOf: new Date(each.at).toISOString(), from: 'text' as const }] : [])),
+        ];
+        const last = known.reduce<(typeof known)[number] | undefined>((best, each) => (!best || each.at >= best.at ? each : best), undefined);
+        if (last) anchors.set(currency, last);
+      }
+      // A currency nobody has stated starts empty when the account was first known.
+      // Savings nobody gave a figure for hold at least what was sent there, the first move included.
+      const start = account.role !== 'spending' && anchors.size === 0 ? -Infinity : Math.min(Date.parse(account.createdAt), ...[...anchors.values()].map((anchor) => anchor.at));
+      const balances = [...currencies].map((currency): AccountBalance => {
+        const anchor = anchors.get(currency);
+        const since = anchor?.at ?? start;
+        const later = movements.filter((each) => each.at > since && each.currency === currency);
+        const cents = (anchor?.cents ?? 0) + later.reduce((sum, each) => sum + each.cents, 0);
+        const unexplained = account.role === 'spending' && open.some((each) => each.bank === account.bank && each.at > since);
+        return {
+          currency,
+          cents: anchor ? cents : Math.max(0, cents),
+          about: !anchor || unexplained || later.some((each) => each.fuzzy),
+          ...(anchor ? { asOf: anchor.asOf, from: anchor.from } : {}),
+        };
+      });
+      // An empty currency nobody stated is noise.
+      const shown = balances.filter((balance) => balance.cents !== 0 || balance.from);
+      return [account.id, shown.sort((a, b) => Number(b.currency === 'GEL') - Number(a.currency === 'GEL') || a.currency.localeCompare(b.currency))];
+    }),
+  );
+}
+
+/** Cards the texts of the last days named that are on no account, the newest first. */
+export function unknownCards(accounts: readonly MoneyAccount[], payments: readonly SpendPayment[], since: string): UnknownCard[] {
+  const known = new Set(accounts.flatMap((account) => account.cards));
+  const found = new Map<string, UnknownCard>();
+  for (const row of [...payments].sort((a, b) => b.day.localeCompare(a.day))) {
+    if (!row.cardLast4 || row.kind === 'own' || row.status !== 'recorded' || row.day < since || known.has(row.cardLast4) || found.has(row.cardLast4)) continue;
+    found.set(row.cardLast4, { last4: row.cardLast4, ...(row.bank ? { bank: row.bank } : {}) });
+  }
+  return [...found.values()];
+}

@@ -34,6 +34,24 @@ export type SpendStatus = (typeof SPEND_STATUSES)[number];
 export const SPEND_KINDS = ['transfer', 'own', 'exchange', 'cash'] as const;
 export type SpendKind = (typeof SPEND_KINDS)[number];
 
+/**
+ * LP-587: where a movement went, or came from, when it was no purchase. `own` is between the
+ * owner's spending accounts; `salary` and `income` are money in. Answering is not spending:
+ * a movement with a move stays out of every spending figure (spec 065, FR-006).
+ */
+export const SPEND_MOVES = ['savings', 'investment', 'debt', 'own', 'salary', 'income'] as const;
+export type SpendMove = (typeof SPEND_MOVES)[number];
+
+export interface SpendMoveAnswer {
+  to: SpendMove;
+  /** The savings or investment account, or the loan. */
+  targetId?: Id;
+  /** `plan`: it matched a move of the payday plan; `salary`: it matched the expected salary. */
+  by: 'person' | 'plan' | 'salary';
+  /** `savings`: the person said it is for no pot. */
+  noPot?: true;
+}
+
 /** Money in is recorded but is never spending and never reaches the ladder. */
 export type SpendDirection = 'out' | 'in';
 
@@ -104,6 +122,10 @@ export interface SpendPayment extends Timestamped {
    * currency, it was exchanged outside the bank; in the same, it went between the owner's two banks.
    */
   likelyPair?: { amountCents: Cents; currency: Currency };
+  /** LP-587: what the movement was, when it was no purchase. */
+  move?: SpendMoveAnswer;
+  /** LP-587: the account it touched, when the text did not say and the owner did. */
+  accountId?: Id;
   source: SpendSource;
   bank?: SpendBank;
   /** The original message, kept for every submission, recognised or not. */
@@ -114,8 +136,8 @@ export interface SpendPayment extends Timestamped {
   twin?: { source: SpendSource; raw: string; receivedAt: IsoDate };
   status: SpendStatus;
   /**
-   * The account balance a message reported. Recorded and used for nothing: it covers one account
-   * of several across two banks, so it is never the owner's balance (LP-575).
+   * The balance a message reported, of that card's account only (LP-587): the last known figure
+   * `accountBalances()` counts from. Never the owner's whole balance.
    */
   reportedBalanceCents?: Cents;
   /**

@@ -1,0 +1,295 @@
+/**
+ * Money in one place (spec 065): accounts, pots, the payday plan and the future.
+ *
+ * What is stored: an account's known figures, a pot, its moves, the plan's lines. Everything else
+ * here is derived on read (principle III). See `docs/modules/money.md`.
+ */
+import type { Cents, Currency, Id, IsoDate, Timestamped } from './common';
+import type { SpendBank, SpendMove, SpendPayment } from './spending';
+
+export const ACCOUNT_ROLES = ['spending', 'savings', 'investment'] as const;
+export type AccountRole = (typeof ACCOUNT_ROLES)[number];
+
+/** What the person said an account held, in one currency. The newest of each currency counts. */
+export interface AccountFigure {
+  currency: Currency;
+  amountCents: Cents;
+  /** The moment it was true, ISO with an offset. */
+  at: string;
+}
+
+export interface MoneyAccount extends Timestamped {
+  id: Id;
+  userId: Id;
+  name: string;
+  /** Absent for cash at home and anything else without a bank. */
+  bank?: SpendBank;
+  role: AccountRole;
+  /** The last four digits of the cards on it. */
+  cards: string[];
+  figures: AccountFigure[];
+  /** What a savings account pays a year, as a decimal (0.05). */
+  yearlyRate?: number;
+}
+
+/** One currency of one account, as it stands now. Derived. */
+export interface AccountBalance {
+  currency: Currency;
+  cents: Cents;
+  /** No text or person has stated it since something moved, or ever. */
+  about: boolean;
+  /** When the figure it is counted from was true. */
+  asOf?: string;
+  /** Where that figure came from. */
+  from?: 'text' | 'person';
+}
+
+export interface AccountView extends MoneyAccount {
+  balances: AccountBalance[];
+  /** In the display currency, at today's rate. */
+  totalCents: Cents;
+}
+
+/** A card a bank text named that is on no account yet. */
+export interface UnknownCard {
+  bank?: SpendBank;
+  last4: string;
+}
+
+export interface SavingsPot extends Timestamped {
+  id: Id;
+  userId: Id;
+  name: string;
+  currency: Currency;
+  /** Absent: no limit. */
+  targetCents?: Cents;
+  /** For a safety fund: the target is this many months of bills and daily life, worked out on read. */
+  targetMonths?: number;
+  /** The day it is needed by. */
+  by?: IsoDate;
+  /** The savings account it sits in; absent, the first one. */
+  accountId?: Id;
+  /** Its place in the list, which also picks its shade. */
+  order: number;
+}
+
+/** Money put into a pot (or, negative, taken out). A pot's content is the sum of these. */
+export interface PotMove extends Timestamped {
+  id: Id;
+  userId: Id;
+  potId: Id;
+  amountCents: Cents;
+  currency: Currency;
+  day: IsoDate;
+  /** The bank movement it came with. */
+  paymentId?: Id;
+}
+
+export interface PotView extends SavingsPot {
+  /** In the display currency, as is every figure below. */
+  savedCents: Cents;
+  goalCents?: Cents;
+  /** What the plan gives it each payday. */
+  perPaydayCents: Cents;
+  /** The month it is full if the plan is kept, `YYYY-MM`. Absent: not within the years looked at. */
+  fullIn?: string;
+  /** It has a day, and will not be full by it. */
+  late?: boolean;
+}
+
+// ---------------------------------------------------------------- the payday plan
+
+export const PLAN_GIVES = ['fixed', 'percent', 'byDate', 'agreed', 'rest'] as const;
+/**
+ * How much a line takes: a fixed amount; a percentage of what is left after bills and daily life;
+ * enough to be full by the pot's date; the debt's agreed monthly payment (owned by its cash-flow
+ * expense, principle IV); or whatever is left.
+ */
+export type PlanGive = (typeof PLAN_GIVES)[number];
+
+export interface PlanLine {
+  id: string;
+  to: 'pot' | 'debt' | 'stocks';
+  /** The pot or the loan. */
+  targetId?: Id;
+  give: PlanGive;
+  /** `fixed`, in the plan's currency. */
+  cents?: Cents;
+  /** `percent`, 1 to 100. */
+  pct?: number;
+  /** Stop once the pot covers this many months of life, even if its target is higher. */
+  upToMonths?: number;
+}
+
+export interface PaydayPlan {
+  lines: PlanLine[];
+  currency: Currency;
+  /** Nobody has changed it: the app's starting plan, worked out from the debts and pots. */
+  starting: boolean;
+}
+
+/** One line of the plan with this payday's money in it. */
+export interface PlanPart {
+  lineId: string;
+  to: PlanLine['to'];
+  targetId?: Id;
+  name: string;
+  why: string;
+  cents: Cents;
+}
+
+/** Something to do in the bank's app. */
+export interface PlanStep {
+  /** `debt:<id>`, `savings:<account id>` or `stocks`. */
+  id: string;
+  to: 'debt' | 'savings' | 'stocks';
+  targetId?: Id;
+  name: string;
+  detail?: string;
+  cents: Cents;
+  /** How much of it the bank's texts have shown so far. */
+  doneCents: Cents;
+  done: boolean;
+}
+
+export interface PaydayView {
+  currency: Currency;
+  /** The salary this period runs from, and the day the next is expected. */
+  from: IsoDate;
+  until?: IsoDate;
+  /** True once a text, or the person, showed the salary arrive. */
+  arrived: boolean;
+  incomeCents: Cents;
+  billsCents: Cents;
+  lifeCents: Cents;
+  lifePerDayCents: Cents;
+  /** What bills and daily life need beyond the salary. */
+  shortCents: Cents;
+  parts: PlanPart[];
+  /** Given to nothing: stays to spend. */
+  leftCents: Cents;
+  steps: PlanStep[];
+  plan: PaydayPlan;
+}
+
+// ---------------------------------------------------------------- the future
+
+export interface FutureWhatIf {
+  /** Daily life a month, instead of the average. */
+  lifeCents?: Cents;
+  /** More to debts each month, before anything else is put away. */
+  extraDebtCents?: Cents;
+}
+
+export interface FutureResult {
+  currency: Currency;
+  /** All that is owned minus debts, today first and then the end of each month. */
+  points: Cents[];
+  /** `YYYY-MM`; absent when it does not happen within the years looked at. */
+  debtFree?: string;
+  pots: { potId: Id; name: string; fullIn?: string }[];
+  /** Interest paid on debts over the years looked at. */
+  interestCents: Cents;
+}
+
+export interface FutureView {
+  currency: Currency;
+  now: FutureResult;
+  /** With the what-if applied; the same as `now` without one. */
+  then: FutureResult;
+  lifeCents: Cents;
+  incomeCents: Cents;
+  billsCents: Cents;
+  /** What it assumed, in words (principle VI). */
+  basis: string;
+}
+
+// ---------------------------------------------------------------- the Money screen
+
+/** A movement waiting for an answer, and the app's guess. */
+export interface MoneyQuestion {
+  payment: SpendPayment;
+  guess?: { to: SpendMove; targetId?: Id; why: string };
+  /** The bank's text named no card and several accounts fit. */
+  askAccount?: true;
+}
+
+export interface MoneyOverview {
+  today: IsoDate;
+  currency: Currency;
+  rateDate?: IsoDate;
+  /** In spending accounts. */
+  spendCents: Cents;
+  about: boolean;
+  /** Per currency, unconverted. */
+  spendByCurrency: { currency: Currency; cents: Cents }[];
+  /** Of it: bills before the next salary, what the plan still puts away, and the rest. */
+  billsLeftCents: Cents;
+  toPutAwayCents: Cents;
+  freeCents: Cents;
+  perDayCents: Cents;
+  daysLeft: number;
+  nextSalary?: IsoDate;
+  savedCents: Cents;
+  savedPerPaydayCents: Cents;
+  investedCents: Cents;
+  investedPerPaydayCents: Cents;
+  owedCents: Cents;
+  debtFree?: string;
+  worthCents: Cents;
+  worthInYearCents: Cents;
+  /** For naming what a movement was. */
+  debts: { id: Id; name: string }[];
+  pots: { id: Id; name: string }[];
+  accounts: AccountView[];
+  unknownCards: UnknownCard[];
+  questions: MoneyQuestion[];
+  /** How many wait in all; `questions` holds the newest. */
+  waiting: number;
+  /** Currencies with no rate today, added as they are. */
+  unconverted: Currency[];
+}
+
+export interface SavingsOverview {
+  currency: Currency;
+  totalCents: Cents;
+  /** In savings accounts beyond the pots. Negative: the pots claim more than is there. */
+  looseCents: Cents;
+  accounts: AccountView[];
+  pots: PotView[];
+  /** Moves to savings no pot has been given. */
+  questions: SpendPayment[];
+}
+
+// ---------------------------------------------------------------- the coach
+
+/** A change the coach proposes. Nothing happens without a tap. */
+export type MoneyProposal =
+  | { kind: 'pot'; name: string; currency: Currency; targetCents?: Cents; by?: IsoDate }
+  | { kind: 'potMove'; fromPotId?: Id; toPotId?: Id; amountCents: Cents; currency: Currency }
+  | { kind: 'plan'; lines: PlanLine[] };
+
+export interface MoneyCard {
+  id: string;
+  title: string;
+  /** What changes, a row each. */
+  rows: { label: string; value: string; was?: string }[];
+  proposal: MoneyProposal;
+  doneAt?: string;
+}
+
+export interface MoneyMessage {
+  id: Id;
+  role: 'user' | 'assistant';
+  text: string;
+  cards?: MoneyCard[];
+  createdAt: string;
+}
+
+export interface MoneyCoachView {
+  /** The AI can answer here at all. */
+  available: boolean;
+  consented: boolean;
+  thinking: boolean;
+  messages: MoneyMessage[];
+}

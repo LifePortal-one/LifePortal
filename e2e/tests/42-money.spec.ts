@@ -1,0 +1,139 @@
+import type { Page } from '@playwright/test';
+import { account, call, db, expect, signIn, snap, test, today, type Account } from '../support';
+
+/** The app's own day, `back` days ago: it starts at four in the morning. */
+const day = (back = 0) => new Date(Date.parse(today()) - back * 86_400_000).toISOString().slice(0, 10);
+const printed = (back: number) => day(back).split('-').reverse().join('/');
+const ahead = (days: number) => day(-days);
+
+async function full(): Promise<{ me: Account; text: (raw: string, back: number) => Promise<unknown> }> {
+  const me = await account('Money');
+  await (await db()).collection('fx_rate_history').updateOne({ base: 'GEL' }, { $set: { points: [{ date: '2026-01-01', rates: { USD: 2.6, EUR: 3 } }] } }, { upsert: true });
+  await call(me, 'PUT', '/settings', { displayCurrency: 'GEL' });
+  const { token } = await call<{ token: string }>(me, 'POST', '/spending/tokens', { label: 'Phone', expiresAt: '2099-01-01' });
+  const text = (raw: string, back: number) => call(null, 'POST', '/spending/ingest', { source: 'notification', raw, at: `${day(back)}T10:00:00+04:00` }, { 'X-Ingest-Token': token });
+  const on = (back: number) => Number(day(back).slice(8));
+  const line = (label: string, amountCents: number, category: string, recurrence: object, settlement = 'manual') => call(me, 'POST', '/cashflow/expenses', { label, amountCents, currency: 'GEL', category, kind: 'recurring', recurrence: { interval: 1, startDate: '2026-01-15', ...recurrence }, active: true, settlement });
+  await call(me, 'POST', '/cashflow/incomes', { label: 'Salary', amountCents: 800_000, currency: 'GEL', active: true, recurrence: { cadence: 'monthly', interval: 1, dayOfMonth: Math.min(28, on(3)), startDate: '2026-01-01' } });
+  await line('Rent', 200_000, 'housing', { cadence: 'monthly', dayOfMonth: Math.min(28, on(6)) });
+  await line('Internet', 6_000, 'subscriptions', { cadence: 'monthly', dayOfMonth: Math.min(28, on(6)) });
+  await line('Groceries', 7_000, 'food', { cadence: 'daily' }, 'auto');
+  const loan = await call<{ id: string }>(me, 'POST', '/loans', { lender: 'Bank loan', principalCents: 500_000, currency: 'GEL', startDate: '2026-06-01', interestRate: 0.16 });
+  await call(me, 'POST', `/loans/${loan.id}/plans`, { kind: 'recurring', label: 'Monthly', amountCents: 100_000, currency: 'GEL', cadence: 'monthly', dayOfMonth: 8, createLinkedExpense: true });
+  await call(me, 'POST', '/money/accounts', { name: 'Main card', bank: 'tbc', role: 'spending', cards: ['1111'], figures: [{ currency: 'USD', amountCents: 30_000 }] });
+  await call(me, 'POST', '/money/accounts', { name: 'Card', bank: 'bog', role: 'spending', cards: ['3333'], figures: [{ currency: 'GEL', amountCents: 55_000 }] });
+  await call(me, 'POST', '/money/accounts', { name: 'Savings account', bank: 'tbc', role: 'savings', figures: [{ currency: 'GEL', amountCents: 1_300_000 }], yearlyRate: 0.1 });
+  await call(me, 'POST', '/money/accounts', { name: 'Cash at home', role: 'savings', figures: [{ currency: 'GEL', amountCents: 120_000 }] });
+  const pot = (body: object) => call(me, 'POST', `/money/pots?today=${day()}`, body);
+  await pot({ name: 'Safety fund', targetMonths: 3, startCents: 630_000 });
+  await pot({ name: 'Japan trip', targetCents: 350_000, by: ahead(120), startCents: 190_000 });
+  await pot({ name: 'House', startCents: 600_000 });
+  await text(`Charicxva: 8000.00 GEL\nTBC CARD\n${printed(3)}`, 3);
+  await text(`45.00GEL\n(*1111)\nCorner Market\nNashti: 4200.00GEL\n${printed(1).replace(/\/20(\d\d)$/, '/$1')} 12:10`, 1);
+  await text(`12.00GEL\n(*4444)\nCafe\nNashti: 80.00GEL\n${printed(1).replace(/\/20(\d\d)$/, '/$1')} 13:10`, 1);
+  return { me, text };
+}
+
+/** Nothing may run past the screen's edge. */
+const fits = async (page: Page, name: string) => expect([name, await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)]).toEqual([name, 0]);
+
+test('spec 065: what there is, the plan, and a text that ticks a move off', async ({ page }) => {
+  const { me, text } = await full();
+  await signIn(page, me);
+  await page.goto('/money');
+  await expect(page.getByText('You can spend')).toBeVisible();
+  // 4,200 and $300 on one card, 550 on the other, at 2.6.
+  await expect(page.getByText('₾5,530', { exact: true })).toBeVisible();
+  await expect(page.getByText('New card: TBC, ends 4444')).toBeVisible();
+
+  const { debts, pots } = await call<{ debts: { id: string }[]; pots: { id: string; name: string }[] }>(me, 'GET', `/money?today=${day()}`);
+  const pot = (name: string) => pots.find((each) => each.name === name)?.id;
+  await call(me, 'PUT', `/money/plan?today=${day()}`, { lines: [
+    { id: 'a', to: 'debt', targetId: debts[0].id, give: 'agreed' }, { id: 'b', to: 'pot', targetId: pot('Japan trip'), give: 'byDate' }, { id: 'c', to: 'pot', targetId: pot('Safety fund'), give: 'fixed', cents: 80_000 },
+    { id: 'd', to: 'stocks', give: 'percent', pct: 10 }, { id: 'e', to: 'pot', targetId: pot('House'), give: 'rest' },
+  ] });
+  const open = async () => (await call<{ payday: { steps: { id: string; to: string; cents: number; done: boolean }[] } }>(me, 'GET', `/money/payday?today=${day()}`)).payday.steps;
+  const debt = (await open()).find((step) => step.to === 'debt');
+  expect(debt).toMatchObject({ cents: 100_000, done: false });
+  await text(`Gadaricxva:\n1000.00 GEL\nTBC CARD\n${printed(0)}`, 0);
+  expect((await open()).find((step) => step.to === 'debt')?.done).toBe(true);
+  // One the app cannot explain: answered in two taps.
+  await text(`Gadaricxva:\n77.00 GEL\nTBC CARD\n${printed(0)}`, 0);
+  for (const scheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    for (const screen of ['', '/accounts', '/savings', '/payday', '/future', '/payments']) {
+      await page.goto(`/money${screen}`);
+      await expect(page.locator('section.card:visible').first()).toBeVisible();
+      await page.waitForTimeout(500);
+      await fits(page, screen);
+      await page.screenshot({ path: `${__dirname}/../screenshots/42-money${screen.replace('/', '-')}-${scheme}.png`, fullPage: true });
+    }
+  }
+  await page.goto('/money');
+  await page.getByRole('button', { name: 'Say what it was' }).click();
+  await page.getByRole('button', { name: 'To my savings' }).click();
+  await snap(page, '42-answer');
+  await page.getByRole('button', { name: 'Japan trip' }).click();
+  await expect(page.getByText('What was this?')).toHaveCount(0);
+  await page.goto('/money/savings');
+  await expect(page.getByText('₾1,977', { exact: true })).toBeVisible();
+});
+
+test('spec 065: a card from a text, a pot and a changed plan are made on the phone', async ({ page }) => {
+  const { me } = await full();
+  await signIn(page, me);
+  await page.goto('/money');
+  await page.getByRole('button', { name: 'Daily life', exact: true }).click();
+  await expect(page.getByText('New card: TBC, ends 4444')).toHaveCount(0);
+  await page.goto('/money/savings');
+  await page.getByRole('button', { name: 'New pot' }).click();
+  await page.getByPlaceholder('Japan trip').fill('Phone');
+  await page.getByRole('dialog').locator('input[inputmode=decimal]').first().fill('1500');
+  await snap(page, '42-new-pot');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('of ₾1,500')).toBeVisible();
+
+  await page.goto('/money/payday');
+  await page.getByRole('button', { name: 'Change the plan' }).click();
+  await page.getByLabel('Add to the plan').selectOption({ label: 'Stocks' });
+  await page.locator('div.border', { hasText: /^Stocks/ }).getByLabel('How much it gets').first().selectOption('percent');
+  await page.getByLabel(/^Percent/).first().fill('10');
+  await snap(page, '42-plan');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('10% of what is left after bills and daily life')).toBeVisible();
+  await expect(page.getByText('To your investment account')).toBeVisible();
+
+  await page.goto('/money/future');
+  await expect(page.getByText('if you live as now')).toBeVisible();
+  await page.getByLabel(/^Extra to debts/).fill('100000');
+  await expect(page.getByText(/than living as now|the same as living as now/)).toBeVisible();
+});
+
+test('spec 065: the coach asks first, answers, and its offer waits for a tap', async ({ page }) => {
+  const { me } = await full();
+  await signIn(page, me);
+  const now = new Date().toISOString();
+  const view = { available: true, consented: false, thinking: false, messages: [] as object[] };
+  const card = { id: 'c1', title: 'New pot: Phone', rows: [{ label: 'Needs', value: '₾1,500' }, { label: 'In a year', value: '₾61,546', was: '₾63,046' }], proposal: { kind: 'pot', name: 'Phone', currency: 'GEL', targetCents: 150_000 } as object };
+  await page.route(/\/api\/money\/coach/, async (route) => {
+    const [method, url] = [route.request().method(), route.request().url()];
+    if (url.includes('/consent')) view.consented = true;
+    else if (url.includes('/cards/')) Object.assign(card, { doneAt: now });
+    else if (method === 'POST') view.messages = [{ id: 'm1', role: 'user', text: 'Can I afford a 1,500 phone?', createdAt: now }, { id: 'm2', role: 'assistant', text: '**Not from this month.** You would have ₾90 a day left.\n\nPut it aside from the House pot for two paydays instead.', cards: [card], createdAt: now }];
+    await route.fulfill({ json: view });
+  });
+  await page.goto('/money');
+  await page.getByRole('link', { name: 'Ask about my money' }).click();
+  await page.getByRole('button', { name: 'Allow' }).click();
+  await snap(page, '42-coach-start');
+  await page.getByLabel('Ask about your money').fill('Can I afford a 1,500 phone?');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect(page.getByText('Not from this month.')).toBeVisible();
+  for (const scheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await fits(page, 'coach');
+    await snap(page, `42-coach-${scheme}`);
+  }
+  await page.getByRole('button', { name: 'Do it' }).click();
+  await expect(page.getByText('Done', { exact: true })).toBeVisible();
+});

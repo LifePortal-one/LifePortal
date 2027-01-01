@@ -228,6 +228,7 @@ export function revalidateLinked(): Promise<unknown> {
         '/dashboard',
         '/loans',
         '/cashflow',
+        '/money',
         '/items',
         '/stocks',
         '/personal',

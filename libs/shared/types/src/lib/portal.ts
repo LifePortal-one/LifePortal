@@ -63,7 +63,7 @@ export const MODULES: {
     id: 'money',
     name: 'Money',
     description: 'Your balance, budget and spending',
-    href: '/cashflow',
+    href: '/money',
   },
   {
     id: 'stocks',

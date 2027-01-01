@@ -26,7 +26,7 @@ import { PersonWishlistView } from './wishlist';
 const MODULE_PAGES: Record<string, string> = {
   nutrition: '/nutrition',
   training: '/training',
-  money: '/cashflow',
+  money: '/money',
   stocks: '/stocks',
   loans: '/loans',
   items: '/items',

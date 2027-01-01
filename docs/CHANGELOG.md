@@ -2,6 +2,19 @@
 
 User-visible changes. Newest first.
 
+## 2027-01-01: Money in one place
+
+- Money opens on what you can spend now, in every currency and from every card, and how much of it is for bills, for
+  putting away and for daily life. Your bank's texts keep it current (LP-587).
+- Savings are apart from spending and split into pots: a safety fund in months of life, a trip with a date, a house
+  with no limit. Money sent to savings is divided as your plan says, and you can move it between pots (LP-588).
+- Payday plan: your salary divided between bills, daily life, debts, pots and stocks, in the order you choose. It lists
+  the moves to make in your bank and ticks each off when its text arrives (LP-589).
+- Money sent to stocks is recognised from the bank's texts, or asked about once (LP-590).
+- Your future: what you will own if you live as now, when debts end and pots fill, with two sliders to try (LP-591).
+- Money coach: straight advice from your own figures. What it offers happens only when you tap Do it (LP-592).
+- "Free money" is now "Bills and budget", opened from Money (LP-587).
+
 ## 2027-01-01: Small fixes
 
 - Payment capture is one tap: the hand-made tokens and the long shortcut guide are gone. An older shortcut that can

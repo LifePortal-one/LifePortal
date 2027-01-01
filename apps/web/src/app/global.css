@@ -76,6 +76,13 @@ html {
   --train-core-solid: 180 83 9;
   --train-arms-solid: 124 58 237;
   --train-cardio-solid: 219 39 119;
+  --money-bill: 100 116 139;
+  --money-life: 5 150 105;
+  --money-debt: 225 29 72;
+  --money-save: 139 92 246;
+  --money-save-soft: 167 139 250;
+  --money-save-deep: 91 33 182;
+  --money-stock: 202 138 4;
 }
 
 :root[data-theme='dark'] {
@@ -123,6 +130,13 @@ html {
   --train-core-solid: 180 83 9;
   --train-arms-solid: 124 58 237;
   --train-cardio-solid: 219 39 119;
+  --money-bill: 148 163 184;
+  --money-life: 52 211 153;
+  --money-debt: 251 113 133;
+  --money-save: 167 139 250;
+  --money-save-soft: 196 181 253;
+  --money-save-deep: 124 58 237;
+  --money-stock: 250 204 21;
 }
 
 /* Follow the OS even before JavaScript runs. Explicit preferences take priority. */
@@ -172,6 +186,13 @@ html {
     --train-core-solid: 180 83 9;
     --train-arms-solid: 124 58 237;
     --train-cardio-solid: 219 39 119;
+    --money-bill: 148 163 184;
+    --money-life: 52 211 153;
+    --money-debt: 251 113 133;
+    --money-save: 167 139 250;
+    --money-save-soft: 196 181 253;
+    --money-save-deep: 124 58 237;
+    --money-stock: 250 204 21;
   }
 }
 

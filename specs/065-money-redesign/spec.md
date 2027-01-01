@@ -2,7 +2,7 @@
 
 **Created**: 2026-12-31
 
-**Status**: Draft, waiting for the owner's go-ahead on the design
+**Status**: Approved by the owner 2027-01-01 and built (LP-587 to LP-592)
 
 **Input**: Owner, 2026-12-31. Show the current spending balance as a bank would. Track savings apart
 from it: a safety fund and named pots with a target, a date or no limit, filled from each saving by

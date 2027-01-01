@@ -5353,3 +5353,34 @@ recorded, shown, and counted only once it has a decision. Pairs that look like a
 
 **What it costs:** real spending by transfer or cash is missing from the totals until someone taps it.
 
+
+---
+
+## 2027-01-01 · A balance is counted from the last figure the bank stated, per account (LP-587)
+
+LP-575 dropped the balance check because one text speaks of one account of several. With accounts, the same figure is
+useful: each account and currency is counted from its last stated balance (a text or the person) and the movements after
+it. Nothing is stored but what was stated. Where a bank prints no balance the figure is shown as "about".
+
+**What it costs:** a card nobody placed on an account is in no balance, so Money asks about each new one.
+
+---
+
+## 2027-01-01 · A movement is an answer or a purchase, never both (LP-588, LP-589)
+
+`spend_payments.move` says where money went when nothing was bought; `decision` says what a purchase was for. Setting
+one removes the other, so no figure counts an amount twice. What an answer does elsewhere (a pot's moves, a loan's
+payment) carries the payment's id and is undone with it. Spending cannot import Money (Money imports it), so Money
+registers one watcher at boot.
+
+---
+
+## 2027-01-01 · The Money coach advises plainly and changes nothing itself (LP-592)
+
+The owner wants real advice, not "this is not financial advice". So the prompt asks for a recommendation with amounts
+and gives an order of priorities, and the one plain line about what it is sits in the terms. Every figure comes from the
+same functions as the screens, so the chat and the screens cannot disagree. An offer is a card applied only by a tap,
+claimed first so two taps do it once. It uses the strongest model and is not tied to a tier: Money is for the internal
+cohort, with the provider's monthly cap and 40 questions a day as the limits.
+
+**What it costs:** balances and shops go to Anthropic, only after Allow. Names of transfer partners stay here.

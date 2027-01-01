@@ -880,7 +880,7 @@ function PlanModal({
               onChange={(e) => setCreateLinkedExpense(e.target.checked)}
             />
             <span className="text-xs text-ink-muted">
-              Also add this to my budget, so it shows up in Free money and I can
+              Also add this to my budget, so it shows up in Bills and budget and I can
               adjust the amount from either screen.
             </span>
           </label>

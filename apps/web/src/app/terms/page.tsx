@@ -41,7 +41,7 @@ export default function TermsPage() {
           share with others. It works from what you enter.
         </p>
         <ul>
-          <li><strong>It is not medical, nutritional, fitness or financial advice.</strong> Calorie targets, strength levels and similar figures are estimates, and the app marks them as such. Talk to a doctor or another qualified person before changing your diet or training, especially if you have a health condition.</li>
+          <li><strong>It is not medical, nutritional, fitness or financial advice.</strong> Calorie targets, strength levels and similar figures are estimates, and the app marks them as such. The Money coach says what it would do with your figures; it is an AI, not a licensed adviser, it can be wrong, and the decision is yours. Talk to a doctor or another qualified person before changing your diet or training, especially if you have a health condition.</li>
           <li>Food facts come from you, from other members and from public sources such as Open Food Facts. They can be wrong. Check a label when it matters.</li>
           <li>What another member posts is theirs, not ours, and we do not check it for accuracy.</li>
         </ul>

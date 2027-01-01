@@ -8,7 +8,7 @@
 export const APP_ROUTE_ROOTS: readonly string[] = [
   'activity', 'app-version', 'auth', 'boards', 'c', 'cashflow', 'creators', 'delete-account',
   'for-trainers', 'forgot-password', 'friends', 'items', 'join', 'library', 'loans', 'log',
-  'login', 'menu', 'messages', 'new', 'nutrition', 'people', 'personal', 'posts', 'pricing',
+  'login', 'menu', 'messages', 'money', 'new', 'nutrition', 'people', 'personal', 'posts', 'pricing',
   'privacy', 'profile', 'projects', 'refunds', 'register', 'reset-password', 'rules', 'search',
   'settings', 'setup', 'spending', 'stocks', 'support', 'terms', 'training', 'u', 'verify-email',
   'wall', 'wishlist',

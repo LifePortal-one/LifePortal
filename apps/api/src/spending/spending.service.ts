@@ -15,15 +15,20 @@ import type {
   SpendDaySlice,
   SpendDayView,
   SpendPayment as SpendPaymentDto,
+  SpendMoveAnswer,
 } from '@life-portal/shared-types';
 import {
   NEW_LINE_PREFIX,
   addDays,
   arrangeWidgets,
+  bankNamed,
   bankTextToKeep,
   eachDay,
   fxContext,
+  INVESTMENT_SIGN_IN_NOTE,
+  isInvestmentSignIn,
   isNewLineProposal,
+  isShareOrder,
   likelyPairs,
   newBankMessages,
   parseBankMessage,
@@ -84,6 +89,12 @@ const SUGGESTION_WINDOW_DAYS = 200;
 /** The schema's defaults, for a row read with `lean()` (`plainRow`). */
 const PAYMENT_DEFAULTS: Partial<SpendPaymentDto> = { currency: 'GEL', direction: 'out', source: 'manual', status: 'recorded' };
 
+/** What the Money module, which imports this one, does when a movement arrives or its answer goes. */
+export interface SpendingWatcher {
+  recorded(userId: string, payment: SpendPaymentDto): Promise<void>;
+  undone(userId: string, paymentId: string): Promise<void>;
+}
+
 export interface IngestResult {
   /** A new row was made. */
   recorded: boolean;
@@ -120,6 +131,7 @@ export class SpendingService implements OnApplicationBootstrap {
    * same payment can arrive in the same second, and each must see what the other wrote.
    */
   private readonly ingesting = new Map<string, Promise<unknown>>();
+  private watcher?: SpendingWatcher;
 
   constructor(
     @InjectModel(SpendPayment.name) private readonly payments: Model<SpendPayment>,
@@ -150,6 +162,11 @@ export class SpendingService implements OnApplicationBootstrap {
       read += modifiedCount;
     }
     return read;
+  }
+
+  /** LP-587: one watcher, set at boot. There is no event bus, and the import runs the other way. */
+  watch(watcher: SpendingWatcher): void {
+    this.watcher = watcher;
   }
 
   /** Every read funnels through here, so the owner clause can never be omitted. */
@@ -225,6 +242,7 @@ export class SpendingService implements OnApplicationBootstrap {
     }
 
     const reading = dto.source === 'notification' ? readPaymentNotification(dto.raw) : undefined;
+    if (reading?.kind === 'ignored' && reading.why === 'code' && isInvestmentSignIn(dto.raw)) return this.noteSignIn(userId, dto, receivedAt);
     if (reading?.kind === 'ignored') return this.keepText(userId, reading.why === 'code' || reading.why === 'ad' ? null : bankTextToKeep(dto.raw), dto, receivedAt);
     const parsed = reading
       ? reading.kind === 'payment' ? reading.parsed : null
@@ -233,6 +251,7 @@ export class SpendingService implements OnApplicationBootstrap {
     // A message nobody can read is kept word for word, so never one with a code in it, nor an ad.
     if (!reading && !parsed) {
       const text = readPaymentNotification(dto.raw);
+      if (text.kind === 'ignored' && text.why === 'code' && isInvestmentSignIn(dto.raw)) return this.noteSignIn(userId, dto, receivedAt);
       if (text.kind === 'ignored' && (text.why === 'code' || text.why === 'ad')) return { recorded: false, duplicate: false, status: 'ignored' };
     }
 
@@ -267,6 +286,7 @@ export class SpendingService implements OnApplicationBootstrap {
     });
 
     const row = created.toJSON() as unknown as SpendPaymentDto;
+    await this.watcher?.recorded(userId, row);
     return {
       recorded: true,
       duplicate: false,
@@ -274,6 +294,21 @@ export class SpendingService implements OnApplicationBootstrap {
       paymentId: row.id,
       day: row.day,
     };
+  }
+
+  /**
+   * LP-590: a sign-in to the investment account often comes just before money is sent there. That one
+   * came is noted; the text and its code are not (spec 065, FR-013).
+   */
+  private async noteSignIn(userId: string, dto: IngestDto, receivedAt: string): Promise<IngestResult> {
+    const bank = (dto.bank as SpendBank | undefined) ?? bankNamed(dto.raw);
+    return this.keepText(userId, bank ?? null, { ...dto, raw: INVESTMENT_SIGN_IN_NOTE }, receivedAt);
+  }
+
+  /** Days a bank spoke of a share order, or sent a sign-in code for the investment account. */
+  async shareDays(userId: string): Promise<string[]> {
+    const [texts, unread] = await Promise.all([this.texts.find(this.scoped(userId)).select('raw day').lean(), this.payments.find(this.scoped(userId, { status: 'unparsed' })).select('raw day').lean()]);
+    return [...texts, ...unread].filter((row) => row.raw && (row.raw === INVESTMENT_SIGN_IN_NOTE || isShareOrder(row.raw))).map((row) => row.day);
   }
 
   /** LP-575: a bank's text that is no payment, kept where no figure reads it. */
@@ -443,6 +478,27 @@ export class SpendingService implements OnApplicationBootstrap {
     return oldest ? this.withPairs(await this.list(userId, oldest._id)) : [];
   }
 
+  /** Every payment, transfers paired, for the Money module's figures. */
+  async listWithPairs(userId: string): Promise<SpendPaymentDto[]> {
+    return this.withPairs(await this.list(userId));
+  }
+
+  async one(userId: string, id: string): Promise<SpendPaymentDto> {
+    return this.byId(userId, id);
+  }
+
+  /**
+   * LP-587: what a movement was, or which account it touched. `move: null` takes the answer back.
+   * A movement is a move or spending, never both, so a move removes a decision.
+   */
+  async setMove(userId: string, id: string, change: { move?: SpendMoveAnswer | null; accountId?: string }): Promise<SpendPaymentDto> {
+    const set = { ...(change.move ? { move: change.move } : {}), ...(change.accountId ? { accountId: change.accountId } : {}) };
+    const unset = { ...(change.move === null ? { move: '' as const } : {}), ...(change.move ? { decision: '' as const } : {}) };
+    const updated = await this.payments.findOneAndUpdate(this.scoped(userId, { _id: id }), { ...(Object.keys(set).length ? { $set: set } : {}), ...(Object.keys(unset).length ? { $unset: unset } : {}) }, { new: true });
+    if (!updated) throw new NotFoundException(`Payment ${id} not found`);
+    return updated.toJSON() as unknown as SpendPaymentDto;
+  }
+
   /** Marks the transfers that look like two halves of one move. Derived, never stored. */
   private async withPairs(payments: SpendPaymentDto[]): Promise<SpendPaymentDto[]> {
     if (!payments.some((payment) => payment.kind === 'transfer' && payment.direction === 'in')) return payments;
@@ -504,6 +560,10 @@ export class SpendingService implements OnApplicationBootstrap {
       delete patch['kind'];
       unset['kind'] = '';
     }
+    // What an answer did elsewhere (a pot's money, a debt's payment) was this amount on this day.
+    const moved = (key: 'amountCents' | 'currency' | 'day' | 'direction') => dto[key] !== undefined && dto[key] !== existing[key];
+    const asksAgain = !!existing.move && (dto.kind === 'payment' || moved('amountCents') || moved('currency') || moved('day') || moved('direction'));
+    if (asksAgain) unset['move'] = '';
     if (Object.keys(unset).length) update['$unset'] = unset;
 
     const updated = await this.payments.findOneAndUpdate(
@@ -512,12 +572,14 @@ export class SpendingService implements OnApplicationBootstrap {
       { new: true },
     );
     if (!updated) throw new NotFoundException(`Payment ${id} not found`);
+    if (asksAgain) await this.watcher?.undone(userId, id);
     return updated.toJSON() as unknown as SpendPaymentDto;
   }
 
   async remove(userId: string, id: string): Promise<void> {
     const deleted = await this.payments.findOneAndDelete(this.scoped(userId, { _id: id }));
     if (!deleted) throw new NotFoundException(`Payment ${id} not found`);
+    if (deleted.move) await this.watcher?.undone(userId, id);
   }
 
   /**
@@ -1025,10 +1087,11 @@ export class SpendingService implements OnApplicationBootstrap {
   ): Promise<SpendPaymentDto> {
     const updated = await this.payments.findOneAndUpdate(
       this.scoped(userId, { _id: id }),
-      { $set: { decision } },
+      { $set: { decision }, $unset: { move: '' } },
       { new: true },
     );
     if (!updated) throw new NotFoundException(`Payment ${id} not found`);
+    await this.watcher?.undone(userId, id);
     return updated.toJSON() as unknown as SpendPaymentDto;
   }
 

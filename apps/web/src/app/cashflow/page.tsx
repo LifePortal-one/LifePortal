@@ -245,7 +245,7 @@ function Cashflow() {
   return (
     <>
       <PageHeader
-        title="Free money"
+        title="Bills and budget"
         subtitle={`Balance last reconciled ${formatDay(summary.balanceAsOf)} at ${formatCents(summary.reconciledBalanceCents, summary.currency)}`}
         actions={
           <>
@@ -294,7 +294,7 @@ function Cashflow() {
           estimated={overview.data?.basis ?? LOWER_BOUND_BASIS}
         />
         <BigStat
-          label="Saved"
+          label="Under budget"
           value={monthSaving ? formatCents(monthSaving.actualSavingCents, displayCurrency) : '—'}
           tone={monthSaving ? (monthSaving.actualSavingCents >= 0 ? 'good' : 'bad') : undefined}
           hint={

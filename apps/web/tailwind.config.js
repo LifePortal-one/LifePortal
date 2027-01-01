@@ -29,6 +29,7 @@ module.exports = {
           'info', 'info-solid', 'special', 'special-solid', 'fresh', 'fresh-solid',
           'macro-kcal', 'macro-protein', 'macro-carbs', 'macro-fat',
           'macro-kcal-text', 'macro-protein-text', 'macro-carbs-text', 'macro-fat-text',
+          ...['bill', 'life', 'debt', 'save', 'save-soft', 'save-deep', 'stock'].map((kind) => `money-${kind}`),
           ...['push', 'pull', 'legs', 'core', 'arms', 'cardio'].flatMap((hue) => [`train-${hue}`, `train-${hue}-solid`]),
         ].map((role) => [role, `rgb(var(--${role}) / <alpha-value>)`]),
       ),

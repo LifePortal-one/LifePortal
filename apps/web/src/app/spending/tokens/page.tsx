@@ -38,8 +38,8 @@ function CaptureScreen() {
       <PageHeader
         title="Payment capture"
         actions={
-          <Link href="/cashflow" className="btn-ghost">
-            Back to free money
+          <Link href="/money" className="btn-ghost">
+            Back to money
           </Link>
         }
       />
