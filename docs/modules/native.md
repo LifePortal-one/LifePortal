@@ -89,6 +89,12 @@ The app's pages are on the phone; only data comes over the network.
   `applyNowAllowed()`, not while typing or on `/auth/…`), so a fresh install never signs up on its
   store release's older screens. Raise `minNativeBuild` in the change that makes
   the web need something new from the native layer.
+- **A page the running copy does not have** (LP-594). The server can link to a page newer than the
+  copy on the phone, and rule 4 of `resolveBundlePath()` answers it with Home. `MissingPage` notices
+  (the page's `.txt` comes back as HTML), covers the screen, puts the newest copy in at once
+  (`updateNow()`, after `ready()`) and opens the page after the reload, which always starts at `/`.
+  Once per page: if it is still missing it says why. A copy from before this cannot do it, so a
+  server change that links to a new page still strands those until their next start.
 - **Links people share** use `publicOrigin()` (the website's address) because the page's own origin
   is the phone.
 

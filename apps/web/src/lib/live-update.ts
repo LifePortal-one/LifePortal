@@ -57,14 +57,73 @@ export function wantsBundle(latest: BundleManifest | null, state: { running: str
   return Number.isFinite(state.nativeBuild) && state.nativeBuild >= latest.minNativeBuild;
 }
 
+/** What looking for a newer copy came to. `store`: the newest copy needs a newer app from the store. */
+export type UpdateOutcome = 'ready' | 'newest' | 'store' | 'failed';
+
 let started = false;
+/** Set by `startLiveUpdates()`: done once this copy has told the updater that it works. */
+let settled: Promise<void> | undefined;
+let checking: Promise<UpdateOutcome> | undefined;
+let lastCheck = 0;
+
+/** Asks for the newest copy and, if there is one, leaves it set for the next start. */
+function check(): Promise<UpdateOutcome> {
+  lastCheck = Date.now();
+  checking ??= fetchNewest().finally(() => (checking = undefined));
+  return checking;
+}
+
+async function fetchNewest(): Promise<UpdateOutcome> {
+  try {
+    const [{ LiveUpdate }, { App }] = await Promise.all([import('@capawesome/capacitor-live-update'), import('@capacitor/app')]);
+    const response = await fetch(`${SITE_URL}/app-bundles/latest.json`, { cache: 'no-store' });
+    if (!response.ok) return 'failed';
+    const latest = (await response.json()) as BundleManifest;
+    const [current, next, info] = await Promise.all([LiveUpdate.getCurrentBundle(), LiveUpdate.getNextBundle(), App.getInfo()]);
+    const state = { running: BUILD, current: current.bundleId, next: next.bundleId, nativeBuild: Number(info.build) };
+    if (!wantsBundle(latest, state)) {
+      if (next.bundleId === latest.id && current.bundleId !== latest.id && BUILD !== latest.id) return 'ready';
+      return wantsBundle(latest, { ...state, nativeBuild: Infinity }) || state.nativeBuild < latest.minNativeBuild ? 'store' : 'newest';
+    }
+    const { bundleIds } = await LiveUpdate.getBundles();
+    if (!bundleIds.includes(latest.id)) {
+      await LiveUpdate.downloadBundle({ url: new URL(latest.url, SITE_URL).href, bundleId: latest.id, checksum: latest.sha256 });
+    }
+    await LiveUpdate.setNextBundle({ bundleId: latest.id });
+    return 'ready';
+  } catch {
+    // No connection, or a bad download: the app keeps the copy it has and tries again later.
+    return 'failed';
+  }
+}
+
+/**
+ * LP-594: the person opened a page this copy does not have, so the newest copy goes in now rather
+ * than at the next start. Resolves only when there was nothing to go to: otherwise the app reloads
+ * (at Home: the caller keeps the address).
+ */
+export async function updateNow(): Promise<Exclude<UpdateOutcome, 'ready'>> {
+  // A copy that is replaced before it has said it works counts as broken, and is never used again.
+  if (!settled) void startLiveUpdates().catch(() => undefined);
+  await settled;
+  const outcome = await check();
+  if (outcome !== 'ready') return outcome;
+  const { LiveUpdate } = await import('@capawesome/capacitor-live-update');
+  await LiveUpdate.reload();
+  return new Promise(() => undefined);
+}
 
 export async function startLiveUpdates(): Promise<void> {
   if (started) return;
   started = true;
+  // Set before anything is awaited, so `updateNow()` can never run ahead of it.
+  settled = (async () => {
+    const { LiveUpdate } = await import('@capawesome/capacitor-live-update');
+    await new Promise((resolve) => setTimeout(resolve, READY_AFTER_MS));
+    await LiveUpdate.ready();
+  })();
+  await settled;
   const [{ LiveUpdate }, { App }] = await Promise.all([import('@capawesome/capacitor-live-update'), import('@capacitor/app')]);
-  await new Promise((resolve) => setTimeout(resolve, READY_AFTER_MS));
-  await LiveUpdate.ready();
 
   // A newer copy came with the app itself (a new build): it wins over an older download.
   if (nativePluginAvailable('NativeChrome')) {
@@ -80,30 +139,13 @@ export async function startLiveUpdates(): Promise<void> {
     }
   }
 
-  let lastCheck = 0;
   let hiddenAt: number | null = null;
-  const check = async () => {
-    lastCheck = Date.now();
-    try {
-      const response = await fetch(`${SITE_URL}/app-bundles/latest.json`, { cache: 'no-store' });
-      if (!response.ok) return;
-      const latest = (await response.json()) as BundleManifest;
-      const [current, next, info] = await Promise.all([LiveUpdate.getCurrentBundle(), LiveUpdate.getNextBundle(), App.getInfo()]);
-      const state = { running: BUILD, current: current.bundleId, next: next.bundleId, nativeBuild: Number(info.build) };
-      if (!wantsBundle(latest, state)) return;
-      const { bundleIds } = await LiveUpdate.getBundles();
-      if (!bundleIds.includes(latest.id)) {
-        await LiveUpdate.downloadBundle({ url: new URL(latest.url, SITE_URL).href, bundleId: latest.id, checksum: latest.sha256 });
-      }
-      await LiveUpdate.setNextBundle({ bundleId: latest.id });
-      // LP-315: signed out there is nothing to lose, so the new copy goes in at once. A fresh
-      // install otherwise signed up on its store release's screens, which the server can outgrow.
-      if (applyNow()) await LiveUpdate.reload();
-    } catch {
-      // No connection, or a bad download: the app keeps the copy it has and tries again later.
-    }
+  const look = async () => {
+    // LP-315: signed out there is nothing to lose, so the new copy goes in at once. A fresh
+    // install otherwise signed up on its store release's screens, which the server can outgrow.
+    if ((await check()) === 'ready' && applyNow()) await LiveUpdate.reload().catch(() => undefined);
   };
-  void check();
+  void look();
 
   void App.addListener('appStateChange', ({ isActive }) => {
     if (!isActive) {
@@ -120,7 +162,7 @@ export async function startLiveUpdates(): Promise<void> {
           return;
         }
       }
-      if (Date.now() - lastCheck >= CHECK_AFTER_MS) await check();
+      if (Date.now() - lastCheck >= CHECK_AFTER_MS) await look();
     })();
   });
 }

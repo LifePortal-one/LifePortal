@@ -15,6 +15,7 @@ import { TrybePixel } from '../components/trybe-pixel';
 import { VisitCounter } from '../components/visit-counter';
 import { ServiceWorkerRegistration } from '../components/service-worker';
 import { NativeShell } from '../components/native-shell';
+import { MissingPage } from '../components/missing-page';
 import { AppLockScreen } from '../components/app-lock';
 import { NATIVE_BUILD } from '../lib/native-build';
 import { NavigationWatch, VersionGuard } from '../components/version-guard';
@@ -102,6 +103,7 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
         </AuthProvider>
         <ServiceWorkerRegistration />
         <NativeShell />
+        {NATIVE_BUILD && <MissingPage />}
         <AppLockScreen />
         <VersionGuard />
         <NavigationWatch />

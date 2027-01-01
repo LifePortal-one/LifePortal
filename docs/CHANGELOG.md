@@ -17,6 +17,8 @@ User-visible changes. Newest first.
 
 ## 2027-01-01: Small fixes
 
+- In the phone app, opening a page that came out after your copy gets the new version and opens it, instead of
+  dropping you on Home (LP-594).
 - Payment capture is one tap: the hand-made tokens and the long shortcut guide are gone. An older shortcut that can
   still send is listed with a Turn off button (LP-593).
 - Money received card to card is named "Transfer in" in Payments, not "TBC_P2P" (LP-583).

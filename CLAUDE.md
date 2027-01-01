@@ -238,6 +238,9 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   payment's id and is undone with it. Balances, pot totals and the payday split are derived: never store one.
   The Money coach never gets card numbers, bank texts or the other side of a transfer, and changes
   nothing without a tap. See `docs/modules/money.md`.
+- **A phone may run an older copy of the web app than the server** (LP-594). A server response that links to a
+  new page reaches copies without it: they fetch the newest copy and open it (`components/missing-page.tsx`,
+  `updateNow()`). Never reload into a new copy before `LiveUpdate.ready()`, or the healthy one is blocked for good.
 - **Every push must show a notification; never decide to drop one in `sw.js`.** iOS revokes a
   subscription that receives pushes which show nothing, so "don't notify" is decided on the
   server (`NotificationTypeDef.suppress`). `notify()` is never awaited by the action that caused
