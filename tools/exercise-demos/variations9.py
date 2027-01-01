@@ -35,7 +35,8 @@ class Oly(HangClean):
                 F.solve(p); f=(F.wrp-F.elp).normalized(); a=math.degrees(p['hd'].angle(f))
                 if a<=m: break
                 v=vslerp(p['hd'],f,(a-m+1)/a); p['hd']=V((0,v.y,v.z)).normalized()
-        D=BB.done(s,F,p); s.barp=V((0,g.y,g.z)); return D
+        D=s.end(F,p); s.barp=V((0,g.y,g.z)); return D
+    def end(s,F,p): return BB.done(s,F,p)
     # ---- pieces: moments from u0 on
     def pull(s,u0,u1,wide=False):
         """from the floor to standing tall on the toes"""
