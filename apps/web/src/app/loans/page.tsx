@@ -313,7 +313,7 @@ function LoanBlock({ detail, today }: { detail: LoanDetail; today: string }) {
                         )}
                         <button
                           type="button"
-                          className="mt-1 text-[11px] text-ink-faint hover:text-danger"
+                          className="ml-auto mt-1 block text-[11px] text-ink-faint hover:text-danger"
                           disabled={pending}
                           onClick={() =>
                             void run(() =>
