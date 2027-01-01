@@ -66,12 +66,15 @@ export function PaymentSheet({
   payment,
   ladder,
   displayCurrency,
+  purposes = [],
   onClose,
   onChanged,
 }: {
   payment: SheetPayment;
   ladder?: SpendLadder;
   displayCurrency: string;
+  /** LP-603: the person's own categories, to pick instead of typing. */
+  purposes?: string[];
   onClose: () => void;
   onChanged: () => Promise<unknown>;
 }) {
@@ -385,6 +388,21 @@ export function PaymentSheet({
                   onChange={(event) => setPurpose(event.target.value)}
                 />
               </Field>
+              {purposes.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {purposes.map((each) => (
+                    <button
+                      key={each}
+                      type="button"
+                      aria-pressed={purpose === each}
+                      className={clsx('min-h-11 rounded-full border px-3.5 text-sm text-ink', purpose === each ? 'border-accent-solid' : 'border-border')}
+                      onClick={() => setPurpose(each)}
+                    >
+                      {each}
+                    </button>
+                  ))}
+                </div>
+              )}
               <p className="text-xs text-ink-faint">
                 A purpose of its own consumes no planned allowance: the whole payment counts as
                 unplanned spending for the month, and every budget line keeps whatever it had left.

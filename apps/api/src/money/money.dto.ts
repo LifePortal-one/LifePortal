@@ -65,6 +65,8 @@ export class PlanLineDto {
 
 export class SetPlanDto {
   @IsArray() @ArrayMaxSize(40) @ValidateNested({ each: true }) @Type(() => PlanLineDto) lines!: PlanLineDto[];
+  /** What the fixed amounts are in; absent, the currency shown. */
+  @IsOptional() @IsIn(SUPPORTED_CURRENCIES) currency?: string;
 }
 
 export class AskCoachDto {
@@ -82,6 +84,12 @@ export class AnswerDto {
   @IsOptional() @IsMongoId() targetId?: string;
   /** Savings only: a pot's id, `usual` (as the plan divides it, the default) or `none`. */
   @IsOptional() @Matches(/^(usual|none|[0-9a-f]{24})$/) @NotEquals('') pot?: string;
+  /** Between own accounts: it came back from savings or the investment account. */
+  @IsOptional() @IsBoolean() back?: boolean;
+  /** From savings: money had run out. */
+  @IsOptional() @IsBoolean() short?: boolean;
+  /** The person's own category, for a move between own accounts or money in. */
+  @IsOptional() @IsString() @MaxLength(60) label?: string;
   /** The account it left or reached, when the text named no card. */
   @IsOptional() @IsMongoId() accountId?: string;
 }

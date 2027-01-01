@@ -50,6 +50,7 @@ function Payday() {
         <Card>
           <Big>{show(payday.incomeCents)}</Big>
           <Stack parts={[{ cents: payday.billsCents, fill: MONEY_FILL.bill }, { cents: payday.lifeCents, fill: MONEY_FILL.life }, ...payday.parts.map((part) => ({ cents: part.cents, fill: fillOf(part) })), { cents: payday.leftCents, fill: 'bg-border' }]} />
+          {overview.data.overspent && <p className="text-sm text-danger">{show(overview.data.overspent.cents)} over so far: taken from savings because money ran out.</p>}
           {payday.shortCents > 0 && <p className="text-sm text-danger">Bills and daily life need {show(payday.shortCents)} more than this salary, so there is nothing to put away. Cut daily life first: it is the part you decide.</p>}
         </Card>
         <Card title="Spend" aside={show(payday.billsCents + payday.lifeCents)}>
@@ -104,7 +105,7 @@ function PlanForm({ payday, overview, today, onClose }: { payday: PaydayView; ov
     });
   const save = (work: () => Promise<unknown>) => void run(work).then((ok) => ok && onClose());
   return (
-    <Modal open wide onClose={onClose} title="Change the plan" onSubmit={() => save(() => api.put(`/money/plan?today=${today}`, { lines }))} pending={pending} error={error}>
+    <Modal open wide onClose={onClose} title="Change the plan" onSubmit={() => save(() => api.put(`/money/plan?today=${today}`, { lines, currency: payday.currency }))} pending={pending} error={error}>
       <Note>Filled from the top down, with what is left after bills and daily life. Something can be in it twice: a little first, and all that is left at the end.</Note>
       {lines.map((line, place) => (
         <div key={line.id} className="space-y-2 rounded-xl border border-border p-3">

@@ -68,6 +68,12 @@ export class SpendMoveSub {
   @Prop({ required: true, enum: ['person', 'plan', 'salary'] }) by!: string;
 
   @Prop() noPot?: boolean;
+
+  @Prop() back?: boolean;
+
+  @Prop() short?: boolean;
+
+  @Prop({ maxlength: 60 }) label?: string;
 }
 
 const SpendMoveSchema = SchemaFactory.createForClass(SpendMoveSub);

@@ -6,8 +6,8 @@ import type {
   PotMove as PotMoveDto, PotView, SavingsOverview, SavingsPot as SavingsPotDto, SpendMove, SpendMoveAnswer, SpendPayment, StockLot,
 } from '@life-portal/shared-types';
 import {
-  accountBalances, accountOf, addDays, addMonths, averageLife, canConvert, diffDays, formatCents, formatDay, fxContext, guessMove, incomeOccurrences, isSpending, lineKind, monthlyEquivalentCents, needsAnswer, occurrencesBetween, payPeriod, perDay,
-  potGoal, projectFuture, salaryFor, settledStep, splitPayday, startingPlan, STEP_MOVE, toDisplayCents, unknownCards, usualSplit, type FutureInput, type PlanDebt, type PlanPot,
+  accountBalances, accountOf, addDays, addMonths, averageLife, cameIn, canConvert, diffDays, formatCents, formatDay, fxContext, guessMove, incomeOccurrences, isSpending, lineKind, monthlyEquivalentCents, needsAnswer, occurrencesBetween, overspentCents, payPeriod, perDay,
+  potGoal, projectFuture, salaryFor, settledStep, splitPayday, startingPlan, STEP_MOVE, toDisplayCents, unknownCards, usedCategories, usualSplit, type FutureInput, type PlanDebt, type PlanPot,
 } from '@life-portal/shared-domain';
 import { CashflowService } from '../cashflow/cashflow.service';
 import { perRequest } from '../common/request-memo';
@@ -26,6 +26,8 @@ const ASK_AT_ONCE = 3;
 /** How far the future looks for the month a pot is full or a debt is gone. */
 const FUTURE_MONTHS = 120;
 const POTS_MOST = 20;
+/** Moved in another currency than the plan is shown in, the amount never lands on the exact figure. */
+const ENOUGH = 0.99;
 
 /** Everything about one person's money today, read once per request. Amounts in the display currency. */
 interface Book {
@@ -78,6 +80,14 @@ export class MoneyService implements OnModuleInit {
       recorded: (userId, payment) => this.settle(userId, payment),
       undone: (userId, paymentId) => this.forgetEffects(userId, paymentId),
     });
+    void this.stampPlans().catch((error) => this.logger.warn(`Plans kept no currency: ${error instanceof Error ? error.message : String(error)}`));
+  }
+
+  /** Plans from before LP-604 do not say what their amounts are in: what their owner sees now. */
+  private async stampPlans(): Promise<void> {
+    for (const { userId } of await this.plans.find({ lines: { $exists: true }, currency: { $exists: false } }).select('userId').lean()) {
+      await this.plans.updateOne({ userId, currency: { $exists: false } }, { $set: { currency: (await this.settings.get(userId)).displayCurrency } });
+    }
   }
 
   // ---------------------------------------------------------------- reading
@@ -86,9 +96,10 @@ export class MoneyService implements OnModuleInit {
     return perRequest(`money-book:${userId}:${today}`, () => this.readBook(userId, today));
   }
 
-  private async readBook(userId: string, today: string): Promise<Book> {
+  /** `into`: count in that currency rather than the one the person sees. */
+  private async readBook(userId: string, today: string, into?: Currency): Promise<Book> {
     const [display, archive, accountRows, potRows, moveRows, plan, payments, incomes, expenses, loans, lots, shareDays, settings] = await Promise.all([
-      this.fx.displayFor(userId, today),
+      into ? this.fx.context(into, today).then((fx) => ({ currency: into, fx })) : this.fx.displayFor(userId, today),
       this.fx.archive(),
       this.accounts.find({ userId }).sort({ createdAt: 1 }),
       this.pots.find({ userId }).sort({ order: 1, createdAt: 1 }),
@@ -124,7 +135,7 @@ export class MoneyService implements OnModuleInit {
       // One paid off this pay period still belongs to its plan.
       loans: loans.filter((detail) => detail.loan.status === 'active' || (detail.loan.status === 'paid' && detail.payments.some((payment) => payment.date >= addDays(today, -ASK_DAYS)))),
       investedCents: (shares.totalMarketValueCents ?? shares.totalCostCents) + waiting,
-      ...(plan?.lines ? { lines: plan.lines as unknown as PlanLine[] } : {}),
+      ...(plan?.lines ? { lines: inCurrency(plan.lines as unknown as PlanLine[], (plan.currency as Currency | undefined) ?? currency, show) } : {}),
       get unconverted() {
         return [...unconverted];
       },
@@ -228,8 +239,8 @@ export class MoneyService implements OnModuleInit {
     }
     return [...steps.values()].map(({ names, ...step }) => {
       const doneCents = step.to === 'debt' ? (book.loans.find(({ loan }) => loan.id === step.targetId)?.payments ?? []).filter((payment) => payment.date >= from).reduce((sum, payment) => sum + book.show(payment.amountCents, payment.currency), 0)
-        : book.payments.filter((payment) => payment.move?.to === STEP_MOVE[step.to] && payment.day >= from && payment.direction === 'out' && (step.to === 'stocks' || !step.targetId || payment.move.targetId === step.targetId)).reduce((sum, payment) => sum + book.show(payment.amountCents, payment.currency), 0);
-      return { ...step, ...(names.length ? { detail: names.join(', ') } : {}), doneCents, done: doneCents >= step.cents };
+        : book.payments.filter((payment) => payment.move?.to === STEP_MOVE[step.to] && payment.day >= from && !cameIn(payment) && (step.to === 'stocks' || !step.targetId || payment.move.targetId === step.targetId)).reduce((sum, payment) => sum + book.show(payment.amountCents, payment.currency), 0);
+      return { ...step, ...(names.length ? { detail: names.join(', ') } : {}), doneCents, done: doneCents >= step.cents * ENOUGH };
     });
   }
 
@@ -271,6 +282,9 @@ export class MoneyService implements OnModuleInit {
     const future = projectFuture(input);
     const given = (to: string) => (payday?.parts ?? []).filter((part) => part.to === to).reduce((sum, part) => sum + part.cents, 0);
     const questions = this.questions(book, payday);
+    const periodFrom = payday?.from ?? `${today.slice(0, 7)}-01`;
+    // A text may carry tomorrow's date for someone whose day ends after midnight.
+    const overspent = overspentCents(book.payments, periodFrom, addDays(today, 1), (day) => book.fxOn(day, book.currency));
     return {
       today, currency: book.currency, ...(book.fx.rateDate ? { rateDate: book.fx.rateDate } : {}),
       spendCents, about: spendable.some((view) => view.balances.some((balance) => balance.about)),
@@ -283,6 +297,7 @@ export class MoneyService implements OnModuleInit {
       debts: input.debts.map(({ id, name }) => ({ id, name })), pots: book.pots.map(({ id, name }) => ({ id, name })),
       accounts: book.views, unknownCards: unknownCards(book.accounts, book.payments, addDays(today, -ASK_DAYS)),
       questions: questions.slice(0, ASK_AT_ONCE), waiting: questions.length, unconverted: book.unconverted,
+      ...(overspent > 0 ? { overspent: { cents: overspent, from: periodFrom } } : {}), categories: usedCategories(book.payments),
     };
   }
 
@@ -444,12 +459,13 @@ export class MoneyService implements OnModuleInit {
     const [pots, loans] = await Promise.all([this.pots.find({ userId }).select('_id').lean(), this.loans.list(userId)]);
     const mine = new Set([...pots.map((pot) => String(pot._id)), ...loans.map((loan) => loan.id)]);
     if (lines.some((line) => line.targetId && !mine.has(line.targetId))) throw new NotFoundException('That pot or debt is not there any more');
-    await this.plans.updateOne({ userId }, { $set: { lines } }, { upsert: true });
+    const currency = dto.currency ?? (await this.settings.get(userId)).displayCurrency;
+    await this.plans.updateOne({ userId }, { $set: { lines, currency } }, { upsert: true });
     return this.readPayday(await this.readBook(userId, today));
   }
 
   async resetPlan(userId: string, today: string): Promise<PaydayView | null> {
-    await this.plans.updateOne({ userId }, { $unset: { lines: '' } });
+    await this.plans.updateOne({ userId }, { $unset: { lines: '', currency: '' } });
     return this.readPayday(await this.readBook(userId, today));
   }
 
@@ -468,6 +484,11 @@ export class MoneyService implements OnModuleInit {
     if (payment.direction === 'out' && !payment.kind && to !== 'none') throw new BadRequestException('That was a purchase: say what it was for in Payments');
     if (payment.status !== 'recorded') throw new BadRequestException('Finish reading this message first');
 
+    if (dto.back && (payment.kind !== 'own' || payment.direction === 'in' || (to !== 'savings' && to !== 'investment'))) throw new BadRequestException('Only a move between your own accounts can have come back');
+    const incoming = payment.direction === 'in' || !!dto.back;
+    if (dto.short && !(to === 'savings' && incoming)) throw new BadRequestException('Only money taken from savings can mean it ran out');
+    const label = to === 'own' || to === 'income' ? dto.label?.trim() : undefined;
+
     let targetId = dto.targetId;
     if (to === 'savings' || to === 'investment') targetId = (targetId ? await this.accountOfMine(userId, targetId, to) : await this.firstAccount(userId, to, payment.bank)).id;
     if (to === 'debt' && (!targetId || !(await this.loans.list(userId)).some((loan) => loan.id === targetId))) throw new BadRequestException('Which debt was it?');
@@ -475,13 +496,13 @@ export class MoneyService implements OnModuleInit {
     if (dto.pot && dto.pot.length === 24 && !(await this.pots.exists({ _id: dto.pot, userId }))) throw new NotFoundException('Pot not found');
 
     // The split is read before the move counts, so the plan is the one the money was moved by.
-    const sign = payment.direction === 'in' ? -1 : 1;
+    const sign = incoming ? -1 : 1;
     const shares = to !== 'savings' || dto.pot === 'none' ? [] : dto.pot && dto.pot !== 'usual' ? [{ potId: dto.pot, cents: payment.amountCents }] : sign > 0 ? await this.split(userId, payment) : [];
     // A debt that cannot be paid refuses the answer before anything changes (LP-596).
     const debtPayment = to === 'debt' && targetId ? await this.debtPayment(userId, targetId, payment) : undefined;
     await this.forgetEffects(userId, paymentId);
     const updated = await this.spending.setMove(userId, paymentId, {
-      move: to === 'none' ? null : { to, by, ...(targetId && to !== 'own' && to !== 'income' ? { targetId } : {}), ...(to === 'savings' && dto.pot === 'none' ? { noPot: true as const } : {}) },
+      move: to === 'none' ? null : { to, by, ...(targetId && to !== 'own' && to !== 'income' ? { targetId } : {}), ...(to === 'savings' && dto.pot === 'none' ? { noPot: true as const } : {}), ...(dto.back ? { back: true as const } : {}), ...(dto.short ? { short: true as const } : {}), ...(label ? { label } : {}) },
       ...(dto.accountId ? { accountId: dto.accountId } : {}),
     });
     if (shares.length) await this.moves.insertMany(shares.map((share) => ({ userId, potId: share.potId, amountCents: sign * share.cents, currency: payment.currency, day: payment.day, paymentId })));
@@ -520,7 +541,8 @@ export class MoneyService implements OnModuleInit {
         if (income) await this.answer(userId, payment.day, payment.id, { to: 'salary', targetId: income.id }, 'salary');
         return;
       }
-      const payday = this.readPayday(await this.readBook(userId, payment.day));
+      // In the text's own currency, whichever one the person looks at (LP-604).
+      const payday = this.readPayday(await this.readBook(userId, payment.day, payment.currency));
       const step = payday && settledStep(payment, payday.steps, payday.currency);
       if (step) await this.answer(userId, payment.day, payment.id, { to: STEP_MOVE[step.to], ...(step.targetId ? { targetId: step.targetId } : {}) }, 'plan');
     } catch (error) {
@@ -560,6 +582,7 @@ export class MoneyService implements OnModuleInit {
     return [
       `Today is ${today}. Figures are in ${book.currency} unless they say otherwise.`,
       `To spend now: ${show(overview.spendCents)}. Of it, bills before ${overview.nextSalary ?? 'the end of the month'}: ${show(overview.billsLeftCents)}; still to put away by the plan: ${show(overview.toPutAwayCents)}; for daily life: ${show(overview.freeCents)}, ${show(overview.perDayCents)} a day for ${overview.daysLeft} days.`,
+      ...(overview.overspent ? [`Overspent since ${overview.overspent.from}: ${show(overview.overspent.cents)} was taken from savings because money ran out before payday.`] : []),
       `Saved ${show(overview.savedCents)}, stocks ${show(overview.investedCents)}, debts ${show(overview.owedCents)}. All owned minus debts: ${show(overview.worthCents)}.`,
       `An ordinary month: income ${show(month.incomeCents)}, bills ${show(month.billsCents)}, daily life budgeted or averaged ${show(month.lifeCents)}, daily life as really spent ${month.realLifeCents === undefined ? 'not known yet (too few payments)' : show(month.realLifeCents)}.`,
       `Accounts:\n${list(book.views.map((view) => `${view.name} (${view.role}${view.yearlyRate ? `, pays ${Math.round(view.yearlyRate * 1000) / 10}% a year` : ''}): ${held(view)}`))}`,
@@ -624,6 +647,8 @@ export class MoneyService implements OnModuleInit {
     }
     const wrong = proposal.lines.find((line) => (line.to === 'pot' && !book.pots.some((pot) => pot.id === line.targetId)) || (line.to === 'debt' && !book.loans.some(({ loan }) => loan.id === line.targetId)) || (line.give === 'agreed' && line.to !== 'debt') || (line.give === 'byDate' && line.to !== 'pot'));
     if (wrong) return 'A line names a pot or debt that does not exist, or fills it in a way it cannot be filled.';
+    // It may be tapped after the currency shown has changed.
+    proposal.currency ??= book.currency;
     const before = this.readPayday(book);
     const after = this.readPayday({ ...book, lines: proposal.lines });
     if (!before || !after) return 'There is no salary to plan yet.';
@@ -643,7 +668,7 @@ export class MoneyService implements OnModuleInit {
   async applyProposal(userId: string, today: string, proposal: MoneyProposal): Promise<void> {
     if (proposal.kind === 'pot') await this.createPot(userId, today, { name: proposal.name, currency: proposal.currency, ...(proposal.targetCents ? { targetCents: proposal.targetCents } : {}), ...(proposal.by ? { by: proposal.by } : {}) });
     else if (proposal.kind === 'potMove') await this.movePotMoney(userId, today, proposal);
-    else await this.setPlan(userId, today, { lines: proposal.lines });
+    else await this.setPlan(userId, today, { lines: proposal.lines, ...(proposal.currency ? { currency: proposal.currency } : {}) });
   }
 
   // ---------------------------------------------------------------- the coach's consent
@@ -681,6 +706,9 @@ const occurrencesOf = (expense: Expense, from: string, to: string): number => {
   if (expense.kind === 'one_off') return expense.date && expense.date >= from && expense.date <= to ? 1 : 0;
   return expense.recurrence ? occurrencesBetween(expense.recurrence, from, to).length : 0;
 };
+
+/** The plan's fixed amounts in the currency everything else is counted in. */
+const inCurrency = (lines: PlanLine[], from: Currency, show: Book['show']): PlanLine[] => lines.map((line) => (line.cents ? { ...line, cents: show(line.cents, from) } : line));
 
 /** Shares bought since a figure was true were paid for out of it. */
 const boughtSince = (lots: StockLot[], currency: Currency, since: string): number =>

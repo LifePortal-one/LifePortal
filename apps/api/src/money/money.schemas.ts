@@ -68,6 +68,8 @@ const PlanLineSchema = SchemaFactory.createForClass(PlanLineSub);
 export class PaydayPlanRow {
   @Prop({ required: true, unique: true }) userId!: string;
   @Prop({ type: [PlanLineSchema], default: undefined }) lines?: PlanLineSub[];
+  /** What the lines' fixed amounts are in: the currency shown may change after them (LP-604). */
+  @Prop({ enum: SUPPORTED_CURRENCIES }) currency?: string;
   /** When they agreed to their figures going to the AI (FR-011). */
   @Prop() coachConsentAt?: string;
 }

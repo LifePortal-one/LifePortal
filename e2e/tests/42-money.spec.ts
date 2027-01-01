@@ -168,3 +168,48 @@ test('LP-601: two new cards on one account are added together and counted once',
   await page.getByRole('button', { name: 'TBC card', exact: true }).click();
   await expect(page.getByText('New card: TBC, ends 6666')).toHaveCount(0);
 });
+
+test('LP-602 to LP-604: money ran out, an own category, and another currency', async ({ page }) => {
+  const { me, text } = await full();
+  await text(`Sakutar angarishebze gadaricxva:\n200.00 USD\n${printed(0)}`, 0);
+  await text(`Gadaricxva:\n77.00 GEL\nTBC CARD\n${printed(0)}`, 0);
+  await signIn(page, me);
+  await page.goto('/money');
+  await page.getByText('Between my accounts', { exact: true }).waitFor();
+  await page.getByRole('button', { name: /Something else|Say what it was/ }).last().scrollIntoViewIfNeeded();
+  const row = (name: string) => page.locator('div.space-y-2').filter({ has: page.getByText(name, { exact: true }) }).last();
+  await row('Between my accounts').getByRole('button').last().click();
+  await expect(page.getByText('From savings: money ran out')).toBeVisible();
+  await page.waitForTimeout(500);
+  await snap(page, '42-ran-out');
+  await page.getByText('From savings: money ran out').click();
+  await page.getByRole('button', { name: 'House' }).click();
+  await expect(page.getByText('Overspent', { exact: true })).toBeVisible();
+  await expect(page.getByText('₾520', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Say what it was' }).click();
+  await page.getByRole('button', { name: 'New category' }).click();
+  await page.getByPlaceholder('Gifts').fill('Wedding gift');
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(page.getByText('What was this?')).toHaveCount(0);
+
+  await expect(page.getByText('$500', { exact: true }).first()).toBeVisible();
+  for (const scheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.waitForTimeout(400);
+    await snap(page, `42-overspent-${scheme}`);
+  }
+  await page.getByRole('button', { name: 'Shown in Lari. Change currency' }).click();
+  await page.waitForTimeout(500);
+  await snap(page, '42-currency');
+  await page.getByRole('button', { name: 'US dollar' }).click();
+  await expect(page.getByRole('button', { name: 'Shown in US dollar. Change currency' })).toBeVisible();
+  await expect(page.getByText('$200', { exact: true })).toBeVisible();
+  await fits(page, 'money in dollars');
+  await page.goto('/money/payments');
+  await expect(page.getByText('From savings, money ran out')).toBeVisible();
+  await expect(page.getByText('Wedding gift')).toBeVisible();
+  await fits(page, 'payments');
+  await snap(page, '42-overspent-payments');
+});

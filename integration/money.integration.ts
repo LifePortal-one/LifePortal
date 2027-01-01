@@ -28,6 +28,7 @@ const ok = async <T>(who: Person, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DE
   if (answer.status >= 300) throw new Error(`${method} ${path}: ${answer.status} ${JSON.stringify(answer.body)}`);
   return answer.body;
 };
+const refused = async (person: Person, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body: unknown, status: number) => expect([path, (await api.call(person, method, path, body)).status]).toEqual([path, status]);
 const payment = async (who: Person, id: string) => (await ok<SpendPayment[]>(who, 'GET', '/spending/payments')).find((each) => each.id === id) as SpendPayment;
 
 it('divides a salary, and ticks off each move when its text arrives', async () => {
@@ -117,7 +118,6 @@ it('keeps currencies and people apart, and refuses what does not add up', async 
   expect((await overview()).spendCents).toBe(55_000);
   expect((await ok<{ payday: PaydayView | null }>(who, 'GET', '/money/payday')).payday).toBeNull();
 
-  const refused = async (person: Person, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', path: string, body: unknown, status: number) => expect([path, (await api.call(person, method, path, body)).status]).toEqual([path, status]);
   await refused(who, 'POST', '/money/accounts', { name: 'Again', role: 'spending', cards: ['3333'] }, 409);
   await refused(other, 'PUT', `/money/accounts/${card.id}/figure`, { currency: 'GEL', amountCents: 1 }, 404);
   await refused(other, 'DELETE', `/money/accounts/${card.id}`, undefined, 404);
@@ -151,6 +151,45 @@ it('keeps currencies and people apart, and refuses what does not add up', async 
   const kept = await api.db.collection('bank_texts').find({ userId: who.id }).toArray();
   expect(kept).toHaveLength(1);
   expect(JSON.stringify(kept)).not.toContain('987654');
+});
+
+it('takes money back from savings, keeps own categories, and a plan keeps its currency', async () => {
+  const { who, text } = await person('dato');
+  await ok(who, 'POST', '/cashflow/incomes', { label: 'Salary', amountCents: 800_000, currency: 'GEL', active: true, recurrence: { cadence: 'monthly', interval: 1, dayOfMonth: 7, startDate: '2026-01-07' } });
+  const at = '2026-12-09T00:00:00Z';
+  await ok(who, 'POST', '/money/accounts', { name: 'Main card', bank: 'tbc', role: 'spending', cards: ['1111'] });
+  await ok(who, 'POST', '/money/accounts', { name: 'My savings', bank: 'tbc', role: 'savings', figures: [{ currency: 'USD', amountCents: 100_000 }] });
+  await api.db.collection('money_accounts').updateMany({ userId: who.id, role: 'savings' }, { $set: { 'figures.0.at': at } });
+  const trip = await ok<SavingsPot>(who, 'POST', `/money/pots?${q}`, { name: 'Trip', currency: 'USD', startCents: 60_000 });
+  await text('10.00GEL\n(*1111)\nCorner Cafe\nNashti: 5.00GEL\n09/12/26 12:10', '2026-12-09T12:10:00+04:00');
+  const taken = await text('Sakutar angarishebze gadaricxva:\n200.00 USD\n10/12/2026', '2026-12-10T10:00:00+04:00');
+  const answer = (body: object) => ok<SpendPayment>(who, 'PUT', `/money/answers/${taken.paymentId}?${q}`, body);
+  const overview = () => ok<MoneyOverview>(who, 'GET', `/money?${q}`);
+  const pot = async () => (await ok<SavingsOverview>(who, 'GET', `/money/savings?${q}`)).pots[0].savedCents;
+
+  expect((await answer({ to: 'savings', back: true, short: true, pot: trip.id })).move).toMatchObject({ to: 'savings', back: true, short: true });
+  const short = await overview();
+  expect(short.overspent).toEqual({ cents: 50_000, from: '2026-12-07' });
+  expect(short).toMatchObject({ spendCents: 50_500, savedCents: 200_000, waiting: 0 });
+  expect(short.spendByCurrency).toEqual(expect.arrayContaining([{ currency: 'GEL', cents: 500 }, { currency: 'USD', cents: 20_000 }]));
+  expect(await pot()).toBe(100_000);
+  // As planned it is no overspending; a category of their own puts everything back.
+  await answer({ to: 'savings', back: true, pot: trip.id });
+  expect((await overview()).overspent).toBeUndefined();
+  await answer({ to: 'own', label: ' For the trip ' });
+  expect(await pot()).toBe(150_000);
+  expect((await overview()).categories).toEqual({ spent: [], own: ['For the trip'], in: [] });
+  await refused(who, 'PUT', `/money/answers/${taken.paymentId}`, { to: 'savings', short: true }, 400);
+  await refused(who, 'PUT', `/money/answers/${taken.paymentId}`, { to: 'debt', back: true }, 400);
+
+  // 800 lari stay 800 lari when dollars are shown, and a lari text still ticks the move off.
+  await ok(who, 'PUT', `/money/plan?${q}`, { lines: [{ id: 'a', to: 'pot', targetId: trip.id, give: 'fixed', cents: 80_000 }] });
+  await ok(who, 'PUT', '/settings', { displayCurrency: 'USD' });
+  const payday = async () => (await ok<{ payday: PaydayView }>(who, 'GET', `/money/payday?${q}`)).payday;
+  expect(await payday()).toMatchObject({ currency: 'USD', parts: [{ cents: 32_000 }], steps: [{ done: false }] });
+  const sent = await text('Sakutar angarishebze gadaricxva:\n800.00 GEL\n10/12/2026', '2026-12-10T11:00:00+04:00');
+  expect((await payment(who, sent.paymentId)).move).toMatchObject({ to: 'savings', by: 'plan' });
+  expect((await payday()).steps[0].done).toBe(true);
 });
 
 it('advises from the person’s figures, sends no names or cards, and changes nothing until a tap', async () => {

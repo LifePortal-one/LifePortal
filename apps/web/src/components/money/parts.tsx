@@ -2,8 +2,8 @@
 
 import clsx from 'clsx';
 import { useEffect, useState, type ReactNode } from 'react';
-import type { AccountBalance, AccountRole, SpendBank, SpendMove } from '@life-portal/shared-types';
-import { formatCents, localDay } from '@life-portal/shared-domain';
+import type { AccountBalance, AccountRole, AccountView, Currency, SpendBank, SpendMove, SpendPayment } from '@life-portal/shared-types';
+import { cameIn, formatCents, localDay } from '@life-portal/shared-domain';
 import { revalidate } from '../../lib/hooks';
 
 /** Spec 065: one colour for each kind of money, the same on every Money screen. */
@@ -25,6 +25,27 @@ export const MOVE: Record<SpendMove, { kind: MoneyKind; label: string }> = {
   salary: { kind: 'life', label: 'Salary' },
   income: { kind: 'none', label: 'Money in, not salary' },
 };
+/** What an answer is called, and its colour: the person's own word first. */
+export function moveOf(payment: SpendPayment): { fill: string; label: string; short?: true } | null {
+  const { move } = payment;
+  if (!move) return null;
+  const fill = MONEY_FILL[MOVE[move.to].kind];
+  if (move.short) return { fill: 'bg-danger-solid', label: 'From savings, money ran out', short: true };
+  if (cameIn(payment) && move.to === 'savings') return { fill, label: 'From savings' };
+  if (cameIn(payment) && move.to === 'investment') return { fill, label: 'From stocks' };
+  return { fill, label: move.label ?? MOVE[move.to].label };
+}
+
+/** What these accounts really hold, currency by currency, nothing converted (LP-604). */
+export function heldIn(accounts: readonly AccountView[]): { currency: Currency; cents: number }[] {
+  const sums = new Map<Currency, number>();
+  for (const { currency, cents } of accounts.flatMap((account) => account.balances)) sums.set(currency, (sums.get(currency) ?? 0) + cents);
+  return [...sums].map(([currency, cents]) => ({ currency, cents })).filter(({ cents }) => cents !== 0);
+}
+/** Worth saying only when the total beside it was converted. */
+export const heldText = (held: readonly { currency: Currency; cents: number }[], shown: Currency) =>
+  held.some(({ currency }) => currency !== shown) ? held.map(({ currency, cents }) => formatCents(cents, currency)).join(' · ') : undefined;
+
 export const BANK_NAME: Record<SpendBank, string> = { tbc: 'TBC', bog: 'Bank of Georgia' };
 
 /** The spender's day, known only in the browser. */

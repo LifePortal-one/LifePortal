@@ -29,6 +29,13 @@ Balances, pot totals, the split and the future are derived on every read.
 - **Which account** (`accountOf`): what the person said, else the card on the text, else that bank's only spending account.
 - **Two cards, one account** (`cardsOnOneAccount`, LP-601): a text's balance that is exactly the previous text's, for
   another card of that bank and currency, and this payment puts both on one account. Only preselects; the person decides.
+- **From savings** (LP-602): a text of a move between own accounts does not say which way it went, so the answer
+  does: `move.back`. `move.short` says money had run out. Overspent (`overspentCents`) is the sum of those since the
+  last salary, each at its own day's rate; savings used as planned are not in it. Never guessed.
+- **Own categories** (LP-603): `decision.purpose` on spending, `move.label` on a move between own accounts or money in.
+  The list to pick from (`usedCategories`) is read from the payments; nothing else stores it.
+- **The plan's currency** (LP-604): `payday_plan.currency` says what its fixed amounts are in; they are converted on read,
+  so changing the currency shown never changes the plan. A move counts as done within 1%, for one made in another currency.
 - **You can spend** = all spending accounts. It divides into bills before the next salary, what the plan still moves,
   and daily life (the rest, also a day).
 - **Bill or daily life** (`lineKind`): settled by hand, housing, utilities, subscriptions, yearly or once is a bill. A debt's line and a savings line belong to the plan.

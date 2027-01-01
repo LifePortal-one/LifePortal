@@ -50,6 +50,15 @@ export interface SpendMoveAnswer {
   by: 'person' | 'plan' | 'salary';
   /** `savings`: the person said it is for no pot. */
   noPot?: true;
+  /**
+   * LP-602, `savings` and `investment`: it came back from there. Only for `own`, whose texts do not say
+   * which way the money went; money in says it by its direction.
+   */
+  back?: true;
+  /** LP-602: taken from savings because the money ran out before payday. Overspending, not saving up. */
+  short?: true;
+  /** LP-603, `own` and `income`: the person's own category. */
+  label?: string;
 }
 
 /** Money in is recorded but is never spending and never reaches the ladder. */

@@ -7,7 +7,7 @@ import type { MoneyOverview, MoneyQuestion, SpendPayment } from '@life-portal/sh
 import { formatCents, formatDay, isSpending, relativeDays } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
 import { AnswerSheet } from '../../../components/money/answer-sheet';
-import { Card, Divider, Line, MONEY_FILL, MOVE, useToday } from '../../../components/money/parts';
+import { Card, Divider, Line, MONEY_FILL, MOVE, moveOf, useToday } from '../../../components/money/parts';
 import { SpentSheet } from '../../../components/money/spent-sheet';
 import type { SheetPayment, SheetSource } from '../../../components/payment-sheet';
 import { PairNote, paymentName } from '../../../components/payments-panel';
@@ -56,9 +56,10 @@ function Payments() {
   const view = (payment: SpendPayment): { fill: string; what: string; tag?: string } => {
     const question = waiting.get(payment.id);
     if (question) return { fill: question.guess ? MONEY_FILL[MOVE[question.guess.to].kind] : MONEY_FILL.none, what: question.guess?.why ?? 'What was it?', tag: 'Answer' };
-    if (payment.move) {
+    const answered = moveOf(payment);
+    if (payment.move && answered) {
       const debt = payment.move.to === 'debt' && money.data?.debts.find((each) => each.id === payment.move?.targetId)?.name;
-      return { fill: MONEY_FILL[MOVE[payment.move.to].kind], what: debt || MOVE[payment.move.to].label, tag: payment.move.by === 'person' ? 'You said' : payment.move.by === 'plan' ? 'Your plan' : undefined };
+      return { fill: answered.fill, what: debt || answered.label, tag: answered.short ? 'Overspent' : payment.move.by === 'person' ? 'You said' : payment.move.by === 'plan' ? 'Your plan' : undefined };
     }
     if (payment.kind && !payment.decision) return { fill: MONEY_FILL.none, what: payment.kind === 'own' ? 'Between my own accounts' : payment.kind === 'exchange' ? 'Exchanged' : payment.kind === 'cash' ? 'Cash' : payment.direction === 'in' ? 'Money in' : 'Transfer' };
     if (payment.direction === 'in') return { fill: MONEY_FILL.none, what: 'Money in' };
@@ -93,7 +94,7 @@ function Payments() {
                       name={paymentName(payment)}
                       sub={<>{what}<PairNote payment={payment} /></>}
                       amount={<span className={payment.direction === 'in' ? 'text-success' : undefined}>{payment.direction === 'in' ? '+' : ''}{formatCents(payment.amountCents, payment.currency)}</span>}
-                      under={tag && <span className={clsx('mt-1 inline-block rounded-lg border px-1.5 text-xs font-semibold', tag === 'Answer' ? 'border-accent text-accent' : 'border-border text-ink-muted')}>{tag}</span>}
+                      under={tag && <span className={clsx('mt-1 inline-block rounded-lg border px-1.5 text-xs font-semibold', tag === 'Answer' ? 'border-accent text-accent' : tag === 'Overspent' ? 'border-danger text-danger' : 'border-border text-ink-muted')}>{tag}</span>}
                     />
                   </button>
                 </div>

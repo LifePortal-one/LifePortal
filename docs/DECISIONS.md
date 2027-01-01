@@ -5384,3 +5384,13 @@ claimed first so two taps do it once. It uses the strongest model and is not tie
 cohort, with the provider's monthly cap and 40 questions a day as the limits.
 
 **What it costs:** balances and shops go to Anthropic, only after Allow. Names of transfer partners stay here.
+
+---
+
+## 2027-01-01 · Overspending is money taken from savings because it ran out (LP-602)
+
+The owner moved money from savings before payday and wanted it to show as overspending. Only the person knows why money
+left savings (a trip that was saved for is no overspending), so it is one of two answers, never a guess. The flag sits on
+the existing `savings` move instead of a new kind of move, so an older copy of the app on a phone still shows it.
+
+**What it costs:** going over budget without touching savings is not in this figure; the spending ladder shows that.

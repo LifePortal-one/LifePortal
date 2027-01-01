@@ -248,6 +248,10 @@ export interface MoneyOverview {
   questions: MoneyQuestion[];
   /** How many wait in all; `questions` holds the newest. */
   waiting: number;
+  /** LP-602: taken from savings because money ran out, since `from`. Absent when nothing was. */
+  overspent?: { cents: Cents; from: IsoDate };
+  /** LP-603: categories the person has used before, the newest first: for spending, for moves, for money in. */
+  categories: { spent: string[]; own: string[]; in: string[] };
   /** Currencies with no rate today, added as they are. */
   unconverted: Currency[];
 }
@@ -269,7 +273,8 @@ export interface SavingsOverview {
 export type MoneyProposal =
   | { kind: 'pot'; name: string; currency: Currency; targetCents?: Cents; by?: IsoDate }
   | { kind: 'potMove'; fromPotId?: Id; toPotId?: Id; amountCents: Cents; currency: Currency }
-  | { kind: 'plan'; lines: PlanLine[] };
+  /** `currency` is what its fixed amounts are in. */
+  | { kind: 'plan'; lines: PlanLine[]; currency?: Currency };
 
 export interface MoneyCard {
   id: string;

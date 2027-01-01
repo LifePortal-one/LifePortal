@@ -22,6 +22,11 @@ User-visible changes. Newest first.
 
 ## 2027-01-01: Small fixes
 
+- "What was this?" has new answers for money taken from savings: because it ran out, which shows as overspent until
+  payday, or as planned (LP-602).
+- Add your own category while answering, and pick it next time (LP-603).
+- Money shows what you hold in each real currency under the total and on each card. Tap the currency by the total to
+  change it (LP-604).
 - Two new bank cards on the same account can be added together, so the money is not counted twice. When the balances in
   the texts show it, they are already chosen (LP-601).
 - Debts: a repayment plan's "remove" link sits on its own line instead of running into the amount (LP-595).

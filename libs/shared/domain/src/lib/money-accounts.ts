@@ -6,6 +6,7 @@
  */
 import type { AccountBalance, Currency, FxContext, MoneyAccount, SpendPayment, UnknownCard } from '@life-portal/shared-types';
 import { canConvert, toDisplayCents } from './fx';
+import { cameIn } from './money-moves';
 
 /** Georgia has one clock and never changes it: what its banks print has no zone of its own. */
 const BANK_ZONE = '+04:00';
@@ -81,7 +82,7 @@ export function accountBalances(
   for (const row of rows) {
     const at = movedAt(row);
     const target = (row.move?.to === 'savings' || row.move?.to === 'investment') && accounts.find((account) => account.id === row.move?.targetId);
-    const sign = row.direction === 'in' ? 1 : -1;
+    const sign = cameIn(row) ? 1 : -1;
     if (target) moved.get(target.id)?.push({ at, currency: row.currency, cents: -sign * row.amountCents });
 
     // Between own accounts, the text does not say from where: counted once the person has answered.

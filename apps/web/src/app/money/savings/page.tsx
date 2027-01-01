@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import type { Currency, PotView, SavingsOverview } from '@life-portal/shared-types';
-import { formatCents, formatDay } from '@life-portal/shared-domain';
+import { cameIn, formatCents, formatDay } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
 import { sendAnswer } from '../../../components/money/answer-sheet';
 import { Big, Card, Fill, Line, monthName, Note, potFill, Stack, useToday, whole } from '../../../components/money/parts';
@@ -55,13 +55,13 @@ function Savings() {
           {data.looseCents <= -100 && <p className="text-[13px] text-warning">Your pots hold {show(-data.looseCents)} more than your savings accounts. Correct the account, or take some out of a pot.</p>}
         </Card>
         {data.questions.map((payment) => (
-          <Card key={payment.id} title={`${formatCents(payment.amountCents, payment.currency)} ${payment.direction === 'in' ? 'left' : 'moved to'} savings, ${formatDay(payment.day)}`}>
-            <Note>{payment.direction === 'in' ? 'Which pot did it come from?' : 'Which pot is it for?'}</Note>
+          <Card key={payment.id} title={`${formatCents(payment.amountCents, payment.currency)} ${cameIn(payment) ? 'left' : 'moved to'} savings, ${formatDay(payment.day)}`}>
+            <Note>{cameIn(payment) ? 'Which pot did it come from?' : 'Which pot is it for?'}</Note>
             {failed && <ErrorNote message={failed} />}
-            {choosing === payment.id || payment.direction === 'in' ? (
+            {choosing === payment.id || cameIn(payment) ? (
               <div className="flex flex-wrap gap-2">
                 {[...data.pots.map((pot) => [pot.id, pot.name]), ['none', 'No pot']].map(([id, name]) => (
-                  <button key={id} type="button" className="btn-ghost min-h-11" disabled={pending} onClick={() => void run(() => sendAnswer(payment.id, today, { to: 'savings', pot: id }), { revalidate: false })}>{name}</button>
+                  <button key={id} type="button" className="btn-ghost min-h-11" disabled={pending} onClick={() => void run(() => sendAnswer(payment.id, today, { to: 'savings', pot: id, ...(payment.move?.back ? { back: true } : {}), ...(payment.move?.short ? { short: true } : {}) }), { revalidate: false })}>{name}</button>
                 ))}
               </div>
             ) : (

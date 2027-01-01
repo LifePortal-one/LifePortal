@@ -5,7 +5,32 @@
  * thing decided alone is a move of the payday plan, when exactly one open move has that amount.
  */
 import type { MoneyAccount, MoneyQuestion, PlanStep, SpendMove, SpendMoveAnswer, SpendPayment } from '@life-portal/shared-types';
+import type { Cents, FxContext } from '@life-portal/shared-types';
 import { addDays, diffDays } from './dates';
+import { toDisplayCents } from './fx';
+
+/** Whether it brought money to what there is to spend: a text of a move between own accounts does not say. */
+export const cameIn = (payment: Pick<SpendPayment, 'direction' | 'move'>): boolean => payment.direction === 'in' || !!payment.move?.back;
+
+/** What was taken from savings because money ran out, in one currency, each at its own day's rate (LP-602). */
+export function overspentCents(payments: readonly SpendPayment[], from: string, through: string, fxOn: (day: string) => FxContext): Cents {
+  return payments
+    .filter((payment) => payment.status === 'recorded' && payment.move?.short && payment.day >= from && payment.day <= through)
+    .reduce((sum, payment) => sum + toDisplayCents(payment.amountCents, payment.currency, fxOn(payment.day)).cents, 0);
+}
+
+/** The person's own categories, the newest first, each once however it was typed (LP-603). */
+export function usedCategories(payments: readonly SpendPayment[], most = 8): { spent: string[]; own: string[]; in: string[] } {
+  const found = { spent: new Map<string, string>(), own: new Map<string, string>(), in: new Map<string, string>() };
+  for (const payment of [...payments].sort((a, b) => b.day.localeCompare(a.day))) {
+    const name = payment.decision?.kind === 'custom' && !payment.decision.promotedToExpenseId ? payment.decision.purpose : payment.move?.label;
+    if (!name) continue;
+    const list = found[payment.decision ? 'spent' : payment.move?.to === 'income' ? 'in' : 'own'];
+    if (!list.has(name.toLowerCase())) list.set(name.toLowerCase(), name);
+  }
+  const names = (list: Map<string, string>) => [...list.values()].slice(0, most);
+  return { spent: names(found.spent), own: names(found.own), in: names(found.in) };
+}
 
 /** A movement that says nothing of what it was: no purchase, no move, no purpose. */
 export function needsAnswer(payment: Pick<SpendPayment, 'status' | 'kind' | 'move' | 'decision' | 'likelyPair'>): boolean {
@@ -35,6 +60,8 @@ export interface GuessContext {
   debts: readonly { id: string; name: string; agreedCents?: number }[];
 }
 
+const fromSavings = (payment?: SpendPayment) => payment?.move?.to === 'savings' && cameIn(payment);
+
 /** The app's guess, with the reason in words, or nothing. */
 export function guessMove(payment: SpendPayment, context: GuessContext): MoneyQuestion['guess'] {
   const only = (role: MoneyAccount['role']) => {
@@ -55,6 +82,8 @@ export function guessMove(payment: SpendPayment, context: GuessContext): MoneyQu
     .filter((each) => each.move && each.kind === payment.kind && each.bank === payment.bank && each.direction === payment.direction && each.currency === payment.currency)
     .sort((a, b) => b.day.localeCompare(a.day));
   const same = like.find((each) => each.amountCents === payment.amountCents);
+  // Money back from savings has to say why each time, and the next move may as well go the other way.
+  if (fromSavings(same) || (!same && fromSavings(like[0]))) return undefined;
   if (same) return withTarget((same.move as SpendMoveAnswer).to, same.move?.targetId, 'You said so for the same amount before');
   if (payment.kind === 'own' && payment.direction === 'out') {
     const last = like[0]?.move;

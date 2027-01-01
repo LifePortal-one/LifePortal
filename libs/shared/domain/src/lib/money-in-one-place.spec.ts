@@ -1,6 +1,6 @@
 import type { FxContext, IncomeSource, MoneyAccount, PlanLine, PlanStep, SpendPayment } from '@life-portal/shared-types';
 import { accountBalances, accountOf, movedAt, unknownCards } from './money-accounts';
-import { guessMove, isInvestmentSignIn, isShareOrder, needsAnswer, settledStep, type GuessContext } from './money-moves';
+import { cameIn, overspentCents, usedCategories, guessMove, isInvestmentSignIn, isShareOrder, needsAnswer, settledStep, type GuessContext } from './money-moves';
 import { averageLife, lineKind, payPeriod, paydaysUntil, projectFuture, salaryFor, splitPayday, startingPlan, usualSplit, type PlanDebt, type PlanPot } from './money-plan';
 
 /** 2.6 lari to the dollar, 3 to the euro. */
@@ -28,6 +28,33 @@ describe('which account a movement touched', () => {
   it('names each unknown card once', () => {
     expect(unknownCards([main], [pay(1, { cardLast4: '4444' }), pay(1, { cardLast4: '4444' }), pay(1, { cardLast4: '1111' }), pay(1, { cardLast4: '5555', day: '2026-01-01' })], '2026-11-01')).toEqual([{ last4: '4444', bank: 'tbc' }]);
   });
+});
+
+describe('money back from savings (LP-602)', () => {
+  const main = account('main', { figures: [{ currency: 'GEL', amountCents: 10_000, at: '2026-12-10T00:00:00Z' }] });
+  const saved = account('saved', { role: 'savings', figures: [{ currency: 'GEL', amountCents: 90_000, at: '2026-12-10T00:00:00Z' }] });
+  const back = (over: Partial<SpendPayment> = {}) => pay(20_000, { kind: 'own', move: { to: 'savings', targetId: 'saved', by: 'person', back: true, short: true }, ...over });
+  it('leaves savings and reaches the card, where the same text without it goes the other way', () => {
+    expect(cameIn(back())).toBe(true);
+    expect([balances([main, saved], [back()]), balances([main, saved], [back()], 'saved')]).toEqual([[['GEL', 30_000, false]], [['GEL', 70_000, false]]]);
+    const there = back({ move: { to: 'savings', targetId: 'saved', by: 'person' } });
+    expect([balances([main, saved], [there]), balances([main, saved], [there], 'saved')]).toEqual([[['GEL', -10_000, false]], [['GEL', 110_000, false]]]);
+  });
+  it('is overspending only when money ran out, within the days asked, at its own day’s rate', () => {
+    const planned = back({ move: { to: 'savings', by: 'person', back: true } });
+    const rows = [back(), planned, back({ day: '2026-11-30' }), back({ currency: 'USD', amountCents: 1_000 })];
+    expect(overspentCents(rows, '2026-12-01', '2026-12-31', (day) => fxOn(day, 'GEL'))).toBe(22_600);
+  });
+  it('is never guessed: each time has its own reason', () => {
+    const context = { steps: [], currency: 'GEL', accounts: [main, saved], answered: [back()], shareDays: [], debts: [] };
+    expect(guessMove(pay(20_000, { kind: 'own' }), context)).toBeUndefined();
+    expect(guessMove(pay(7_000, { kind: 'own' }), context)).toBeUndefined();
+  });
+});
+
+it('lists the person’s own categories once each, the newest first (LP-603)', () => {
+  const spent = (purpose: string, day: string, over = {}) => pay(1, { day, decision: { kind: 'custom', purpose, decidedAt: day, ...over } });
+  expect(usedCategories([spent('Gifts', '2026-12-01'), spent('gifts', '2026-12-05'), spent('Vase', '2026-12-03'), spent('Budgeted', '2026-12-04', { promotedToExpenseId: 'e' }), pay(1, { kind: 'own', move: { to: 'own', by: 'person', label: 'For the trip' } }), pay(1, { kind: 'transfer', direction: 'in', move: { to: 'income', by: 'person', label: 'Sold a bike' } })])).toEqual({ spent: ['gifts', 'Vase'], own: ['For the trip'], in: ['Sold a bike'] });
 });
 
 describe('two cards on one account (LP-601)', () => {
