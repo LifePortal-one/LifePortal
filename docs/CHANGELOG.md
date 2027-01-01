@@ -17,6 +17,8 @@ User-visible changes. Newest first.
 
 ## 2027-01-01: Small fixes
 
+- Two new bank cards on the same account can be added together, so the money is not counted twice. When the balances in
+  the texts show it, they are already chosen (LP-601).
 - Debts: a repayment plan's "remove" link sits on its own line instead of running into the amount (LP-595).
 - Money: answering a transfer in another currency "To pay" a debt when there is no exchange rate for that day no
   longer leaves it half-answered; nothing changes until a rate exists (LP-596).

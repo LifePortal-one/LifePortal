@@ -54,6 +54,8 @@ export interface AccountView extends MoneyAccount {
 export interface UnknownCard {
   bank?: SpendBank;
   last4: string;
+  /** Other cards the balances in the texts put on the same account (last four digits). */
+  sameAs?: string[];
 }
 
 export interface SavingsPot extends Timestamped {

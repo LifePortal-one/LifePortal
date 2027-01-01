@@ -68,29 +68,65 @@ export function AccountForm({ account, onClose }: { account?: AccountView; onClo
   );
 }
 
-/** A bank text named a card the app does not know: one tap says what it is for. */
-export function NewCard({ card, accounts }: { card: UnknownCard; accounts: AccountView[] }) {
-  const { run, pending, error } = useAction();
-  const where = card.bank ? BANK_NAME[card.bank] : 'Card';
-  const create = (role: AccountRole) => void run(() => api.post<MoneyAccount>('/money/accounts', { name: role === 'spending' ? `${where} card` : role === 'savings' ? 'Savings account' : 'Investment account', role, cards: [card.last4], ...(card.bank ? { bank: card.bank } : {}) }));
-  const join = accounts.filter((account) => account.bank === card.bank);
+/** Cards the bank's texts named that the app does not know, one box a bank: two can be on one account (LP-601). */
+export function NewCards({ cards, accounts, most }: { cards: UnknownCard[]; accounts: AccountView[]; most?: number }) {
+  const banks = [...new Set(cards.map((card) => card.bank))].slice(0, most);
   return (
-    <Card title={`New card: ${where}, ends ${card.last4}`}>
-      <Note>What is it for?</Note>
+    <>
+      {banks.map((bank) => {
+        const here = cards.filter((card) => card.bank === bank);
+        // Starts afresh once some of them have an account.
+        return <NewCardsOf key={`${bank}${here.map((card) => card.last4)}`} bank={bank} cards={here} accounts={accounts.filter((account) => account.bank === bank)} />;
+      })}
+    </>
+  );
+}
+
+function NewCardsOf({ bank, cards, accounts }: { bank?: SpendBank; cards: UnknownCard[]; accounts: AccountView[] }) {
+  const first = cards[0];
+  const [picked, setPicked] = useState(() => cards.filter((card) => card === first || first.sameAs?.includes(card.last4)).map((card) => card.last4));
+  const { run, pending, error } = useAction();
+  const where = bank ? BANK_NAME[bank] : 'Card';
+  const several = cards.length > 1;
+  const told = several && cards.some((card) => card !== first && first.sameAs?.includes(card.last4));
+  const create = (role: AccountRole) => void run(() => api.post<MoneyAccount>('/money/accounts', { name: role === 'spending' ? `${where} card` : role === 'savings' ? 'Savings account' : 'Investment account', role, cards: picked, ...(bank ? { bank } : {}) }));
+  const join = (account: AccountView) => void run(async () => { await api.patch(`/money/accounts/${account.id}`, { cards: [...account.cards, ...picked] }); await revalidate('/money'); });
+  const likely = accounts.find((account) => cards.some((card) => picked.includes(card.last4) && card.sameAs?.some((each) => account.cards.includes(each))));
+  const off = pending || !picked.length;
+  return (
+    <Card title={several ? `New cards: ${where}` : `New card: ${where}, ends ${first.last4}`}>
+      {several && (
+        <>
+          <Note>{told ? 'The balances in the texts show that the chosen cards are on one account. Change it if that is wrong.' : 'Choose every card that is on the same account.'}</Note>
+          <div className="flex flex-wrap gap-2">
+            {cards.map(({ last4 }) => {
+              const on = picked.includes(last4);
+              return (
+                <label key={last4} className="flex min-h-11 items-center gap-2 rounded-xl bg-surface px-3">
+                  <input type="checkbox" className="h-5 w-5 shrink-0 accent-accent" checked={on} disabled={pending} onChange={() => setPicked(on ? picked.filter((each) => each !== last4) : [...picked, last4])} />
+                  <span className="tabular text-[15px]">Ends {last4}</span>
+                </label>
+              );
+            })}
+          </div>
+        </>
+      )}
+      <Note>{picked.length > 1 ? 'What is this account for?' : 'What is it for?'}</Note>
       {error && <ErrorNote message={error} />}
       <div className="grid grid-cols-3 gap-2">
         {ACCOUNT_ROLES.map((role) => (
-          <button key={role} type="button" className={`btn min-h-11 border px-2 text-ink ${ROLE[role].border}`} disabled={pending} onClick={() => create(role)}>{ROLE[role].label}</button>
+          <button key={role} type="button" className={`btn min-h-11 border px-2 text-ink ${ROLE[role].border}`} disabled={off} onClick={() => create(role)}>{ROLE[role].label}</button>
         ))}
       </div>
-      {join.length > 0 && (
-        <Select aria-label="It belongs to an account already here" value="" disabled={pending} onChange={(event) => {
-          const account = join.find((each) => each.id === event.target.value);
-          if (account) void run(async () => { await api.patch(`/money/accounts/${account.id}`, { cards: [...account.cards, card.last4] }); await revalidate('/money'); });
-        }}>
-          <option value="">Same account as…</option>
-          {join.map((account) => <option key={account.id} value={account.id}>{account.name}</option>)}
-        </Select>
+      {accounts.length > 0 && (
+        <>
+          <Note>{likely ? `Or is it on an account already here? The balances in the texts say it is on ${likely.name}.` : 'Or is it on an account already here?'}</Note>
+          <div className="flex flex-wrap gap-2">
+            {accounts.map((account) => (
+              <button key={account.id} type="button" className={`${account === likely ? 'btn-primary' : 'btn-ghost'} min-h-11`} disabled={off} onClick={() => join(account)}>{account.name}</button>
+            ))}
+          </div>
+        </>
       )}
     </Card>
   );

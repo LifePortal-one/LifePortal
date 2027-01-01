@@ -6,7 +6,7 @@ import { useState } from 'react';
 import type { AccountView, MoneyOverview, SpendBank } from '@life-portal/shared-types';
 import { formatDay, localDay, relativeDays } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
-import { AccountForm, NewCard } from '../../../components/money/account-form';
+import { AccountForm, NewCards } from '../../../components/money/account-form';
 import { balanceText, BANK_NAME, BankLogo, Card, Divider, MONEY_FILL, ROLE, useToday, whole } from '../../../components/money/parts';
 import { EmptyState, ErrorNote, Spinner } from '../../../components/ui';
 import { useApi } from '../../../lib/hooks';
@@ -55,7 +55,7 @@ function Accounts() {
             ))}
           </div>
         </Card>
-        {data.unknownCards.map((card) => <NewCard key={`${card.bank}${card.last4}`} card={card} accounts={data.accounts} />)}
+        <NewCards cards={data.unknownCards} accounts={data.accounts} />
         {data.accounts.length === 0 && <EmptyState message="No accounts yet." />}
         {groups.map((bank) => {
           const here = data.accounts.filter((account) => account.bank === bank);

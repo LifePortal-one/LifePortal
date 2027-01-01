@@ -27,6 +27,8 @@ Balances, pot totals, the split and the future are derived on every read.
   foreign price, or while a move between own accounts of that bank is unexplained. A savings or investment account with
   no figure counts every known move to it.
 - **Which account** (`accountOf`): what the person said, else the card on the text, else that bank's only spending account.
+- **Two cards, one account** (`cardsOnOneAccount`, LP-601): a text's balance that is exactly the previous text's, for
+  another card of that bank and currency, and this payment puts both on one account. Only preselects; the person decides.
 - **You can spend** = all spending accounts. It divides into bills before the next salary, what the plan still moves,
   and daily life (the rest, also a day).
 - **Bill or daily life** (`lineKind`): settled by hand, housing, utilities, subscriptions, yearly or once is a bill. A debt's line and a savings line belong to the plan.

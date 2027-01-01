@@ -143,13 +143,37 @@ export function accountBalances(
   );
 }
 
+/**
+ * Cards that draw on one account (a plastic card and the one in a phone, LP-601): a text's balance is
+ * exactly the balance the text before it stated, for another card, and this payment. Last four digits
+ * to the whole group, for the cards in one.
+ */
+export function cardsOnOneAccount(payments: readonly SpendPayment[]): Map<string, ReadonlySet<string>> {
+  const groups = new Map<string, Set<string>>();
+  const before = new Map<string, SpendPayment>();
+  const stated = payments.filter((row) => row.status === 'recorded' && row.kind !== 'own' && row.bank && row.cardLast4 && row.reportedBalanceCents !== undefined && row.reportedBalanceCurrency === row.currency);
+  for (const row of stated.sort((a, b) => movedAt(a) - movedAt(b))) {
+    const key = `${row.bank} ${row.currency}`;
+    const last = before.get(key);
+    before.set(key, row);
+    if (!last || last.cardLast4 === row.cardLast4) continue;
+    if ((last.reportedBalanceCents as number) + (row.direction === 'in' ? 1 : -1) * row.amountCents !== row.reportedBalanceCents) continue;
+    const [one, other] = [last.cardLast4 as string, row.cardLast4 as string];
+    const group = new Set([one, other, ...(groups.get(one) ?? []), ...(groups.get(other) ?? [])]);
+    for (const card of group) groups.set(card, group);
+  }
+  return groups;
+}
+
 /** Cards the texts of the last days named that are on no account, the newest first. */
 export function unknownCards(accounts: readonly MoneyAccount[], payments: readonly SpendPayment[], since: string): UnknownCard[] {
   const known = new Set(accounts.flatMap((account) => account.cards));
+  const together = cardsOnOneAccount(payments);
   const found = new Map<string, UnknownCard>();
   for (const row of [...payments].sort((a, b) => b.day.localeCompare(a.day))) {
     if (!row.cardLast4 || row.kind === 'own' || row.status !== 'recorded' || row.day < since || known.has(row.cardLast4) || found.has(row.cardLast4)) continue;
-    found.set(row.cardLast4, { last4: row.cardLast4, ...(row.bank ? { bank: row.bank } : {}) });
+    const sameAs = [...(together.get(row.cardLast4) ?? [])].filter((card) => card !== row.cardLast4);
+    found.set(row.cardLast4, { last4: row.cardLast4, ...(row.bank ? { bank: row.bank } : {}), ...(sameAs.length ? { sameAs } : {}) });
   }
   return [...found.values()];
 }

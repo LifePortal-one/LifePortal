@@ -5,7 +5,7 @@ import { useState } from 'react';
 import type { MoneyOverview } from '@life-portal/shared-types';
 import { formatCents } from '@life-portal/shared-domain';
 import { AppShell } from '../../components/app-shell';
-import { AccountForm, NewCard } from '../../components/money/account-form';
+import { AccountForm, NewCards } from '../../components/money/account-form';
 import { BankLogo, Big, Card, Divider, Line, MONEY_FILL, monthName, Note, Stack, useToday, whole } from '../../components/money/parts';
 import { Question } from '../../components/money/question';
 import { SpentSheet } from '../../components/money/spent-sheet';
@@ -70,7 +70,7 @@ function Money() {
           <button type="button" className="btn-primary min-h-11 w-full" onClick={() => setAdding(true)}>Add an account</button>
         </Card>
       )}
-      {data.unknownCards.slice(0, spending.length ? 1 : 4).map((card) => <NewCard key={`${card.bank}${card.last4}`} card={card} accounts={data.accounts} />)}
+      <NewCards cards={data.unknownCards} accounts={data.accounts} most={spending.length ? 1 : undefined} />
 
       <Link href="/money/savings" className="block"><Card><Line fill={MONEY_FILL.save} name="Savings" sub={next(data.savedPerPaydayCents)} amount={show(data.savedCents)} /></Card></Link>
       {data.owedCents > 0 && <Link href="/loans" className="block"><Card><Line fill={MONEY_FILL.debt} name="Debts" sub={data.debtFree ? `Gone in ${monthName(data.debtFree)}` : 'At this pace they never end'} amount={show(data.owedCents)} /></Card></Link>}

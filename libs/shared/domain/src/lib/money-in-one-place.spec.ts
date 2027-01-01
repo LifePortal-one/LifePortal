@@ -30,6 +30,24 @@ describe('which account a movement touched', () => {
   });
 });
 
+describe('two cards on one account (LP-601)', () => {
+  const at = (hour: number, cardLast4: string, cents: number, left: number, over: Partial<SpendPayment> = {}) =>
+    pay(cents, { cardLast4, at: `2026-12-10T${hour}:00:00`, reportedBalanceCents: left, reportedBalanceCurrency: 'GEL', ...over });
+  const same = (rows: SpendPayment[], accounts: MoneyAccount[] = []) => unknownCards(accounts, rows, '2026-11-01').map(({ last4, sameAs }) => [last4, sameAs]);
+  it('are told by a balance that runs on from one card to the other, in any order of the rows', () => {
+    expect(same([at(12, '5555', 500, 9_500), at(10, '4444', 1_000, 10_000)])).toEqual([['5555', ['4444']], ['4444', ['5555']]]);
+    expect(same([at(10, '1111', 1_000, 10_000), at(12, '5555', 500, 9_500)], [account('main', { cards: ['1111'] })])).toEqual([['5555', ['1111']]]);
+  });
+  it('join a third through either, and money in counts up', () => {
+    expect(same([at(10, '4444', 1_000, 10_000), at(11, '5555', 500, 9_500), at(12, '6666', 2_000, 11_500, { direction: 'in' })])[0]).toEqual(['4444', ['5555', '6666']]);
+  });
+  it('are not guessed when the balances do not meet, or belong to other banks or currencies', () => {
+    expect(same([at(10, '4444', 1_000, 10_000), at(12, '5555', 500, 70_000)])).toEqual([['4444', undefined], ['5555', undefined]]);
+    expect(same([at(10, '4444', 1_000, 10_000), at(12, '5555', 500, 9_500, { bank: 'bog' })])[1]).toEqual(['5555', undefined]);
+    expect(same([at(10, '4444', 1_000, 10_000), at(12, '5555', 500, 9_500, { currency: 'USD' })])[1]).toEqual(['5555', undefined]);
+  });
+});
+
 describe('what an account holds', () => {
   const main = account('main', { cards: ['1111'] });
   const stated = pay(1_000, { cardLast4: '1111', reportedBalanceCents: 50_000, reportedBalanceCurrency: 'GEL' });

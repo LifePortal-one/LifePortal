@@ -137,3 +137,34 @@ test('spec 065: the coach asks first, answers, and its offer waits for a tap', a
   await page.getByRole('button', { name: 'Do it' }).click();
   await expect(page.getByText('Done', { exact: true })).toBeVisible();
 });
+
+test('LP-601: two new cards on one account are added together and counted once', async ({ page }) => {
+  const me = await account('Cards');
+  await call(me, 'PUT', '/settings', { displayCurrency: 'GEL' });
+  const { token } = await call<{ token: string }>(me, 'POST', '/spending/tokens', { label: 'Phone', expiresAt: '2099-01-01' });
+  const at = printed(1).replace(/\/20(\d\d)$/, '/$1');
+  const text = (raw: string) => call(null, 'POST', '/spending/ingest', { source: 'notification', raw, at: `${day(1)}T10:00:00+04:00` }, { 'X-Ingest-Token': token });
+  await text(`10.00GEL\n(*4444)\nCafe\nNashti: 500.00GEL\n${at} 12:10`);
+  await text(`20.00GEL\n(*5555)\nCorner Market\nNashti: 480.00GEL\n${at} 13:10`);
+  await signIn(page, me);
+  await page.goto('/money');
+  await expect(page.getByText('New cards: TBC')).toBeVisible();
+  await expect(page.getByLabel('Ends 4444')).toBeChecked();
+  await expect(page.getByLabel('Ends 5555')).toBeChecked();
+  await fits(page, 'two cards');
+  await snap(page, '42-two-cards');
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await snap(page, '42-two-cards-dark');
+  await page.getByRole('button', { name: 'Daily life', exact: true }).click();
+  await expect(page.getByText('New cards: TBC')).toHaveCount(0);
+  const { accounts, spendByCurrency } = await call<{ accounts: { cards: string[] }[]; spendByCurrency: object[] }>(me, 'GET', `/money?today=${day()}`);
+  expect(accounts.map((each) => [...each.cards].sort())).toEqual([['4444', '5555']]);
+  expect(spendByCurrency).toEqual([{ currency: 'GEL', cents: 48_000 }]);
+  // A third one, seen later, says which account it is on.
+  await text(`30.00GEL\n(*6666)\nPharmacy\nNashti: 450.00GEL\n${at} 14:10`);
+  await page.reload();
+  await expect(page.getByText('The balances in the texts say it is on TBC card.')).toBeVisible();
+  await snap(page, '42-third-card');
+  await page.getByRole('button', { name: 'TBC card', exact: true }).click();
+  await expect(page.getByText('New card: TBC, ends 6666')).toHaveCount(0);
+});
