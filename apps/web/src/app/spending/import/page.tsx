@@ -32,7 +32,7 @@ function ImportMessages() {
       setResult(await api.post<BankImportResult>('/spending/import', { text, save }));
       if (save) {
         setText('');
-        await mutate((key) => typeof key === 'string' && (key.startsWith('/spending') || key.startsWith('/cashflow') || key.startsWith('/dashboard')));
+        await mutate((key) => typeof key === 'string' && (key.startsWith('/spending') || key.startsWith('/money') || key.startsWith('/dashboard')));
       }
     });
 
@@ -42,7 +42,7 @@ function ImportMessages() {
         title="Add older messages"
         subtitle="Each payment goes on the date printed in its message."
         actions={
-          <Link href="/cashflow" className="btn-ghost">
+          <Link href="/money" className="btn-ghost">
             Back to money
           </Link>
         }
@@ -63,6 +63,14 @@ function ImportMessages() {
             {pending && !result ? 'Reading…' : 'Check them'}
           </button>
         </Panel>
+
+        {!!result?.saved && (
+          <Panel title="Now sort them" description="The AI looks at every shop, asks about the ones it is not sure of, and uses each answer for all payments there.">
+            <Link href="/money/sorting" className="btn-primary">
+              Sort my payments
+            </Link>
+          </Panel>
+        )}
 
         {result && (
           <Panel

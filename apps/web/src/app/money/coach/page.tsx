@@ -11,7 +11,8 @@ import { ErrorNote, Input, Spinner } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { useAction, useApi } from '../../../lib/hooks';
 
-const STARTERS = ['How do I get ahead faster?', 'Where does my money go that it should not?', 'Should I pay debts or save first?'];
+const BEST_PLAN = 'Make me the best monthly plan from my real spending.';
+const STARTERS = [BEST_PLAN, 'How do I get ahead faster?', 'Where does my money go that it should not?', 'Should I pay debts or save first?'];
 
 /** LP-605: who answers. Small changes go to the quick one; the best one is for looking at the whole picture. */
 const MODELS: { id: SpendSortModel; name: string; good: string }[] = [
@@ -55,6 +56,20 @@ function Coach() {
     first.current = false;
     if (count && !toReview) end.current?.scrollIntoView({ block: 'end' });
   }, [count, data?.thinking, loaded]);
+  const change = (send: () => Promise<MoneyCoachView>) => run(async () => void (await view.mutate(await send(), { revalidate: false })), { revalidate: false });
+  const ask = async (question: string, by = model) => {
+    if (!question.trim()) return;
+    if (await change(() => api.post<MoneyCoachView>(`/money/coach?today=${today}`, { text: question.trim(), model: by }))) setText('');
+  };
+  // "Ask the AI for the best plan" on the payday page opens here and asks it, once.
+  const ready = !!data?.available && data.consented && !data.thinking && !!today;
+  const planned = useRef(false);
+  useEffect(() => {
+    if (!ready || planned.current || new URLSearchParams(window.location.search).get('ask') !== 'plan') return;
+    planned.current = true;
+    window.history.replaceState(window.history.state, '', window.location.pathname);
+    void ask(BEST_PLAN, BEST);
+  }, [ready]);
   const choose = (next: SpendSortModel) => {
     setModel(next);
     window.localStorage.setItem(KEPT, next);
@@ -62,19 +77,13 @@ function Coach() {
 
   if (view.error) return <ErrorNote message={(view.error as Error).message} />;
   if (!data || !today) return <Spinner label="Opening…" />;
-  const change = (send: () => Promise<MoneyCoachView>) => run(async () => void (await view.mutate(await send(), { revalidate: false })), { revalidate: false });
-  const ask = async (question: string, by = model) => {
-    if (!question.trim()) return;
-    if (await change(() => api.post<MoneyCoachView>(`/money/coach?today=${today}`, { text: question.trim(), model: by }))) setText('');
-  };
-
   if (!data.available) return <Card><Note>The server has no Anthropic key, so the coach cannot answer.</Note></Card>;
   if (!data.consented)
     return (
       <div className="space-y-3">
       <DayReview today={today} />
       <Card title="Let the coach see your money">
-        <p className="text-[15px]">Each question goes to Anthropic with your balances, salary, bills, budget, debts, savings pots, plan, and what you spent and in which shops.</p>
+        <p className="text-[15px]">Each question goes to Anthropic with your balances, salary, bills, debts, savings pots, plan, and what you spent and in which shops.</p>
         <Note>Never your name, card numbers, bank texts, or who a transfer was with. Anthropic does not train on it. You can turn this off here at any time.</Note>
         {error && <ErrorNote message={error} />}
         <button type="button" className="btn-primary min-h-11 w-full" disabled={pending} onClick={() => void change(() => api.put<MoneyCoachView>('/money/coach/consent', { given: true }))}>Allow</button>

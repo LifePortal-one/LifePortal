@@ -17,7 +17,7 @@ import {
 import { AccessService } from '../access/access.module';
 import { SettingsService } from '../settings/settings.module';
 import { NutritionService } from '../nutrition/nutrition.service';
-import { CashflowService } from '../cashflow/cashflow.service';
+import { MoneyService } from '../money/money.service';
 import { StocksService } from '../stocks/stocks.service';
 import { LoansService } from '../loans/loans.service';
 import { ItemsService } from '../items/items.module';
@@ -36,7 +36,7 @@ export class SharedWidgetsService {
     private readonly access: AccessService,
     private readonly settings: SettingsService,
     private readonly nutrition: NutritionService,
-    private readonly cashflow: CashflowService,
+    private readonly money: MoneyService,
     private readonly stocks: StocksService,
     private readonly loans: LoansService,
     private readonly items: ItemsService,
@@ -165,28 +165,10 @@ export class SharedWidgetsService {
       }
       if (id === 'money') {
         title = 'Money';
-        const s = await this.cashflow.summary(ownerId, today);
+        const s = await this.money.overview(ownerId, today);
         stats = [
-          {
-            label: 'Balance',
-            value: formatCentsCompact(s.currentBalanceCents, s.currency),
-          },
-          {
-            label: 'Free today',
-            value: formatCentsCompact(s.freeTodayCents, s.currency),
-            estimated: true,
-          },
-          ...(s.nextIncomeAmountCents === undefined
-            ? []
-            : [
-                {
-                  label: 'Next income',
-                  value: formatCentsCompact(
-                    s.nextIncomeAmountCents,
-                    s.currency,
-                  ),
-                },
-              ]),
+          { label: 'To spend', value: formatCentsCompact(s.spendCents, s.currency) },
+          { label: 'A day', value: formatCentsCompact(s.perDayCents, s.currency), estimated: true },
         ];
       }
       if (id === 'loans') {

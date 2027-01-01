@@ -6,7 +6,7 @@ import { WIDGET_SIZES, type DashboardResponse, type PortalWidgetSize, type UserS
 import { CurrentUser, Public } from '../auth/current-user.decorator';
 import { Today } from '../common/today';
 import { BoardsModule } from '../boards/boards.module';
-import { CashflowModule } from '../cashflow/cashflow.module';
+import { MoneyModule } from '../money/money.module';
 import { ItemsModule } from '../items/items.module';
 import { LoansModule } from '../loans/loans.module';
 import { NutritionModule } from '../nutrition/nutrition.module';
@@ -15,7 +15,6 @@ import { WishlistDataModule } from '../wishlist/wishlist.data';
 import { SettingsModule, SettingsService } from '../settings/settings.module';
 import { ErrorsModule } from '../errors/errors.module';
 import { FxModule } from '../fx/fx.module';
-import { SpendingModule } from '../spending/spending.module';
 import { StocksModule } from '../stocks/stocks.module';
 import { TrainingModule } from '../training/training.module';
 import { DashboardService } from './dashboard.service';
@@ -127,9 +126,8 @@ export class DashboardController {
   imports: [
     ErrorsModule,
     FxModule,
-    SpendingModule,
     LoansModule,
-    CashflowModule,
+    MoneyModule,
     ItemsModule,
     StocksModule,
     BoardsModule,

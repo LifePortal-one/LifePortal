@@ -6,11 +6,13 @@ import { addDays } from './dates';
 import { canConvert, toDisplayCents } from './fx';
 
 /**
- * Whether a row is spending. A purchase is. A transfer, a move between the owner's accounts, an
- * exchange and cash are not, until the owner says what it was for: then their word counts.
+ * Whether a row is spending. A purchase is, unless the person said that what goes there is not. A
+ * transfer, a move between the owner's accounts, an exchange and cash are not, until the owner says
+ * what it was for: then their word counts. Needs the derived fields `SpendingService.list()` adds.
  */
-export function isSpending(payment: Pick<SpendPayment, 'direction' | 'status' | 'kind' | 'decision'>): boolean {
-  return payment.direction !== 'in' && payment.status === 'recorded' && (!payment.kind || !!payment.decision);
+export function isSpending(payment: Pick<SpendPayment, 'direction' | 'status' | 'kind' | 'decision' | 'sorted' | 'notSpending' | 'move'>): boolean {
+  if (payment.direction === 'in' || payment.status !== 'recorded' || payment.notSpending || payment.move) return false;
+  return !payment.kind || !!payment.decision || payment.sorted?.by === 'person';
 }
 
 /** How far an outside exchange's rate may be from the National Bank's for that day. */

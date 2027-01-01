@@ -11,7 +11,7 @@ import { LoansModule } from '../loans/loans.module';
 import { SettingsModule } from '../settings/settings.module';
 import { SpendingModule } from '../spending/spending.module';
 import { StocksModule } from '../stocks/stocks.module';
-import { AnswerDto, ApproveDto, AskCoachDto, CoachConsentDto, CreateAccountDto, FigureDto, MovePotMoneyDto, PotDto, SetPlanDto, UpdateAccountDto, UpdatePotDto } from './money.dto';
+import { AnswerDto, ApproveDto, AskCoachDto, CoachConsentDto, CreateAccountDto, FigureDto, MovePotMoneyDto, PotDto, SetLifeDto, SetPlanDto, UpdateAccountDto, UpdatePotDto } from './money.dto';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { NutritionModule } from '../nutrition/nutrition.module';
 import { MoneyReviewService } from './money-review';
@@ -99,6 +99,17 @@ export class MoneyController {
     return this.money.removePot(userId, id);
   }
 
+  /** LP-615: where a month's money went. */
+  @Get('spending')
+  spendingOf(@CurrentUser('userId') userId: string, @Today() today: string, @Query('month') month?: string) {
+    return this.money.spendingOf(userId, today, month);
+  }
+
+  @Put('life')
+  async setLife(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: SetLifeDto) {
+    return { payday: await this.money.setLife(userId, today, dto.cents) };
+  }
+
   @Put('plan')
   async setPlan(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: SetPlanDto) {
     return { payday: await this.money.setPlan(userId, today, dto) };
@@ -118,12 +129,6 @@ export class MoneyController {
   @Get('review')
   review(@CurrentUser('userId') userId: string, @Today() today: string) {
     return this.evening.view(userId, today);
-  }
-
-  @Put('review/consent')
-  async allowSorting(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: CoachConsentDto) {
-    await this.evening.allow(userId, dto.given);
-    return dto.given ? this.evening.sort(userId, today) : this.evening.view(userId, today);
   }
 
   @Post('review/sort')

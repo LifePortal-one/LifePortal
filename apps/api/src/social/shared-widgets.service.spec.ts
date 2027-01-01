@@ -103,10 +103,10 @@ describe('money widgets on a profile', () => {
         moduleVisibility: visibility,
       }),
     };
-    const cashflow = {
-      summary: jest.fn().mockResolvedValue({
-        currentBalanceCents: 123_45,
-        freeTodayCents: 50_00,
+    const money = {
+      overview: jest.fn().mockResolvedValue({
+        spendCents: 123_45,
+        perDayCents: 50_00,
         currency: 'GEL',
       }),
     };
@@ -128,7 +128,7 @@ describe('money widgets on a profile', () => {
       access as never,
       settings as never,
       {} as never,
-      cashflow as never,
+      money as never,
       {} as never,
       loans as never,
       {} as never,
@@ -137,13 +137,13 @@ describe('money widgets on a profile', () => {
       {} as never,
     );
     const viewer = resolveFeatureAccess('internal');
-    return { service, viewer, cashflow, loans, boards };
+    return { service, viewer, money, loans, boards };
   }
 
   it('never computes a private money summary, even for a friend', async () => {
     const f = moneyFixture({ money: 'private', loans: 'private' });
     expect(await f.service.forViewer('owner', f.viewer, true, '2026-11-11')).toEqual([]);
-    expect(f.cashflow.summary).not.toHaveBeenCalled();
+    expect(f.money.overview).not.toHaveBeenCalled();
     expect(f.loans.summary).not.toHaveBeenCalled();
   });
 
@@ -151,7 +151,7 @@ describe('money widgets on a profile', () => {
     const f = moneyFixture({ money: 'friends', loans: 'public' });
     const stranger = await f.service.forViewer('owner', f.viewer, false, '2026-11-11');
     expect(stranger.map((w) => w.module)).toEqual(['loans']);
-    expect(f.cashflow.summary).not.toHaveBeenCalled();
+    expect(f.money.overview).not.toHaveBeenCalled();
     const friend = await f.service.forViewer('owner', f.viewer, true, '2026-11-11');
     expect(friend.map((w) => w.module).sort()).toEqual(['loans', 'money']);
   });
@@ -167,6 +167,6 @@ describe('money widgets on a profile', () => {
     const f = moneyFixture({ money: 'public' });
     f.viewer.social = false;
     expect(await f.service.forViewer('owner', f.viewer, true, '2026-11-11')).toEqual([]);
-    expect(f.cashflow.summary).not.toHaveBeenCalled();
+    expect(f.money.overview).not.toHaveBeenCalled();
   });
 });

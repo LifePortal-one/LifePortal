@@ -5,7 +5,7 @@
  * here is derived on read (principle III). See `docs/modules/money.md`.
  */
 import type { Cents, Currency, Id, IsoDate, Timestamped } from './common';
-import type { SpendBank, SpendMove, SpendPayment, SpendSortAnswer } from './spending';
+import type { SpendBank, SpendMove, SpendPayment } from './spending';
 
 export const ACCOUNT_ROLES = ['spending', 'savings', 'investment'] as const;
 export type AccountRole = (typeof ACCOUNT_ROLES)[number];
@@ -126,6 +126,8 @@ export interface PlanLine {
 export interface PaydayPlan {
   lines: PlanLine[];
   currency: Currency;
+  /** Daily life a month, when the person set one; else their real average is used. */
+  lifeCents?: Cents;
   /** Nobody has changed it: the app's starting plan, worked out from the debts and pots. */
   starting: boolean;
 }
@@ -165,6 +167,11 @@ export interface PaydayView {
   billsCents: Cents;
   lifeCents: Cents;
   lifePerDayCents: Cents;
+  /** A month of daily life, and where the figure is from: set by the person, their real average, or the old budget lines until there is enough to average. */
+  lifeMonthCents: Cents;
+  lifeBasis: 'set' | 'real' | 'lines';
+  /** Their real average, when there is enough to go by. */
+  realLifeCents?: Cents;
   /** What bills and daily life need beyond the salary. */
   shortCents: Cents;
   parts: PlanPart[];
@@ -248,10 +255,12 @@ export interface MoneyOverview {
   questions: MoneyQuestion[];
   /** How many wait in all; `questions` holds the newest. */
   waiting: number;
+  /** Bank messages the app could not read, which the person can complete. */
+  unread: number;
   /** LP-602: taken from savings because money ran out, since `from`. Absent when nothing was. */
   overspent?: { cents: Cents; from: IsoDate };
-  /** LP-603: categories the person has used before, the newest first: for spending, for moves, for money in. */
-  categories: { spent: string[]; own: string[]; in: string[] };
+  /** LP-603: labels the person has used before, the newest first, for moves and for money in. */
+  categories: { own: string[]; in: string[] };
   /** Currencies with no rate today, added as they are. */
   unconverted: Currency[];
 }
@@ -274,9 +283,9 @@ export type MoneyProposal =
   | { kind: 'pot'; name: string; currency: Currency; targetCents?: Cents; by?: IsoDate }
   | { kind: 'potMove'; fromPotId?: Id; toPotId?: Id; amountCents: Cents; currency: Currency }
   /** `currency` is what its fixed amounts are in. */
-  | { kind: 'plan'; lines: PlanLine[]; currency?: Currency }
+  | { kind: 'plan'; lines: PlanLine[]; currency?: Currency; /** Daily life a month; null to go by the real average. */ lifeCents?: Cents | null }
   /** LP-605: what payments were for. */
-  | { kind: 'sort'; answers: { paymentId: Id; answer: SpendSortAnswer }[] };
+  | { kind: 'sort'; answers: { paymentId: Id; parts: { category: string; amountCents?: Cents }[]; /** Every payment at that shop. */ every?: true }[] };
 
 export interface MoneyCard {
   id: string;
@@ -312,6 +321,28 @@ export interface MoneyReview {
   sorting: boolean;
   /** Why the last sorting gave nothing. */
   problem?: string;
-  /** Today's spending, and what is still unsorted from the two days before, newest first. */
-  rows: { payment: SpendPayment; /** What they said. */ said?: string; /** What the AI thinks. */ guess?: { what: string; confidence: number } }[];
+  /** Today's spending, and what nobody has approved from the two days before, newest first. */
+  rows: SpendPayment[];
+}
+
+/** LP-615: where a month's money went. */
+export interface MoneySpending {
+  currency: Currency;
+  /** `YYYY-MM`. */
+  month: string;
+  /** Months with payments, newest first. */
+  months: string[];
+  totalCents: Cents;
+  rows: {
+    /** Absent: not sorted yet. */
+    categoryId?: Id;
+    cents: Cents;
+    count: number;
+    /** A usual month of it, over the other full months known. Absent with fewer than two. */
+    usualCents?: Cents;
+    /** A bill, a debt or savings: no daily life. */
+    bill?: true;
+  }[];
+  /** Transfers out that nobody has explained: in no figure above. */
+  unexplained: { cents: Cents; count: number };
 }

@@ -1,5 +1,5 @@
 /** Spec 065 through the real API and Mongo: balances, pots, the payday plan and the future. */
-import type { Loan, LoanDetail, MoneyAccount, MoneyCoachView, MoneyOverview, MoneyReview, PaydayView, SavingsOverview, SavingsPot, SpendPayment } from '@life-portal/shared-types';
+import type { Loan, LoanDetail, MoneyAccount, MoneyCoachView, MoneyOverview, MoneyReview, PaydayView, SavingsOverview, SavingsPot, SpendCategory, SpendPayment } from '@life-portal/shared-types';
 import { AnthropicChat, type ChatTurn } from '../apps/api/src/ai/chat-providers';
 import { MoneyModule } from '../apps/api/src/money/money.module';
 import { MoneyReviewService } from '../apps/api/src/money/money-review';
@@ -87,7 +87,7 @@ it('divides a salary, and ticks off each move when its text arrives', async () =
   expect((await detail()).remainingCents).toBe(400_000);
   expect(await pots()).toEqual([195_500, 680_000]);
   // Saying what it was for instead makes it spending, and takes it out of the pot again.
-  await ok(who, 'PUT', `/spending/payments/${odd.paymentId}/decision?${q}`, { kind: 'custom', purpose: 'A gift' });
+  await ok(who, 'PUT', `/spending/payments/${odd.paymentId}/decision?${q}`, { kind: 'sorted', parts: [{ newCategory: 'A gift' }] });
   expect((await payment(who, odd.paymentId)).move).toBeUndefined();
   expect(await pots()).toEqual([190_000, 680_000]);
   expect((await overview()).waiting).toBe(0);
@@ -181,7 +181,7 @@ it('takes money back from savings, keeps own categories, and a plan keeps its cu
   expect((await overview()).overspent).toBeUndefined();
   await answer({ to: 'own', label: ' For the trip ' });
   expect(await pot()).toBe(150_000);
-  expect((await overview()).categories).toEqual({ spent: [], own: ['For the trip'], in: [] });
+  expect((await overview()).categories).toEqual({ own: ['For the trip'], in: [] });
   await refused(who, 'PUT', `/money/answers/${taken.paymentId}`, { to: 'savings', short: true }, 400);
   await refused(who, 'PUT', `/money/answers/${taken.paymentId}`, { to: 'debt', back: true }, 400);
 
@@ -259,9 +259,7 @@ it('advises from the person’s figures, sends no names or cards, and changes no
 it('sorts the day after a yes, counts nothing until approved, and reminds once at ten', async () => {
   const { who, text } = await person('evening');
   Object.assign(api.app.get(CONFIG), { anthropicApiKey: 'test-key' });
-  const line = async (label: string) => (await ok<{ id: string }>(who, 'POST', '/cashflow/expenses', { label, amountCents: 5_000, currency: 'GEL', category: 'food', kind: 'recurring', recurrence: { cadence: 'daily', interval: 1, startDate: '2026-01-01' } })).id;
-  const food = await line('Food');
-  const fun = await line('Fun');
+  for (const name of ['Food', 'Fun']) await ok(who, 'POST', '/spending/categories', { name });
   const pays = async (amount: string, shop: string, day: number, clock: string) => (await text(`${amount}GEL\n(*1111)\n${shop}\nNashti: 900.00GEL\n${String(day).padStart(2, '0')}/12/26 ${clock}`, `2026-12-${String(day).padStart(2, '0')}T${clock}:00+04:00`)).paymentId;
   const coffee = await pays('12.00', 'Corner Cafe', 10, '09:10');
   const kiosk = await pays('30.00', 'Kiosk', 10, '18:10');
@@ -272,8 +270,8 @@ it('sorts the day after a yes, counts nothing until approved, and reminds once a
   guesser.ask = async (model, _photos, task) => {
     models.push(model.id);
     prompts.push(task.prompt);
-    const payments = [...task.prompt.split('New payments:')[1].matchAll(/^(P\d+) .*\| ([^|]+) \| ([\d.]+) GEL$/gm)].map(([, payment, shop, amount]) => ({ payment, parts: [{ line: 'L1', amount: Number(amount), firstDay: '', lastDay: '' }], other: '', confidence: shop === 'Kiosk' ? 40 : 93 }));
-    return { json: { payments }, refused: false, usage: { inputTokens: 900, outputTokens: 60, costMicros: 100, ms: 5 } };
+    const usage = { inputTokens: 900, outputTokens: 60, costMicros: 100, ms: 5 };
+    return { json: { shops: [...task.prompt.matchAll(/^(S\d+) ([^|]+) \|/gm)].map(([, shop, name]) => ({ shop, category: 'C1', confidence: name === 'Kiosk' ? 40 : 93, second: '' })) }, refused: false, usage };
   };
   const review = () => ok<MoneyReview>(who, 'GET', `/money/review?${q}`);
   const settled = async () => {
@@ -287,11 +285,11 @@ it('sorts the day after a yes, counts nothing until approved, and reminds once a
   expect(await review()).toMatchObject({ available: true, allowed: false, sorting: false });
   await refused(who, 'POST', `/money/review/sort?${q}`, {}, 403);
   expect(prompts).toHaveLength(0);
-  expect((await ok<MoneyReview>(who, 'PUT', `/money/review/consent?${q}`, { given: true })).sorting).toBe(true);
+  await ok(who, 'PUT', `/spending/sorting/allowed?${q}`, { allowed: true });
   const sorted = await settled();
   expect(models).toEqual(['claude-haiku-5-5']);
   expect(prompts[0]).not.toMatch(/1111|Nashti/);
-  expect(sorted.rows.map(({ payment: { merchant }, guess }) => [merchant, guess?.confidence])).toEqual([['Kiosk', 40], ['Corner Cafe', 93], ['Old Shop', 93]]);
+  expect(sorted.rows.map(({ merchant, sorted: guess }) => [merchant, guess?.confidence])).toEqual([['Kiosk', 40], ['Corner Cafe', 93], ['Old Shop', 93]]);
   expect((await payment(who, coffee)).decision).toBeUndefined();
   // Sorted already, so nothing is asked again.
   await ok(who, 'POST', `/money/review/sort?${q}`, {});
@@ -311,8 +309,7 @@ it('sorts the day after a yes, counts nothing until approved, and reminds once a
   expect(sent).toEqual([{ type: 'moneyReview', recipientId: who.id, targetId: '2026-12-10' }]);
 
   const after = await ok<MoneyReview>(who, 'POST', `/money/review/approve?${q}`, { ids: [coffee] });
-  expect(after.rows.find((row) => row.payment.id === coffee)?.said).toMatch(/Food|Fun/);
-  expect((await payment(who, coffee)).decision).toMatchObject({ kind: 'confirmed', allocations: [{ amountCents: 1_200 }] });
+  expect(after.rows.find((row) => row.id === coffee)?.sorted).toMatchObject({ by: 'person', parts: [{ cents: 1_200 }] });
   const stranger = (await person('stranger')).who;
   await refused(stranger, 'POST', `/money/review/approve?${q}`, { ids: [kiosk] }, 404);
 
@@ -322,8 +319,8 @@ it('sorts the day after a yes, counts nothing until approved, and reminds once a
   claude.turn = async (model, _turn, execute) => {
     models.push(model.id);
     told.push(await execute('list_payments', { from: TODAY, to: TODAY }));
-    told.push(await execute('propose_sorting', { payments: [{ id: kiosk, parts: [{ line_id: food, amount: 10, first_day: null, last_day: null }], other: null }] }));
-    told.push(await execute('propose_sorting', { payments: [{ id: kiosk, parts: [{ line_id: food, amount: 10, first_day: null, last_day: null }, { line_id: fun, amount: 20, first_day: null, last_day: null }], other: null }, { id: coffee, parts: [], other: 'Gift' }] }));
+    told.push(await execute('propose_sorting', { payments: [{ id: kiosk, parts: [{ category: 'Food', amount: null }, { category: 'Fun', amount: null }], every_payment: false }] }));
+    told.push(await execute('propose_sorting', { payments: [{ id: kiosk, parts: [{ category: 'Food', amount: null }, { category: 'Fun', amount: 20 }], every_payment: false }, { id: coffee, parts: [{ category: 'Gift', amount: null }], every_payment: true }] }));
     return { text: 'Here.', usage: { inputTokens: 10, outputTokens: 5, costMicros: 20 } };
   };
   await ok(who, 'PUT', '/money/coach/consent', { given: true });
@@ -336,13 +333,17 @@ it('sorts the day after a yes, counts nothing until approved, and reminds once a
   }
   expect(models).toEqual(['claude-haiku-5-5', 'claude-haiku-5-5']);
   expect(told[0]).toContain(kiosk);
-  expect(told[1]).toMatch(/do not add up/);
+  expect(told[1]).toMatch(/amount above zero/);
   const [card] = chat.messages[1].cards ?? [];
   expect(card).toMatchObject({ title: 'What these 2 were for' });
   await ok(who, 'POST', `/money/coach/${chat.messages[1].id}/cards/${card.id}?${q}`);
-  expect((await payment(who, kiosk)).decision?.allocations?.map((part) => part.amountCents)).toEqual([1_000, 2_000]);
-  expect((await payment(who, coffee)).decision?.purpose).toBe('Gift');
+  expect((await payment(who, kiosk)).sorted?.parts.map((part) => part.cents)).toEqual([1_000, 2_000]);
+  const gift = (await ok<SpendCategory[]>(who, 'GET', '/spending/categories')).find((each) => each.name === 'Gift')?.id;
+  expect((await payment(who, coffee)).sorted).toMatchObject({ by: 'person', parts: [{ categoryId: gift }] });
+  // Each permission is its own.
   await ok(who, 'PUT', '/money/coach/consent', { given: false });
+  expect((await review()).allowed).toBe(true);
+  await ok(who, 'PUT', `/spending/sorting/allowed?${q}`, { allowed: false });
   expect((await review()).allowed).toBe(false);
   notifications.remind = remind;
 }, 30_000);

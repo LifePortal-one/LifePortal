@@ -1,0 +1,123 @@
+import type { Page } from '@playwright/test';
+import { account, call, db, expect, signIn, snap, test, today, type Account } from '../support';
+
+const day = (back = 0) => new Date(Date.parse(today()) - back * 86_400_000).toISOString().slice(0, 10);
+const fits = async (page: Page, name: string) => expect([name, await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)]).toEqual([name, 0]);
+
+/** Two months of payments, already looked at by the AI: its guesses are put in by hand. */
+async function history(): Promise<{ me: Account; ids: Record<string, string> }> {
+  const me = await account('Sorting');
+  await call(me, 'PUT', '/settings', { displayCurrency: 'GEL' });
+  const pay = (merchant: string, amountCents: number, back: number) => call<{ id: string }>(me, 'POST', '/spending/payments', { amountCents, currency: 'GEL', merchant, at: `${day(back)}T12:00:00+04:00` });
+  for (const back of [1, 8, 15, 33, 41, 62]) await pay('Green Market', 4_000, back);
+  for (const back of [1, 2, 35]) await pay('Corner Cafe', 900, back);
+  for (const back of [3, 30]) await pay('Mystery Trade', 15_000, back);
+  await pay('Night Bar', 6_000, 2);
+  const ids: Record<string, string> = {};
+  for (const name of ['Groceries', 'Eating out', 'Home', 'Transport', 'Health']) ids[name] = (await call<{ id: string }>(me, 'POST', '/spending/categories', { name })).id;
+  const guess = (key: string, name: string, confidence: number, other?: string) => ({ userId: me.id, key, guess: { categoryId: ids[name], confidence, ...(other ? { otherId: ids[other] } : {}) }, createdAt: new Date(), updatedAt: new Date() });
+  await (await db()).collection('spend_shops').insertMany([guess('green market', 'Groceries', 96), guess('corner cafe', 'Eating out', 91), guess('mystery trade', 'Home', 48, 'Transport'), guess('night bar', 'Eating out', 55, 'Health')]);
+  return { me, ids };
+}
+
+test('LP-615: the AI’s questions are answered with a tap, and each answer covers the whole shop', async ({ page }) => {
+  const { me, ids } = await history();
+  await signIn(page, me);
+  await page.goto('/money/sorting');
+  await expect(page.getByText('Mystery Trade', { exact: true })).toBeVisible();
+  await expect(page.getByText('2 to answer')).toBeVisible();
+  for (const scheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(300);
+    await fits(page, 'sorting');
+    await page.screenshot({ path: `${__dirname}/../screenshots/43-sorting-${scheme}.png`, fullPage: true });
+  }
+  // The second choice, then a category of their own, then both put right again.
+  await page.getByRole('button', { name: 'Transport', exact: true }).click();
+  await expect(page.getByText('Done: Mystery Trade')).toBeVisible();
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await expect(page.getByText('2 to answer')).toBeVisible();
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await expect(page.getByText('Night Bar', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Something else' }).click();
+  await page.getByRole('button', { name: '+ New category' }).first().click();
+  await page.getByPlaceholder('Gifts').fill('Going out');
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByText('1 to answer')).toBeVisible();
+  await page.getByRole('button', { name: /^Home \(AI, 48% sure\)$/ }).click();
+  await expect(page.getByText('Nothing to ask.')).toBeVisible();
+  // What it was sure of is agreed with at once.
+  await page.getByRole('button', { name: 'Agree with all 2' }).click();
+  await expect(page.getByText('The AI is sure of these')).toHaveCount(0);
+  const payments = await call<{ merchant: string; sorted?: { by: string; parts: { categoryId: string }[] } }[]>(me, 'GET', '/spending/payments');
+  expect(payments.every((each) => each.sorted?.by === 'person')).toBe(true);
+  expect(payments.filter((each) => each.merchant === 'Mystery Trade').map((each) => each.sorted?.parts[0].categoryId)).toEqual([ids['Home'], ids['Home']]);
+
+  await page.getByRole('button', { name: /^Going out/ }).click();
+  await page.getByLabel('Name').fill('Nights out');
+  await page.waitForTimeout(400);
+  await snap(page, '43-category');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: /^Nights out/ })).toBeVisible();
+});
+
+test('LP-615: an opened payment shows its category, to agree with, change or split', async ({ page }) => {
+  const { me } = await history();
+  // A usual month needs two whole ones before.
+  for (const back of [75, 105, 135]) await call(me, 'POST', '/spending/payments', { amountCents: 5_000, currency: 'GEL', merchant: 'Green Market', at: `${day(back)}T12:00:00+04:00` });
+  await signIn(page, me);
+  await page.goto('/money/payments');
+  await expect(page.getByText('AI 96%').first()).toBeVisible();
+  await snap(page, '43-payments');
+  await page.getByRole('button', { name: /^Green Market/ }).first().click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByText('The AI thinks so, 96% sure')).toBeVisible();
+  await expect(sheet.getByText('Which allowance')).toHaveCount(0);
+  for (const scheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(500);
+    await snap(page, `43-sheet-${scheme}`);
+  }
+  await sheet.getByRole('button', { name: 'Yes, Groceries' }).click();
+  await expect(page.getByText('You said').first()).toBeVisible();
+  await expect(page.getByText('AI 96%')).toHaveCount(0);
+
+  // Only this one, in two parts that add up by themselves.
+  await page.getByRole('button', { name: /^Green Market/ }).first().click();
+  await sheet.getByRole('button', { name: 'Split it' }).click();
+  await sheet.getByRole('button', { name: 'Health' }).click();
+  await sheet.locator('input[inputmode=decimal]').fill('10');
+  await expect(sheet.getByText('₾30', { exact: true })).toBeVisible();
+  await snap(page, '43-split');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Groceries · Health')).toHaveCount(1);
+
+  await page.goto('/money/spending');
+  await expect(page.getByText(/^usually/).first()).toBeVisible();
+  for (const scheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(300);
+    await fits(page, 'where it went');
+    await page.screenshot({ path: `${__dirname}/../screenshots/43-spending-${scheme}.png`, fullPage: true });
+  }
+  await page.getByLabel('Month').selectOption({ index: 1 });
+  await page.getByRole('button', { name: /^Groceries/ }).click();
+  await expect(page.getByRole('button', { name: /^Green Market/ }).first()).toBeVisible();
+});
+
+test('LP-615: daily life is one amount, set or really spent', async ({ page }) => {
+  const { me } = await history();
+  await call(me, 'POST', '/cashflow/incomes', { label: 'Salary', amountCents: 300_000, currency: 'GEL', recurrence: { cadence: 'monthly', interval: 1, dayOfMonth: 7, startDate: '2026-01-01' } });
+  await signIn(page, me);
+  await page.goto('/money/payday');
+  await expect(page.getByText(/Your real average/)).toBeVisible();
+  await page.getByRole('button', { name: 'Change daily life' }).click();
+  await page.getByRole('dialog').locator('input[inputmode=decimal]').fill('800');
+  await page.waitForTimeout(400);
+  await snap(page, '43-daily-life');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(/You set this/)).toBeVisible();
+  await page.getByRole('button', { name: 'Change daily life' }).click();
+  await page.getByRole('button', { name: 'Use my real average' }).click();
+  await expect(page.getByText(/Your real average/)).toBeVisible();
+});

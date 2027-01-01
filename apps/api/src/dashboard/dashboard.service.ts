@@ -5,6 +5,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import type {
   BoardSummary,
   DashboardResponse,
+  MoneyOverview,
   WidgetCard,
   WidgetStat,
   WidgetTone,
@@ -21,7 +22,7 @@ import {
   relativeDays,
 } from '@life-portal/shared-domain';
 import { BoardsService } from '../boards/boards.service';
-import { CashflowService } from '../cashflow/cashflow.service';
+import { MoneyService } from '../money/money.service';
 import { ItemsService } from '../items/items.module';
 import { LoansService } from '../loans/loans.service';
 import { NutritionService } from '../nutrition/nutrition.service';
@@ -29,7 +30,6 @@ import { PersonalService } from '../personal/personal.module';
 import { ErrorsService } from '../errors/errors.module';
 import { FxService } from '../fx/fx.module';
 import { SettingsService } from '../settings/settings.module';
-import { SpendingService } from '../spending/spending.service';
 import { StocksService } from '../stocks/stocks.service';
 import { TrainingSummaryService } from '../training/summary.service';
 import { WishlistService } from '../wishlist/wishlist.data';
@@ -56,6 +56,9 @@ const CARD_FACE: Record<FailableCard, Pick<WidgetCard, 'key' | 'id' | 'title' | 
 /** The subtitle is for app versions from before `failed`: they show it above no figures. */
 const failedCard = (module: FailableCard): WidgetCard => ({ ...CARD_FACE[module], tone: 'neutral', stats: [], subtitle: 'Could not load', failed: true });
 
+/** Of Money, only its headline figures go with Home. */
+const headline = ({ currency, spendCents, about, freeCents, perDayCents, daysLeft, nextSalary, investedCents, savedCents, owedCents, worthCents }: MoneyOverview) => ({ currency, spendCents, about, freeCents, perDayCents, daysLeft, ...(nextSalary ? { nextSalary } : {}), investedCents, savedCents, owedCents, worthCents });
+
 @Injectable()
 export class DashboardService {
   private readonly logger = new Logger(DashboardService.name);
@@ -63,7 +66,7 @@ export class DashboardService {
   constructor(
     private readonly access: AccessService,
     private readonly loans: LoansService,
-    private readonly cashflow: CashflowService,
+    private readonly money: MoneyService,
     private readonly items: ItemsService,
     private readonly stocks: StocksService,
     private readonly boards: BoardsService,
@@ -71,7 +74,6 @@ export class DashboardService {
     private readonly nutrition: NutritionService,
     private readonly settings: SettingsService,
     private readonly fx: FxService,
-    private readonly spending: SpendingService,
     private readonly training: TrainingSummaryService,
     @Optional() private readonly wishlist?: WishlistService,
     @Optional() private readonly errors?: ErrorsService,
@@ -173,19 +175,9 @@ export class DashboardService {
       card('loans', () => this.loans.summary(userId, today), async (loans) => this.loansCard(loans, (await money).currency)),
       card(
         'money',
-        () => Promise.all([this.cashflow.summary(userId, today), this.spending.summary(userId, today)]),
-        async ([cashflow, spending]) => {
-          const balance = this.cashflowCard(cashflow, today, (await money).currency);
-          const daily = this.spendingCard(spending);
-          return {
-            ...balance,
-            title: 'Money',
-            subtitle: 'Balance, budget and spending',
-            stats: [balance.stats[0], balance.stats[1], daily.stats[0]],
-            alert: balance.alert ?? daily.alert,
-          };
-        },
-      ).then((both) => both?.[0]),
+        () => this.money.overview(userId, today),
+        (overview) => this.moneyCard(overview, today),
+      ),
       card(
         'items',
         async () => {
@@ -227,9 +219,11 @@ export class DashboardService {
     const { currency } = await money.catch(() => inOwnCurrency);
     const netPositionCents =
       cashflow && items && stocks && loans
-        ? cashflow.currentBalanceCents +
-          items.expectedProceedsCents +
-          (stocks.totalMarketValueCents ?? stocks.totalCostCents) -
+        ? cashflow.spendCents +
+          cashflow.savedCents +
+          // The shares, and money at the broker not yet in any.
+          cashflow.investedCents +
+          items.expectedProceedsCents -
           loans.totalRemainingCents
         : undefined;
     return {
@@ -240,7 +234,7 @@ export class DashboardService {
       displayCurrency: currency,
       summaries: {
         loans,
-        cashflow,
+        cashflow: cashflow && headline(cashflow),
         items,
         stocks,
         boards: boardSummaries,
@@ -358,123 +352,32 @@ export class DashboardService {
     };
   }
 
-  private cashflowCard(
-    cashflow: DashboardResponse['summaries']['cashflow'],
-    today: string,
-    currency: string,
-  ): WidgetCard {
-    const nextIncomeDate = cashflow.nextIncomeDate;
-    const daysToIncome = nextIncomeDate
-      ? diffDays(today, nextIncomeDate)
-      : undefined;
-    const tone: WidgetTone =
-      cashflow.freeTodayCents < 0
-        ? 'bad'
-        : cashflow.freeTodayCents < 20_000
-          ? 'warn'
-          : 'good';
-
+  /** What is in the spending accounts, and what of it is free until payday. */
+  private moneyCard(money: MoneyOverview, today: string): WidgetCard {
+    const { currency, freeCents, nextSalary } = money;
+    const daysToIncome = nextSalary ? diffDays(today, nextSalary) : undefined;
+    const tone: WidgetTone = !money.accounts.length ? 'neutral' : freeCents < 0 ? 'bad' : freeCents < 20_000 ? 'warn' : 'good';
     return {
       key: 'cashflow',
       id: 'cashflow',
-      title: 'Free money',
-      subtitle: `Reconciled ${formatDay(cashflow.balanceAsOf)}`,
+      title: 'Money',
+      subtitle: money.accounts.length ? 'Accounts, plan and spending' : 'Add your accounts to begin',
       href: '/money',
       icon: 'wallet',
       accent: 'emerald',
       tone,
       stats: [
-        {
-          label: 'On hand',
-          value: formatCentsCompact(cashflow.currentBalanceCents, currency),
-          raw: cashflow.currentBalanceCents,
-        },
-        {
-          label: 'Free to spend',
-          value: formatCentsCompact(cashflow.freeTodayCents, currency),
-          raw: cashflow.freeTodayCents,
-          tone,
-          estimated: true,
-        },
+        { label: 'To spend', value: formatCentsCompact(money.spendCents, currency), raw: money.spendCents, ...(money.about ? { estimated: true } : {}) },
+        { label: 'A day', value: formatCentsCompact(money.perDayCents, currency), raw: money.perDayCents, tone, estimated: true },
         {
           label: 'Salary',
-          value: nextIncomeDate
-            ? relativeDays(today, nextIncomeDate)
-            : 'not set',
+          value: nextSalary ? relativeDays(today, nextSalary) : 'not set',
           raw: daysToIncome,
-          tone:
-            daysToIncome != null && daysToIncome <= SALARY_SOON_DAYS
-              ? 'good'
-              : 'neutral',
+          tone: daysToIncome != null && daysToIncome <= SALARY_SOON_DAYS ? 'good' : 'neutral',
         },
       ],
-      alert:
-        cashflow.freeTodayCents < 0
-          ? 'Committed spending exceeds your balance before payday'
-          : undefined,
+      alert: freeCents < 0 ? 'Bills before payday come to more than you have' : money.unread ? `${money.unread} bank ${money.unread === 1 ? 'message' : 'messages'} to read` : undefined,
       order: 2,
-    };
-  }
-
-  /**
-   * Today's remaining allowance, and whether anything needs attention.
-   *
-   * One quick action only (principle I): adding a payment by hand, which is the thing that
-   * happens often and would otherwise start with a navigation.
-   */
-  private spendingCard(
-    spending: Awaited<ReturnType<SpendingService['summary']>>,
-  ): WidgetCard {
-    const { remainingTodayCents, dailyBudgetCents, currency } = spending;
-    const ratioLeft =
-      dailyBudgetCents > 0 ? remainingTodayCents / dailyBudgetCents : 1;
-    const tone: WidgetTone =
-      remainingTodayCents <= 0 ? 'bad' : ratioLeft < 0.25 ? 'warn' : 'good';
-
-    // A message the app could not read is money not counted.
-    const needsAttention = spending.unparsedCount;
-
-    return {
-      key: 'spending',
-      id: 'spending',
-      title: 'Spending',
-      subtitle: needsAttention
-        ? `${needsAttention} to look at`
-        : `${formatCentsCompact(spending.spentTodayCents, currency)} today`,
-      // The spending view lives inside the Money pages — the owner merged the two, since
-      // both answer one question. The module keeps its own API namespace; only the route merged.
-      href: '/money',
-      icon: 'wallet',
-      accent: 'sky',
-      tone,
-      stats: [
-        {
-          label: 'Left today',
-          value: formatCentsCompact(remainingTodayCents, currency),
-          raw: remainingTodayCents,
-          tone,
-          // Captured payments are a lower bound, so this is a best case (principle VI).
-          estimated: true,
-        },
-        {
-          label: 'Spent today',
-          value: formatCentsCompact(spending.spentTodayCents, currency),
-          raw: spending.spentTodayCents,
-          estimated: true,
-        },
-        {
-          label: 'Unplanned',
-          value: formatCentsCompact(spending.extraThisMonthCents, currency),
-          raw: spending.extraThisMonthCents,
-          tone: spending.extraThisMonthCents > 0 ? 'warn' : 'neutral',
-        },
-      ],
-      // One short line with the count, so it fits the card on a phone (LP-584): the merged Money
-      // card drops this card's subtitle, and "Spent today" is already marked as an estimate.
-      alert: needsAttention
-        ? `${needsAttention} bank ${needsAttention === 1 ? 'message' : 'messages'} to sort`
-        : undefined,
-      order: 3,
     };
   }
 
@@ -816,22 +719,22 @@ export class DashboardService {
   }): DashboardResponse['attention'] {
     const out: DashboardResponse['attention'] = [];
 
-    if (input.cashflow?.nextIncomeDate) {
-      const days = diffDays(input.today, input.cashflow?.nextIncomeDate);
+    if (input.cashflow?.nextSalary) {
+      const days = diffDays(input.today, input.cashflow?.nextSalary);
       if (days >= 0 && days <= SALARY_SOON_DAYS) {
         out.push({
           tone: 'good',
-          message: `Salary lands ${relativeDays(input.today, input.cashflow?.nextIncomeDate)} — review the plan before it does.`,
+          message: `Salary lands ${relativeDays(input.today, input.cashflow?.nextSalary)} — review the plan before it does.`,
           href: '/money/payday',
         });
       }
     }
 
-    if (input.cashflow && input.cashflow.freeTodayCents < 0) {
+    if (input.cashflow && input.cashflow.freeCents < 0) {
       out.push({
         tone: 'bad',
         message:
-          'Committed spending exceeds your balance before the next salary.',
+          'Bills before the next salary come to more than you have.',
         href: '/money',
       });
     }

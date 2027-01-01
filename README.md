@@ -20,9 +20,9 @@ Nx monorepo · NestJS 11 · Next.js 16 · MongoDB Atlas · TypeScript strict
 | **Personal life** | Activities, trips and travel history — with the costs auto-budgeted. |
 
 The interesting part is that they are wired together. The $1,000 you repay each month is **one
-row**: edit it on the Debts screen or in Free money and both change, because both read the same
+row**: edit it on the Debts screen or in Bills and salary and both change, because both read the same
 record. Items and share lots earmarked for a debt feed its payoff scenarios automatically. A
-planned holiday with a cost and a date appears as spending in your projection without being
+planned holiday with a cost and a date appears among your bills without being
 entered twice.
 
 ## Getting started

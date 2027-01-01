@@ -10,7 +10,7 @@ describe('isSpending', () => {
   it('counts a transfer only once the owner has said what it was for', () => {
     const rent = move('a', 'out', 50000, 'GEL');
     expect(isSpending(rent)).toBe(false);
-    expect(isSpending({ ...rent, decision: { kind: 'custom', purpose: 'Rent', decidedAt: '2026-12-04' } })).toBe(true);
+    expect(isSpending({ ...rent, decision: { kind: 'sorted', parts: [{ categoryId: 'rent' }], decidedAt: '2026-12-04' } })).toBe(true);
     expect(isSpending({ ...rent, kind: undefined })).toBe(true);
     expect(isSpending(move('b', 'in', 50000, 'GEL', { kind: undefined }))).toBe(false);
   });
@@ -37,7 +37,7 @@ describe('likelyPairs', () => {
     expect(likelyPairs([out, back], fxOn).size).toBe(2);
     expect(likelyPairs([out, { ...back, amountCents: 95000 }], fxOn).size).toBe(0);
     expect(likelyPairs([out, { ...back, day: '2026-12-07' }], fxOn).size).toBe(0);
-    expect(likelyPairs([{ ...out, decision: { kind: 'custom', purpose: 'Rent', decidedAt: '2026-12-04' } }, back], fxOn).size).toBe(0);
+    expect(likelyPairs([{ ...out, decision: { kind: 'sorted', parts: [{ categoryId: 'rent' }], decidedAt: '2026-12-04' } }, back], fxOn).size).toBe(0);
     expect(likelyPairs([out, back], (_day, into) => ({ displayCurrency: into, rates: {} })).size).toBe(0);
   });
 });

@@ -1,5 +1,5 @@
 import type { BoardSummary } from './boards';
-import type { CashflowSummary } from './cashflow';
+import type { MoneyOverview } from './money';
 import type { Cents, IsoDate } from './common';
 import type { ItemsSummary } from './items';
 import type { LoansSummary } from './loans';
@@ -112,12 +112,13 @@ export interface DashboardResponse {
   today: IsoDate;
   /** Already sorted for display: the user's `widgetOrder` first, then unarranged cards. */
   cards: WidgetCard[];
-  /** Headline net-worth-ish figure: cash + items + stocks − debts. */
+  /** Headline net-worth-ish figure: accounts + items + stocks − debts. */
   netPositionCents?: Cents;
   displayCurrency: string;
   summaries: Partial<{
     loans: LoansSummary;
-    cashflow: CashflowSummary;
+    /** Counted from the accounts (LP-615). */
+    cashflow: Pick<MoneyOverview, 'currency' | 'spendCents' | 'about' | 'freeCents' | 'perDayCents' | 'daysLeft' | 'nextSalary' | 'investedCents' | 'savedCents' | 'owedCents' | 'worthCents'>;
     items: ItemsSummary;
     stocks: StocksSummary;
     boards: BoardSummary[];

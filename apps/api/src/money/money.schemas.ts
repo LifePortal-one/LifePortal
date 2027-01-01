@@ -72,8 +72,9 @@ export class PaydayPlanRow {
   @Prop({ enum: SUPPORTED_CURRENCIES }) currency?: string;
   /** When they agreed to their figures going to the AI (FR-011). */
   @Prop() coachConsentAt?: string;
-  /** LP-605: when they agreed to the AI sorting their payments as they open the evening review. */
-  @Prop() sortConsentAt?: string;
+  /** LP-615: daily life a month, when they set it. Absent: their real average. */
+  @Prop(centsField) lifeCents?: number;
+  @Prop({ enum: SUPPORTED_CURRENCIES }) lifeCurrency?: string;
   /** The last day the evening reminder was sent for. */
   @Prop() remindedDay?: string;
 }

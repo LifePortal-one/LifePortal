@@ -1,0 +1,177 @@
+/**
+ * LP-615 through the real API and Mongo: a history is imported, sorted by shop, asked about, and
+ * answered in bulk. The model is stubbed: what it is sent is read here.
+ */
+import type { BankImportResult, MoneySpending, SortingView, SpendCategory, SpendPayment } from '@life-portal/shared-types';
+import { CONFIG } from '../apps/api/src/config/configuration';
+import { AnthropicGuesser, type PhotoTask } from '../apps/api/src/nutrition/meal-guess';
+import { SpendingService } from '../apps/api/src/spending/spending.service';
+import { startApi, type TestApi } from './harness';
+
+let api: TestApi;
+type Person = Awaited<ReturnType<TestApi['account']>>;
+const asked: { model: string; task: PhotoTask }[] = [];
+/** What the stub thinks of a shop: the category's name and how sure it is. */
+const THINKS: Record<string, [string, number]> = { 'Green Market': ['Groceries', 95], 'Corner Cafe': ['Eating out', 90], 'Mystery Ltd Trade': ['Groceries', 40], 'Wire Net': ['Home internet', 97], 'New Cafe': ['Eating out', 88] };
+let fail = false;
+
+beforeAll(async () => {
+  api = await startApi();
+  Object.assign(api.app.get(CONFIG), { anthropicApiKey: 'test-key' });
+  const claude = api.app.get(AnthropicGuesser, { strict: false });
+  claude.ask = async (model, photos, task) => {
+    expect(photos).toEqual([]);
+    asked.push({ model: model.id, task });
+    if (fail) throw new Error('down');
+    const usage = { inputTokens: 900, outputTokens: 60, costMicros: 100, ms: 5 };
+    if (task.name === 'categories') {
+      const internet = /^(B\d+) Internet$/m.exec(task.prompt)?.[1] ?? '';
+      const ref = (name: string) => new RegExp(`^(C\\d+) ${name}`, 'm').exec(task.prompt)?.[1] ?? '';
+      return { json: { add: [{ name: 'Groceries', bill: '' }, { name: 'Home internet', bill: internet }], joins: [{ name: 'Eating out', of: [ref('Coffee'), ref('Lunch')] }] }, refused: false, usage };
+    }
+    const category = (name: string) => new RegExp(`^(C\\d+) ${name}`, 'm').exec(task.prompt)?.[1] ?? '';
+    const shops = [...task.prompt.matchAll(/^(S\d+) ([^|]+) \|/gm)].map(([, shop, name]) => {
+      const [wanted, confidence] = THINKS[name] ?? ['', 0];
+      return { shop, category: category(wanted) || category('Coffee'), confidence, second: category('Coffee') };
+    });
+    return { json: { shops }, refused: false, usage };
+  };
+});
+afterAll(() => api?.close());
+
+const TODAY = '2026-12-07';
+const bog = (amount: string, shop: string, date: string) => `გადახდა: GEL${amount}\nCard:***1111\n${shop}\n${date}`;
+const ok = async <T>(who: Person, method: string, path: string, body?: object): Promise<T> => {
+  const answer = await api.call<T>(who, method, path, body);
+  expect([path, answer.status < 300 ? 'ok' : answer.body]).toEqual([path, 'ok']);
+  return answer.body;
+};
+const settled = async (who: Person) => {
+  for (let i = 0; i < 100; i += 1) {
+    const view = await ok<SortingView>(who, 'GET', `/spending/sorting?today=${TODAY}`);
+    if (!view.working) return view;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+  throw new Error('Never sorted');
+};
+const names = (view: SortingView, id?: string) => view.categories.find((each) => each.id === id)?.name;
+
+it('moves answers from before categories, once, and keeps them as they were', async () => {
+  const eve = await api.account('eve');
+  const line = async (label: string, over = {}) => (await ok<{ id: string }>(eve, 'POST', '/cashflow/expenses', { label, amountCents: 1000, currency: 'GEL', category: 'food', kind: 'recurring', recurrence: { cadence: 'daily', interval: 1, startDate: '2026-01-01' }, ...over })).id;
+  const lunch = await line('Lunch');
+  const rent = await line('Flat', { category: 'housing', settlement: 'manual', recurrence: { cadence: 'monthly', interval: 1, dayOfMonth: 1, startDate: '2026-01-01' } });
+  const row = (amountCents: number, decision?: object) => ({ userId: eve.id, amountCents, currency: 'GEL', merchant: 'Shop', at: `${TODAY}T10:00:00Z`, day: TODAY, direction: 'out', source: 'sms', status: 'recorded', ...(decision ? { decision } : {}), createdAt: new Date(), updatedAt: new Date() });
+  await api.db.collection('spend_payments').insertMany([
+    row(900, { kind: 'confirmed', allocations: [{ expenseId: lunch, amountCents: 300 }, { expenseId: rent, amountCents: 600 }], decidedAt: TODAY }),
+    row(500, { kind: 'custom', purpose: 'lunch', decidedAt: TODAY }),
+    row(100),
+  ]);
+  const spending = api.app.get(SpendingService, { strict: false });
+  expect(await spending.moveOldAnswers()).toBe(2);
+  expect(await spending.moveOldAnswers()).toBe(0);
+  const categories = await ok<SpendCategory[]>(eve, 'GET', '/spending/categories');
+  expect(categories).toEqual([{ id: expect.any(String), name: 'Flat', lineIds: [rent] }, { id: expect.any(String), name: 'Lunch' }]);
+  const payments = await ok<(SpendPayment & { decidedBefore?: unknown })[]>(eve, 'GET', '/spending/payments');
+  expect(payments.find((each) => each.amountCents === 900)?.sorted).toEqual({ by: 'person', parts: [{ categoryId: categories[0].id, cents: 600 }, { categoryId: categories[1].id, cents: 300 }] });
+  expect(payments.find((each) => each.amountCents === 500)?.sorted?.parts).toEqual([{ categoryId: categories[1].id, cents: 500 }]);
+  expect(payments.every((each) => !each.decidedBefore)).toBe(true);
+  expect(await api.db.collection('spend_payments').countDocuments({ userId: eve.id, 'decidedBefore.kind': { $in: ['confirmed', 'custom'] } })).toBe(2);
+});
+
+it('sorts a whole history by shop, asks what it is unsure of, and applies each answer to all of them', async () => {
+  const ana = await api.account('ana');
+  const ben = await api.account('ben');
+  await ok(ana, 'POST', '/cashflow/expenses', { label: 'Internet', amountCents: 5000, currency: 'GEL', category: 'subscriptions', kind: 'recurring', settlement: 'manual', recurrence: { cadence: 'monthly', interval: 1, dayOfMonth: 5, startDate: '2026-01-01' } });
+  const text = [
+    ...['01.10.2026', '02.10.2026', '01.11.2026', '03.11.2026'].map((date) => bog('20.00', 'Green Market', date)),
+    bog('6.00', 'Corner Cafe', '02.11.2026'), bog('6.00', 'CORNER CAFE LLC', '03.11.2026'),
+    bog('50.00', 'Wire Net', '05.11.2026'), bog('70.00', 'Mystery Ltd Trade', '06.11.2026'), bog('30.00', 'Mystery Ltd Trade', '07.11.2026'),
+    'გადარიცხვა: GEL500.00\nCard:***1111\n01.11.2026',
+  ].join('\n');
+  expect((await ok<BankImportResult>(ana, 'POST', '/spending/import', { text, save: true })).saved).toBeGreaterThanOrEqual(9);
+  const first = (await ok<SpendPayment[]>(ana, 'GET', '/spending/payments')).find((each) => each.merchant === 'Corner Cafe') as SpendPayment;
+  await ok(ana, 'PUT', `/spending/payments/${first.id}/decision?today=${TODAY}`, { kind: 'sorted', parts: [{ newCategory: 'Coffee' }] });
+  await ok(ana, 'POST', '/spending/categories', { name: 'Lunch' });
+
+  // Nothing leaves before a yes.
+  expect(await settled(ana)).toMatchObject({ available: true, allowed: false, looked: 0, shops: 4, sure: [] });
+  expect((await api.call(ana, 'POST', `/spending/sorting/again?today=${TODAY}`)).status).toBe(403);
+  expect(asked).toHaveLength(0);
+
+  fail = true;
+  await ok(ana, 'PUT', `/spending/sorting/allowed?today=${TODAY}`, { allowed: true });
+  expect((await settled(ana)).problem).toMatch(/could not be reached/);
+  fail = false;
+  asked.length = 0;
+  await ok(ana, 'POST', `/spending/sorting/again?today=${TODAY}`);
+  let view = await settled(ana);
+  expect(view.problem).toBeUndefined();
+  expect(asked.map((each) => [each.model, each.task.name])).toEqual([['claude-opus-5-6', 'categories'], ['claude-opus-5-6', 'shops']]);
+  const sent = asked.map(({ task }) => `${task.system}${task.prompt}`).join('\n');
+  expect(sent).toContain('they said: Coffee ×1');
+  expect(sent).not.toMatch(/1111|Card:|გადა|500\.00|\bana\b/);
+
+  // Sure of three, asks about one, and its guesses already count without becoming the person's word.
+  expect(view.sure.map((each) => [each.name, names(view, each.guess?.categoryId)]).sort()).toEqual([['Green Market', 'Groceries'], ['Wire Net', 'Home internet']]);
+  expect(view.questions.filter((each) => each.kind === 'shop').map((each) => [each.name, each.count, each.cents, each.guess?.confidence])).toContainEqual(['Mystery Ltd Trade', 2, 10_000, 40]);
+  expect(view.categories.find((each) => each.name === 'Home internet')?.lineIds).toHaveLength(1);
+  const market = async () => (await ok<SpendPayment[]>(ana, 'GET', '/spending/payments')).filter((each) => each.merchant === 'Green Market');
+  expect((await market()).map((each) => [each.sorted?.by, each.decision])).toEqual(Array.from({ length: 4 }, () => ['ai', undefined]));
+
+  // Joined only when they say so, and the payment answered before follows.
+  expect(view.joins).toMatchObject([{ name: 'Eating out' }]);
+  view = await ok(ana, 'PUT', `/spending/sorting/joins?today=${TODAY}`, { of: view.joins[0].of, join: true });
+  expect(view.joins).toEqual([]);
+  expect(view.categories.map((each) => each.name).sort()).toEqual(['Eating out', 'Groceries', 'Home internet']);
+  const categoryOf = async (id: string) => names(view, (await ok<SpendPayment[]>(ana, 'GET', '/spending/payments')).find((each) => each.id === id)?.sorted?.parts[0].categoryId);
+  expect(await categoryOf(first.id)).toBe('Eating out');
+
+  // Two shops in one go: one agreed with, one in a category that did not exist.
+  view = await ok(ana, 'PUT', `/spending/sorting/answers?today=${TODAY}`, { answers: [...view.sure.filter((each) => each.name === 'Green Market').map((each) => ({ key: each.key, categoryId: each.guess?.categoryId })), { key: 'mystery ltd trade', newCategory: 'Tools' }] });
+  expect(view.answered.map((each) => names(view, each.answer?.categoryId)).sort()).toEqual(['Groceries', 'Tools']);
+  expect((await market()).every((each) => each.sorted?.by === 'person')).toBe(true);
+  await ok(ana, 'PUT', `/spending/sorting/answers?today=${TODAY}`, { answers: [{ key: 'mystery ltd trade', clear: true }] });
+  expect((await settled(ana)).questions.map((each) => each.key)).toContain('mystery ltd trade');
+  await ok(ana, 'PUT', `/spending/sorting/answers?today=${TODAY}`, { answers: [{ key: 'mystery ltd trade', newCategory: 'tools' }] });
+
+  // A new shop is looked at by itself, by the small model; a known one asks nothing.
+  asked.length = 0;
+  await ok(ana, 'POST', '/spending/import', { text: [bog('8.00', 'New Cafe', '06.12.2026'), bog('15.00', 'Green Market', '06.12.2026')].join('\n'), save: true });
+  for (let i = 0; i < 100 && !asked.length; i += 1) await new Promise((resolve) => setTimeout(resolve, 20));
+  view = await settled(ana);
+  expect(asked.map((each) => [each.model, each.task.name, each.task.prompt.match(/^S\d+ /gm)?.length])).toEqual([['claude-haiku-5-5', 'shops', 1]]);
+  expect(view.sure.map((each) => each.name)).toContain('New Cafe');
+
+  // The month, and a usual month of each.
+  const month = await ok<MoneySpending>(ana, 'GET', `/money/spending?today=${TODAY}&month=2026-11`);
+  const cents = Object.fromEntries(month.rows.map((row) => [names(view, row.categoryId) ?? '', [row.cents, row.count, !!row.bill]]));
+  expect(cents).toMatchObject({ Groceries: [4_000, 2, false], 'Home internet': [5_000, 1, true], Tools: [10_000, 2, false] });
+  expect(month.months).toEqual(['2026-12', '2026-11', '2026-10']);
+
+  // Split, put right, and taken back.
+  const [one] = await market();
+  const groceries = view.categories.find((each) => each.name === 'Groceries')?.id;
+  const tools = view.categories.find((each) => each.name === 'Tools')?.id;
+  await ok(ana, 'PUT', `/spending/payments/${one.id}/decision?today=${TODAY}`, { kind: 'sorted', parts: [{ categoryId: groceries }, { categoryId: tools, amountCents: 400 }] });
+  await ok(ana, 'PATCH', `/spending/payments/${one.id}`, { amountCents: 1_400 });
+  expect((await market()).find((each) => each.id === one.id)?.sorted?.parts).toEqual([{ categoryId: groceries, cents: 1_000 }, { categoryId: tools, cents: 400 }]);
+  expect((await api.call(ana, 'PUT', `/spending/payments/${one.id}/decision?today=${TODAY}`, { kind: 'sorted', parts: [{ categoryId: groceries }, { categoryId: tools, amountCents: 1_500 }] })).status).toBe(400);
+  await ok(ana, 'PUT', `/spending/payments/${one.id}/decision?today=${TODAY}`, { kind: 'none' });
+
+  // A category in use goes only into another one.
+  expect((await api.call(ana, 'DELETE', `/spending/categories/${tools}`)).status).toBe(409);
+  await ok(ana, 'DELETE', `/spending/categories/${tools}?into=${groceries}`);
+  expect((await settled(ana)).answered.map((each) => each.answer?.categoryId)).toEqual([groceries, groceries]);
+
+  // Somebody else's: not seen, not changed.
+  expect(await ok<SpendCategory[]>(ben, 'GET', '/spending/categories')).toEqual([]);
+  expect((await api.call(ben, 'PATCH', `/spending/categories/${groceries}`, { name: 'Mine' })).status).toBe(404);
+  expect((await api.call(ben, 'PUT', `/spending/sorting/answers?today=${TODAY}`, { answers: [{ key: 'green market', categoryId: groceries }] })).status).toBe(404);
+
+  await ok(ana, 'PUT', `/spending/sorting/allowed?today=${TODAY}`, { allowed: false });
+  asked.length = 0;
+  await ok(ana, 'POST', '/spending/import', { text: bog('8.00', 'Another Place', '06.12.2026'), save: true });
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(asked).toEqual([]);
+}, 40_000);

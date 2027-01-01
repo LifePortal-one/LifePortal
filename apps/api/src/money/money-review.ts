@@ -2,18 +2,14 @@ import { BadRequestException, ForbiddenException, Injectable, Logger, type OnMod
 import { InjectModel } from '@nestjs/mongoose';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { Model } from 'mongoose';
-import type { MoneyReview, SpendPayment, SpendSortAnswer, SpendSortModel } from '@life-portal/shared-types';
-import { addDays, fittingSuggestion, isSpending, needsAnswer } from '@life-portal/shared-domain';
-import { AnthropicChat } from '../ai/chat-providers';
-import { CashflowService } from '../cashflow/cashflow.service';
+import type { MoneyReview } from '@life-portal/shared-types';
+import { addDays, isSpending, needsAnswer, needsPerson } from '@life-portal/shared-domain';
 import { NotificationsService } from '../notifications/notifications.service';
 import { NutritionService } from '../nutrition/nutrition.service';
-import { inWords, SpendSortService } from '../spending/spend-sort';
+import { SpendSortingService } from '../spending/sorting.service';
 import { SpendingService } from '../spending/spending.service';
 import { PaydayPlanRow } from './money.schemas';
 
-/** Sorting is a small job done every day: the quick model (owner, 2027-01-01). */
-const SORTS_WITH: SpendSortModel = 'claude-haiku-5-5';
 /** What was left unsorted this many days back is still asked about. */
 const LEFT_OVER_DAYS = 2;
 /** The evening reminder, on the person's own clock. The hour after is for a server that was restarting. */
@@ -23,18 +19,13 @@ const REMIND_AT = 22;
 @Injectable()
 export class MoneyReviewService implements OnModuleInit {
   private readonly logger = new Logger(MoneyReviewService.name);
-  /** Who is being sorted for now, and what went wrong last. In memory: a restart only means asking again. */
-  private readonly sorting = new Set<string>();
-  private readonly problems = new Map<string, string>();
 
   constructor(
     @InjectModel(PaydayPlanRow.name) private readonly plans: Model<PaydayPlanRow>,
     private readonly spending: SpendingService,
-    private readonly sorter: SpendSortService,
-    private readonly cashflow: CashflowService,
+    private readonly sorter: SpendSortingService,
     private readonly nutrition: NutritionService,
     private readonly notifications: NotificationsService,
-    private readonly claude: AnthropicChat,
   ) {}
 
   onModuleInit() {
@@ -43,65 +34,40 @@ export class MoneyReviewService implements OnModuleInit {
 
   async view(userId: string, today: string): Promise<MoneyReview> {
     // Before the payments are read: "not sorting" must never come with a list from before it finished.
-    const sorting = this.sorting.has(userId);
-    const [payments, expenses, plan] = await Promise.all([this.spending.list(userId, addDays(today, -LEFT_OVER_DAYS)), this.cashflow.listExpenses(userId), this.plans.findOne({ userId }).select('sortConsentAt').lean()]);
-    const labels = new Map(expenses.map((expense) => [expense.id, expense.label]));
-    const known = new Set(labels.keys());
-    const words = (answer: SpendSortAnswer, payment: SpendPayment) => {
-      const parts = answer.allocations ?? [];
-      if (answer.kind === 'custom') return answer.purpose ?? '';
-      const plain = parts.length === 1 && (parts[0].forDay ?? payment.day) === payment.day && (parts[0].throughDay ?? payment.day) === payment.day;
-      return plain ? (labels.get(parts[0].expenseId) ?? 'A removed line') : inWords(answer, payment, labels);
-    };
-    const problem = this.problems.get(userId);
+    const sorting = this.sorter.isWorking(userId);
+    const [payments, allowed] = await Promise.all([this.spending.list(userId, addDays(today, -LEFT_OVER_DAYS)), this.sorter.allowed(userId)]);
+    const problem = this.sorter.problem(userId);
     return {
-      available: this.claude.available,
-      allowed: !!plan?.sortConsentAt,
+      available: this.sorter.available,
+      allowed,
       sorting,
       ...(problem ? { problem } : {}),
-      rows: payments
-        // A text may carry tomorrow's date for someone whose day ends after midnight.
-        .filter((payment) => isSpending(payment) && payment.day <= addDays(today, 1) && (payment.day >= today || !payment.decision))
-        .map((payment) => {
-          const guess = payment.decision ? undefined : fittingSuggestion(payment, known);
-          return { payment, ...(payment.decision ? { said: words(payment.decision, payment) } : {}), ...(guess ? { guess: { what: words(guess, payment), confidence: guess.confidence } } : {}) };
-        }),
+      // A text may carry tomorrow's date for someone whose day ends after midnight.
+      rows: payments.filter((payment) => isSpending(payment) && payment.day <= addDays(today, 1) && (payment.day >= today || needsPerson(payment))),
     };
   }
 
-  /** Their yes to payments being sent when they open the review. */
-  async allow(userId: string, given: boolean): Promise<void> {
-    await this.plans.updateOne({ userId }, given ? { $set: { sortConsentAt: new Date().toISOString() } } : { $unset: { sortConsentAt: '' } }, { upsert: given });
-  }
-
-  /** Has the AI sort what nobody has. Answers at once; the work goes on. */
+  /** Asks again after it could not be reached. New shops are otherwise sorted as their payments arrive. */
   async sort(userId: string, today: string): Promise<MoneyReview> {
-    const view = await this.view(userId, today);
-    if (!view.allowed) throw new ForbiddenException({ code: 'CONSENT_NEEDED', message: 'Allow the AI to sort your payments first.' });
-    const ids = view.rows.filter((row) => !row.said && !row.guess).map((row) => row.payment.id);
-    if (!ids.length || this.sorting.has(userId)) return view;
-    this.sorting.add(userId);
-    this.problems.delete(userId);
-    void this.sorter.suggest(userId, today, SORTS_WITH, ids)
-      .catch((error) => {
-        this.logger.warn(`Sorting the day failed: ${error instanceof Error ? error.message : String(error)}`);
-        this.problems.set(userId, error instanceof ForbiddenException ? error.message : 'The AI could not sort these just now.');
-      })
-      .finally(() => this.sorting.delete(userId));
-    return { ...view, sorting: true, problem: undefined };
+    if (!(await this.sorter.allowed(userId))) throw new ForbiddenException({ code: 'CONSENT_NEEDED', message: 'Allow the AI to sort your payments first.' });
+    await this.sorter.sortNew(userId);
+    return this.view(userId, today);
   }
 
-  /** The AI's estimates become the person's answers. */
+  /** The AI's guesses become the person's answers: for the whole shop, or this payment where it differs. */
   async approve(userId: string, today: string, ids: readonly string[]): Promise<MoneyReview> {
-    const known = new Set((await this.cashflow.listExpenses(userId)).map((expense) => expense.id));
+    const { rules } = await this.spending.sortingBook(userId);
+    const shops = new Map<string, string>();
     for (const id of ids) {
       const payment = await this.spending.one(userId, id);
       // Answered meanwhile, on another device or by a second tap: theirs stays.
-      if (payment.decision || payment.move) continue;
-      const guess = fittingSuggestion(payment, known);
-      if (!guess) throw new BadRequestException('That payment has changed since. Look at it again.');
-      await this.spending.setDecision(userId, id, today, guess.kind === 'custom' ? { kind: 'custom', purpose: guess.purpose } : { kind: 'confirmed', allocations: guess.allocations });
+      if (!needsPerson(payment)) continue;
+      const categoryId = payment.sorted?.parts[0]?.categoryId;
+      if (!categoryId || !payment.shop) throw new BadRequestException('That payment has changed since. Look at it again.');
+      if (rules.get(payment.shop)?.answer?.differs) await this.spending.setDecision(userId, id, today, { kind: 'sorted', parts: [{ categoryId }] });
+      else shops.set(payment.shop, categoryId);
     }
+    if (shops.size) await this.sorter.answer(userId, today, [...shops].map(([key, categoryId]) => ({ key, categoryId })));
     return this.view(userId, today);
   }
 
@@ -116,7 +82,7 @@ export class MoneyReviewService implements OnModuleInit {
         const { day, hour } = clock(now, zones.get(userId) ?? 'UTC');
         if (hour < REMIND_AT) continue;
         const payments = (await this.spending.listWithPairs(userId)).filter((payment) => payment.day === day);
-        if (!payments.some((payment) => needsAnswer(payment) || (isSpending(payment) && !payment.decision))) continue;
+        if (!payments.some((payment) => needsAnswer(payment) || (isSpending(payment) && needsPerson(payment)))) continue;
         // Claimed first, so a restart or a second server never sends two.
         await this.plans.updateOne({ userId }, { $setOnInsert: { userId } }, { upsert: true });
         const claimed = await this.plans.updateOne({ userId, remindedDay: { $ne: day } }, { $set: { remindedDay: day } });

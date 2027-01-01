@@ -42,7 +42,7 @@ function Choice({ fill, sub, children, onClick, disabled }: { fill?: string; sub
 }
 
 /** "What was this?" about a movement: one tap, or two when it has to say which pot. */
-export function AnswerSheet({ payment, overview, askAccount, onSpending, onClose }: { payment: SpendPayment; overview: MoneyOverview; askAccount?: boolean; onSpending?: () => void; onClose: () => void }) {
+export function AnswerSheet({ payment, overview, askAccount, onSpending, onClose }: { payment: SpendPayment; overview: MoneyOverview; askAccount?: boolean; onSpending: () => void; onClose: () => void }) {
   /** The answer so far, while it still needs a pot. */
   const [forPot, setForPot] = useState<Answer | null>(null);
   const [naming, setNaming] = useState(false);
@@ -58,15 +58,11 @@ export function AnswerSheet({ payment, overview, askAccount, onSpending, onClose
   // A text of a move between own accounts says neither which way it went nor which card it was.
   const own = payment.kind === 'own' && !incoming;
   const savings = (given: Answer) => (overview.pots.length ? setForPot(given) : answer({ ...given, pot: 'none' }));
-  const used = overview.categories[incoming ? 'in' : own ? 'own' : 'spent'];
-  const categorise = (label: string) => {
-    if (own || incoming) return answer({ to: own ? 'own' : 'income', label });
-    void run(async () => {
-      if (accountId) await api.put(`/money/answers/${payment.id}?today=${overview.today}`, { accountId });
-      await api.put(`/spending/payments/${payment.id}/decision?today=${overview.today}`, { kind: 'custom', purpose: label });
-      await refreshMoney();
-    }, { revalidate: false }).then((ok) => ok && onClose());
-  };
+  const used = incoming ? overview.categories.in : own ? overview.categories.own : [];
+  const categorise = (label: string) => answer({ to: own ? 'own' : 'income', label });
+  /** Which card it left is kept first; what it was for is asked next. */
+  const spent = () =>
+    void (accountId ? run(() => sendAnswer(payment.id, overview.today, { accountId }), { revalidate: false }) : Promise.resolve(true)).then((ok) => ok && onSpending());
   const back = forPot && (incoming || forPot.back);
 
   return (
@@ -96,8 +92,8 @@ export function AnswerSheet({ payment, overview, askAccount, onSpending, onClose
       )}
       {naming ? (
         <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); if (name.trim()) categorise(name.trim()); }}>
-          <Field label="Your category" hint={own ? 'A move between your accounts, so it is not spending.' : incoming ? 'Money in that is not salary.' : 'It counts as spending.'}>
-            <Input autoFocus required maxLength={60} placeholder={own ? 'Exchange for the trip' : incoming ? 'Sold something' : 'Gifts'} value={name} onChange={(event) => setName(event.target.value)} />
+          <Field label="Your category" hint={own ? 'A move between your accounts, so it is not spending.' : 'Money in that is not salary.'}>
+            <Input autoFocus required maxLength={60} placeholder={own ? 'Exchange for the trip' : 'Sold something'} value={name} onChange={(event) => setName(event.target.value)} />
           </Field>
           <div className="grid grid-cols-2 gap-2">
             <button type="button" className="btn-ghost min-h-11" onClick={() => setNaming(false)}>Back</button>
@@ -129,15 +125,15 @@ export function AnswerSheet({ payment, overview, askAccount, onSpending, onClose
             <Choice key={debt.id} fill={MONEY_FILL.debt} disabled={pending} onClick={() => answer({ to: 'debt', targetId: debt.id })}>{`To pay ${debt.name}`}</Choice>
           ))}
           <Choice disabled={pending} onClick={() => answer({ to: 'own' })}>Between my own cards</Choice>
-          {!incoming && onSpending && <Choice fill={MONEY_FILL.life} disabled={pending} onClick={onSpending}>I spent it</Choice>}
+          {!incoming && <Choice fill={MONEY_FILL.life} disabled={pending} sub="Then pick what on" onClick={spent}>I spent it</Choice>}
           {used.map((label) => (
-            <Choice key={label} fill={own || incoming ? undefined : MONEY_FILL.life} disabled={pending} onClick={() => categorise(label)}>{label}</Choice>
+            <Choice key={label} disabled={pending} onClick={() => categorise(label)}>{label}</Choice>
           ))}
           {incoming && <Choice disabled={pending} onClick={() => answer({ to: 'income' })}>Something else</Choice>}
-          <button type="button" className="btn-ghost flex min-h-11 w-full items-center justify-start gap-3 text-left text-[15px] text-accent" disabled={pending} onClick={() => setNaming(true)}>
+{(own || incoming) && <button type="button" className="btn-ghost flex min-h-11 w-full items-center justify-start gap-3 text-left text-[15px] text-accent" disabled={pending} onClick={() => setNaming(true)}>
             <span aria-hidden className="w-2 text-center">+</span>
             New category
-          </button>
+          </button>}
           {moved && <Choice disabled={pending} onClick={() => answer({ to: 'none' })}>Take the answer back</Choice>}
         </div>
       )}

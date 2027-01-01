@@ -7,54 +7,35 @@ import {
   SPEND_STATUSES,
   PAYMENT_CURRENCIES,
   SUPPORTED_CURRENCIES,
+  type CategoryJoin,
+  type ShopAnswer,
+  type ShopGuess,
 } from '@life-portal/shared-types';
 import {
   baseSchemaOptions,
   centsField,
-  dayField,
   requiredCentsField,
   requiredDayField,
 } from '../common/mongoose';
 
-/**
- * One part of a confirmation: an amount, the line it lands on, and the day or days whose
- * allowance it consumes.
- *
- * `forDay`/`throughDay` are why a payment has **two** notions of when. `day` on the payment is
- * when the money left the account; this is which day's allowance paid for it. They coincide
- * unless the owner says tonight's shopping is for tomorrow, or that one carton of milk covers
- * four breakfasts.
- */
 @Schema({ _id: false })
-export class ConfirmedAllocationSub {
-  @Prop({ required: true }) expenseId!: string;
+export class DecisionPartSub {
+  @Prop({ required: true }) categoryId!: string;
 
-  @Prop(requiredCentsField) amountCents!: number;
-
-  @Prop(dayField) forDay?: string;
-
-  @Prop(dayField) throughDay?: string;
+  /** Absent on the first part: what the others leave. */
+  @Prop(centsField) amountCents?: number;
 }
 
-const ConfirmedAllocationSchema = SchemaFactory.createForClass(ConfirmedAllocationSub);
+const DecisionPartSchema = SchemaFactory.createForClass(DecisionPartSub);
 
-/**
- * The owner's answer to "what was this for". Absent for most payments, which is the normal state.
- *
- * `kind` rather than two nullable fields, so a row cannot be both confirmed and custom.
- */
+/** The owner's own answer for this one payment (spec 066). Absent for most: the shop's answer covers them. */
 @Schema({ _id: false })
 export class DecisionSub {
-  @Prop({ required: true, enum: ['confirmed', 'custom'] }) kind!: string;
+  @Prop({ required: true, enum: ['sorted'] }) kind!: string;
 
-  @Prop({ type: [ConfirmedAllocationSchema], default: undefined })
-  allocations?: ConfirmedAllocationSub[];
-
-  @Prop({ trim: true, maxlength: 120 }) purpose?: string;
+  @Prop({ type: [DecisionPartSchema], required: true }) parts!: DecisionPartSub[];
 
   @Prop({ required: true }) decidedAt!: string;
-
-  @Prop() promotedToExpenseId?: string;
 }
 
 const DecisionSchema = SchemaFactory.createForClass(DecisionSub);
@@ -91,19 +72,9 @@ export class PaymentTwinSub {
 
 const PaymentTwinSchema = SchemaFactory.createForClass(PaymentTwinSub);
 
-/** LP-605: the AI's estimate of what a payment was for. Never counted; only the person's decision is. */
-@Schema({ _id: false })
-export class SuggestionSub {
-  @Prop({ required: true, enum: ['confirmed', 'custom'] }) kind!: string;
-  @Prop({ type: [ConfirmedAllocationSchema], default: undefined }) allocations?: ConfirmedAllocationSub[];
-  @Prop({ trim: true, maxlength: 120 }) purpose?: string;
-  @Prop({ required: true, min: 0, max: 100 }) confidence!: number;
-}
-const SuggestionSchema = SchemaFactory.createForClass(SuggestionSub);
-
 /**
- * A payment, as recorded. It holds **what happened and never what it was for** — the
- * decomposition against the budget is derived on every read (principle III).
+ * A payment, as recorded. What it was for is here only when the owner answered for this one payment;
+ * else it is derived on every read from its shop's answer or guess (`sortedOf`, principle III).
  */
 @Schema({ ...baseSchemaOptions, collection: 'spend_payments' })
 export class SpendPayment {
@@ -113,13 +84,12 @@ export class SpendPayment {
 
   @Prop({ required: true, enum: PAYMENT_CURRENCIES, default: 'GEL' }) currency!: string;
 
-  /** Shown so a payment is recognisable. Deliberately never interpreted — the same shop sells
-   * dinner one visit and a vase the next, so a merchant does not predict a purpose. */
+  /** As the bank wrote it. `shopKey()` says which spellings are one shop. */
   @Prop({ trim: true, maxlength: 200 }) merchant?: string;
 
   @Prop({ match: [/^\d{4}$/, 'Card last four must be four digits'] }) cardLast4?: string;
 
-  /** Full timestamp with offset, as the phone reported it. Orders the cascade. */
+  /** Full timestamp with offset, as the phone reported it. Orders the list. */
   @Prop({ required: true }) at!: string;
 
   /**
@@ -176,7 +146,8 @@ export class SpendPayment {
 
   @Prop({ type: DecisionSchema }) decision?: DecisionSub;
 
-  @Prop({ type: SuggestionSchema }) suggestion?: SuggestionSub;
+  /** LP-615: the answer as it was kept before categories, so nothing the owner said is lost. Never read. */
+  @Prop({ type: Object }) decidedBefore?: Record<string, unknown>;
 
   /** LP-587. Written by the Money module through `SpendingService.setMove()`. */
   @Prop({ type: SpendMoveSchema }) move?: SpendMoveSub;
@@ -236,3 +207,62 @@ export class IngestToken {
 }
 
 export const IngestTokenSchema = SchemaFactory.createForClass(IngestToken);
+
+/** LP-615: one of a person's own categories. */
+@Schema({ ...baseSchemaOptions, collection: 'spend_categories' })
+export class SpendCategoryRow {
+  @Prop({ required: true }) userId!: string;
+
+  @Prop({ required: true, trim: true, maxlength: 40 }) name!: string;
+
+  /** The name in lower case, so a person has each only once. */
+  @Prop({ required: true }) key!: string;
+
+  /** The cash-flow lines it pays; such a category is no daily life. */
+  @Prop({ type: [String], default: undefined }) lineIds?: string[];
+}
+
+export const SpendCategoryRowSchema = SchemaFactory.createForClass(SpendCategoryRow);
+SpendCategoryRowSchema.index({ userId: 1, key: 1 }, { unique: true });
+
+/** LP-615: what the person said of a shop, and what the AI thinks of it. Payments there are read through it. */
+@Schema({ ...baseSchemaOptions, collection: 'spend_shops' })
+export class SpendShopRow {
+  @Prop({ required: true }) userId!: string;
+
+  /** `groupKey()`: a shop, a person, or one repeating amount. */
+  @Prop({ required: true }) key!: string;
+
+  @Prop({ type: Object }) answer?: ShopAnswer;
+
+  @Prop({ type: Object }) guess?: ShopGuess;
+}
+
+export const SpendShopRowSchema = SchemaFactory.createForClass(SpendShopRow);
+SpendShopRowSchema.index({ userId: 1, key: 1 }, { unique: true });
+
+/** LP-615: whether the AI may sort a person's payments, and the joins it waits to be told about. */
+@Schema({ ...baseSchemaOptions, collection: 'spend_sorting' })
+export class SpendSortingRow {
+  @Prop({ required: true, unique: true }) userId!: string;
+
+  @Prop() allowedAt?: Date;
+
+  @Prop({ type: Array, default: undefined }) joins?: CategoryJoin[];
+
+  /** Large runs started on a day: each costs real money. */
+  @Prop() runsDay?: string;
+
+  @Prop() runs?: number;
+}
+
+export const SpendSortingRowSchema = SchemaFactory.createForClass(SpendSortingRow);
+
+/** The sorting tests of LP-577. Nothing writes or reads them; kept so deleting an account removes what is there. */
+@Schema({ ...baseSchemaOptions, collection: 'spend_sort_runs' })
+export class SpendSortRun {
+  @Prop({ required: true }) userId!: string;
+}
+
+export const SpendSortRunSchema = SchemaFactory.createForClass(SpendSortRun);
+SpendSortRunSchema.index({ userId: 1, createdAt: -1 });

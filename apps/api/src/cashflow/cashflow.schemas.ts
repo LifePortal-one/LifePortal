@@ -54,11 +54,7 @@ export class IncomeArrivalOverrideSub {
 
 export const IncomeArrivalOverrideSchema = SchemaFactory.createForClass(IncomeArrivalOverrideSub);
 
-/**
- * A point-in-time reconciliation of actual cash on hand. Rows are kept rather than
- * overwritten so the history of "what I thought I had" survives, and the latest `asOf` is
- * the one projections start from.
- */
+/** Balances typed by hand before there were accounts. Nothing reads them; kept so deleting an account removes them. */
 @Schema({ ...baseSchemaOptions, collection: 'cash_balances' })
 export class CashBalance {
   @Prop({ required: true })
@@ -161,13 +157,6 @@ export class Expense {
    */
   @Prop({ required: true, enum: SPEND_SETTLEMENTS, default: 'auto' })
   settlement!: string;
-
-  /** With the amount below, gives a dismissed budget proposal a cooldown without a collection. */
-  @Prop(dayField)
-  suggestionDismissedAt?: string;
-
-  @Prop(centsField)
-  suggestionDismissedCents?: number;
 
 }
 

@@ -23,6 +23,7 @@ function Payday() {
   const { data, error } = useApi<{ payday: PaydayView | null }>(today ? `/money/payday?today=${today}` : null);
   const overview = useApi<MoneyOverview>(today ? `/money?today=${today}` : null);
   const [editing, setEditing] = useState(false);
+  const [living, setLiving] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   if (error ?? overview.error) return <ErrorNote message={((error ?? overview.error) as Error).message} />;
   if (!data || !overview.data || !today) return <Spinner label="Dividing your salary…" />;
@@ -55,8 +56,11 @@ function Payday() {
         </Card>
         <Card title="Spend" aside={show(payday.billsCents + payday.lifeCents)}>
           <Line fill={MONEY_FILL.bill} name="Bills" sub="Rent, internet, subscriptions" amount={show(payday.billsCents)} />
-          <Line fill={MONEY_FILL.life} name="Daily life" sub={`Food, transport, fun: about ${show(payday.lifePerDayCents)} a day`} amount={show(payday.lifeCents)} />
-          <p className="text-sm"><Link href="/cashflow" className="text-accent">Change bills and budget</Link></p>
+          <Line fill={MONEY_FILL.life} name="Daily life" sub={`About ${show(payday.lifePerDayCents)} a day, spent as you like. ${payday.lifeBasis === 'set' ? 'You set this' : payday.lifeBasis === 'real' ? 'Your real average' : 'From your old budget, until there are enough payments'}`} amount={show(payday.lifeCents)} />
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className="btn-ghost min-h-11" onClick={() => setLiving(true)}>Change daily life</button>
+            <Link href="/cashflow" className="btn-ghost flex min-h-11 items-center justify-center">Change bills</Link>
+          </div>
         </Card>
         <Card title="Put away" aside={show(away)}>
           {payday.parts.length === 0 && <Note>Nothing yet. Make a pot for something you want, or add a debt, and the plan fills itself in.</Note>}
@@ -75,11 +79,28 @@ function Payday() {
             })}
           </Card>
         )}
+        <Link href="/money/coach?ask=plan" className="btn-primary flex min-h-11 items-center justify-center">Ask the AI for the best plan</Link>
         <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => setEditing(true)}>Change the plan</button>
         {payday.plan.starting && payday.parts.length > 0 && <p className="text-center text-xs text-ink-faint">This is the app’s own plan: what you agreed to pay first, then dates, dear debts, safety, and the rest.</p>}
       </div>
+      {living && <LifeForm payday={payday} today={today} onClose={() => setLiving(false)} />}
       {editing && <PlanForm payday={payday} overview={overview.data} today={today} onClose={() => setEditing(false)} />}
     </>
+  );
+}
+
+/** One amount for everything that is no bill: how it is spent is theirs to decide. */
+function LifeForm({ payday, today, onClose }: { payday: PaydayView; today: string; onClose: () => void }) {
+  const [cents, setCents] = useState<number | undefined>(payday.lifeMonthCents);
+  const { run, pending, error } = useAction();
+  const save = (value: number | null) => void run(() => api.put(`/money/life?today=${today}`, { cents: value })).then((ok) => ok && onClose());
+  return (
+    <Modal open onClose={onClose} title="Daily life, a month" onSubmit={() => { if (cents) save(cents); }} pending={pending} error={error}>
+      <Note>Everything that is not a bill, a debt or savings. Only the total is planned.</Note>
+      <MoneyInput required currency={payday.currency} valueCents={cents} onChangeCents={setCents} />
+      {payday.realLifeCents !== undefined && <Note>You really spend about {whole(payday.realLifeCents, payday.currency)} a month.</Note>}
+      {payday.lifeBasis === 'set' && <button type="button" className="btn-ghost min-h-11 w-full" disabled={pending} onClick={() => save(null)}>Use my real average</button>}
+    </Modal>
   );
 }
 

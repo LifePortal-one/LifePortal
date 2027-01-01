@@ -14,7 +14,7 @@ living as now. Behind the Money feature, online only, never kept on the device.
 | `money_accounts` | Name, bank, role (`spending`, `savings`, `investment`), cards (last four), `figures`: what the person said it held, when; `yearlyRate` |
 | `savings_pots` | Name, currency, `targetCents` or `targetMonths` (months of bills and daily life) or neither, `by`, order |
 | `pot_moves` | Signed amounts in and out of a pot, with the `paymentId` that caused one |
-| `payday_plan` | One row a person: their `lines` (absent: the starting plan) and `coachConsentAt` |
+| `payday_plan` | One row a person: their `lines` (absent: the starting plan), `lifeCents`/`lifeCurrency` (daily life they set) and `coachConsentAt` |
 | `money_messages` | The coach's chat: words and offered cards |
 
 What a payment was (`move`) and which account it touched live on `spend_payments` (`docs/modules/spending.md`).
@@ -42,8 +42,8 @@ Balances, pot totals, the split and the future are derived on every read.
 - **From savings** (LP-602): a text of a move between own accounts does not say which way it went, so the answer
   does: `move.back`. `move.short` says money had run out. Overspent (`overspentCents`) is the sum of those since the
   last salary, each at its own day's rate; savings used as planned are not in it. Never guessed.
-- **Own categories** (LP-603): `decision.purpose` on spending, `move.label` on a move between own accounts or money in.
-  The list to pick from (`usedCategories`) is read from the payments; nothing else stores it.
+- **Own words for a move** (LP-603): `move.label` on a move between own accounts or money in; `usedCategories` lists the
+  ones used before. What was spent has a category (`docs/modules/spending.md`).
 - **The plan's currency** (LP-604): `payday_plan.currency` says what its fixed amounts are in; they are converted on read,
   so changing the currency shown never changes the plan. A move counts as done within 1%, for one made in another currency.
 - **You can spend** = all spending accounts. It divides into bills before the next salary, what the plan still moves,
@@ -56,14 +56,18 @@ Balances, pot totals, the split and the future are derived on every read.
   fund; then half to stocks and the rest to pots with no limit.
 - **Moves to make** tick off when a payment answers them; an amount equal to an open one is taken as it by itself (`by: 'plan'`).
 - **Future** (`projectFuture`): month by month with interest on debts and savings, the plan re-run each payday. Exchange
-  rates and share prices stay as today. Daily life is the real average of 90 days, or the budget until there are 21 days
-  of payments. Shown with its `basis`.
+  rates and share prices stay as today. Shown with its `basis`.
+- **Daily life** (LP-615, `lifeBasis`) is one amount a month and never a plan by category: what the person set (`PUT
+  /money/life`, null takes it back), else the real average of the last 90 days without categories that pay a bill, else,
+  until there are 21 days of payments, the old budget lines.
+- **Where it went** (`GET /money/spending?month=`): a month by category beside the mean of the other whole months, shown
+  once there are two. The first month known counts only when its payments start by the 3rd.
 
 ## Endpoints
 
-`GET /money`, `/money/questions`, `/money/savings`, `/money/payday`, `/money/future?life=&extra=` · `POST|PATCH|DELETE
+`GET /money`, `/money/questions`, `/money/savings`, `/money/spending`, `/money/payday`, `/money/future?life=&extra=` · `POST|PATCH|DELETE
 /money/accounts`, `PUT /money/accounts/:id/figure` · `POST|PATCH|DELETE /money/pots`, `POST /money/pots/move` ·
-`PUT|DELETE /money/plan` · `PUT /money/answers/:paymentId` · `GET|POST|DELETE /money/coach`, `PUT /money/coach/consent`,
+`PUT|DELETE /money/plan` · `PUT /money/life` · `PUT /money/answers/:paymentId` · `GET|POST|DELETE /money/coach`, `PUT /money/coach/consent`,
 `POST /money/coach/:messageId/cards/:cardId`. All take `?today=`.
 
 ## Cross-links
@@ -72,16 +76,15 @@ Balances, pot totals, the split and the future are derived on every read.
 - A debt answer in another currency than the loan's needs that day's rate; without one it is refused before anything
   changes (no move saved, an earlier answer's effects kept; LP-596).
 - Stocks' value comes from `/stocks`; the texts only say money went there. A share order in a text is a hint, never a figure.
-- Bills, daily life and the salary are the cash-flow lines.
+- Bills and the salary are the cash-flow lines; daily life is what was really spent.
+- The Home card and the shared Money widget read `MoneyService.overview()`: to spend, and a day.
 
 ## The evening review (LP-605)
 
 `money-review.ts`, shown at the top of the coach (`/money/coach?review=1`). `GET /money/review` lists today's spending and
-what is unsorted from the two days before. The AI's estimate is `spend_payments.suggestion` (answer and confidence): it
-counts in no figure, and is ignored once there is a decision or when it no longer fits the payment (`fittingSuggestion`).
-`POST review/sort` has Haiku sort the rest, in the background, only after `PUT review/consent` (`payday_plan.sortConsentAt`;
-"Stop sorting with AI" and "Stop sharing my money" clear it). `POST review/approve {ids}` makes estimates the person's decisions; "Approve all"
-covers those the AI is at least `SURE_ENOUGH` (70) sure of.
+what nobody has confirmed from the two days before, each with its category (`docs/modules/spending.md`). `POST
+review/approve {ids}` makes the AI's guesses the person's answers, for the whole shop, or only for the payment where the
+shop differs each time. "Approve all" covers those it is at least 70 sure of. The permission is the sorting one.
 
 `moneyReview` is sent at 22:00 on the person's clock (their Food time zone, else UTC), once a day (`remindedDay`), only when
 a payment of that day is unexplained. It is switched off under Menu › Notifications.
@@ -90,6 +93,8 @@ a payment of that day is unexplained. It is switched off under Menu › Notifica
 
 The person picks who answers (`POST /money/coach {text, model?}`): Haiku by default, Opus for the starter questions and when
 chosen. An app that sends no model gets Opus. `list_payments` and `propose_sorting` let it sort payments with a card.
+"Ask the AI for the best plan" (`/money/coach?ask=plan`) asks Opus: it reads spending by category for the months there are
+and offers one card with daily life a month and the plan's lines. It never budgets by category.
 
 `money-coach.ts`. Needs its own consent. The context (`coachContext`) and the tools `spending` and `look_ahead` use the
 functions above; `propose_pot`, `propose_pot_move` and `propose_plan` make cards, applied only by a tap. Card numbers,

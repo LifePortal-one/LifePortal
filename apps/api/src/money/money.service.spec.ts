@@ -21,7 +21,7 @@ describe('MoneyService.answer to a debt', () => {
     const fxService = { context: jest.fn().mockResolvedValue(fx) };
     const service = new MoneyService(
       {} as never, {} as never, moves as never, {} as never,
-      spending as never, {} as never, loans as never, {} as never, {} as never, fxService as never,
+      spending as never, {} as never, {} as never, loans as never, {} as never, {} as never, fxService as never,
     );
     return { service, moves, spending, loans };
   }

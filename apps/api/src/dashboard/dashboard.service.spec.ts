@@ -7,13 +7,12 @@ function fixture(selectedModules: string[]) {
     summaries: jest.fn().mockResolvedValue([]),
   });
   const loans = summary();
-  const money = summary();
+  const money = { overview: jest.fn() };
   const items = summary();
   const stocks = summary();
   const boards = summary();
   const personal = summary();
   const nutrition = summary();
-  const spending = summary();
   const training = { ...summary(), workoutDays: jest.fn().mockResolvedValue([]) };
   training.summary.mockResolvedValue({ workoutsThisWeek: 2, secondsThisWeek: 5400, daysSinceLast: 1, weightUnit: 'kg' });
   nutrition.summary.mockResolvedValue({
@@ -49,7 +48,6 @@ function fixture(selectedModules: string[]) {
     nutrition as never,
     settings as never,
     fx as never,
-    spending as never,
     training as never,
     undefined,
     errors as never,
@@ -64,7 +62,6 @@ function fixture(selectedModules: string[]) {
     boards,
     personal,
     nutrition,
-    spending,
     training,
     access,
     fx,
@@ -79,13 +76,12 @@ describe('selected dashboard', () => {
     expect(result.attention).toEqual([]);
     for (const service of [
       f.loans,
-      f.money,
       f.items,
       f.stocks,
       f.personal,
-      f.spending,
     ])
       expect(service.summary).not.toHaveBeenCalled();
+    expect(f.money.overview).not.toHaveBeenCalled();
     expect(f.boards.summaries).not.toHaveBeenCalled();
     expect(f.fx.displayFor).not.toHaveBeenCalled();
     expect(f.nutrition.summary).toHaveBeenCalledWith('person', '2026-10-22');
@@ -152,20 +148,25 @@ describe('Wishlist card (LP-487)', () => {
   });
 });
 
-describe('Spending alert (LP-584)', () => {
-  const alert = (unparsedCount: number) =>
+describe('Money card', () => {
+  const card = (over: Record<string, unknown>) =>
     (
       fixture([]).service as unknown as {
-        spendingCard(spending: unknown): { alert?: string };
+        moneyCard(money: unknown, today: string): { alert?: string; subtitle?: string; tone: string; stats: { label: string; value: string }[] };
       }
-    ).spendingCard({ remainingTodayCents: 1000, dailyBudgetCents: 2000, currency: 'GEL', spentTodayCents: 0, extraThisMonthCents: 0, unparsedCount }).alert;
+    ).moneyCard({ currency: 'GEL', accounts: [{}], spendCents: 90_000, freeCents: 60_000, perDayCents: 6_000, unread: 0, nextSalary: '2026-11-15', ...over }, '2026-11-12');
 
-  it('says how many bank messages are left to sort, in a few words', () => {
-    expect(alert(2)).toBe('2 bank messages to sort');
-    expect(alert(1)).toBe('1 bank message to sort');
+  it('shows what there is, a day of it, and the next salary', () => {
+    expect(card({}).stats.map((stat) => stat.label)).toEqual(['To spend', 'A day', 'Salary']);
+    expect(card({})).toMatchObject({ tone: 'good', alert: undefined });
   });
-  it('has no alert when every message was read', () => {
-    expect(alert(0)).toBeUndefined();
+  it('says how many bank messages are left to read (LP-584), and first that bills do not fit', () => {
+    expect(card({ unread: 2 }).alert).toBe('2 bank messages to read');
+    expect(card({ unread: 1 }).alert).toBe('1 bank message to read');
+    expect(card({ unread: 1, freeCents: -1 }).alert).toBe('Bills before payday come to more than you have');
+  });
+  it('asks for accounts when there are none', () => {
+    expect(card({ accounts: [], freeCents: 0 })).toMatchObject({ tone: 'neutral', subtitle: 'Add your accounts to begin' });
   });
 });
 

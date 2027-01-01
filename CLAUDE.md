@@ -92,9 +92,6 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
 - **"Best case" can finish later than "Realistic".** Holding shares for the target price
   recovers more money but takes longer. The scenarios are named by what they assume, not by
   how good the outcome is. This is correct, and there is a test asserting it.
-- **The free-money figure excludes obligations falling *on* payday**, because those are funded
-  by that salary. Counting them against the prior balance would understate free money by a
-  whole month. Also tested.
 - Finnhub's free tier has **no historical candles**, so price history is grown by appending
   each day's quote. It starts the day you start using the app.
 - **`min-width: 0` is the global default** (`apps/web/src/app/global.css`), because grid and flex
@@ -231,13 +228,15 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   `currency` is a fact about the amount (EPAM shares trade in USD); `settings.displayCurrency` is
   only what it is *rendered* as. Never persist a converted amount, and never convert at today's
   rate — `fx_rate_history` archives a rate per day so a past figure does not move when the lari
-  does. Pass `fx` into `projectCash()` and the summary functions; without it they add dollars to
-  lari. See `docs/modules/fx.md`.
+  does. Pass `fx` into the summary functions; without it they add dollars to lari. See `docs/modules/fx.md`.
 - **A movement is a `move` or a `decision`, never both** (spec 065). Write `move` only through
   `SpendingService.setMove()`; what an answer did elsewhere (pot moves, a loan payment) carries the
   payment's id and is undone with it. Balances, pot totals and the payday split are derived: never store one.
   The Money coach never gets card numbers, bank texts or the other side of a transfer, and changes
   nothing without a tap. See `docs/modules/money.md`.
+- **A payment's category is derived** (LP-615): its own answer, else its shop's, else the AI's guess. Never store one on
+  a payment from a guess. The AI is asked about shops, never payments or transfers, and everyday spending is never
+  budgeted by category. See `docs/modules/spending.md`.
 - **A phone may run an older copy of the web app than the server** (LP-594). A server response that links to a
   new page reaches copies without it: they fetch the newest copy and open it (`components/missing-page.tsx`,
   `updateNow()`). Never reload into a new copy before `LiveUpdate.ready()`, or the healthy one is blocked for good.

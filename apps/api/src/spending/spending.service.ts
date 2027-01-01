@@ -1,67 +1,52 @@
-import { perRequestCopy } from '../common/request-memo';
+import { perRequest, perRequestCopy } from '../common/request-memo';
 import { BadRequestException, Injectable, Logger, NotFoundException, type OnApplicationBootstrap } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { plainRow } from '../common/mongoose';
 import { Model, isValidObjectId } from 'mongoose';
 import type {
-  BudgetProposal,
-  Cents,
   Currency,
   BankImportResult,
   BankText as BankTextDto,
-  Expense as ExpenseDto,
   FxContext,
   SpendBank,
-  SpendDaySlice,
-  SpendDayView,
+  SpendCategory,
   SpendPayment as SpendPaymentDto,
   SpendMoveAnswer,
-  SpendSuggestion,
 } from '@life-portal/shared-types';
 import {
-  NEW_LINE_PREFIX,
   addDays,
-  arrangeWidgets,
   bankNamed,
   bankTextToKeep,
-  eachDay,
+  categoryName,
   fxContext,
   INVESTMENT_SIGN_IN_NOTE,
   isInvestmentSignIn,
-  isNewLineProposal,
   isShareOrder,
   likelyPairs,
+  lineKind,
   newBankMessages,
+  oldAnswer,
   parseBankMessage,
   readPaymentNotification,
   samePayment,
   SAME_PAYMENT_WINDOW_MS,
-  spendWaterfall,
+  sortedOf,
+  spentCents,
   splitBankMessages,
-  startOfFinancialMonth,
-  suggestBudgets,
-  sumCents,
   toDay,
   wallClockDay,
+  type OldDecision,
+  type ParsedMessage,
+  type ShopRule,
 } from '@life-portal/shared-domain';
-import type {
-  BudgetDismissal,
-  CustomPurposeHistory,
-  LadderTierBudget,
-  LinePeriodSpend,
-  ParsedMessage,
-  WaterfallResult,
-} from '@life-portal/shared-domain';
-import { CASHFLOW_CADENCES, FOREIGN_CURRENCIES } from '@life-portal/shared-types';
+import { FOREIGN_CURRENCIES } from '@life-portal/shared-types';
 import { CashflowService } from '../cashflow/cashflow.service';
 import { FxService } from '../fx/fx.module';
 import { NutritionService } from '../nutrition/nutrition.service';
-import { SettingsService } from '../settings/settings.module';
-import { BankText, SpendPayment } from './spending.schemas';
+import { BankText, SpendCategoryRow, SpendPayment, SpendShopRow } from './spending.schemas';
 import type {
   CreatePaymentDto,
   IngestDto,
-  PromotePurposeDto,
   SetDecisionDto,
   UpdatePaymentDto,
 } from './spending.dto';
@@ -76,19 +61,15 @@ import type {
  */
 const DUPLICATE_WINDOW_MS = 120_000;
 
-/**
- * How far back a budget proposal looks.
- *
- * Driven by the longest minimum the domain enforces: four *complete* financial months, which
- * needs a fifth partial one in front of it, plus a fortnight of margin so a `monthStartsOn` of
- * 28 does not lose a month to the boundary. Daily and weekly lines are satisfied many times
- * over by the same window, and one window keeps the periods of all three cadences drawn from
- * the same run.
- */
-const SUGGESTION_WINDOW_DAYS = 200;
-
 /** The schema's defaults, for a row read with `lean()` (`plainRow`). */
 const PAYMENT_DEFAULTS: Partial<SpendPaymentDto> = { currency: 'GEL', direction: 'out', source: 'manual', status: 'recorded' };
+
+/** What is known of a person's shops and categories, which every payment is read through. */
+export interface SortingBook {
+  categories: SpendCategory[];
+  known: Set<string>;
+  rules: Map<string, ShopRule>;
+}
 
 /** What the Money module, which imports this one, does when a movement arrives or its answer goes. */
 export interface SpendingWatcher {
@@ -133,14 +114,16 @@ export class SpendingService implements OnApplicationBootstrap {
    */
   private readonly ingesting = new Map<string, Promise<unknown>>();
   private watcher?: SpendingWatcher;
+  private onNew?: (userId: string) => void;
 
   constructor(
     @InjectModel(SpendPayment.name) private readonly payments: Model<SpendPayment>,
     @InjectModel(BankText.name) private readonly texts: Model<BankText>,
     private readonly cashflow: CashflowService,
     private readonly nutrition: NutritionService,
-    private readonly settings: SettingsService,
     private readonly fx: FxService,
+    @InjectModel(SpendCategoryRow.name) private readonly categoryRows: Model<SpendCategoryRow>,
+    @InjectModel(SpendShopRow.name) private readonly shops: Model<SpendShopRow>,
   ) {}
 
   /**
@@ -148,9 +131,34 @@ export class SpendingService implements OnApplicationBootstrap {
    * stays as it was stored, and a row is taken only while it still waits.
    */
   onApplicationBootstrap(): void {
+    void this.moveOldAnswers().catch((error) => this.logger.warn(`Answers from before categories were not moved: ${error instanceof Error ? error.message : String(error)}`));
     void this.readWaiting()
       .catch((error) => this.logger.warn(`Waiting bank texts were not read again: ${error instanceof Error ? error.message : String(error)}`))
       .then(() => this.ratesSoon());
+  }
+
+  /**
+   * LP-615: answers given before there were categories named a budget line or held a few words. Each
+   * becomes a category of that name, once; the answer as it was stays in `decidedBefore`.
+   */
+  async moveOldAnswers(): Promise<number> {
+    const old = { 'decision.kind': { $in: ['confirmed', 'custom'] } };
+    let moved = 0;
+    for (const userId of await this.payments.distinct('userId', old)) {
+      const lines = new Map((await this.cashflow.listExpenses(userId)).map((line) => [line.id, line]));
+      for (const row of await this.payments.find({ ...old, userId }).select('decision').lean()) {
+        const before = row.decision as unknown as OldDecision & { decidedAt?: string };
+        const parts: { categoryId: string; amountCents?: number }[] = [];
+        for (const part of oldAnswer(before, (id) => lines.get(id)?.label)) {
+          const line = part.lineId ? lines.get(part.lineId) : undefined;
+          const { id } = await this.categoryNamed(userId, part.name, line && lineKind(line) !== 'life' ? [line.id] : undefined);
+          parts.push({ categoryId: id, ...(part.amountCents ? { amountCents: part.amountCents } : {}) });
+        }
+        const set = parts.length ? { $set: { decision: { kind: 'sorted', parts, decidedAt: before.decidedAt ?? new Date().toISOString().slice(0, 10) }, decidedBefore: before } } : { $set: { decidedBefore: before }, $unset: { decision: '' as const } };
+        moved += (await this.payments.updateOne({ _id: row._id, userId, ...old }, set)).modifiedCount;
+      }
+    }
+    return moved;
   }
 
   /** LP-614: rates for the days and currencies payments were made in, where the archive has none. */
@@ -186,6 +194,11 @@ export class SpendingService implements OnApplicationBootstrap {
   /** LP-587: one watcher, set at boot. There is no event bus, and the import runs the other way. */
   watch(watcher: SpendingWatcher): void {
     this.watcher = watcher;
+  }
+
+  /** LP-615: told when payments were added, so a shop never seen is sorted. */
+  whenNew(tell: (userId: string) => void): void {
+    this.onNew = tell;
   }
 
   /** Every read funnels through here, so the owner clause can never be omitted. */
@@ -307,6 +320,7 @@ export class SpendingService implements OnApplicationBootstrap {
     const row = created.toJSON() as unknown as SpendPaymentDto;
     await this.watcher?.recorded(userId, row);
     if (row.currency !== 'GEL') this.ratesSoon(userId);
+    if (row.status === 'recorded') this.onNew?.(userId);
     return {
       recorded: true,
       duplicate: false,
@@ -371,6 +385,7 @@ export class SpendingService implements OnApplicationBootstrap {
           })),
         );
         this.ratesSoon(userId);
+        this.onNew?.(userId);
       }
       return {
         found: messages.length,
@@ -477,9 +492,32 @@ export class SpendingService implements OnApplicationBootstrap {
         };
       }
       if (status) filter['status'] = status;
-      const rows = await this.payments.find(this.scoped(userId, filter)).sort({ at: -1 }).batchSize(1000).lean();
-      return rows.map((r) => plainRow<SpendPaymentDto>(r, PAYMENT_DEFAULTS));
+      const [rows, book] = await Promise.all([this.payments.find(this.scoped(userId, filter)).select('-decidedBefore').sort({ at: -1 }).batchSize(1000).lean(), this.sortingBook(userId)]);
+      return rows.map((r) => withSorted(plainRow<SpendPaymentDto>(r, PAYMENT_DEFAULTS), book));
     });
+  }
+
+  /** LP-615: the person's categories and what is known of each shop. */
+  sortingBook(userId: string): Promise<SortingBook> {
+    return perRequest(`spend-sorting:${userId}`, async () => {
+      const [categories, shops] = await Promise.all([this.categoryRows.find({ userId }).sort({ name: 1 }).lean(), this.shops.find({ userId }).lean()]);
+      return {
+        categories: categories.map((row) => ({ id: String(row._id), name: row.name, ...(row.lineIds?.length ? { lineIds: row.lineIds } : {}) })),
+        known: new Set(categories.map((row) => String(row._id))),
+        rules: new Map(shops.map((row) => [row.key, { ...(row.answer ? { answer: row.answer } : {}), ...(row.guess ? { guess: row.guess } : {}) }])),
+      };
+    });
+  }
+
+  /** The category of that name, made when there is none. `lineIds` are added to what it pays. */
+  async categoryNamed(userId: string, name: string, lineIds?: string[]): Promise<SpendCategory> {
+    const clean = categoryName(name);
+    if (!clean) throw new BadRequestException('A category needs a name');
+    const key = clean.toLowerCase();
+    const make = () => this.categoryRows.findOneAndUpdate({ userId, key }, { $setOnInsert: { name: clean }, ...(lineIds?.length ? { $addToSet: { lineIds: { $each: lineIds } } } : {}) }, { upsert: true, new: true }).lean();
+    // Two at once: the second finds what the first made.
+    const row = await make().catch((error: { code?: number }) => (error.code === 11000 ? make() : Promise.reject(error)));
+    return { id: String(row._id), name: row.name, ...(row.lineIds?.length ? { lineIds: row.lineIds } : {}) };
   }
 
   /**
@@ -517,20 +555,15 @@ export class SpendingService implements OnApplicationBootstrap {
     const unset = { ...(change.move === null ? { move: '' as const } : {}), ...(change.move ? { decision: '' as const } : {}) };
     const updated = await this.payments.findOneAndUpdate(this.scoped(userId, { _id: id }), { ...(Object.keys(set).length ? { $set: set } : {}), ...(Object.keys(unset).length ? { $unset: unset } : {}) }, { new: true });
     if (!updated) throw new NotFoundException(`Payment ${id} not found`);
-    return updated.toJSON() as unknown as SpendPaymentDto;
-  }
-
-  /** Marks the transfers that look like two halves of one move. Derived, never stored. */
-  /** LP-605: the AI's estimates, for payments still without an answer. */
-  async suggest(userId: string, found: ReadonlyMap<string, SpendSuggestion>): Promise<void> {
-    for (const [id, suggestion] of found) await this.payments.updateOne(this.scoped(userId, { _id: id, decision: { $exists: false }, move: { $exists: false } }), { $set: { suggestion } });
+    return this.read(userId, updated);
   }
 
   /** Who has a payment from these days that nobody has explained. Ids only, for the evening reminder. */
   async withUnsorted(since: string): Promise<string[]> {
-    return this.payments.distinct('userId', { day: { $gte: since }, status: 'recorded', decision: { $exists: false }, move: { $exists: false } });
+    return this.payments.distinct('userId', { day: { $gte: since }, status: 'recorded', direction: 'out', decision: { $exists: false }, move: { $exists: false } });
   }
 
+  /** Marks the transfers that look like two halves of one move. Derived, never stored. */
   private async withPairs(payments: SpendPaymentDto[]): Promise<SpendPaymentDto[]> {
     if (!payments.some((payment) => payment.kind === 'transfer' && payment.direction === 'in')) return payments;
     const archive = await this.fx.archive();
@@ -552,7 +585,8 @@ export class SpendingService implements OnApplicationBootstrap {
       source: 'manual',
       status: 'recorded',
     });
-    return created.toJSON() as unknown as SpendPaymentDto;
+    this.onNew?.(userId);
+    return this.read(userId, created);
   }
 
   /** Also how an `unparsed` row is completed: supplying an amount records it. */
@@ -562,18 +596,9 @@ export class SpendingService implements OnApplicationBootstrap {
     const notReallySpent = dto.notReallySpentCents ?? existing.notReallySpentCents;
     this.assertNotOverRefunded(amountCents, notReallySpent);
 
-    // A confirmation is the owner's statement of where this money went, denominated in the
-    // payment's own currency. Shrinking the payment underneath it would leave a statement
-    // claiming money that no longer exists — so the confirmation has to be adjusted first,
-    // rather than silently capped into something the owner never said.
-    if (existing.decision?.kind === 'confirmed' && existing.decision.allocations?.length) {
-      const claimed = existing.decision.allocations.reduce((sum, a) => sum + a.amountCents, 0);
-      if (claimed > amountCents - (notReallySpent ?? 0)) {
-        throw new BadRequestException(
-          'This payment is confirmed for more than the new amount — lower the confirmation first',
-        );
-      }
-    }
+    // The first part takes what the others leave, so only the others can claim more than there is.
+    const claimed = (existing.decision?.parts ?? []).slice(1).reduce((sum, part) => sum + (part.amountCents ?? 0), 0);
+    if (claimed && claimed >= amountCents - (notReallySpent ?? 0)) throw new BadRequestException('This payment is split for more than the new amount. Change the split first.');
 
     const patch: Record<string, unknown> = { ...dto };
     if (dto.day) patch['day'] = toDay(dto.day);
@@ -604,7 +629,7 @@ export class SpendingService implements OnApplicationBootstrap {
     );
     if (!updated) throw new NotFoundException(`Payment ${id} not found`);
     if (asksAgain) await this.watcher?.undone(userId, id);
-    return updated.toJSON() as unknown as SpendPaymentDto;
+    return this.read(userId, updated);
   }
 
   async remove(userId: string, id: string): Promise<void> {
@@ -614,492 +639,34 @@ export class SpendingService implements OnApplicationBootstrap {
   }
 
   /**
-   * Records what a payment was really for.
-   *
-   * A confirmation may cover only part of the payment — the remainder rejoins the cascade — but
-   * never more than it, which would let one payment consume more allowance than money left the
-   * account.
+   * LP-615: the person's answer for this one payment, whatever is said of its shop. A movement is a
+   * move or spending, never both, so the answer removes a move and what it did elsewhere.
    */
-  async setDecision(
-    userId: string,
-    id: string,
-    today: string,
-    dto: SetDecisionDto,
-  ): Promise<SpendPaymentDto> {
+  async setDecision(userId: string, id: string, today: string, dto: SetDecisionDto): Promise<SpendPaymentDto> {
     const existing = await this.byId(userId, id);
-
     if (dto.kind === 'none') {
-      const cleared = await this.payments.findOneAndUpdate(
-        this.scoped(userId, { _id: id }),
-        { $unset: { decision: '' } },
-        { new: true },
-      );
-      return (cleared as NonNullable<typeof cleared>).toJSON() as unknown as SpendPaymentDto;
+      const cleared = await this.payments.findOneAndUpdate(this.scoped(userId, { _id: id }), { $unset: { decision: '' } }, { new: true });
+      if (!cleared) throw new NotFoundException(`Payment ${id} not found`);
+      return this.read(userId, cleared);
     }
-
-    if (dto.kind === 'custom') {
-      if (!dto.purpose?.trim())
-        throw new BadRequestException('A custom purpose needs a description');
-      return this.writeDecision(userId, id, {
-        kind: 'custom',
-        purpose: dto.purpose.trim(),
-        decidedAt: today,
-      });
+    const parts: { categoryId: string; amountCents?: number }[] = [];
+    const { known } = await this.sortingBook(userId);
+    for (const [index, part] of (dto.parts ?? []).entries()) {
+      if (!part.categoryId && !part.newCategory) throw new BadRequestException('Each part needs a category');
+      if (part.categoryId && !known.has(part.categoryId)) throw new NotFoundException('That category is gone');
+      if (index && !part.amountCents) throw new BadRequestException('Each part after the first needs an amount');
+      const categoryId = part.categoryId ?? (await this.categoryNamed(userId, part.newCategory as string)).id;
+      if (parts.some((each) => each.categoryId === categoryId)) throw new BadRequestException('Each category can be used once in a split');
+      parts.push({ categoryId, ...(index ? { amountCents: part.amountCents } : {}) });
     }
+    if (!parts.length) throw new BadRequestException('Say what it was for');
+    const claimed = parts.reduce((sum, part) => sum + (part.amountCents ?? 0), 0);
+    if (claimed && claimed >= spentCents(existing)) throw new BadRequestException('The parts come to more than the payment');
 
-    const allocations = dto.allocations ?? [];
-    if (!allocations.length)
-      throw new BadRequestException('A confirmation needs at least one allocation');
-
-    const spendable = existing.amountCents - (existing.notReallySpentCents ?? 0);
-    const claimed = allocations.reduce((sum, a) => sum + a.amountCents, 0);
-    if (claimed > spendable) {
-      throw new BadRequestException(
-        `Allocations come to more than the payment: ${claimed} against ${spendable}`,
-      );
-    }
-    for (const allocation of allocations) {
-      if (allocation.throughDay && allocation.forDay && allocation.throughDay < allocation.forDay) {
-        throw new BadRequestException('A span cannot end before it starts');
-      }
-      await this.assertOwnsExpense(userId, allocation.expenseId);
-    }
-
-    return this.writeDecision(userId, id, { kind: 'confirmed', allocations, decidedAt: today });
-  }
-
-  /** Turns a custom purpose into a budgeted line — created through cashflow, which owns it. */
-  async promote(userId: string, id: string, today: string, dto: PromotePurposeDto) {
-    const existing = await this.byId(userId, id);
-    if (existing.decision?.kind !== 'custom') {
-      throw new BadRequestException('Only a payment with a custom purpose can be promoted');
-    }
-
-    const expense = await this.cashflow.createExpense(userId, {
-      label: dto.label,
-      amountCents: dto.amountCents,
-      currency: dto.currency ?? existing.currency,
-      category: 'other',
-      kind: 'recurring',
-      recurrence: { cadence: dto.cadence, interval: 1, startDate: today },
-    } as never);
-
-    await this.payments.updateOne(this.scoped(userId, { _id: id }), {
-      $set: { 'decision.promotedToExpenseId': (expense as { id: string }).id },
-    });
-    return expense;
-  }
-
-  // ---------------------------------------------------------------- the ladder
-
-  /**
-   * The budgeted lines, grouped into tiers and ordered as the owner arranged them.
-   *
-   * Built from the cash-flow expenses rather than a copy of them (principle IV), so editing a
-   * budget on the Free money screen changes the ladder with no second write.
-   */
-  private async tiers(userId: string, from: string, to: string): Promise<LadderTierBudget[]> {
-    const [expenses, settings] = await Promise.all([
-      this.cashflow.listExpenses(userId),
-      this.settings.get(userId),
-    ]);
-
-    // An inactive line is not a budget, so it is no rung.
-    const usable = expenses.filter((e) => e.active !== false);
-
-    return CASHFLOW_CADENCES.map((cadence) => {
-      const forCadence = usable.filter((e) => {
-        if (e.kind === 'recurring') return e.recurrence?.cadence === cadence;
-        // A planned one-off belongs to the single period its date falls in — not to every month
-        // for ever. Without this filter a credit-card payment made in June inflates the monthly
-        // budget of every month after it, and therefore overstates every month's saving.
-        if (cadence !== 'monthly' || !e.date) return false;
-        const day = toDay(e.date);
-        return day >= toDay(from) && day <= toDay(to);
-      });
-      // `spendOrder` is a preference list, not a set of positions: it has to tolerate ids it has
-      // never seen and ids that no longer exist, exactly as `widgetOrder` does.
-      const arranged = arrangeWidgets(
-        forCadence.map((e, index) => ({ id: e.id, order: index })),
-        settings.spendOrder ?? [],
-      );
-      const byId = new Map(forCadence.map((e) => [e.id, e]));
-
-      return {
-        cadence,
-        rungs: arranged
-          .map((slot) => byId.get(slot.id))
-          .filter((e): e is NonNullable<typeof e> => Boolean(e))
-          .map((e) => ({
-            expenseId: e.id,
-            label: e.label,
-            budgetCents: e.amountCents,
-            currency: e.currency,
-            settlement: e.settlement ?? 'auto',
-            kind: e.kind as 'recurring' | 'one_off',
-          })),
-      };
-    });
-  }
-
-  /**
-   * Runs the waterfall over a window wide enough to know monthly consumption.
-   *
-   * Every day converts at its own rate, so a lari payment is measured against that day's worth of
-   * a dollar allowance rather than today's.
-   */
-  private async run(
-    userId: string,
-    today: string,
-    options?: { from?: string; to?: string },
-  ): Promise<WaterfallResult> {
-    const settings = await this.settings.get(userId);
-    const monthStart = startOfFinancialMonth(today, settings.monthStartsOn ?? 1);
-    const from = options?.from ?? monthStart;
-    const to = options?.to ?? today;
-
-    // One-offs are judged against the whole financial month, not the month so far, so one
-    // planned for the 28th still shows as budgeted on the 24th.
-    const monthEnd = addDays(
-      startOfFinancialMonth(addDays(monthStart, 45), settings.monthStartsOn ?? 1),
-      -1,
-    );
-    const [payments, tiers] = await Promise.all([
-      this.list(userId),
-      this.tiers(userId, options?.from ?? monthStart, options?.to ?? monthEnd),
-    ]);
-    const display = await this.fx.displayFor(userId, today);
-
-    // One rate lookup per day in the window, so a payment is never valued at a day it did not
-    // happen on. `fx` is the fallback for any day the archive does not reach.
-    //
-    // The archive is fetched **once** and the per-day contexts derived from it in memory. This
-    // is exactly what `fx.context` does internally, so the numbers are unchanged; doing it here
-    // is what makes the 200-day window a budget proposal needs one query rather than two
-    // hundred.
-    const archive = await this.fx.archive();
-    const ratesByDay: Record<string, FxContext> = {};
-    for (const day of eachDay(from, to)) {
-      ratesByDay[day] = fxContext(archive, day, display.currency);
-    }
-
-    return spendWaterfall({
-      today,
-      from,
-      to,
-      payments,
-      tiers,
-      fx: display.fx,
-      ratesByDay,
-      weekStartsOn: settings.weekStartsOn ?? 1,
-      monthStartsOn: settings.monthStartsOn ?? 1,
-    });
-  }
-
-  /** Everything the detail page needs in one round trip. */
-  async overview(userId: string, today: string) {
-    const result = await this.run(userId, today);
-    const ladder = result.ladderFor(today);
-    // Everything is read already (the waterfall needs it), so the window is taken from it (LP-380).
-    const every = await this.list(userId);
-    const payments = await this.withPairs(every.filter((payment) => payment.day >= addDays(today, -30) && payment.day <= today));
-    const unparsed = every.filter((payment) => payment.status === 'unparsed');
-
-    const spent = ladder.tiers.reduce((sum, t) => sum + t.consumedCents, 0) + ladder.extraCents;
-    const saved = ladder.tiers.reduce((sum, t) => sum + t.savingCents, 0);
-
-    return {
-      today,
-      ladder,
-      todayFigures: {
-        spentCents: spent,
-        savedCents: saved,
-        extraCents: ladder.extraCents,
-        netCents: saved - ladder.extraCents,
-      },
-      payments: payments.map((p) => ({
-        ...p,
-        allocations: result.allocationsByPayment[p.id] ?? [],
-      })),
-      unparsedCount: unparsed.length,
-      orphans: result.orphanedAllocations,
-      basis:
-        'Reflects captured payments only, so it is a lower bound. Amounts are converted at the ' +
-        'National Bank of Georgia rate for the day each payment was made.',
-    };
-  }
-
-  /**
-   * The three figures the dashboard card shows: what is left of today's allowances, what was
-   * really spent today, and whether anything needs the owner's attention.
-   */
-  async summary(userId: string, today: string) {
-    const result = await this.run(userId, today);
-    const ladder = result.ladderFor(today);
-    const daily = ladder.tiers.find((t) => t.cadence === 'daily');
-    const payments = await this.list(userId);
-    const unparsed = payments.filter((row) => row.status === 'unparsed');
-    const display = await this.fx.displayFor(userId, today);
-
-    const spentToday =
-      ladder.tiers.reduce((sum, t) => sum + t.consumedCents, 0) + ladder.extraCents;
-
-    return {
-      currency: display.currency,
-      // What is genuinely left of today's routine allowance — the question the card exists for.
-      remainingTodayCents: daily?.rungs.reduce((sum, r) => sum + r.remainingCents, 0) ?? 0,
-      dailyBudgetCents: daily?.budgetCents ?? 0,
-      spentTodayCents: spentToday,
-      extraThisMonthCents: ladder.extraCents,
-      unparsedCount: unparsed.length,
-    };
-  }
-
-  /**
-   * One day read allowance-first: what was actually spent on `date`, whichever day paid for it.
-   *
-   * A different question from the projection's "out", which follows the money. A payment spread
-   * across four breakfasts pays on one day and spends on four, so the slices here are collected
-   * by each allocation's `forDay` — including slices whose payment left the account on another
-   * day entirely.
-   */
-  async day(userId: string, today: string, date: string): Promise<SpendDayView> {
-    const settings = await this.settings.get(userId);
-    // The window must cover both the asked-for day's financial month and today's, because the
-    // waterfall reports periods inside it — but the payments themselves are never windowed, so
-    // a span reaching `date` from an older payment is found regardless.
-    const earlier = date < today ? date : today;
-    const later = date > today ? date : today;
-    const [result, payments] = await Promise.all([
-      this.run(userId, today, {
-        from: startOfFinancialMonth(earlier, settings.monthStartsOn ?? 1),
-        to: later,
-      }),
-      this.list(userId),
-    ]);
-
-    const slices: SpendDaySlice[] = [];
-    for (const payment of payments) {
-      for (const allocation of result.allocationsByPayment[payment.id] ?? []) {
-        if (allocation.forDay !== date) continue;
-        slices.push({
-          ...allocation,
-          paymentId: payment.id,
-          merchant: payment.merchant,
-          paidDay: payment.day,
-          decided: payment.decision?.kind,
-        });
-      }
-    }
-    slices.sort((a, b) => b.amountCents - a.amountCents);
-
-    return {
-      date,
-      spentCents: slices.reduce((sum, slice) => sum + slice.amountCents, 0),
-      slices,
-    };
-  }
-
-  /** Per-period and cumulative savings, plus the month read three ways. */
-  async savings(userId: string, today: string, from?: string, to?: string) {
-    const result = await this.run(userId, today, { from, to });
-    const cashflow = await this.cashflow.summary(userId, today);
-    const month = result.savings.find((p) => p.cadence === 'monthly');
-
-    return {
-      periods: result.savings,
-      cumulative: result.cumulative,
-      month: {
-        // Already known from income less budgeted spending — the figure the projection assumed.
-        projectedSavingCents: cashflow.monthlyNetCents,
-        actualSavingCents: month?.savingCents ?? 0,
-        extraCents: month?.extraCents ?? 0,
-      },
-    };
-  }
-
-  // ---------------------------------------------------------------- budget proposals
-
-  /**
-   * What the owner's real spending says their allowances ought to be.
-   *
-   * Derived on every read like everything else (principle III) and **applied by nobody**: this
-   * only ever returns proposals, and a budget changes when the owner accepts one (FR-036).
-   */
-  async suggestions(userId: string, today: string): Promise<{ suggestions: BudgetProposal[] }> {
-    const day = toDay(today);
-    const from = addDays(day, -SUGGESTION_WINDOW_DAYS);
-
-    const [result, tiers, expenses, payments, display] = await Promise.all([
-      this.run(userId, day, { from, to: day }),
-      this.tiers(userId, from, day),
-      this.cashflow.listExpenses(userId),
-      this.list(userId),
-      this.fx.displayFor(userId, day),
-    ]);
-
-    // The waterfall reports each period's rungs; the proposal engine needs the same figures
-    // per line rather than per tier, so the ladder is re-read at each period's own first day.
-    // `ladderFor` memoises the rung states, so this is arithmetic already done.
-    const history: LinePeriodSpend[] = [];
-    for (const period of result.savings) {
-      const ladder = result.ladderFor(period.from);
-      const tier = ladder.tiers.find((t) => t.cadence === period.cadence);
-      for (const rung of tier?.rungs ?? []) {
-        history.push({
-          expenseId: rung.expenseId,
-          from: period.from,
-          to: period.to,
-          spentCents: rung.consumedCents,
-        });
-      }
-    }
-
-    return {
-      suggestions: suggestBudgets({
-        today: day,
-        tiers,
-        history,
-        // Before the first captured message every period reads as a perfect saving, which would
-        // propose cutting every line to nothing. Capture starting late is not thrift.
-        observedFrom: this.firstCapturedDay(payments) ?? day,
-        dismissals: this.dismissals(expenses),
-        purposes: this.customPurposes(payments, result, from, day),
-        currency: display.currency,
-      }),
-    };
-  }
-
-  /**
-   * Applies a proposal the owner accepted.
-   *
-   * Written through `CashflowService` because cash flow owns the expense (principle IV) — the
-   * loan's repayment plan and the projection both read that one row, so a second writer here
-   * would give two answers to "what is the budget".
-   */
-  async acceptSuggestion(userId: string, expenseId: string, today: string): Promise<ExpenseDto> {
-    const proposal = await this.proposalFor(userId, expenseId, today);
-
-    if (isNewLineProposal(proposal)) {
-      // A purpose with no line yet: accepting *creates* the line, at the median observed.
-      return this.cashflow.createExpense(userId, {
-        label: proposal.label,
-        amountCents: proposal.suggestedCents,
-        currency: (proposal.assumptions?.['currency'] as string) ?? 'GEL',
-        category: 'other',
-        kind: 'recurring',
-        recurrence: { cadence: proposal.cadence, interval: 1, startDate: toDay(today) },
-      } as never);
-    }
-
-    // Only the amount. A proposal is a claim about one number, so accepting must not quietly
-    // carry a cadence or a label along with it.
-    return this.cashflow.updateExpense(userId, expenseId, {
-      amountCents: proposal.suggestedCents,
-    } as never);
-  }
-
-  /**
-   * Records that the owner refused a proposal, so the same figure is not put to them again.
-   *
-   * The refusal is stored on the expense as the *value* dismissed rather than as a flag: the
-   * owner rejected a number, not the idea of ever revising the line, so the proposal returns
-   * as soon as the evidence has moved materially somewhere else (research §10).
-   */
-  async dismissSuggestion(userId: string, expenseId: string, today: string): Promise<ExpenseDto> {
-    if (expenseId.startsWith(NEW_LINE_PREFIX)) {
-      // A dismissal lives on the row the proposal concerns, and a line that does not exist has
-      // no row to hold it. Research §10 chose two fields over a new collection precisely to
-      // avoid one, so this case is a 400 rather than a new place to store state.
-      throw new BadRequestException(
-        'A proposal for a line that does not exist cannot be dismissed',
-      );
-    }
-    const proposal = await this.proposalFor(userId, expenseId, today);
-    return this.cashflow.recordSuggestionDismissal(
-      userId,
-      expenseId,
-      toDay(today),
-      proposal.suggestedCents,
-    );
-  }
-
-  /**
-   * The live proposal for one line.
-   *
-   * Recomputed rather than taken from the request, so accepting can only ever apply a figure
-   * the evidence still supports — a stale tab cannot post yesterday's number.
-   */
-  private async proposalFor(
-    userId: string,
-    expenseId: string,
-    today: string,
-  ): Promise<BudgetProposal> {
-    const { suggestions } = await this.suggestions(userId, today);
-    const found = suggestions.find((s) => s.expenseId === expenseId);
-    if (!found) throw new NotFoundException(`No current budget proposal for ${expenseId}`);
-    return found;
-  }
-
-  /** Dismissals as the domain wants them, from the two fields the expense row carries. */
-  private dismissals(expenses: ExpenseDto[]): Record<string, BudgetDismissal> {
-    const out: Record<string, BudgetDismissal> = {};
-    for (const expense of expenses) {
-      if (expense.suggestionDismissedAt == null || expense.suggestionDismissedCents == null) {
-        continue;
-      }
-      out[expense.id] = {
-        at: expense.suggestionDismissedAt,
-        cents: expense.suggestionDismissedCents,
-      };
-    }
-    return out;
-  }
-
-  /** The earliest day anything was captured, or `undefined` when nothing has been. */
-  private firstCapturedDay(payments: SpendPaymentDto[]): string | undefined {
-    let earliest: string | undefined;
-    for (const payment of payments) {
-      if (!earliest || payment.day < earliest) earliest = payment.day;
-    }
-    return earliest;
-  }
-
-  /**
-   * Custom purposes, grouped by what the owner typed, for new-line proposals (FR-049).
-   *
-   * The amounts come from the waterfall's own allocations rather than from `amountCents`, so
-   * they are already net of anything paid back and already converted at the rate of the day
-   * each payment was made — the same figures every other total on the screen is built from.
-   */
-  private customPurposes(
-    payments: SpendPaymentDto[],
-    result: WaterfallResult,
-    from: string,
-    to: string,
-  ): CustomPurposeHistory[] {
-    const byPurpose = new Map<string, CustomPurposeHistory>();
-
-    for (const payment of payments) {
-      const decision = payment.decision;
-      const purpose = decision?.kind === 'custom' ? decision.purpose?.trim() : undefined;
-      if (!purpose) continue;
-      if (payment.day < from || payment.day > to) continue;
-
-      const key = purpose.toLowerCase();
-      const entry = byPurpose.get(key) ?? { purpose, occurrences: [] };
-      const amountCents: Cents = sumCents(
-        (result.allocationsByPayment[payment.id] ?? [])
-          .filter((allocation) => allocation.target === 'extra')
-          .map((allocation) => allocation.amountCents),
-      );
-      entry.occurrences.push({ day: payment.day, amountCents });
-      // One promotion is enough: the line exists, so the purpose is never proposed again.
-      if (decision?.promotedToExpenseId) entry.promotedToExpenseId = decision.promotedToExpenseId;
-      byPurpose.set(key, entry);
-    }
-
-    return [...byPurpose.values()];
+    const updated = await this.payments.findOneAndUpdate(this.scoped(userId, { _id: id }), { $set: { decision: { kind: 'sorted', parts, decidedAt: today } }, $unset: { move: '' } }, { new: true });
+    if (!updated) throw new NotFoundException(`Payment ${id} not found`);
+    await this.watcher?.undone(userId, id);
+    return this.read(userId, updated);
   }
 
   // ---------------------------------------------------------------- helpers
@@ -1108,22 +675,13 @@ export class SpendingService implements OnApplicationBootstrap {
     if (!isValidObjectId(id)) throw new NotFoundException(`Payment ${id} not found`);
     const found = await this.payments.findOne(this.scoped(userId, { _id: id }));
     if (!found) throw new NotFoundException(`Payment ${id} not found`);
-    return found.toJSON() as unknown as SpendPaymentDto;
+    return this.read(userId, found);
   }
 
-  private async writeDecision(
-    userId: string,
-    id: string,
-    decision: unknown,
-  ): Promise<SpendPaymentDto> {
-    const updated = await this.payments.findOneAndUpdate(
-      this.scoped(userId, { _id: id }),
-      { $set: { decision }, $unset: { move: '' } },
-      { new: true },
-    );
-    if (!updated) throw new NotFoundException(`Payment ${id} not found`);
-    await this.watcher?.undone(userId, id);
-    return updated.toJSON() as unknown as SpendPaymentDto;
+  /** One row as the lists show it. */
+  private async read(userId: string, row: { toJSON(): unknown }): Promise<SpendPaymentDto> {
+    const { decidedBefore: _, ...payment } = row.toJSON() as SpendPaymentDto & { decidedBefore?: unknown };
+    return withSorted(payment, await this.sortingBook(userId));
   }
 
   private assertNotOverRefunded(amountCents: number, notReallySpentCents?: number): void {
@@ -1132,11 +690,6 @@ export class SpendingService implements OnApplicationBootstrap {
     }
   }
 
-  /** A confirmation may only name a line the same owner holds. */
-  private async assertOwnsExpense(userId: string, expenseId: string): Promise<void> {
-    const expenses = await this.cashflow.listExpenses(userId);
-    if (!expenses.some((e) => e.id === expenseId)) {
-      throw new NotFoundException(`Budget line ${expenseId} not found`);
-    }
-  }
 }
+
+const withSorted = (payment: SpendPaymentDto, book: SortingBook): SpendPaymentDto => ({ ...payment, ...sortedOf(payment, book.rules, book.known) });

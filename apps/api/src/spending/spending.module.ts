@@ -16,22 +16,22 @@ import {
 import { MongooseModule } from '@nestjs/mongoose';
 import type { Request } from 'express';
 import { CurrentUser, TokenAuth } from '../auth/current-user.decorator';
-import { resolveToday, Today } from '../common/today';
+import { Today } from '../common/today';
 import { CashflowModule } from '../cashflow/cashflow.module';
 import { FxModule } from '../fx/fx.module';
 import { NutritionModule } from '../nutrition/nutrition.module';
-import { SettingsModule, SettingsService } from '../settings/settings.module';
 import { IngestTokenGuard, type IngestContext } from './ingest-token.guard';
 import { IngestTokenService } from './ingest-token.service';
 import {
+  AllowSortingDto,
+  CategoryDto,
   CreateIngestTokenDto,
   CreatePaymentDto,
   ImportMessagesDto,
   IngestDto,
-  PromotePurposeDto,
+  JoinDto,
   SetDecisionDto,
-  SetSpendOrderDto,
-  StartSortTestDto,
+  ShopAnswersDto,
   UpdatePaymentDto,
 } from './spending.dto';
 import {
@@ -39,11 +39,19 @@ import {
   BankTextSchema,
   IngestToken,
   IngestTokenSchema,
+  SpendCategoryRow,
+  SpendCategoryRowSchema,
   SpendPayment,
   SpendPaymentSchema,
+  SpendShopRow,
+  SpendShopRowSchema,
+  SpendSortingRow,
+  SpendSortingRowSchema,
+  SpendSortRun,
+  SpendSortRunSchema,
 } from './spending.schemas';
 import { AiCoreModule } from '../ai/ai-core.module';
-import { SpendSortRun, SpendSortRunSchema, SpendSortService } from './spend-sort';
+import { SpendSortingService } from './sorting.service';
 import { SpendingService } from './spending.service';
 
 /**
@@ -86,32 +94,8 @@ export class SpendingController {
   constructor(
     private readonly spending: SpendingService,
     private readonly tokens: IngestTokenService,
-    private readonly settings: SettingsService,
-    private readonly sorting: SpendSortService,
+    private readonly sorting: SpendSortingService,
   ) {}
-
-  /** Everything the detail page needs in one round trip: ladder, figures, payments. */
-  @Get()
-  overview(@CurrentUser('userId') userId: string, @Today() today: string) {
-    return this.spending.overview(userId, today);
-  }
-
-  /** One day read allowance-first: what was spent on it, whichever day paid for it. */
-  @Get('day')
-  day(@CurrentUser('userId') userId: string, @Today() today: string, @Query('date') date?: string) {
-    return this.spending.day(userId, today, resolveToday(date));
-  }
-
-  /** Per-period and cumulative savings, plus the month's projected, actual and extra together. */
-  @Get('savings')
-  savings(
-    @CurrentUser('userId') userId: string,
-    @Today() today: string,
-    @Query('from') from?: string,
-    @Query('to') to?: string,
-  ) {
-    return this.spending.savings(userId, today, from, to);
-  }
 
   @Get('payments')
   payments(
@@ -160,58 +144,54 @@ export class SpendingController {
     return this.spending.setDecision(userId, id, today, dto);
   }
 
-  @Post('payments/:id/promote')
-  promote(
-    @CurrentUser('userId') userId: string,
-    @Param('id') id: string,
-    @Today() today: string,
-    @Body() dto: PromotePurposeDto,
-  ) {
-    return this.spending.promote(userId, id, today, dto);
+  // ------------------------------------------------------------ categories and shops (LP-615)
+
+  @Get('categories')
+  async categories(@CurrentUser('userId') userId: string) {
+    return (await this.spending.sortingBook(userId)).categories;
   }
 
-  /**
-   * The order the ladder fills its rungs.
-   *
-   * Ids across every tier in one list; within a tier, rungs sort by their index. Unknown ids are
-   * tolerated and unlisted expenses fall to the end — the same preference-list behaviour as
-   * `widgetOrder`, because expenses come and go.
-   */
-  @Put('order')
-  setOrder(@CurrentUser('userId') userId: string, @Body() dto: SetSpendOrderDto) {
-    return this.settings.setSpendOrder(userId, dto.order);
+  @Post('categories')
+  addCategory(@CurrentUser('userId') userId: string, @Body() dto: CategoryDto) {
+    return this.sorting.addCategory(userId, dto);
   }
 
-  // ------------------------------------------------------------ budget proposals
-
-  /**
-   * Revised budgets the owner's own spending suggests, each carrying the working behind it.
-   *
-   * A read. Nothing here changes a budget — accepting one does, and only the owner can (FR-036).
-   */
-  @Get('suggestions')
-  suggestions(@CurrentUser('userId') userId: string, @Today() today: string) {
-    return this.spending.suggestions(userId, today);
+  @Patch('categories/:id')
+  changeCategory(@CurrentUser('userId') userId: string, @Param('id') id: string, @Body() dto: CategoryDto) {
+    return this.sorting.changeCategory(userId, id, dto);
   }
 
-  /** Applies the proposal, through `CashflowService`, which owns the expense. */
-  @Post('suggestions/:expenseId/accept')
-  acceptSuggestion(
-    @CurrentUser('userId') userId: string,
-    @Param('expenseId') expenseId: string,
-    @Today() today: string,
-  ) {
-    return this.spending.acceptSuggestion(userId, expenseId, today);
+  /** `into`: the category its payments go to. Needed when it has any. */
+  @Delete('categories/:id')
+  removeCategory(@CurrentUser('userId') userId: string, @Param('id') id: string, @Query('into') into?: string) {
+    return this.sorting.removeCategory(userId, id, into || undefined);
   }
 
-  /** Records the figure refused, so the same one is not proposed again immediately. */
-  @Post('suggestions/:expenseId/dismiss')
-  dismissSuggestion(
-    @CurrentUser('userId') userId: string,
-    @Param('expenseId') expenseId: string,
-    @Today() today: string,
-  ) {
-    return this.spending.dismissSuggestion(userId, expenseId, today);
+  @Get('sorting')
+  sortingView(@CurrentUser('userId') userId: string, @Today() today: string) {
+    return this.sorting.view(userId, today);
+  }
+
+  /** Lets the AI sort, or takes that back. Allowed, it starts at once. */
+  @Put('sorting/allowed')
+  allowSorting(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: AllowSortingDto) {
+    return this.sorting.allow(userId, today, dto.allowed);
+  }
+
+  /** Looks again at what it was not sure of, with the answers given since. */
+  @Post('sorting/again')
+  sortAgain(@CurrentUser('userId') userId: string, @Today() today: string) {
+    return this.sorting.again(userId, today);
+  }
+
+  @Put('sorting/answers')
+  answerShops(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: ShopAnswersDto) {
+    return this.sorting.answer(userId, today, dto.answers);
+  }
+
+  @Put('sorting/joins')
+  answerJoin(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: JoinDto) {
+    return this.sorting.answerJoin(userId, today, dto.of, dto.join);
   }
 
   // ------------------------------------------------------------ other bank texts
@@ -231,23 +211,6 @@ export class SpendingController {
   @Post('import')
   importMessages(@CurrentUser('userId') userId: string, @Body() dto: ImportMessagesDto) {
     return this.spending.importMessages(userId, dto.text, dto.save);
-  }
-
-  // ------------------------------------------------------------ the AI sorting test (LP-577)
-
-  @Get('sort-tests')
-  sortTests(@CurrentUser('userId') userId: string) {
-    return this.sorting.view(userId);
-  }
-
-  @Post('sort-tests')
-  startSortTest(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: StartSortTestDto) {
-    return this.sorting.start(userId, today, dto.model);
-  }
-
-  @Post('sort-tests/:id/stop')
-  stopSortTest(@CurrentUser('userId') userId: string, @Param('id') id: string) {
-    return this.sorting.stop(userId, id);
   }
 
   // ---------------------------------------------------------------- tokens
@@ -279,16 +242,18 @@ export class SpendingController {
       { name: SpendPayment.name, schema: SpendPaymentSchema },
       { name: BankText.name, schema: BankTextSchema },
       { name: IngestToken.name, schema: IngestTokenSchema },
+      { name: SpendCategoryRow.name, schema: SpendCategoryRowSchema },
+      { name: SpendShopRow.name, schema: SpendShopRowSchema },
+      { name: SpendSortingRow.name, schema: SpendSortingRowSchema },
       { name: SpendSortRun.name, schema: SpendSortRunSchema },
     ]),
     CashflowModule,
-    SettingsModule,
     FxModule,
     NutritionModule,
     AiCoreModule,
   ],
   controllers: [SpendingIngestController, SpendingController],
-  providers: [SpendingService, SpendSortService, IngestTokenService, IngestTokenGuard],
-  exports: [SpendingService, SpendSortService],
+  providers: [SpendingService, SpendSortingService, IngestTokenService, IngestTokenGuard],
+  exports: [SpendingService, SpendSortingService],
 })
 export class SpendingModule {}

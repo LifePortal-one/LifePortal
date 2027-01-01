@@ -190,9 +190,9 @@ test('LP-602 to LP-604: money ran out, an own category, and another currency', a
   await expect(page.getByText('₾520', { exact: true })).toBeVisible();
 
   await page.getByRole('button', { name: 'Say what it was' }).click();
-  await page.getByRole('button', { name: 'New category' }).click();
+  await page.getByRole('button', { name: /^I spent it/ }).click();
   await page.getByPlaceholder('Gifts').fill('Wedding gift');
-  await page.getByRole('button', { name: 'Save', exact: true }).click();
+  await page.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByText('What was this?')).toHaveCount(0);
 
   await expect(page.getByText('$500', { exact: true }).first()).toBeVisible();
@@ -221,17 +221,19 @@ test('LP-605: the evening review is approved, changed, and the chat says who ans
   await signIn(page, me);
   const list = await call<{ id: string; merchant?: string; kind?: string; direction: string; day: string }[]>(me, 'GET', '/spending/payments');
   const spent = list.filter((each) => !each.kind && each.direction === 'out').slice(0, 2).map((each) => ({ ...each, day: day() }));
-  const rows = spent.map((payment, place) => ({ payment, guess: { what: place ? 'Groceries' : 'Coffee', confidence: place ? 94 : 41 } })) as { payment: object; said?: string; guess?: object }[];
-  const view = { available: true, allowed: false, sorting: false, rows: rows.map(({ payment }) => ({ payment })) as typeof rows };
+  const categories = [] as { id: string }[];
+  for (const name of ['Coffee', 'Groceries']) categories.push(await call(me, 'POST', '/spending/categories', { name }));
+  const sorted = (place: number, by: 'ai' | 'person') => ({ parts: [{ categoryId: categories[place].id, cents: 100 }], by, ...(by === 'ai' ? { confidence: place ? 94 : 41 } : {}) });
+  const view = { available: true, allowed: false, sorting: false, rows: spent as object[] };
   const bodies: Record<string, unknown>[] = [];
-  await page.route(/\/api\/money\/(review|coach)/, async (route) => {
+  await page.route(/\/api\/(money\/(review|coach)|spending\/sorting\/allowed)/, async (route) => {
     const url = route.request().url();
     if (url.includes('/money/coach')) {
       if (route.request().method() === 'POST') bodies.push(route.request().postDataJSON());
       return route.fulfill({ json: { available: true, consented: true, thinking: false, messages: [] } });
     }
-    if (url.includes('/consent')) Object.assign(view, { allowed: true, rows });
-    if (url.includes('/approve')) view.rows = view.rows.map((row, place) => (place ? { payment: row.payment, said: 'Groceries' } : row));
+    if (url.includes('/allowed')) Object.assign(view, { allowed: true, rows: spent.map((payment, place) => ({ ...payment, sorted: sorted(place, 'ai') })) });
+    if (url.includes('/approve')) view.rows = view.rows.map((row, place) => (place ? { ...row, sorted: sorted(1, 'person') } : row));
     return route.fulfill({ json: view });
   });
   await page.goto('/money/coach?review=1');
@@ -251,7 +253,7 @@ test('LP-605: the evening review is approved, changed, and the chat says who ans
   await page.getByRole('button', { name: 'Send' }).click();
   await expect.poll(() => bodies.at(-1)).toMatchObject({ model: 'claude-opus-5-6' });
   await page.getByRole('button', { name: /^Change / }).first().click();
-  await expect(page.getByText('What it was', { exact: true }).first()).toBeVisible();
+  await expect(page.getByText('What was it for?')).toBeVisible();
 });
 
 test('two cards are typed on a number pad, which has no comma', async ({ page }) => {

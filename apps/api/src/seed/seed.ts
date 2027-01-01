@@ -278,7 +278,7 @@ async function main(): Promise<void> {
   if (PASSWORD === 'change-me-after-first-login') {
     process.stdout.write('     Password: change-me-after-first-login  ← change this immediately\n');
   }
-  process.stdout.write('  2. Set your real cash balance and salary amount on the Bills and budget page.\n');
+  process.stdout.write('  2. Set your salary on the Bills and salary page.\n');
   process.stdout.write('  3. Add your items to sell and your share lots.\n\n');
 }
 

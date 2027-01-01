@@ -2,15 +2,14 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import type { MoneyOverview } from '@life-portal/shared-types';
+import type { MoneyOverview, SpendPayment } from '@life-portal/shared-types';
 import { formatCents, formatDay } from '@life-portal/shared-domain';
 import { AppShell } from '../../components/app-shell';
 import { AccountForm, NewCards } from '../../components/money/account-form';
 import { CurrencySwitch } from '../../components/money/currency-switch';
 import { BankLogo, Big, Card, Divider, heldIn, heldText, Line, MONEY_FILL, monthName, Note, Stack, useToday, whole } from '../../components/money/parts';
 import { Question } from '../../components/money/question';
-import { SpentSheet } from '../../components/money/spent-sheet';
-import type { SheetPayment } from '../../components/payment-sheet';
+import { CategorySheet } from '../../components/money/category-sheet';
 import { ErrorNote, Spinner } from '../../components/ui';
 import { useApi } from '../../lib/hooks';
 
@@ -27,7 +26,7 @@ function Money() {
   const today = useToday();
   const { data, error } = useApi<MoneyOverview>(today ? `/money?today=${today}` : null);
   const [adding, setAdding] = useState(false);
-  const [spent, setSpent] = useState<SheetPayment | null>(null);
+  const [spent, setSpent] = useState<SpendPayment | null>(null);
   if (error) return <ErrorNote message={(error as Error).message} />;
   if (!data) return <Spinner label="Adding up your money…" />;
   const show = (cents: number) => whole(cents, data.currency);
@@ -102,10 +101,12 @@ function Money() {
         ))}
       </Card>}
 
-      <Link href="/money/payments" className="btn-ghost flex min-h-11 items-center justify-center">All payments</Link>
       <div className="grid grid-cols-2 gap-2">
+        <Link href="/money/payments" className="btn-ghost flex min-h-11 items-center justify-center">All payments</Link>
+        <Link href="/money/spending" className="btn-ghost flex min-h-11 items-center justify-center">Where it went</Link>
+        <Link href="/money/sorting" className="btn-ghost flex min-h-11 items-center justify-center">Sort my payments</Link>
         <Link href="/money/payday" className="btn-ghost flex min-h-11 items-center justify-center">Payday plan</Link>
-        <Link href="/cashflow" className="btn-ghost flex min-h-11 items-center justify-center">Bills and budget</Link>
+        <Link href="/cashflow" className="btn-ghost col-span-2 flex min-h-11 items-center justify-center">Bills and salary</Link>
       </div>
       <Link href="/money/future" className="block"><Card><Line name="In a year" sub="All you own minus your debts, if you live as now" amount={show(data.worthInYearCents)} under={`now ${show(data.worthCents)}`} /></Card></Link>
 
@@ -113,7 +114,7 @@ function Money() {
       <Link href="/money/coach" className="btn-primary flex min-h-11 items-center justify-center">Ask about my money</Link>
 
       {adding && <AccountForm onClose={() => setAdding(false)} />}
-      {spent && <SpentSheet payment={spent} today={data.today} onClose={() => setSpent(null)} />}
+      {spent && <CategorySheet payment={spent} today={data.today} onClose={() => setSpent(null)} />}
     </div>
   );
 }

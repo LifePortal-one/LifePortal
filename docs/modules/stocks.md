@@ -142,16 +142,13 @@ refresh is also reachable by endpoint — a free host that sleeps the process wi
 
 - **→ loans** — `proceedsForLoan()` gives net proceeds now and at target, plus the longest
   target horizon, which dates the best-case share sale.
-- **→ cashflow** — a sold lot becomes a one-off cash inflow of
-  `soldQuantity × soldPricePerShareCents`, derived by `realisedSales()`. Gross of tax, and net of
-  anything earmarked to a loan; see `docs/DECISIONS.md`.
 - **→ dashboard** — market value, gain, value at target, next ESPP date.
 
 ## Open questions
 
 - The purchase form records dollars only: Finnhub's free tier prices US listings. The API takes a
   `currency`, but one symbol's lots and price must share it.
-- ESPP contributions are not modelled as cash outflows in the cashflow widget. They should
-  probably appear as a recurring expense; today they only appear as future shares.
+- ESPP contributions are not in Bills and salary. They should
+  probably be a bill; today they only appear as future shares.
 - Partial sale of a lot keeps one `soldPricePerShareCents`, so selling the same lot twice at
   different prices overwrites the first price. Splitting the lot would be more correct.

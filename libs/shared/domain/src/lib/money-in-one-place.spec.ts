@@ -52,9 +52,9 @@ describe('money back from savings (LP-602)', () => {
   });
 });
 
-it('lists the person’s own categories once each, the newest first (LP-603)', () => {
-  const spent = (purpose: string, day: string, over = {}) => pay(1, { day, decision: { kind: 'custom', purpose, decidedAt: day, ...over } });
-  expect(usedCategories([spent('Gifts', '2026-12-01'), spent('gifts', '2026-12-05'), spent('Vase', '2026-12-03'), spent('Budgeted', '2026-12-04', { promotedToExpenseId: 'e' }), pay(1, { kind: 'own', move: { to: 'own', by: 'person', label: 'For the trip' } }), pay(1, { kind: 'transfer', direction: 'in', move: { to: 'income', by: 'person', label: 'Sold a bike' } })])).toEqual({ spent: ['gifts', 'Vase'], own: ['For the trip'], in: ['Sold a bike'] });
+it('lists the person’s own labels once each, the newest first (LP-603)', () => {
+  const own = (label: string, day: string) => pay(1, { day, kind: 'own', move: { to: 'own', by: 'person', label } });
+  expect(usedCategories([own('Trip', '2026-12-01'), own('trip', '2026-12-05'), own('Car', '2026-12-03'), pay(1, { kind: 'transfer', direction: 'in', move: { to: 'income', by: 'person', label: 'Sold a bike' } })])).toEqual({ own: ['trip', 'Car'], in: ['Sold a bike'] });
 });
 
 describe('two cards on one account (LP-601)', () => {
@@ -265,7 +265,7 @@ describe('income and what life costs', () => {
   });
   it('averages what was spent, without bills, moves and money paid back', () => {
     const on = (day: string, amount: number, over = {}) => pay(amount, { day, ...over });
-    const rows = [on('2026-11-10', 50_000), on('2026-11-20', 20_000, { notReallySpentCents: 10_000 }), on('2026-11-25', 90_000, { kind: 'transfer' }), on('2026-11-26', 30_000, { decision: { kind: 'confirmed', decidedAt: '', allocations: [{ expenseId: 'rent', amountCents: 25_000 }] } }), on('2026-11-27', 1_000, { currency: 'USD' })];
+    const rows = [on('2026-11-10', 50_000), on('2026-11-20', 20_000, { notReallySpentCents: 10_000 }), on('2026-11-25', 90_000, { kind: 'transfer' }), on('2026-11-26', 30_000, { sorted: { by: 'person', parts: [{ categoryId: 'food', cents: 5_000 }, { categoryId: 'rent', cents: 25_000 }] } }), on('2026-11-27', 1_000, { currency: 'USD' })];
     // 676 ₾ over 30 days.
     expect(averageLife(rows, new Set(['rent']), '2026-12-10', (day) => fxOn(day, 'GEL'))).toBe(Math.round((67_600 / 30) * (365.25 / 12)));
     expect(averageLife([on('2026-12-01', 5_000)], new Set(), '2026-12-10', (day) => fxOn(day, 'GEL'))).toBeUndefined();
@@ -305,7 +305,7 @@ describe('what a movement was', () => {
   it('asks only about movements nobody explained', () => {
     expect(needsAnswer(transfer)).toBe(true);
     expect(needsAnswer({ ...transfer, move: { to: 'own', by: 'person' } })).toBe(false);
-    expect(needsAnswer({ ...transfer, decision: { kind: 'custom', purpose: 'Rent', decidedAt: '' } })).toBe(false);
+    expect(needsAnswer({ ...transfer, decision: { kind: 'sorted', parts: [{ categoryId: 'rent' }], decidedAt: '' } })).toBe(false);
     expect(needsAnswer({ ...transfer, likelyPair: { amountCents: 1, currency: 'USD' } })).toBe(false);
     expect(needsAnswer(pay(1))).toBe(false);
   });

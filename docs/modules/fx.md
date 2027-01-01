@@ -123,7 +123,7 @@ Every helper returns the amount **untouched** and reports `converted: false`. An
 number is recoverable; a wrongly converted one is not. Two consequences callers must honour:
 
 - A total that swallowed an unconvertible row still **counts** it — understating a balance is the
-  more dangerous error — and names the currency in `CashProjection.unconvertedCurrencies` so the
+  more dangerous error — and names the currency so the
   UI can mark the figure approximate (principle VI). `fxBasis()` builds that label.
 - `ratePointFor()` does **not** extrapolate backwards. An amount dated before the archive begins
   stays unconverted rather than being valued at a rate that did not exist yet.
@@ -134,8 +134,7 @@ number is recoverable; a wrongly converted one is not. Two consequences callers 
 
 ## Cross-links
 
-- **cashflow** — `projectCash()` takes `fx` and an `openingCurrency`. Without them it adds dollars
-  to lari; there is a test named for that.
+- **money** — every amount is converted at its own day's rate (`fxOn(day, currency)`).
 - **Every controller returning a summary** must call `displayFor`. A summary that reports a
   `currency` it did not convert to is worse than one that reports nothing: the figure looks
   authoritative and is wrong by a factor of the exchange rate.

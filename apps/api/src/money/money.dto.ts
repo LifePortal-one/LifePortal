@@ -69,6 +69,11 @@ export class SetPlanDto {
   @IsOptional() @IsIn(SUPPORTED_CURRENCIES) currency?: string;
 }
 
+export class SetLifeDto {
+  /** A month of daily life in the currency shown; null goes by the real average. */
+  @ValidateIf((dto: SetLifeDto) => dto.cents !== null) @IsInt() @Min(1) @Max(MOST) cents!: number | null;
+}
+
 export class AskCoachDto {
   @IsString() @MinLength(1) @MaxLength(2000) text!: string;
   /** Who answers; absent (an older app), the best one. */
