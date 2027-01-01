@@ -48,16 +48,11 @@ for tomorrow, or that one carton of milk covers four breakfasts.
 
 ## Capture
 
-Two iOS Shortcuts "Message" automations POST the raw message to `POST /api/spending/ingest`, which
-authenticates with `X-Ingest-Token` rather than a JWT.
-
-The sender filter is entirely phone-side — the app never checks who a message came from; the
-`bank` field in the body picks the parser. That matters because iOS mangles TBC's alphanumeric
-sender when typed by hand (`TBC SMS` → `TBCSMS`), and whether the mangled form still matches is
-undocumented. The robust trigger is **Message Contains `Nashti`** with no sender at all: every TBC
-payment message carries it, OTPs and marketing do not. BOG's `4444` is numeric and safe to type.
-The token page's `lastUsedAt` is the empirical test either way — "not used yet" means the
-automation has never fired.
+The iPhone app's ready-made shortcut (below) sends each bank message and Apple Pay notification to
+`POST /api/spending/ingest`, which authenticates with `X-Ingest-Token` rather than a JWT. The app makes and keeps
+that token itself: nothing is copied by hand. The form that made tokens and the step-by-step guide were removed
+(LP-593); `/spending/tokens` lists any other live token (another phone, an older hand-made shortcut) only so it can
+be turned off. The app never checks who a message came from; the words, or the `bank` field, pick the parser.
 
 **Three rules that look like bugs and are not:**
 

@@ -426,7 +426,7 @@ export function MissingPanel({
       title="Anything missing?"
       actions={
         <Link href="/spending/tokens" className="btn-ghost text-xs">
-          Set up message capture
+          Payment capture
         </Link>
       }
     >

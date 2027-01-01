@@ -4,6 +4,8 @@ User-visible changes. Newest first.
 
 ## 2027-01-01: Small fixes
 
+- Payment capture is one tap: the hand-made tokens and the long shortcut guide are gone. An older shortcut that can
+  still send is listed with a Turn off button (LP-593).
 - Money received card to card is named "Transfer in" in Payments, not "TBC_P2P" (LP-583).
 - Tapping money you received opens a sheet that says it never counts as spending, without asking what it was for
   (LP-585).
