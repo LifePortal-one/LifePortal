@@ -50,6 +50,8 @@ Balances, pot totals, the split and the future are derived on every read.
 ## Cross-links
 
 - A debt answer writes a loan payment; the loan's figures stay with Loans. Taking the answer back removes it.
+- A debt answer in another currency than the loan's needs that day's rate; without one it is refused before anything
+  changes (no move saved, an earlier answer's effects kept; LP-596).
 - Stocks' value comes from `/stocks`; the texts only say money went there. A share order in a text is a hint, never a figure.
 - Bills, daily life and the salary are the cash-flow lines.
 

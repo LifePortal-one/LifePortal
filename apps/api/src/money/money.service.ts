@@ -477,13 +477,15 @@ export class MoneyService implements OnModuleInit {
     // The split is read before the move counts, so the plan is the one the money was moved by.
     const sign = payment.direction === 'in' ? -1 : 1;
     const shares = to !== 'savings' || dto.pot === 'none' ? [] : dto.pot && dto.pot !== 'usual' ? [{ potId: dto.pot, cents: payment.amountCents }] : sign > 0 ? await this.split(userId, payment) : [];
+    // A debt that cannot be paid refuses the answer before anything changes (LP-596).
+    const debtPayment = to === 'debt' && targetId ? await this.debtPayment(userId, targetId, payment) : undefined;
     await this.forgetEffects(userId, paymentId);
     const updated = await this.spending.setMove(userId, paymentId, {
       move: to === 'none' ? null : { to, by, ...(targetId && to !== 'own' && to !== 'income' ? { targetId } : {}), ...(to === 'savings' && dto.pot === 'none' ? { noPot: true as const } : {}) },
       ...(dto.accountId ? { accountId: dto.accountId } : {}),
     });
     if (shares.length) await this.moves.insertMany(shares.map((share) => ({ userId, potId: share.potId, amountCents: sign * share.cents, currency: payment.currency, day: payment.day, paymentId })));
-    if (to === 'debt' && targetId) await this.payDebt(userId, targetId, payment, today);
+    if (debtPayment) await this.loans.addPayment(userId, debtPayment.loanId, debtPayment.body, today);
     return updated;
   }
 
@@ -492,14 +494,14 @@ export class MoneyService implements OnModuleInit {
     return usualSplit(payment.amountCents, (payday?.parts ?? []).filter((part) => part.to === 'pot').map((part) => ({ potId: part.targetId as string, cents: part.cents })));
   }
 
-  /** In the loan's own currency, at the rate of the day it was sent. */
-  private async payDebt(userId: string, loanId: string, payment: SpendPayment, today: string): Promise<void> {
+  /** The loan payment a debt answer makes, in the loan's own currency at the rate of the day it was sent; throws when there is no rate. */
+  private async debtPayment(userId: string, loanId: string, payment: SpendPayment) {
     const loan = (await this.loans.list(userId)).find((each) => each.id === loanId);
-    if (!loan) return;
+    if (!loan) return undefined;
     const fx = await this.fx.context(loan.currency, payment.day);
     const sent = toDisplayCents(payment.amountCents, payment.currency, fx);
     if (payment.currency !== loan.currency && !sent.converted) throw new BadRequestException(`There is no exchange rate for ${payment.currency} that day: record it on the debt itself`);
-    await this.loans.addPayment(userId, loanId, { amountCents: sent.cents, currency: loan.currency, date: payment.day, source: 'salary', sourceRefId: payment.id }, today);
+    return { loanId, body: { amountCents: sent.cents, currency: loan.currency, date: payment.day, source: 'salary' as const, sourceRefId: payment.id } };
   }
 
   /** Takes back what an answer did elsewhere: its pots' money and its debt payment. */

@@ -17,6 +17,9 @@ User-visible changes. Newest first.
 
 ## 2027-01-01: Small fixes
 
+- Debts: a repayment plan's "remove" link sits on its own line instead of running into the amount (LP-595).
+- Money: answering a transfer in another currency "To pay" a debt when there is no exchange rate for that day no
+  longer leaves it half-answered; nothing changes until a rate exists (LP-596).
 - In the phone app, opening a page that came out after your copy gets the new version and opens it, instead of
   dropping you on Home (LP-594).
 - Payment capture is one tap: the hand-made tokens and the long shortcut guide are gone. An older shortcut that can
