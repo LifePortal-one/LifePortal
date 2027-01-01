@@ -109,6 +109,7 @@ function Money() {
       </div>
       <Link href="/money/future" className="block"><Card><Line name="In a year" sub="All you own minus your debts, if you live as now" amount={show(data.worthInYearCents)} under={`now ${show(data.worthCents)}`} /></Card></Link>
 
+      <Link href="/money/coach?review=1" className="btn-ghost flex min-h-11 items-center justify-center">Check today’s payments</Link>
       <Link href="/money/coach" className="btn-primary flex min-h-11 items-center justify-center">Ask about my money</Link>
 
       {adding && <AccountForm onClose={() => setAdding(false)} />}

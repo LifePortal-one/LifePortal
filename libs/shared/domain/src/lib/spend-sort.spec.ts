@@ -1,4 +1,4 @@
-import { readSpendSort, sameShopAnswer, scoreSpendSort, sortExamples, sortGroups, spendSortLevels, spendSortPrompt, type SortLine, type SortPayment } from './spend-sort';
+import { fittingSuggestion, readSpendSort, sameShopAnswer, scoreSpendSort, sortExamples, sortGroups, spendSortLevels, spendSortPrompt, type SortLine, type SortPayment } from './spend-sort';
 
 const lines: SortLine[] = [
   { id: 'lunch', label: 'Lunch', budgetCents: 2000, currency: 'GEL', cadence: 'daily' },
@@ -85,4 +85,14 @@ describe('scoring', () => {
     ]);
     expect(sameShopAnswer(pay('t', '2026-03-05', { merchant: 'New' }), [last])).toBeNull();
   });
+});
+
+it('uses the AI’s estimate only while it fits the payment (LP-605)', () => {
+  const lines = new Set(['food']);
+  const suggestion = { kind: 'confirmed' as const, allocations: [{ expenseId: 'food', amountCents: 900 }], confidence: 90 };
+  expect(fittingSuggestion({ amountCents: 1_000, notReallySpentCents: 100, suggestion }, lines)).toBe(suggestion);
+  expect(fittingSuggestion({ amountCents: 1_000, suggestion }, lines)).toBeUndefined();
+  expect(fittingSuggestion({ amountCents: 900, suggestion }, new Set())).toBeUndefined();
+  expect(fittingSuggestion({ amountCents: 900, suggestion: { kind: 'custom', purpose: 'Gift', confidence: 50 } }, lines)?.purpose).toBe('Gift');
+  expect(fittingSuggestion({ amountCents: 900 }, lines)).toBeUndefined();
 });

@@ -160,6 +160,16 @@ export interface SpendPayment extends Timestamped {
   /** Paid back, or refunded. Counts as neither spending nor consumption. */
   notReallySpentCents?: Cents;
   decision?: SpendDecision;
+  /**
+   * LP-605: what the AI thinks it was for, an estimate until the person approves it. Counts in no figure.
+   * Ignored once there is a decision, and when it no longer fits the payment (`fittingSuggestion`).
+   */
+  suggestion?: SpendSuggestion;
+}
+
+export interface SpendSuggestion extends SpendSortAnswer {
+  /** The chance, 0 to 100, that the person would accept it unchanged. */
+  confidence: number;
 }
 
 /** Where one part of a payment landed. `extra` is spending past the last tier. */

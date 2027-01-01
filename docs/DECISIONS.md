@@ -5394,3 +5394,13 @@ left savings (a trip that was saved for is no overspending), so it is one of two
 the existing `savings` move instead of a new kind of move, so an older copy of the app on a phone still shows it.
 
 **What it costs:** going over budget without touching savings is not in this figure; the spending ladder shows that.
+
+---
+
+## 2027-01-01 · The AI's sorting is stored as an estimate and approved in the evening (LP-605)
+
+The owner wants to go through the day's payments once, at about ten, with the AI's answers already there. A model's answer
+cannot be worked out again on read, so it is kept on the payment as `suggestion`, apart from `decision`: no figure counts
+it until the person approves. Sorting runs when the review is opened, not on a schedule, so nothing is sent on a day nobody
+looks. It uses Haiku; Opus stays for analysis. Model names are shown here, unlike in the food coach, because the owner asked
+to choose.

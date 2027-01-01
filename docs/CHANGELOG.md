@@ -22,6 +22,9 @@ User-visible changes. Newest first.
 
 ## 2027-01-01: Small fixes
 
+- At 10 in the evening, a reminder when today has payments to sort. It opens the Money coach with the day's spending and
+  what the AI thinks each was for: approve, change, or write what to change (LP-605).
+- Choose who answers in the Money coach: Haiku for quick changes, Opus for advice (LP-605).
 - "What was this?" has new answers for money taken from savings: because it ran out, which shows as overspent until
   payday, or as planned (LP-602).
 - Add your own category while answering, and pick it next time (LP-603).

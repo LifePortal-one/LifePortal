@@ -16,6 +16,7 @@ import type {
   SpendDayView,
   SpendPayment as SpendPaymentDto,
   SpendMoveAnswer,
+  SpendSuggestion,
 } from '@life-portal/shared-types';
 import {
   NEW_LINE_PREFIX,
@@ -500,6 +501,16 @@ export class SpendingService implements OnApplicationBootstrap {
   }
 
   /** Marks the transfers that look like two halves of one move. Derived, never stored. */
+  /** LP-605: the AI's estimates, for payments still without an answer. */
+  async suggest(userId: string, found: ReadonlyMap<string, SpendSuggestion>): Promise<void> {
+    for (const [id, suggestion] of found) await this.payments.updateOne(this.scoped(userId, { _id: id, decision: { $exists: false }, move: { $exists: false } }), { $set: { suggestion } });
+  }
+
+  /** Who has a payment from these days that nobody has explained. Ids only, for the evening reminder. */
+  async withUnsorted(since: string): Promise<string[]> {
+    return this.payments.distinct('userId', { day: { $gte: since }, status: 'recorded', decision: { $exists: false }, move: { $exists: false } });
+  }
+
   private async withPairs(payments: SpendPaymentDto[]): Promise<SpendPaymentDto[]> {
     if (!payments.some((payment) => payment.kind === 'transfer' && payment.direction === 'in')) return payments;
     const archive = await this.fx.archive();

@@ -87,11 +87,11 @@ export function PaymentSheet({
    */
   const incoming = payment.direction === 'in';
 
-  const [mode, setMode] = useState<Mode>(decision?.kind === 'custom' ? 'custom' : 'confirm');
+  const [mode, setMode] = useState<Mode>(decision?.kind === 'custom' || (!decision && payment.suggestion?.kind === 'custom') ? 'custom' : 'confirm');
   const [rows, setRows] = useState<AllocationRow[]>(() =>
     initialRows(payment, spendableCents, displayCurrency),
   );
-  const [purpose, setPurpose] = useState(decision?.purpose ?? '');
+  const [purpose, setPurpose] = useState(decision?.purpose ?? (decision ? undefined : payment.suggestion?.purpose) ?? '');
   const [repaidCents, setRepaidCents] = useState(payment.notReallySpentCents);
   const [promotion, setPromotion] = useState({
     cadence: 'monthly' as Cadence,
@@ -774,7 +774,9 @@ function initialRows(
   spendableCents: number,
   displayCurrency: string,
 ): AllocationRow[] {
-  const decided = payment.decision?.kind === 'confirmed' ? payment.decision.allocations : undefined;
+  // LP-605: without an answer, what the AI thinks is where the person starts from.
+  const answer = payment.decision ?? payment.suggestion;
+  const decided = answer?.kind === 'confirmed' ? answer.allocations : undefined;
   if (decided && decided.length > 0) {
     return decided.map((allocation) => ({
       key: rowKey(),
@@ -782,7 +784,7 @@ function initialRows(
       amountCents: allocation.amountCents,
       forDay: allocation.forDay ?? payment.day,
       throughDay: allocation.throughDay ?? '',
-      span: allocation.forDay != null || allocation.throughDay != null,
+      span: (allocation.forDay ?? payment.day) !== payment.day || (allocation.throughDay ?? payment.day) !== payment.day,
     }));
   }
 

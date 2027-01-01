@@ -5,7 +5,7 @@
  * What is sent of a payment: day, time, shop, amount, and what the owner said it was for. Never a
  * card number, a bank text or a balance.
  */
-import type { Cadence, ConfirmedAllocation, Currency, SpendSortAnswer, SpendSortLevel, SpendSortVerdict } from '@life-portal/shared-types';
+import type { Cadence, ConfirmedAllocation, Currency, SpendPayment, SpendSortAnswer, SpendSortLevel, SpendSortVerdict, SpendSuggestion } from '@life-portal/shared-types';
 import { addDays } from './dates';
 import { fromCents, toCents } from './money';
 
@@ -207,6 +207,19 @@ function realDay(value: unknown): string | undefined {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return undefined;
   const time = Date.parse(`${value}T00:00:00Z`);
   return !Number.isNaN(time) && new Date(time).toISOString().slice(0, 10) === value ? value : undefined;
+}
+
+/** At least this sure, an answer is approved with the others in one tap; below it, it is looked at on its own. */
+export const SURE_ENOUGH = 70;
+
+/** The AI's answer while it still fits: the amount or the budget may have changed since (LP-605). */
+export function fittingSuggestion(payment: Pick<SpendPayment, 'amountCents' | 'notReallySpentCents' | 'suggestion'>, lineIds: ReadonlySet<string>): SpendSuggestion | undefined {
+  const { suggestion } = payment;
+  if (!suggestion) return undefined;
+  if (suggestion.kind === 'custom') return suggestion.purpose ? suggestion : undefined;
+  const parts = suggestion.allocations ?? [];
+  const sum = parts.reduce((total, part) => total + part.amountCents, 0);
+  return parts.length && parts.every((part) => lineIds.has(part.expenseId)) && sum === payment.amountCents - (payment.notReallySpentCents ?? 0) ? suggestion : undefined;
 }
 
 // ------------------------------------------------------------------ scoring

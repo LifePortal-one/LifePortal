@@ -5,7 +5,7 @@
  * here is derived on read (principle III). See `docs/modules/money.md`.
  */
 import type { Cents, Currency, Id, IsoDate, Timestamped } from './common';
-import type { SpendBank, SpendMove, SpendPayment } from './spending';
+import type { SpendBank, SpendMove, SpendPayment, SpendSortAnswer } from './spending';
 
 export const ACCOUNT_ROLES = ['spending', 'savings', 'investment'] as const;
 export type AccountRole = (typeof ACCOUNT_ROLES)[number];
@@ -274,7 +274,9 @@ export type MoneyProposal =
   | { kind: 'pot'; name: string; currency: Currency; targetCents?: Cents; by?: IsoDate }
   | { kind: 'potMove'; fromPotId?: Id; toPotId?: Id; amountCents: Cents; currency: Currency }
   /** `currency` is what its fixed amounts are in. */
-  | { kind: 'plan'; lines: PlanLine[]; currency?: Currency };
+  | { kind: 'plan'; lines: PlanLine[]; currency?: Currency }
+  /** LP-605: what payments were for. */
+  | { kind: 'sort'; answers: { paymentId: Id; answer: SpendSortAnswer }[] };
 
 export interface MoneyCard {
   id: string;
@@ -299,4 +301,17 @@ export interface MoneyCoachView {
   consented: boolean;
   thinking: boolean;
   messages: MoneyMessage[];
+}
+
+/** LP-605: the day's spending, to approve or change in the evening. */
+export interface MoneyReview {
+  /** The AI can answer here at all. */
+  available: boolean;
+  /** They let the AI sort their payments when they open this. */
+  allowed: boolean;
+  sorting: boolean;
+  /** Why the last sorting gave nothing. */
+  problem?: string;
+  /** Today's spending, and what is still unsorted from the two days before, newest first. */
+  rows: { payment: SpendPayment; /** What they said. */ said?: string; /** What the AI thinks. */ guess?: { what: string; confidence: number } }[];
 }

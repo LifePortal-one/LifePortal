@@ -337,6 +337,7 @@ describe('NotificationsService preferences and activity', () => {
       wishGroupInvite: true,
       wishGroupJoined: true,
       coachReview: true,
+      moneyReview: true,
       challengeNudge: true,
       creatorProgram: true,
       aiUsage: true,

@@ -289,6 +289,6 @@ export class SpendingController {
   ],
   controllers: [SpendingIngestController, SpendingController],
   providers: [SpendingService, SpendSortService, IngestTokenService, IngestTokenGuard],
-  exports: [SpendingService],
+  exports: [SpendingService, SpendSortService],
 })
 export class SpendingModule {}

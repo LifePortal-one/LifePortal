@@ -90,6 +90,16 @@ export class PaymentTwinSub {
 
 const PaymentTwinSchema = SchemaFactory.createForClass(PaymentTwinSub);
 
+/** LP-605: the AI's estimate of what a payment was for. Never counted; only the person's decision is. */
+@Schema({ _id: false })
+export class SuggestionSub {
+  @Prop({ required: true, enum: ['confirmed', 'custom'] }) kind!: string;
+  @Prop({ type: [ConfirmedAllocationSchema], default: undefined }) allocations?: ConfirmedAllocationSub[];
+  @Prop({ trim: true, maxlength: 120 }) purpose?: string;
+  @Prop({ required: true, min: 0, max: 100 }) confidence!: number;
+}
+const SuggestionSchema = SchemaFactory.createForClass(SuggestionSub);
+
 /**
  * A payment, as recorded. It holds **what happened and never what it was for** — the
  * decomposition against the budget is derived on every read (principle III).
@@ -164,6 +174,8 @@ export class SpendPayment {
   @Prop(centsField) notReallySpentCents?: number;
 
   @Prop({ type: DecisionSchema }) decision?: DecisionSub;
+
+  @Prop({ type: SuggestionSchema }) suggestion?: SuggestionSub;
 
   /** LP-587. Written by the Money module through `SpendingService.setMove()`. */
   @Prop({ type: SpendMoveSchema }) move?: SpendMoveSub;

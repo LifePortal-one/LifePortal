@@ -26,6 +26,8 @@ export const NOTIFICATION_TYPES = [
   'tournamentResultsReady',
   /** LP-123: the coach's weekly look-back is ready. Personal, sent with `remind()`. */
   'coachReview',
+  /** LP-605: in the evening, when today has payments nobody has sorted. Personal, sent with `remind()`. */
+  'moneyReview',
   /** Spec 057: survival's evening nudge, today not reached yet. Personal, sent with `remind()`. */
   'challengeNudge',
   /**

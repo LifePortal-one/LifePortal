@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsBoolean, IsIn, IsInt, IsMongoId, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, NotEquals, ValidateIf, ValidateNested } from 'class-validator';
-import { ACCOUNT_ROLES, PLAN_GIVES, SPEND_BANKS, SPEND_MOVES, SUPPORTED_CURRENCIES } from '@life-portal/shared-types';
+import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsIn, IsInt, IsMongoId, IsNumber, IsOptional, IsString, Matches, Max, MaxLength, Min, MinLength, NotEquals, ValidateIf, ValidateNested } from 'class-validator';
+import { ACCOUNT_ROLES, PLAN_GIVES, SPEND_BANKS, SPEND_MOVES, SPEND_SORT_MODELS, SUPPORTED_CURRENCIES, type SpendSortModel } from '@life-portal/shared-types';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MESSAGE = 'Must be a calendar date in YYYY-MM-DD form';
@@ -71,6 +71,12 @@ export class SetPlanDto {
 
 export class AskCoachDto {
   @IsString() @MinLength(1) @MaxLength(2000) text!: string;
+  /** Who answers; absent (an older app), the best one. */
+  @IsOptional() @IsIn(SPEND_SORT_MODELS) model?: SpendSortModel;
+}
+
+export class ApproveDto {
+  @IsArray() @ArrayMinSize(1) @ArrayMaxSize(100) @IsMongoId({ each: true }) ids!: string[];
 }
 
 export class CoachConsentDto {

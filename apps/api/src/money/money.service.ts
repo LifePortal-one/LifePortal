@@ -3,7 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
 import type {
   AccountView, Currency, Expense, FutureView, FutureWhatIf, FxContext, IncomeSource, LoanDetail, MoneyAccount as MoneyAccountDto, MoneyCard, MoneyOverview, MoneyProposal, MoneyQuestion, PaydayView, PlanLine, PlanPart, PlanStep,
-  PotMove as PotMoveDto, PotView, SavingsOverview, SavingsPot as SavingsPotDto, SpendMove, SpendMoveAnswer, SpendPayment, StockLot,
+  PotMove as PotMoveDto, PotView, SavingsOverview, SavingsPot as SavingsPotDto, SpendMove, SpendMoveAnswer, SpendPayment, SpendSortAnswer, StockLot,
 } from '@life-portal/shared-types';
 import {
   accountBalances, accountOf, addDays, addMonths, averageLife, cameIn, canConvert, diffDays, formatCents, formatDay, fxContext, guessMove, incomeOccurrences, isSpending, lineKind, monthlyEquivalentCents, needsAnswer, occurrencesBetween, overspentCents, payPeriod, perDay,
@@ -622,6 +622,19 @@ export class MoneyService implements OnModuleInit {
     ].join('\n');
   }
 
+  /** LP-605: single payments with their ids, and the budget lines they can go to, for the coach to sort. */
+  async paymentsInWords(userId: string, today: string, from: string, to: string): Promise<string> {
+    const book = await this.book(userId, today);
+    const lines = new Map(book.expenses.map((expense) => [expense.id, expense.label]));
+    const say = (answer: Pick<SpendSortAnswer, 'allocations' | 'purpose'>, currency: Currency) => answer.purpose ?? (answer.allocations ?? []).map((part) => `${lines.get(part.expenseId) ?? 'a deleted line'} ${formatCents(part.amountCents, currency)}`).join(' + ');
+    const found = book.payments.filter((payment) => payment.status === 'recorded' && payment.direction !== 'in' && payment.day >= from && payment.day <= to && !payment.move).slice(0, 80);
+    return [
+      `Payments:\n${found.map((payment) => `- [${payment.id}] ${payment.day} ${payment.kind ? 'a transfer or cash' : (payment.merchant ?? 'no shop named')} ${formatCents(payment.amountCents, payment.currency)}: ${payment.decision ? `they said ${say(payment.decision, payment.currency)}` : payment.suggestion ? `not answered; the AI guessed ${say(payment.suggestion, payment.currency)}` : 'not answered'}`).join('\n') || '- none'}`,
+      `Budget lines:\n${book.expenses.filter((expense) => expense.active !== false).map((expense) => `- [${expense.id}] ${expense.label}`).join('\n') || '- none'}`,
+      ...(usedCategories(book.payments).spent.length ? [`Their own categories: ${usedCategories(book.payments).spent.join(', ')}`] : []),
+    ].join('\n\n');
+  }
+
   async futureInWords(userId: string, today: string, whatIf: FutureWhatIf): Promise<string> {
     const view = await this.future(userId, today, whatIf);
     const show = (cents: number) => formatCents(Math.round(cents / 100) * 100, view.currency);
@@ -636,6 +649,22 @@ export class MoneyService implements OnModuleInit {
     if (proposal.kind === 'pot') {
       if (book.pots.length >= POTS_MOST) return `There are ${POTS_MOST} pots already, which is the most.`;
       return { title: `New pot: ${proposal.name}`, rows: [{ label: 'Needs', value: proposal.targetCents ? formatCents(proposal.targetCents, proposal.currency) : 'No limit' }, ...(proposal.by ? [{ label: 'By', value: formatDay(proposal.by) }] : [])] };
+    }
+    if (proposal.kind === 'sort') {
+      const lines = new Map(book.expenses.map((expense) => [expense.id, expense.label]));
+      const rows: MoneyCard['rows'] = [];
+      for (const { paymentId, answer } of proposal.answers) {
+        const payment = book.payments.find((each) => each.id === paymentId);
+        if (!payment || payment.status !== 'recorded' || payment.direction === 'in') return `${paymentId} is not a payment of theirs. Take the ids from list_payments.`;
+        const parts = answer.allocations ?? [];
+        if (parts.some((part) => !lines.has(part.expenseId))) return 'One of those budget lines does not exist.';
+        const off = payment.amountCents - (payment.notReallySpentCents ?? 0) - parts.reduce((sum, part) => sum + part.amountCents, 0);
+        if (parts.length && Math.abs(off) > 2) return `The parts of ${paymentId} do not add up to it.`;
+        if (parts.length) parts[parts.length - 1].amountCents += off;
+        const say = (given: Pick<SpendSortAnswer, 'allocations' | 'purpose'>) => given.purpose ?? (given.allocations ?? []).map((part) => `${lines.get(part.expenseId) ?? 'a deleted line'}${(given.allocations?.length ?? 0) > 1 ? ` ${formatCents(part.amountCents, payment.currency)}` : ''}${(part.throughDay ?? part.forDay ?? payment.day) !== payment.day || (part.forDay ?? payment.day) !== payment.day ? ` (${formatDay(part.forDay ?? payment.day)}${part.throughDay && part.throughDay !== part.forDay ? ` to ${formatDay(part.throughDay)}` : ''})` : ''}`).join(' + ');
+        rows.push({ label: `${payment.kind ? 'Transfer' : (payment.merchant ?? 'Payment')}, ${formatCents(payment.amountCents, payment.currency)}`, value: say(answer), ...(payment.decision ? { was: say(payment.decision) } : {}) });
+      }
+      return { title: rows.length === 1 ? 'What this was for' : `What these ${rows.length} were for`, rows };
     }
     if (proposal.kind === 'potMove') {
       const [from, to] = [proposal.fromPotId, proposal.toPotId].map((id) => book.pots.find((pot) => pot.id === id));
@@ -667,7 +696,9 @@ export class MoneyService implements OnModuleInit {
 
   async applyProposal(userId: string, today: string, proposal: MoneyProposal): Promise<void> {
     if (proposal.kind === 'pot') await this.createPot(userId, today, { name: proposal.name, currency: proposal.currency, ...(proposal.targetCents ? { targetCents: proposal.targetCents } : {}), ...(proposal.by ? { by: proposal.by } : {}) });
-    else if (proposal.kind === 'potMove') await this.movePotMoney(userId, today, proposal);
+    else if (proposal.kind === 'sort') {
+      for (const { paymentId, answer } of proposal.answers) await this.spending.setDecision(userId, paymentId, today, answer.kind === 'custom' ? { kind: 'custom', purpose: answer.purpose } : { kind: 'confirmed', allocations: answer.allocations });
+    } else if (proposal.kind === 'potMove') await this.movePotMoney(userId, today, proposal);
     else await this.setPlan(userId, today, { lines: proposal.lines, ...(proposal.currency ? { currency: proposal.currency } : {}) });
   }
 
@@ -678,7 +709,7 @@ export class MoneyService implements OnModuleInit {
   }
 
   async setCoachConsent(userId: string, given: boolean): Promise<void> {
-    await this.plans.updateOne({ userId }, given ? { $set: { coachConsentAt: new Date().toISOString() } } : { $unset: { coachConsentAt: '' } }, { upsert: given });
+    await this.plans.updateOne({ userId }, given ? { $set: { coachConsentAt: new Date().toISOString() } } : { $unset: { coachConsentAt: '', sortConsentAt: '' } }, { upsert: given });
   }
 }
 

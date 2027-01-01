@@ -72,5 +72,9 @@ export class PaydayPlanRow {
   @Prop({ enum: SUPPORTED_CURRENCIES }) currency?: string;
   /** When they agreed to their figures going to the AI (FR-011). */
   @Prop() coachConsentAt?: string;
+  /** LP-605: when they agreed to the AI sorting their payments as they open the evening review. */
+  @Prop() sortConsentAt?: string;
+  /** The last day the evening reminder was sent for. */
+  @Prop() remindedDay?: string;
 }
 export const PaydayPlanSchema = SchemaFactory.createForClass(PaydayPlanRow);

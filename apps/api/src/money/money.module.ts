@@ -11,7 +11,10 @@ import { LoansModule } from '../loans/loans.module';
 import { SettingsModule } from '../settings/settings.module';
 import { SpendingModule } from '../spending/spending.module';
 import { StocksModule } from '../stocks/stocks.module';
-import { AnswerDto, AskCoachDto, CoachConsentDto, CreateAccountDto, FigureDto, MovePotMoneyDto, PotDto, SetPlanDto, UpdateAccountDto, UpdatePotDto } from './money.dto';
+import { AnswerDto, ApproveDto, AskCoachDto, CoachConsentDto, CreateAccountDto, FigureDto, MovePotMoneyDto, PotDto, SetPlanDto, UpdateAccountDto, UpdatePotDto } from './money.dto';
+import { NotificationsModule } from '../notifications/notifications.module';
+import { NutritionModule } from '../nutrition/nutrition.module';
+import { MoneyReviewService } from './money-review';
 import { MoneyCoachService, MoneyMessageRow, MoneyMessageSchema } from './money-coach';
 import { MoneyAccount, MoneyAccountSchema, PaydayPlanRow, PaydayPlanSchema, PotMove, PotMoveSchema, SavingsPot, SavingsPotSchema } from './money.schemas';
 import { MoneyService } from './money.service';
@@ -26,7 +29,7 @@ const centsOf = (value?: string) => {
 @RequireModule('money')
 @Controller('money')
 export class MoneyController {
-  constructor(private readonly money: MoneyService, private readonly coach: MoneyCoachService) {}
+  constructor(private readonly money: MoneyService, private readonly coach: MoneyCoachService, private readonly evening: MoneyReviewService) {}
 
   @Get()
   overview(@CurrentUser('userId') userId: string, @Today() today: string) {
@@ -112,6 +115,27 @@ export class MoneyController {
     return this.money.answer(userId, today, paymentId, dto);
   }
 
+  @Get('review')
+  review(@CurrentUser('userId') userId: string, @Today() today: string) {
+    return this.evening.view(userId, today);
+  }
+
+  @Put('review/consent')
+  async allowSorting(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: CoachConsentDto) {
+    await this.evening.allow(userId, dto.given);
+    return dto.given ? this.evening.sort(userId, today) : this.evening.view(userId, today);
+  }
+
+  @Post('review/sort')
+  sortDay(@CurrentUser('userId') userId: string, @Today() today: string) {
+    return this.evening.sort(userId, today);
+  }
+
+  @Post('review/approve')
+  approve(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: ApproveDto) {
+    return this.evening.approve(userId, today, dto.ids);
+  }
+
   @Get('coach')
   coachView(@CurrentUser('userId') userId: string) {
     return this.coach.view(userId);
@@ -119,7 +143,7 @@ export class MoneyController {
 
   @Post('coach')
   ask(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: AskCoachDto) {
-    return this.coach.ask(userId, today, dto.text);
+    return this.coach.ask(userId, today, dto.text, dto.model);
   }
 
   @Put('coach/consent')
@@ -154,9 +178,11 @@ export class MoneyController {
     StocksModule,
     SettingsModule,
     FxModule,
+    NotificationsModule,
+    NutritionModule,
   ],
   controllers: [MoneyController],
-  providers: [MoneyService, MoneyCoachService, AnthropicChat],
+  providers: [MoneyService, MoneyCoachService, MoneyReviewService, AnthropicChat],
   exports: [MoneyService],
 })
 export class MoneyModule {}

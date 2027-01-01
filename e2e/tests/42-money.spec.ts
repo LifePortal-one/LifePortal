@@ -213,3 +213,41 @@ test('LP-602 to LP-604: money ran out, an own category, and another currency', a
   await fits(page, 'payments');
   await snap(page, '42-overspent-payments');
 });
+
+test('LP-605: the evening review is approved, changed, and the chat says who answers', async ({ page }) => {
+  const { me } = await full();
+  await signIn(page, me);
+  const list = await call<{ id: string; merchant?: string; kind?: string; direction: string; day: string }[]>(me, 'GET', '/spending/payments');
+  const spent = list.filter((each) => !each.kind && each.direction === 'out').slice(0, 2).map((each) => ({ ...each, day: day() }));
+  const rows = spent.map((payment, place) => ({ payment, guess: { what: place ? 'Groceries' : 'Coffee', confidence: place ? 94 : 41 } })) as { payment: object; said?: string; guess?: object }[];
+  const view = { available: true, allowed: false, sorting: false, rows: rows.map(({ payment }) => ({ payment })) as typeof rows };
+  const bodies: Record<string, unknown>[] = [];
+  await page.route(/\/api\/money\/(review|coach)/, async (route) => {
+    const url = route.request().url();
+    if (url.includes('/money/coach')) {
+      if (route.request().method() === 'POST') bodies.push(route.request().postDataJSON());
+      return route.fulfill({ json: { available: true, consented: true, thinking: false, messages: [] } });
+    }
+    if (url.includes('/consent')) Object.assign(view, { allowed: true, rows });
+    if (url.includes('/approve')) view.rows = view.rows.map((row, place) => (place ? { payment: row.payment, said: 'Groceries' } : row));
+    return route.fulfill({ json: view });
+  });
+  await page.goto('/money/coach?review=1');
+  await page.getByRole('button', { name: 'Let the AI sort them' }).click();
+  await expect(page.getByText('AI, 94% sure')).toBeVisible();
+  for (const scheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await fits(page, 'review');
+    await snap(page, `42-review-${scheme}`);
+  }
+  await page.getByRole('button', { name: /^Approve .*: Groceries$/ }).click();
+  await expect(page.getByText('✓ You said')).toBeVisible();
+  await page.getByRole('button', { name: 'Opus', exact: true }).click();
+  await page.getByLabel('Ask about your money').fill('How was today?');
+  await page.getByLabel('Ask about your money').scrollIntoViewIfNeeded();
+  await snap(page, '42-review-models');
+  await page.getByRole('button', { name: 'Send' }).click();
+  await expect.poll(() => bodies.at(-1)).toMatchObject({ model: 'claude-opus-5-6' });
+  await page.getByRole('button', { name: /^Change / }).first().click();
+  await expect(page.getByText('What it was', { exact: true }).first()).toBeVisible();
+});

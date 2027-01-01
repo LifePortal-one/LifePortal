@@ -63,6 +63,12 @@ function Payments() {
     }
     if (payment.kind && !payment.decision) return { fill: MONEY_FILL.none, what: payment.kind === 'own' ? 'Between my own accounts' : payment.kind === 'exchange' ? 'Exchanged' : payment.kind === 'cash' ? 'Cash' : payment.direction === 'in' ? 'Money in' : 'Transfer' };
     if (payment.direction === 'in') return { fill: MONEY_FILL.none, what: 'Money in' };
+    const thinks = payment.decision ? undefined : payment.suggestion;
+    if (thinks) {
+      const label = new Map((spending.data?.ladder.tiers ?? []).flatMap((tier) => tier.rungs.map((rung) => [rung.expenseId, rung.label])));
+      const named = thinks.purpose ?? (thinks.allocations ?? []).flatMap((part) => label.get(part.expenseId) ?? []).join(' · ');
+      if (named) return { fill: MONEY_FILL.life, what: named, tag: `AI ${thinks.confidence}%` };
+    }
     const parts = known.get(payment.id)?.allocations ?? [];
     const what = payment.decision?.purpose ?? parts.map((part) => part.label).join(' · ');
     return { fill: MONEY_FILL.life, what: what || 'Spending', tag: payment.decision ? 'You said' : what ? 'Guess' : undefined };

@@ -64,7 +64,22 @@ Balances, pot totals, the split and the future are derived on every read.
 - Stocks' value comes from `/stocks`; the texts only say money went there. A share order in a text is a hint, never a figure.
 - Bills, daily life and the salary are the cash-flow lines.
 
+## The evening review (LP-605)
+
+`money-review.ts`, shown at the top of the coach (`/money/coach?review=1`). `GET /money/review` lists today's spending and
+what is unsorted from the two days before. The AI's estimate is `spend_payments.suggestion` (answer and confidence): it
+counts in no figure, and is ignored once there is a decision or when it no longer fits the payment (`fittingSuggestion`).
+`POST review/sort` has Haiku sort the rest, in the background, only after `PUT review/consent` (`payday_plan.sortConsentAt`;
+"Stop sorting with AI" and "Stop sharing my money" clear it). `POST review/approve {ids}` makes estimates the person's decisions; "Approve all"
+covers those the AI is at least `SURE_ENOUGH` (70) sure of.
+
+`moneyReview` is sent at 22:00 on the person's clock (their Food time zone, else UTC), once a day (`remindedDay`), only when
+a payment of that day is unexplained. It is switched off under Menu › Notifications.
+
 ## The coach
+
+The person picks who answers (`POST /money/coach {text, model?}`): Haiku by default, Opus for the starter questions and when
+chosen. An app that sends no model gets Opus. `list_payments` and `propose_sorting` let it sort payments with a card.
 
 `money-coach.ts`. Needs its own consent. The context (`coachContext`) and the tools `spending` and `look_ahead` use the
 functions above; `propose_pot`, `propose_pot_move` and `propose_plan` make cards, applied only by a tap. Card numbers,

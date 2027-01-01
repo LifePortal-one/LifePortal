@@ -351,6 +351,11 @@ const TYPE_LABELS: { type: NotificationType; label: string; hint: string }[] = [
     hint: 'When the AI coach has looked back at your week (Plus)',
   },
   {
+    type: 'moneyReview',
+    label: 'Today’s spending',
+    hint: 'At 10 in the evening, when a payment of the day still has to be sorted',
+  },
+  {
     type: 'aiUsage',
     label: 'AI this month',
     hint: 'When you are on pace to run out of this month’s AI',
@@ -643,6 +648,8 @@ function activityText(item: ActivityItem): string {
       return 'AI this month';
     case 'coachReview':
       return 'Your weekly look-back is ready';
+    case 'moneyReview':
+      return 'Today’s spending is ready to check';
     case 'challengeNudge':
       return 'Today isn’t done yet in your challenge';
     case 'creatorProgram':

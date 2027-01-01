@@ -147,6 +147,20 @@ export class SpendSortService {
     await this.runs.updateOne(mine, { $set: going ? { status: 'done' } : { status: 'stopped', ...(problem ? { problem } : {}) } });
   }
 
+  /** LP-605: what each of these payments was most likely for, kept beside it until the person answers. */
+  async suggest(userId: string, today: string, modelId: SpendSortModel, paymentIds: readonly string[]): Promise<void> {
+    const model = await this.ai.grantSpending(today, modelId);
+    const book = await this.book(userId);
+    const wanted = new Set(paymentIds);
+    for (const group of sortGroups(book.payments.filter((payment) => wanted.has(payment.id)))) {
+      const { json, usage } = await this.claude.ask(model, [], { name: 'payments', timeoutMs: ANSWER_MS, maxTokens: ANSWER_TOKENS, system: SPEND_SORT_SYSTEM, prompt: spendSortPrompt(group, book.payments, book.lines), schema: SPEND_SORT_SCHEMA as unknown as Record<string, unknown> });
+      void this.ai.recordDaily(today, model, 'spending', usage);
+      const read = readSpendSort(json, group, book.lines);
+      if (!read) throw new Error('The AI gave no usable answer.');
+      await this.spending.suggest(userId, new Map([...read].map(([id, { answer, confidence }]) => [id, { ...answer, confidence }])));
+    }
+  }
+
   /** The payments with the owner's answers, and the budget lines they point at. */
   private async book(userId: string): Promise<Book> {
     const [all, expenses, profile] = await Promise.all([this.spending.list(userId), this.cashflow.listExpenses(userId), this.nutrition.profile(userId)]);
@@ -228,7 +242,7 @@ function report(row: RunRow, book: Book): SpendSortReport {
   };
 }
 
-function inWords(answer: SpendSortAnswer, payment: SortPayment, label: Map<string, string>): string {
+export function inWords(answer: SpendSortAnswer, payment: Pick<SortPayment, 'day' | 'currency'>, label: Map<string, string>): string {
   if (answer.kind === 'custom') return `Something else: ${answer.purpose}`;
   return (answer.allocations ?? [])
     .map((part) => {
