@@ -18,6 +18,8 @@ runs in the app. Rendered files are never committed.
   treadmill, barbells, single dumbbells) the third; mostly a changed grip, bench or stance, or one side at a time.
 - `variations6.py` (kettlebells, bands, cardio machines) and `variations7.py` (abs, cables, dumbbells, barbells) are the
   fourth hundred: all in the app since 2026-12-31.
+- `variations8.py` (chains, bands, pins, barbells) and `variations9.py` (Olympic lifts, cables, bodyweight) are the
+  fifth hundred: all in the app since 2027-01-01. Point the camera so the working muscle shows: the back from behind.
 - `moves.py` holds movements that go through stages or work one side: keys at given moments, smoothly joined
   (`lift='cycle'`), left and right posed apart (`Two`), and one side glowing (`only`). Clips there may have `n` frames.
 - `sheet.py` draws many exercises on one sheet, to look at before rendering; `worker.sh` renders and encodes a

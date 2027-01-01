@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2027-01-01: 500 exercises show how they are done
+
+- The About tab of 116 more exercises has a moving demo with the working muscles lit: powerlifting with chains, bands
+  and pins, Olympic lifts, barbell and dumbbell work, cables and bodyweight exercises. 500 exercises have one now (LP-259).
+
 ## 2027-01-01: Money in one place
 
 - Money opens on what you can spend now, in every currency and from every card, and how much of it is for bills, for

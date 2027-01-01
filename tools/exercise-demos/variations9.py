@@ -239,7 +239,7 @@ class OneArmPush(Two):
         x['wrist'].y=s.hand; p=s.at(F,lerp(top,bot,t),x); q=other(p); R=q['chestR']; q.update(wrist=F.chest@V((.075,F.back+.045,F.sh.z-.375)),hd=R@nrm(-1,.12,-.15),hl=R@nrm(-.15,0,1),elbow=R@V((1,.5,-.3)),curl=(22,28,18),thumb=REST['thumb']); return s.both(F,p,q)
 class MixedChin(PullUp):
     """one palm forward, one palm back"""
-    gx=.03; cam=CAM(36,2,1.42,6.2,.0); prim=['lats','mid_back']; sec=['biceps']; top=.12
+    gx=.03; cam=CAM(140,4,1.38,6.3,.0); prim=['lats','mid_back']; sec=['biceps']; top=.12
     def done(s,F,p): D0=Bare.done(s,F,p); g=p['grip'].copy(); q=other(p,grip=g); bar(F,q,(g.x,g.y,g.z),-X,V((.2,-.35,-1)),0); D=F.solve2(p,q); s.check=dict(elbow_deg=ang(F.shp,F.elp,F.wrp),oarm=1000*F.other['armres']); return D
 class GorillaChin(ChinUp):
     """a chin-up while the knees come to the chest"""
@@ -330,10 +330,10 @@ class LeverShrug(Machine):
         for i,k in((0,1),(1,-1)): f=lambda q:V((k*q.x,q.y,q.z)); gear.stretch(s.lv[i],f(P),f(e)); gear.stretch(s.cr[i],f(e),f(g+Y*.075)); gear.stretch(s.han[i],f(g-Y*.065),f(g+Y*.078)); gear.stretch(s.pl[i],f(m+X*.03),f(m+X*.085)); gear.stretch(s.pn[i],f(m),f(m+X*.12))
 class PadShrug(StandCalf):
     """under the shoulder pads of a calf machine; the shoulders lift them"""
-    prim=['neck_traps']; block=0; cam=CAM(36,7,.98,5.0,.0)
+    prim=['neck_traps']; block=0; cam=CAM(122,14,1.0,5.0,.1)
     def scene(s,F):
         fr=FR(); gear.box((0,.62,.95),(.10,.10,1.9),fr); gear.box((0,.36,.03),(.10,.62,.06),fr); gear.box((0,.62,.03),(.70,.08,.06),fr); s.pd=[gear.box((0,0,0),(.12,.19,.06),PD(),None,.024) for _ in(0,1)]; s.lv=[gear.rod(.022,fr) for _ in(0,1)]
-    def pose(s,F,t): p=stand(F); p['clav']=(lerp(-3,8,t),0); idle(F,p,.12,.02); D=s.done(F,p); s.sz2=F.shp.z; return D
+    def pose(s,F,t): p=stand(F); p['clav']=(lerp(-3,10,t),0); idle(F,p,.12,.02); D=s.done(F,p); s.sz2=F.shp.z; return D
     def gearpose(s,F,t):
         z=s.sz2+.066*size(F)**2
         for i,k in((0,1),(1,-1)): c=V((k*.150*size(F),F.shp.y+.035,z)); s.pd[i].location=c; gear.stretch(s.lv[i],c+V((0,.06,.02)),V((k*.05,.62,1.50)))

@@ -44,6 +44,9 @@ reported shoulders that looked out of their sockets with raised arms: that is re
 The fourth hundred is 92 new clips (kettlebells, resistance bands, cardio machines, cables, abs, dumbbells, barbells) and
 five that share one (`SAME`). All 97 are in the app since 2026-12-31, checked the same way: 384 exercises have a demo.
 A check of all 384 against their names (2026-12-31, two moments each) found six to correct; they were replaced the same day.
+The fifth hundred (asked for 2026-12-31) is 106 new clips (powerlifting with chains, bands and pins, Olympic lifts, barbells,
+dumbbells, cables, bodyweight) and ten that share one (`SAME`). All 116 are in the app since 2027-01-01, checked the same
+way: 500 exercises have a demo.
 The owner then asked for the Full Range-Of-Motion Lat Pulldown by name (2026-12-26): two single handles, arms crossed
 overhead, so no other pulldown's clip fits it.
 
