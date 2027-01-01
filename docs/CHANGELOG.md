@@ -23,7 +23,8 @@ User-visible changes. Newest first.
 ## 2027-01-02: Dollars are no longer counted twice
 
 - The balance in a TBC text is everything on the account turned into lari. A card with lari and dollars showed that as lari
-  and the dollars again. Dollars now pay for dollar prices, and lari can go below zero until the conversion's text (LP-611).
+  and the dollars again. Dollars now pay for dollar prices (LP-611).
+- When a TBC card runs out of lari, the rest is taken from its dollars at the bank's own card rate, as the bank does (LP-612).
 
 ## 2027-01-01: Stocks, redrawn
 

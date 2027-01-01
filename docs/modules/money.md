@@ -27,7 +27,10 @@ Balances, pot totals, the split and the future are derived on every read.
   when nothing else is held. Otherwise a payment comes off its own currency, and the sum is a check: within 4% of the
   other currencies' worth (the bank's rate is worse than the official one) the counted parts stand; beyond it, something
   was missed and lari becomes the sum less the rest, "about". A dollar price with too few dollars is taken from lari.
-  Lari may be below zero until the conversion's text (`Konvertacia`) comes or the person types what there is. Dollars
+  A TBC card payment the lari do not cover is completed from the dollars, and no text says so (LP-612): the missing part
+  at the bank's card rate, rounded up to a cent. The rate is read from that payment's own text,
+  `(balance + missing) / dollars before`, when it is within 4% of the official one; else the last rate read, or 2.3%
+  under the official, "about". After a transfer lari may stay below zero until a `Konvertacia` text or a typed figure. Dollars
   first typed after a text are taken out of that text's sum. "About" when nothing stated it, when the bank prints none (Bank of Georgia), after a
   foreign price, or while a move between own accounts of that bank is unexplained. A savings or investment account with
   no figure counts every known move to it.
