@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2027-01-02: Who or what a payment was for
+
+- "Projects" in Money are now who and what a payment was for: a person, a car, an app, a trip. Every payment is for
+  **Me** unless you say otherwise, and Me has its own total (LP-622).
+
 ## 2027-01-02: The bank's message, and debts, while sorting
 
 - "Sort my payments" shows what the bank wrote, and so do the payment sheets (LP-621).

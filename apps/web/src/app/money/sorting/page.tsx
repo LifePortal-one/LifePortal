@@ -7,7 +7,7 @@ import { AppShell, PageHeader } from '../../../components/app-shell';
 import { AnswerSheet } from '../../../components/money/answer-sheet';
 import { CategoryPicker, GroupSelect, type Picked } from '../../../components/money/category-picker';
 import { NewGroup } from '../../../components/money/new-group';
-import { ProjectPicker, ProjectSelect, type PickedProject } from '../../../components/money/project-picker';
+import { ME, ProjectPicker, ProjectSelect, WHO_HINT, type PickedProject } from '../../../components/money/project-picker';
 import { CategorySheet, saidBy, sortedAs, useFiled } from '../../../components/money/category-sheet';
 import { BankMessage, Card, Divider, Fill, Line, MONEY_FILL, Note, refreshMoney, useToday, whole } from '../../../components/money/parts';
 import { ErrorNote, Field, Input, Modal, Select, Spinner } from '../../../components/ui';
@@ -74,7 +74,7 @@ function Sorting() {
       {data.available && !data.allowed && (
         <Card title="Let the AI sort your payments">
           <p className="text-[15px]">It looks at every shop you ever paid, puts each in a category, makes new categories where yours do not fit, and asks you only about what it is not sure of.</p>
-          <Note>What goes to Anthropic: each shop’s name, how often, when and how much you paid there, your categories, projects and bills by name, and what you already said. Never your name, cards, bank texts, balances, or who a transfer was with. After this, each new shop is looked at as its payment arrives. You can stop it here.</Note>
+          <Note>What goes to Anthropic: each shop’s name, how often, when and how much you paid there, your categories and bills by name, the names you gave for who or what payments are for, and what you already said. Never your name, cards, bank texts, balances, or who a transfer was with. After this, each new shop is looked at as its payment arrives. You can stop it here.</Note>
           <button type="button" className="btn-primary min-h-11 w-full" disabled={pending} onClick={() => void send(() => api.put<SortingView>(`/spending/sorting/allowed?today=${today}`, { allowed: true }))}>Sort all my payments</button>
         </Card>
       )}
@@ -91,7 +91,7 @@ function Sorting() {
 
       {data.apart.map((each) => (
         <Card key={each.categoryId} title="Two things in one name?">
-          <p className="text-[15px]">“{nameOf(each.categoryId)}” could be <strong>{each.name}</strong>, for the project <strong>{each.project}</strong>. Then you see {each.project} across everything, and {each.name} on its own. Its payments come along.</p>
+          <p className="text-[15px]">“{nameOf(each.categoryId)}” could be <strong>{each.name}</strong>, for <strong>{each.project}</strong>. Then you see {each.project} across everything, and {each.name} on its own. Its payments come along.</p>
           <div className="grid grid-cols-2 gap-2">
             <button type="button" className="btn-primary min-h-11" disabled={pending} onClick={() => void send(() => api.put<SortingView>(`/spending/sorting/apart?today=${today}`, { categoryId: each.categoryId, apart: true }))}>Yes, take it apart</button>
             <button type="button" className="btn-ghost min-h-11" disabled={pending} onClick={() => void send(() => api.put<SortingView>(`/spending/sorting/apart?today=${today}`, { categoryId: each.categoryId, apart: false }))}>Leave it</button>
@@ -99,8 +99,8 @@ function Sorting() {
         </Card>
       ))}
       {data.unplaced.length > 0 && (
-        <Card title="Which project are these for?">
-          <Note>This shop bills more than one project, and these amounts are new.</Note>
+        <Card title="Who or what are these for?">
+          <Note>You pay this shop for more than one of your names, and these amounts are new.</Note>
           {data.unplaced.map((each) => <button key={each.id} type="button" className="block min-h-11 w-full" onClick={() => setSingle(each)}><Line name={each.merchant} sub={[formatDay(each.day), filedAs(each)].filter(Boolean).join(' · ')} amount={formatCents(each.amountCents, each.currency)} /></button>)}
         </Card>
       )}
@@ -169,8 +169,10 @@ function Sorting() {
         )}
       </Card>
 
-      <Card title="Your projects" aside={data.projects.length ? `${data.projects.length}` : undefined}>
-        <Note>A project is what money is for, whatever it was spent on: an app, a car, a trip, a person.</Note>
+      <Card title="Who and what it’s for">
+        <Note>Every payment is for you, unless you say it was for someone or something else: a person, a car, an app, a trip.</Note>
+        {/* A server one version older does not send it. */}
+        {data.me && <><Divider /><Line name={ME} sub={`${data.me.count} ${data.me.count === 1 ? 'payment' : 'payments'}`} amount={show(data.me.cents)} /></>}
         {data.projects.map((each) => (
           <div key={each.id} className="space-y-3">
             <Divider />
@@ -179,7 +181,7 @@ function Sorting() {
             </button>
           </div>
         ))}
-        <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => setProject('new')}>+ New project</button>
+        <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => setProject('new')}>+ Add a name</button>
       </Card>
 
       {data.answered.length > 0 && (
@@ -244,10 +246,10 @@ function Others({ group, pending, onSay }: { group: SortGroup; pending: boolean;
 }
 
 function ForProject({ group, projects, pending, onPick }: { group: SortGroup; projects: readonly SpendProject[]; pending: boolean; onPick: (picked: PickedProject) => void }) {
-  const current = group.project?.all ? (group.project.all.projectId ?? '') : group.guess?.projectId;
+  const current = group.project?.all ? (group.project.all.projectId ?? '') : (group.guess?.projectId ?? (group.project?.sums?.length ? undefined : ''));
   return (
     <div className="space-y-2">
-      <p className="text-sm font-medium">For a project?{current && !group.project?.all ? ' The AI thinks so.' : ''}</p>
+      <p className="text-sm font-medium">Who or what is it for?{current && !group.project?.all ? ' The AI thinks so.' : ''}</p>
       <ProjectPicker projects={projects} current={current} disabled={pending} onPick={onPick} />
     </div>
   );
@@ -258,9 +260,9 @@ function ProjectForm({ project, onClose }: { project?: SortingProject; onClose: 
   const { run, pending, error } = useAction();
   const save = (work: () => Promise<unknown>) => void run(async () => { await work(); await refreshMoney(); }, { revalidate: false }).then((ok) => ok && onClose());
   return (
-    <Modal open onClose={onClose} title={project ? project.name : 'New project'} pending={pending} error={error} onSubmit={() => save(() => (project ? api.patch(`/spending/projects/${project.id}`, { name }) : api.post('/spending/projects', { name })))}>
-      <Field label="Name"><Input required maxLength={40} placeholder="An app, a car, a trip, a person" value={name} onChange={(event) => setName(event.target.value)} /></Field>
-      {project && <button type="button" className="btn-ghost min-h-11 w-full text-danger" disabled={pending} onClick={() => { if (window.confirm(`Remove ${project.name}? Its payments stay, for no project.`)) save(() => api.delete(`/spending/projects/${project.id}`)); }}>Remove {project.name}</button>}
+    <Modal open onClose={onClose} title={project ? project.name : 'Add a name'} pending={pending} error={error} onSubmit={() => save(() => (project ? api.patch(`/spending/projects/${project.id}`, { name }) : api.post('/spending/projects', { name })))}>
+      <Field label="Name"><Input required maxLength={40} placeholder={WHO_HINT} value={name} onChange={(event) => setName(event.target.value)} /></Field>
+      {project && <button type="button" className="btn-ghost min-h-11 w-full text-danger" disabled={pending} onClick={() => { if (window.confirm(`Remove ${project.name}? Its payments stay, and count as for you.`)) save(() => api.delete(`/spending/projects/${project.id}`)); }}>Remove {project.name}</button>}
     </Modal>
   );
 }
@@ -346,7 +348,7 @@ function CategoryForm({ category, all, projects, onClose }: { category?: Sorting
           ))}
         </details>
       )}
-      {projects.length > 0 && <Field label="Usually for the project"><ProjectSelect label="Usually for the project" projects={projects} value={usual} none="No project" onChange={setUsual} /></Field>}
+      {projects.length > 0 && <Field label="Usually for"><ProjectSelect label="Usually for" projects={projects} value={usual} none={ME} onChange={setUsual} /></Field>}
       {bills.length > 0 && (
         <fieldset>
           <legend className="label">Does it pay one of these? Then it is no daily life.</legend>
@@ -360,9 +362,9 @@ function CategoryForm({ category, all, projects, onClose }: { category?: Sorting
       )}
       {category && !held.length && (
         <details className="border-t border-border">
-          <summary className="min-h-11 cursor-pointer py-3 text-[15px] font-medium">It is really a category and a project</summary>
+          <summary className="min-h-11 cursor-pointer py-3 text-[15px] font-medium">It says what it was and who it was for</summary>
           <div className="space-y-3">
-            <Note>Such as “Hosting, my app”: say the plain category, then the project. Its payments come along.</Note>
+            <Note>Such as “Tom’s lunch” or “Hosting, my app”: say the plain category, then the name. Its payments come along.</Note>
             <Input aria-label="The plain category" maxLength={40} placeholder="Hosting" value={plainName} onChange={(event) => setPlainName(event.target.value)} />
             {plainName.trim() ? <ProjectPicker projects={projects} canBeNone={false} disabled={pending} onPick={(picked) => { if (!('none' in picked)) save(() => api.put(`/spending/categories/${category.id}/apart`, { name: plainName, ...picked })); }} /> : null}
           </div>

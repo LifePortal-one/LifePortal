@@ -22,7 +22,7 @@ export default function SubscriptionsPage() {
 
 const EVERY: Record<Repeats, string> = { week: 'week', month: 'month', year: 'year' };
 
-/** LP-618: what comes back by itself, found from the payments, all together or for one project. */
+/** LP-618: what comes back by itself, found from the payments, all together or for one person or thing. */
 function Subscriptions() {
   const today = useToday();
   const [project, setProject] = useState('');
@@ -33,8 +33,8 @@ function Subscriptions() {
   if (!view.data || !projects.data || !today) return <Spinner label="Looking for what repeats…" />;
   const { currency } = view.data;
   const show = (cents: number) => whole(cents, currency);
-  const month = (each: Subscription) => each.monthly.filter((part) => !project || part.projectId === project).reduce((sum, part) => sum + part.cents, 0);
-  const rows = view.data.rows.filter((each) => !project || each.monthly.some((part) => part.projectId === project));
+  const month = (each: Subscription) => each.monthly.filter((part) => !project || (part.projectId ?? 'none') === project).reduce((sum, part) => sum + part.cents, 0);
+  const rows = view.data.rows.filter((each) => !project || each.monthly.some((part) => (part.projectId ?? 'none') === project));
   const now = rows.filter((each) => !each.stopped);
   const over = rows.filter((each) => each.stopped);
   const names = (each: Subscription) => each.monthly.flatMap((part) => projects.data?.find((one) => one.id === part.projectId)?.name ?? []).join(', ');
@@ -42,13 +42,13 @@ function Subscriptions() {
   const list = (each: Subscription, place: number) => <Row key={`${each.shop}${each.currency}${each.paymentIds[0]}`} first={place === 0} each={each} month={show(month(each))} project={names(each)} today={today} />;
   return (
     <div className="space-y-3">
-      {projects.data.length > 0 && <ProjectSelect label="Project" projects={projects.data} value={project} none="All projects" onChange={setProject} />}
+      {projects.data.length > 0 && <ProjectSelect me label="Who or what they are for" projects={projects.data} value={project} none="For anyone or anything" onChange={setProject} />}
       <Card>
         <Note>About, each month</Note>
         <Big>{show(now.reduce((sum, each) => sum + month(each), 0))}</Big>
         <Note>Found from how regularly payments come, so it can be wrong. Open one to correct it.</Note>
       </Card>
-      {now.length > 0 ? <Card>{now.map(list)}</Card> : <Note>None for this project.</Note>}
+      {now.length > 0 ? <Card>{now.map(list)}</Card> : <Note>None for this one.</Note>}
       {over.length > 0 && <Card title="Stopped">{over.map(list)}</Card>}
     </div>
   );

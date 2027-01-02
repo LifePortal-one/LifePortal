@@ -6,6 +6,7 @@ import { useState } from 'react';
 import type { MoneySpending, MoneySpendingRow, SpendCategory, SpendPayment, SpendProject } from '@life-portal/shared-types';
 import { forProject, formatCents, formatDay, isSpending } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
+import { ME } from '../../../components/money/project-picker';
 import { CategorySheet, saidBy } from '../../../components/money/category-sheet';
 import { Big, Card, Divider, Fill, Line, MONEY_FILL, monthName, Note, useToday, whole } from '../../../components/money/parts';
 import { paymentName } from '../../../components/payments-panel';
@@ -42,7 +43,7 @@ function Spending() {
         {data.months.map((each) => <option key={each} value={each}>{monthName(each)}</option>)}
         <option value="all">All time</option>
       </Select>
-      {projects.data.length > 0 && <Chips label="Project" value={project} onChange={setProject} options={[['', 'Everything'], ...projects.data.map((each): [string, string] => [each.id, each.name]), ['none', 'No project']]} />}
+      {projects.data.length > 0 && <Chips label="Who or what it was for" value={project} onChange={setProject} options={[['', 'All'], ['none', ME], ...projects.data.map((each): [string, string] => [each.id, each.name])]} />}
       <Chips label="Subscriptions or one-time" value={repeats} onChange={(value) => setRepeats(value as typeof repeats)} options={[['', 'All payments'], ['yes', 'Subscriptions'], ['no', 'One-time']]} />
       <Card>
         <Note>{data.month === today.slice(0, 7) ? 'Spent so far' : 'Spent'}</Note>
@@ -51,12 +52,12 @@ function Spending() {
         {!project && !repeats && data.unexplained.count > 0 && <p className="text-sm"><Link href="/money/payments" className="text-accent">{data.unexplained.count} {data.unexplained.count === 1 ? 'transfer' : 'transfers'} out, {show(data.unexplained.cents)}, not explained and not counted</Link></p>}
       </Card>
       {!project && projects.data.length > 0 && data.projects.some((each) => each.projectId) && (
-        <Card title="By project">
+        <Card title="Who and what it was for">
           {data.projects.map((each, place) => (
             <div key={each.projectId ?? ''} className="space-y-2">
               {place > 0 && <Divider />}
               <button type="button" className="block min-h-11 w-full" onClick={() => setProject(each.projectId ?? 'none')}>
-                <Line name={projects.data?.find((one) => one.id === each.projectId)?.name ?? 'No project'} sub={`${each.count} ${each.count === 1 ? 'payment' : 'payments'}`} amount={show(each.cents)} under={each.usualCents !== undefined && `usually ${show(each.usualCents)}`} />
+                <Line name={projects.data?.find((one) => one.id === each.projectId)?.name ?? ME} sub={`${each.count} ${each.count === 1 ? 'payment' : 'payments'}`} amount={show(each.cents)} under={each.usualCents !== undefined && `usually ${show(each.usualCents)}`} />
               </button>
             </div>
           ))}

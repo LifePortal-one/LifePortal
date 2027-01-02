@@ -184,7 +184,7 @@ test('LP-617: categories in groups, seen together in a month, and a split used b
   await expect(page.getByRole('button', { name: /^Pump One/ }).first()).toBeVisible();
 });
 
-test('LP-618: a payment’s project, its subscription, and a group made where a category is picked', async ({ page }) => {
+test('LP-618, LP-622: who or what a payment is for, its subscription, and a group made where a category is picked', async ({ page }) => {
   const { me } = await history();
   const pay = (merchant: string, amountCents: number, back: number) => call<{ id: string }>(me, 'POST', '/spending/payments', { amountCents, currency: 'GEL', merchant, at: `${day(back)}T12:00:00+04:00` });
   for (const back of [90, 60, 30, 0]) await pay('Cloud Co', 5_000, back);
@@ -196,21 +196,24 @@ test('LP-618: a payment’s project, its subscription, and a group made where a 
   await page.goto('/money/sorting');
   await page.getByRole('button', { name: /^Infra - My app/ }).click();
   const sheet = page.getByRole('dialog');
-  await sheet.getByText('It is really a category and a project').click();
+  await sheet.getByText('It says what it was and who it was for').click();
   await sheet.getByLabel('The plain category').fill('Hosting');
-  await sheet.getByRole('button', { name: '+ New project' }).click();
-  await sheet.getByLabel('New project').fill('My app');
+  await sheet.getByRole('button', { name: '+ Add a name' }).click();
+  await sheet.getByLabel('New name').fill('My app');
   await page.waitForTimeout(400);
   await snap(page, '43-apart');
   await sheet.getByRole('button', { name: 'Add', exact: true }).click();
   await expect(page.getByRole('button', { name: /^Hosting/ })).toBeVisible();
   await expect(page.getByRole('button', { name: /^My app 4 payments/ })).toBeVisible();
+  await expect(page.getByText('Who and what it’s for')).toBeVisible();
+  await expect(page.getByText('Me', { exact: true }).last()).toBeVisible();
   await fits(page, 'projects');
   await page.screenshot({ path: `${__dirname}/../screenshots/43-projects.png`, fullPage: true });
 
   // A one-time payment for the same project, from the payment itself; and a group, made there.
   await page.goto('/money/payments');
   await page.getByRole('button', { name: /^Design Desk/ }).click();
+  await expect(sheet.getByRole('button', { name: 'Me', exact: true })).toHaveAttribute('aria-pressed', 'true');
   await sheet.getByRole('button', { name: 'My app', exact: true }).click();
   await expect(sheet.getByText('For My app', { exact: true })).toBeVisible();
   await sheet.getByRole('button', { name: '+ New group' }).click();

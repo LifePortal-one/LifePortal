@@ -110,6 +110,10 @@ function factsOf(parsed: ParsedMessage) {
   };
 }
 
+/** LP-622: a payment for nobody else is for them, so "Me" is never a name of its own. */
+export const isMe = (name: string) => name.toLowerCase() === 'me';
+export const ME_TAKEN = '“Me” is there already: every payment is for you unless you say otherwise.';
+
 @Injectable()
 export class SpendingService implements OnApplicationBootstrap {
   private readonly logger = new Logger(SpendingService.name);
@@ -682,8 +686,8 @@ export class SpendingService implements OnApplicationBootstrap {
       if (part.categoryId && !known.has(part.categoryId)) throw new NotFoundException('That category is gone');
       if (index && !part.amountCents) throw new BadRequestException('Each part after the first needs an amount');
       const categoryId = part.categoryId ?? (await this.newCategory(userId, part.newCategory as string, part.groupId)).id;
-      if (part.projectId && !projects.some((each) => each.id === part.projectId)) throw new NotFoundException('That project is gone');
-      if (parts.some((each) => each.categoryId === categoryId && each.projectId === part.projectId)) throw new BadRequestException('Each category can be used once for each project in a split');
+      if (part.projectId && !projects.some((each) => each.id === part.projectId)) throw new NotFoundException('That name is gone');
+      if (parts.some((each) => each.categoryId === categoryId && each.projectId === part.projectId)) throw new BadRequestException('Each category can be used once for each person or thing in a split');
       parts.push({ categoryId, ...(index ? { amountCents: part.amountCents } : {}), ...(part.projectId ? { projectId: part.projectId } : {}) });
     }
     if (!parts.length) throw new BadRequestException('Say what it was for');
@@ -701,7 +705,8 @@ export class SpendingService implements OnApplicationBootstrap {
   /** The project of that name, made when there is none. */
   async projectNamed(userId: string, name: string): Promise<SpendProject> {
     const clean = categoryName(name);
-    if (!clean) throw new BadRequestException('A project needs a name');
+    if (!clean) throw new BadRequestException('It needs a name');
+    if (isMe(clean)) throw new ConflictException(ME_TAKEN);
     const key = clean.toLowerCase();
     const make = () => this.projects.findOneAndUpdate({ userId, key }, { $setOnInsert: { name: clean } }, { upsert: true, new: true }).lean();
     const row = await make().catch((error: { code?: number }) => (error.code === 11000 ? make() : Promise.reject(error)));
@@ -714,7 +719,7 @@ export class SpendingService implements OnApplicationBootstrap {
     if (pick.clear) return undefined;
     if (pick.none) return { none: true };
     if (pick.newProject) return { projectId: (await this.projectNamed(userId, pick.newProject)).id };
-    if (!(await this.projects.exists({ _id: pick.projectId, userId }))) throw new NotFoundException('That project is gone');
+    if (!(await this.projects.exists({ _id: pick.projectId, userId }))) throw new NotFoundException('That name is gone');
     return { projectId: pick.projectId };
   }
 

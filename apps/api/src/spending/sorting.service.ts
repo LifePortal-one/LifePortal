@@ -12,7 +12,7 @@ import { FxService } from '../fx/fx.module';
 import { AnthropicGuesser } from '../nutrition/meal-guess';
 import type { CategoryDto, ProjectPickDto, ShopProjectDto } from './spending.dto';
 import { SpendCategoryRow, SpendPayment, SpendProjectRow, SpendShopRow, SpendSortingRow } from './spending.schemas';
-import { categoryOf, SpendingService } from './spending.service';
+import { categoryOf, isMe, ME_TAKEN, SpendingService } from './spending.service';
 
 /** Reading a whole history and deciding on categories is the analysis; one new shop is a small job (owner, 2027-01-01). */
 const HISTORY_MODEL: SpendSortModel = 'claude-opus-5-6';
@@ -101,6 +101,7 @@ export class SpendSortingService implements OnApplicationBootstrap {
       joins: openJoins(row?.joins, book.categories),
       apart: openAparts(row?.apart, book.categories),
       projects: book.projects.map((project) => ({ ...project, count: 0, cents: 0, ...byProject.get(project.id) })).sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name)),
+      me: { count: 0, cents: 0, ...byProject.get('') },
       unplaced: payments.filter((payment) => payment.askProject && isSpending(payment)).slice(0, UNPLACED),
       splits: shopSplits(payments, book.known),
       // One the AI is about to look at is not asked about yet.
@@ -196,16 +197,17 @@ export class SpendSortingService implements OnApplicationBootstrap {
 
   async renameProject(userId: string, id: string, name: string): Promise<SpendProject> {
     const clean = categoryName(name);
-    if (!clean) throw new BadRequestException('A project needs a name');
-    if (await this.projects.exists({ userId, key: clean.toLowerCase(), _id: { $ne: mine(id) } })) throw new ConflictException('You have a project with that name.');
+    if (!clean) throw new BadRequestException('It needs a name');
+    if (isMe(clean)) throw new ConflictException(ME_TAKEN);
+    if (await this.projects.exists({ userId, key: clean.toLowerCase(), _id: { $ne: mine(id) } })) throw new ConflictException('You have that name already.');
     const row = await this.projects.findOneAndUpdate({ _id: mine(id), userId }, { $set: { name: clean, key: clean.toLowerCase() } }, { new: true }).lean();
-    if (!row) throw new NotFoundException('That project is gone');
+    if (!row) throw new NotFoundException('That name is gone');
     return { id, name: row.name };
   }
 
   /** Its payments stay, for no project: what names one that is gone counts for nothing. */
   async removeProject(userId: string, id: string): Promise<{ deleted: true }> {
-    if (!(await this.projects.deleteOne({ _id: mine(id), userId })).deletedCount) throw new NotFoundException('That project is gone');
+    if (!(await this.projects.deleteOne({ _id: mine(id), userId })).deletedCount) throw new NotFoundException('That name is gone');
     return { deleted: true };
   }
 
@@ -242,7 +244,7 @@ export class SpendSortingService implements OnApplicationBootstrap {
     if (!clean) throw new BadRequestException('A category needs a name');
     if (!known.has(id)) throw new NotFoundException('That category is gone');
     const answer = await this.spending.pickedProject(userId, pick);
-    if (!answer?.projectId) throw new BadRequestException('Choose the project');
+    if (!answer?.projectId) throw new BadRequestException('Choose who or what it is for');
     const { projectId } = answer;
     await this.payments.updateMany({ userId, 'decision.parts': { $size: 1 }, 'decision.parts.categoryId': id, projectAnswer: { $exists: false } }, { $set: { projectAnswer: { projectId } } });
     await this.payments.updateMany({ userId, 'decision.parts.1': { $exists: true }, 'decision.parts.categoryId': id }, { $set: { 'decision.parts.$[part].projectId': projectId } }, { arrayFilters: [{ 'part.categoryId': id, 'part.projectId': { $exists: false } }] });

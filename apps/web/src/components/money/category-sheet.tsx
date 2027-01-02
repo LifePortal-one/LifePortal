@@ -9,7 +9,7 @@ import { useAction, useApi } from '../../lib/hooks';
 import { paymentName, PaymentModal, timeOf } from '../payments-panel';
 import { ErrorNote, Modal, MoneyInput, Spinner } from '../ui';
 import { CategoryPicker, type Picked } from './category-picker';
-import { ProjectPicker, ProjectSelect, type PickedProject } from './project-picker';
+import { ME, ProjectPicker, ProjectSelect, type PickedProject } from './project-picker';
 import { BankMessage, Divider, Note, refreshMoney } from './parts';
 
 /** What a payment is filed under, in words: "Groceries", "Hosting for My app", or "Groceries · Gifts" when it is split. */
@@ -34,7 +34,7 @@ export const saidBy = ({ sorted }: SpendPayment) => (!sorted ? undefined : sorte
 const EVERY: Record<Repeats, string> = { week: 'every week', month: 'every month', year: 'every year' };
 
 /**
- * One payment: what it was (LP-615), which project it is for and whether it repeats (LP-618). Each tap
+ * One payment: what it was (LP-615), who or what it is for and whether it repeats (LP-618). Each tap
  * is saved at once, for this payment or for the whole shop; agreeing or splitting closes the sheet.
  */
 export function CategorySheet({ payment: given, today, onClose }: { payment: SpendPayment; today: string; onClose: () => void }) {
@@ -119,8 +119,8 @@ export function CategorySheet({ payment: given, today, onClose }: { payment: Spe
           )}
           <CategoryPicker categories={data.categories} current={payment.sorted?.by === 'person' ? single : undefined} disabled={pending} onPick={(picked) => void keep(answer(picked))} />
           <Divider />
-          <p className="text-sm font-medium">{payment.askProject ? 'Which project is this one for?' : 'For a project?'}</p>
-          <ProjectPicker projects={data.projects} current={payment.project ? (payment.project.id ?? '') : undefined} disabled={pending} onPick={(picked) => (wide && many ? setProject(picked) : void setFor(picked, wide ? 'all' : 'one'))} />
+          <p className="text-sm font-medium">{payment.askProject ? 'Who or what is this one for?' : 'Who or what is it for?'}</p>
+          <ProjectPicker projects={data.projects} current={payment.askProject ? undefined : (payment.project?.id ?? '')} disabled={pending} onPick={(picked) => (wide && many ? setProject(picked) : void setFor(picked, wide ? 'all' : 'one'))} />
           {project && group && (
             <div className="space-y-2 rounded-xl border border-border p-3" role="group" aria-label="Which payments">
               <p className="text-sm font-medium">Which payments?</p>
@@ -166,7 +166,7 @@ function Split({ payment, start, categories, projects, pending, onBack, onSave }
           {place === 0 ? <p className={clsx('tabular text-[15px] font-semibold', left < 0 && 'text-danger')}>{formatCents(left, payment.currency)}</p> : <div className="w-36"><MoneyInput required currency={payment.currency} valueCents={part.amountCents} onChangeCents={(amountCents) => setParts((old) => old.map((each, at) => (at === place ? { ...each, amountCents } : each)))} /></div>}
           <button type="button" className="btn-ghost h-11 w-11 shrink-0 p-0" aria-label={`Remove ${name(part)}`} onClick={() => setParts((old) => old.filter((_, at) => at !== place).map((each, at) => (at ? each : { ...each, amountCents: undefined })))}>✕</button>
         </div>
-        {projects.length > 0 && <ProjectSelect label={`Project of ${name(part)}`} projects={projects} value={part.projectId ?? ''} none={payment.project?.id ? 'The same project as the payment' : 'No project'} onChange={(projectId) => setParts((old) => old.map((each, at) => (at === place ? { ...each, projectId: projectId || undefined } : each)))} />}
+        {projects.length > 0 && <ProjectSelect label={`Who or what ${name(part)} was for`} projects={projects} value={part.projectId ?? ''} none={payment.project?.id ? 'The same as the whole payment' : ME} onChange={(projectId) => setParts((old) => old.map((each, at) => (at === place ? { ...each, projectId: projectId || undefined } : each)))} />}
         </div>
       ))}
       {adding || parts.length < 2 ? (
@@ -175,7 +175,7 @@ function Split({ payment, start, categories, projects, pending, onBack, onSave }
           <CategoryPicker categories={categories} without={projects.length ? [] : parts.flatMap((part) => part.categoryId ?? [])} disabled={pending} onPick={(picked) => { setParts((old) => [...old, picked]); setAdding(false); }} />
         </>
       ) : parts.length < 10 && <button type="button" className="text-sm text-accent" onClick={() => setAdding(true)}>+ Another part</button>}
-      {twice && <p className="text-sm text-danger">Two parts are the same. Give one another project, or remove it.</p>}
+      {twice && <p className="text-sm text-danger">Two parts are the same. Say one is for someone else, or remove it.</p>}
       {left < 0 && <p className="text-sm text-danger">The parts come to more than the payment.</p>}
       <div className="grid grid-cols-2 gap-2">
         <button type="button" className="btn-ghost min-h-11" onClick={onBack}>Back</button>

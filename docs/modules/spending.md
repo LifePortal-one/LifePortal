@@ -51,7 +51,9 @@ them. See `docs/DECISIONS.md`.
 - **Splits used before** (`splits`, `splitsFor`): an opened payment offers the splits of its own shop, then those of other
   shops that were mostly the same thing (a second petrol station), so only an amount is typed. A question lists its
   payments (`?shop=`), to answer or split one alone.
-- **Projects** (LP-618, `projectReader`): a second answer beside the category: an app, a car, a trip, a person. A payment
+- **Who or what it was for** (LP-618, LP-622, `projectReader`; `project` in the code): a second answer beside the category:
+  a person, a car, an app, a trip. The app never says "project": a payment for none of the names is for **Me**, which is
+  shown first with its own total (`SortingView.me`) and cannot be made a name. A payment
   is for one at most, so projects add up; a split's part may have its own (`parts[].projectId`), and one category may then
   be in it twice. Read in this order: the payment's own answer (`projectAnswer`), the shop's for about this amount
   (`sums`, within 10%), the shop's for all, the project the category (or its group) is usually for, the AI's guess. Where a

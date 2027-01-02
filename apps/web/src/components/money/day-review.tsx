@@ -81,7 +81,7 @@ export function DayReview({ today }: { today: string }) {
       {data.available && !data.allowed && unsorted > 0 && (
         <>
           <button type="button" className="btn-primary min-h-11 w-full" disabled={pending} onClick={() => allow(true)}>Let the AI sort them</button>
-          <Note>Each shop’s name goes to Anthropic, with how often, when and how much you paid there, your categories and projects, and what you said before. Never your name, cards, bank texts or transfers. New shops are sorted as payments arrive.</Note>
+          <Note>Each shop’s name goes to Anthropic, with how often, when and how much you paid there, your categories, the names you gave for who or what payments are for, and what you said before. Never your name, cards, bank texts or transfers. New shops are sorted as payments arrive.</Note>
         </>
       )}
       {questions.length > 0 && money.data && (

@@ -62,7 +62,7 @@ function Payments() {
     }
     if (payment.notSpending) return { fill: MONEY_FILL.none, what: 'Not spending', tag: 'You said' };
     const filed = filedAs(payment);
-    if (filed) return { fill: MONEY_FILL.life, what: filed, tag: payment.askProject ? 'Which project?' : saidBy(payment) };
+    if (filed) return { fill: MONEY_FILL.life, what: filed, tag: payment.askProject ? 'Who for?' : saidBy(payment) };
     if (payment.kind) return { fill: MONEY_FILL.none, what: payment.kind === 'own' ? 'Between my own accounts' : payment.kind === 'exchange' ? 'Exchanged' : payment.kind === 'cash' ? 'Cash' : payment.direction === 'in' ? 'Money in' : 'Transfer' };
     if (payment.direction === 'in') return { fill: MONEY_FILL.none, what: 'Money in' };
     return { fill: MONEY_FILL.life, what: 'Not sorted yet' };
@@ -94,7 +94,7 @@ function Payments() {
                       name={paymentName(payment)}
                       sub={<>{what}<PairNote payment={payment} /></>}
                       amount={<span className={payment.direction === 'in' ? 'text-success' : undefined}>{payment.direction === 'in' ? '+' : ''}{formatCents(payment.amountCents, payment.currency)}</span>}
-                      under={tag && <span className={clsx('mt-1 inline-block rounded-lg border px-1.5 text-xs font-semibold', tag === 'Answer' || tag === 'Which project?' ? 'border-accent text-accent' : tag === 'Overspent' ? 'border-danger text-danger' : 'border-border text-ink-muted')}>{tag}</span>}
+                      under={tag && <span className={clsx('mt-1 inline-block rounded-lg border px-1.5 text-xs font-semibold', tag === 'Answer' || tag === 'Who for?' ? 'border-accent text-accent' : tag === 'Overspent' ? 'border-danger text-danger' : 'border-border text-ink-muted')}>{tag}</span>}
                     />
                   </button>
                 </div>

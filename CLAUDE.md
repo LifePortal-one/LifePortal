@@ -236,7 +236,7 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   nothing without a tap. See `docs/modules/money.md`.
 - **A payment's category is derived** (LP-615): its own answer, else its shop's, else the AI's guess. Never store one on
   a payment from a guess. The AI is asked about shops, never payments or transfers, and everyday spending is never
-  budgeted by category. Its project (one at most; LP-618) and whether it is a subscription are derived the same way, and
+  budgeted by category. Who or what it was for (`project` in the code, one at most; the app says a name, or Me; LP-618, LP-622) and whether it is a subscription are derived the same way, and
   the AI never renames or takes apart a category without a yes. See `docs/modules/spending.md`.
 - **A phone may run an older copy of the web app than the server** (LP-594). A server response that links to a
   new page reaches copies without it: they fetch the newest copy and open it (`components/missing-page.tsx`,

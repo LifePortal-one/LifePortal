@@ -341,6 +341,8 @@ export interface SortingView {
   joins: CategoryJoin[];
   apart: CategoryApart[];
   projects: SortingProject[];
+  /** LP-622: what is for the person themself: for none of the names. */
+  me: { count: number; cents: Cents };
   /** Payments whose project is asked about, newest first. */
   unplaced: SpendPayment[];
   /** Splits used before, newest first. */

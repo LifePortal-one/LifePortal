@@ -728,13 +728,13 @@ export class MoneyService implements OnModuleInit {
     const total = [...spentByCategory(spent, into).values()].reduce((sum, each) => sum + each.cents, 0);
     if (!total) return `No spending is recorded from ${from} to ${to}.`;
     const show = (cents: number) => formatCents(Math.round(cents / 100) * 100, book.currency);
-    const projectName = (id: string) => book.projects.find((project) => project.id === id)?.name ?? 'no project';
+    const projectName = (id: string) => book.projects.find((project) => project.id === id)?.name ?? 'themself';
     const byProject = [...spentByProject(spent, into)].sort((a, b) => b[1].cents - a[1].cents);
     const repeating = this.repeating(book, today).rows.filter((each) => !each.stopped);
     return [
       `Spent ${show(total)} from ${from} to ${to} (${diffDays(from, to) + 1} days).`,
       `For: ${this.byGroup(book, spent, 30).join('; ')}.`,
-      ...(byProject.some(([id]) => id) ? [`By project, across categories: ${byProject.map(([id, { cents }]) => `${projectName(id)} ${show(cents)}`).join('; ')}.`] : []),
+      ...(byProject.some(([id]) => id) ? [`By who or what it was for, across categories: ${byProject.map(([id, { cents }]) => `${projectName(id)} ${show(cents)}`).join('; ')}.`] : []),
       ...(repeating.length ? [`Subscriptions now, about a month each (found from how regularly they come): ${repeating.slice(0, 40).map((each) => `${each.name} ${show(each.monthly.reduce((sum, part) => sum + part.cents, 0))}${each.monthly.some((part) => part.projectId) ? ` for ${each.monthly.map((part) => projectName(part.projectId)).join(' and ')}` : ''}`).join('; ')}.`] : []),
       `At: ${[...shops].sort((a, b) => b[1].cents - a[1].cents).slice(0, 40).map(([name, { cents, times }]) => `${name} ${show(cents)} (${times}x)`).join('; ')}.`,
     ].join('\n');
