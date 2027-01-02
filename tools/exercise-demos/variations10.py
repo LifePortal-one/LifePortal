@@ -176,7 +176,7 @@ class KBPistol(Two):
     def gearpose(s,F,t): s.kb.matrix_world=Matrix.Translation(s.c+s.R@V((0,-.01,.055)))@s.R.to_4x4()
 class KBLegOver(KBFloorOne):
     """the knee on the working side crosses over, so the hips turn and the arm goes lower"""
-    cam=CAM(40,22,.30,4.8,.0); prim=['chest']; sec=['triceps','front_delts']
+    cam=CAM(75,42,.30,4.8,.0); prim=['chest']; sec=['triceps','front_delts']
     def two(s,F,p,q):
         p['pelvisR']=p['pelvisR']@rot(Z,-26); q['pelvisR']=_M9@p['pelvisR']@_M9; h=p['pelvis']+p['pelvisR']@V((F.hip.x,0,0)); k=h+nrm(-.62,-.62,.55)*F.thigh*.99; A=k+nrm(-.25,-.55,-.82)*F.shin*.99; A.z=max(A.z,F.ankle.z+.01); m=(h+A)/2; p.update(ankle=A,footR=rot(Z,-22),toeR=rot(Z,-22),knee=(k-m)+V((0,0,.01))); h2=q['pelvis']+q['pelvisR']@V((F.hip.x,0,0)); B=h2+nrm(.10,-1,-.02)*(F.thigh+F.shin)*.99; B.z=F.ankle.y*0+.075; q.update(ankle=B,footR=rot(X,-84)@rot(Z,8),toeR=rot(X,-84)@rot(Z,8),knee=V((.1,0,1))); return KBFloorOne.two(s,F,p,q)
 _M9=Matrix.Diagonal((-1,1,1))
