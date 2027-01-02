@@ -17,7 +17,7 @@ test('bank texts that are no payment are listed, count for nothing, and hold no 
   expect((await call<unknown[]>(t, 'GET', '/spending/payments')).length).toBe(1);
 
   await signIn(page, t);
-  await page.goto('/cashflow');
+  await page.goto('/money/payments');
   await page.getByRole('button', { name: 'Other bank texts' }).click();
   await expect(page.getByText('Transaction declined')).toBeVisible();
   await page.waitForTimeout(600);

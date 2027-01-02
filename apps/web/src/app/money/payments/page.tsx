@@ -3,14 +3,13 @@
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useState } from 'react';
-import type { MoneyOverview, MoneyQuestion, SpendPayment } from '@life-portal/shared-types';
+import type { MoneyOverview, MoneyQuestion, SpendCategory, SpendPayment } from '@life-portal/shared-types';
 import { formatCents, formatDay, isSpending, relativeDays } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
 import { AnswerSheet } from '../../../components/money/answer-sheet';
-import { Card, Divider, Line, MONEY_FILL, MOVE, moveOf, useToday } from '../../../components/money/parts';
-import { SpentSheet } from '../../../components/money/spent-sheet';
-import type { SheetPayment, SheetSource } from '../../../components/payment-sheet';
-import { PairNote, paymentName } from '../../../components/payments-panel';
+import { Card, Divider, Line, MONEY_FILL, MOVE, moveOf, refreshMoney, useToday } from '../../../components/money/parts';
+import { CategorySheet, saidBy, sortedAs } from '../../../components/money/category-sheet';
+import { BankTextsModal, PairNote, PaymentModal, paymentName, UnparsedModal } from '../../../components/payments-panel';
 import { EmptyState, ErrorNote, Spinner } from '../../../components/ui';
 import { useApi } from '../../../lib/hooks';
 
@@ -31,9 +30,10 @@ function Payments() {
   const [days, setDays] = useState(PAGE);
   const [shown, setShown] = useState<Shown>('All');
   const [open, setOpen] = useState<SpendPayment | null>(null);
-  const [spent, setSpent] = useState<SheetPayment | null>(null);
+  const [spent, setSpent] = useState<SpendPayment | null>(null);
+  const [extra, setExtra] = useState<'add' | 'unread' | 'texts' | null>(null);
   const list = useApi<SpendPayment[]>(`/spending/payments?days=${days + 1}`, { keepPreviousData: true });
-  const spending = useApi<SheetSource>(today ? `/spending?today=${today}` : null);
+  const categories = useApi<SpendCategory[]>('/spending/categories');
   const money = useApi<MoneyOverview>(today ? `/money?today=${today}` : null);
   const asked = useApi<MoneyQuestion[]>(today ? `/money/questions?today=${today}` : null);
   const failed = list.error ?? money.error ?? asked.error;
@@ -41,7 +41,6 @@ function Payments() {
   if (!list.data || !money.data || !asked.data || !today) return <Spinner label="Reading your payments…" />;
 
   const waiting = new Map(asked.data.map((question) => [question.payment.id, question]));
-  const known = new Map((spending.data?.payments ?? []).map((payment) => [payment.id, payment]));
   const rows = (shown === 'To answer' ? asked.data.map((question) => question.payment) : list.data).filter((payment) => payment.status === 'recorded' && (shown === 'Spending' ? isSpending(payment) : shown === 'Transfers' ? !!payment.kind : true));
   const groups = new Map<string, SpendPayment[]>();
   for (const payment of rows) groups.set(payment.day, [...(groups.get(payment.day) ?? []), payment]);
@@ -61,19 +60,14 @@ function Payments() {
       const debt = payment.move.to === 'debt' && money.data?.debts.find((each) => each.id === payment.move?.targetId)?.name;
       return { fill: answered.fill, what: debt || answered.label, tag: answered.short ? 'Overspent' : payment.move.by === 'person' ? 'You said' : payment.move.by === 'plan' ? 'Your plan' : undefined };
     }
-    if (payment.kind && !payment.decision) return { fill: MONEY_FILL.none, what: payment.kind === 'own' ? 'Between my own accounts' : payment.kind === 'exchange' ? 'Exchanged' : payment.kind === 'cash' ? 'Cash' : payment.direction === 'in' ? 'Money in' : 'Transfer' };
+    if (payment.notSpending) return { fill: MONEY_FILL.none, what: 'Not spending', tag: 'You said' };
+    const filed = sortedAs(payment, categories.data ?? []);
+    if (filed) return { fill: MONEY_FILL.life, what: filed, tag: saidBy(payment) };
+    if (payment.kind) return { fill: MONEY_FILL.none, what: payment.kind === 'own' ? 'Between my own accounts' : payment.kind === 'exchange' ? 'Exchanged' : payment.kind === 'cash' ? 'Cash' : payment.direction === 'in' ? 'Money in' : 'Transfer' };
     if (payment.direction === 'in') return { fill: MONEY_FILL.none, what: 'Money in' };
-    const thinks = payment.decision ? undefined : payment.suggestion;
-    if (thinks) {
-      const label = new Map((spending.data?.ladder.tiers ?? []).flatMap((tier) => tier.rungs.map((rung) => [rung.expenseId, rung.label])));
-      const named = thinks.purpose ?? (thinks.allocations ?? []).flatMap((part) => label.get(part.expenseId) ?? []).join(' · ');
-      if (named) return { fill: MONEY_FILL.life, what: named, tag: `AI ${thinks.confidence}%` };
-    }
-    const parts = known.get(payment.id)?.allocations ?? [];
-    const what = payment.decision?.purpose ?? parts.map((part) => part.label).join(' · ');
-    return { fill: MONEY_FILL.life, what: what || 'Spending', tag: payment.decision ? 'You said' : what ? 'Guess' : undefined };
+    return { fill: MONEY_FILL.life, what: 'Not sorted yet' };
   };
-  const tap = (payment: SpendPayment) => (payment.kind && !payment.decision && payment.kind !== 'cash' && payment.kind !== 'exchange' ? setOpen(payment) : setSpent(payment));
+  const tap = (payment: SpendPayment) => (payment.direction === 'in' || payment.move || payment.kind === 'own' || (payment.kind === 'transfer' && !payment.sorted && !payment.notSpending) ? setOpen(payment) : setSpent(payment));
 
   return (
     <>
@@ -109,10 +103,19 @@ function Payments() {
           </Card>
         ))}
         {shown !== 'To answer' && list.data.length > 0 && new Set(list.data.map((payment) => payment.day)).size > days && <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => setDays(days + PAGE)}>Show earlier days</button>}
-        <Link href="/cashflow" className="btn-ghost flex min-h-11 items-center justify-center">Where it went this month</Link>
+        {money.data.unread > 0 && <button type="button" className="btn-ghost min-h-11 w-full text-warning" onClick={() => setExtra('unread')}>{money.data.unread} bank {money.data.unread === 1 ? 'message' : 'messages'} the app could not read</button>}
+        <div className="grid grid-cols-2 gap-2">
+          <button type="button" className="btn-ghost min-h-11" onClick={() => setExtra('add')}>+ Add a payment</button>
+          <Link href="/spending/import" className="btn-ghost flex min-h-11 items-center justify-center text-center">Add older messages</Link>
+          <button type="button" className="btn-ghost min-h-11" onClick={() => setExtra('texts')}>Other bank texts</button>
+          <Link href="/spending/tokens" className="btn-ghost flex min-h-11 items-center justify-center text-center">Payment capture</Link>
+        </div>
       </div>
       {open && <AnswerSheet payment={open} overview={money.data} askAccount={waiting.get(open.id)?.askAccount} onClose={() => setOpen(null)} onSpending={() => { setSpent(open); setOpen(null); }} />}
-      {spent && <SpentSheet payment={spent} today={today} onClose={() => setSpent(null)} />}
+      {extra === 'add' && <PaymentModal onClose={() => setExtra(null)} onChanged={refreshMoney} />}
+      {extra === 'unread' && <UnparsedModal onClose={() => setExtra(null)} onChanged={refreshMoney} />}
+      {extra === 'texts' && <BankTextsModal onClose={() => setExtra(null)} />}
+      {spent && <CategorySheet payment={spent} today={today} onClose={() => setSpent(null)} />}
     </>
   );
 }

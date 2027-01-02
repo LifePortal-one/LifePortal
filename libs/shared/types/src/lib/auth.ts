@@ -169,8 +169,6 @@ export interface UserSettings extends Timestamped {
   weekStartsOn: number;
   /** Day of month a *financial* month begins. 1 gives calendar months. */
   monthStartsOn: number;
-  /** Budgeted expense ids in the order the spending ladder fills them. */
-  spendOrder: string[];
   /**
    * @deprecated Superseded by the `fx` module and no longer read.
    *

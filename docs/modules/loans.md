@@ -24,7 +24,7 @@ write by `closeIfRepaid()` — deleting a payment reopens a loan that was marked
 `remainingCents` counts **recorded payments only**. Plans are intentions; treating one as history
 would understate a real debt.
 
-But the recurring plan's linked expense leaves the cash projection every month whether or not a
+But the recurring plan's linked expense counts as a bill every month whether or not a
 payment is recorded, so the two widgets can end up disagreeing about the same dollar.
 `loanBalance()` in `libs/shared/domain/src/lib/loan-balances.ts` reconciles them:
 

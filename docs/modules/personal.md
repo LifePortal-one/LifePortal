@@ -37,7 +37,7 @@ The plan owns the amount (principle IV); the expense carries `linkedPersonalPlan
 the cost here and the budget follows. Deleting the plan deletes the expense — unlike a loan
 repayment, that money was only ever going to be spent because of this plan.
 
-A `done` plan drops its mirrored expense, because the money has been spent and the projection is
+A `done` plan drops its mirrored expense, because the money has been spent and the plan is
 forward-looking. `actualCostCents` then records what it really cost, and feeds
 `spentThisYearCents`.
 

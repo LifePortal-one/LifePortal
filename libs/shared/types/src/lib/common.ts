@@ -10,7 +10,16 @@ export type Id = string;
 export type IsoDate = string;
 
 export const SUPPORTED_CURRENCIES = ['USD', 'GEL', 'EUR'] as const;
-export type Currency = (typeof SUPPORTED_CURRENCIES)[number];
+/**
+ * LP-614: what a card abroad may be charged in, as far as the National Bank publishes a rate. Only a
+ * payment is ever in one of these: accounts, budgets and settings keep to `SUPPORTED_CURRENCIES`.
+ */
+export const FOREIGN_CURRENCIES = [
+  'AED', 'AMD', 'AUD', 'AZN', 'BRL', 'BYN', 'CAD', 'CHF', 'CNY', 'CZK', 'DKK', 'EGP', 'GBP', 'HKD', 'HUF', 'ILS', 'INR', 'IRR', 'ISK', 'JPY', 'KGS',
+  'KRW', 'KWD', 'KZT', 'MDL', 'NOK', 'NZD', 'PLN', 'QAR', 'RON', 'RSD', 'RUB', 'SEK', 'SGD', 'TJS', 'TMT', 'TRY', 'UAH', 'UZS', 'ZAR',
+] as const;
+export const PAYMENT_CURRENCIES = [...SUPPORTED_CURRENCIES, ...FOREIGN_CURRENCIES] as const;
+export type Currency = (typeof PAYMENT_CURRENCIES)[number];
 
 /** An integer count of minor currency units (cents / tetri). */
 export type Cents = number;

@@ -6,7 +6,7 @@ import { averageLife, lineKind, payPeriod, paydaysUntil, projectFuture, salaryFo
 /** 2.6 lari to the dollar, 3 to the euro. */
 const fxOn = (_day: string, into: string): FxContext => ({
   displayCurrency: into as never,
-  rates: into === 'GEL' ? { USD_GEL: 2.6, EUR_GEL: 3 } : into === 'USD' ? { GEL_USD: 1 / 2.6 } : {},
+  rates: into === 'GEL' ? { USD_GEL: 2.6, EUR_GEL: 3, TRY_GEL: 0.05 } : into === 'USD' ? { GEL_USD: 1 / 2.6 } : {},
 });
 const account = (id: string, over: Partial<MoneyAccount> = {}): MoneyAccount => ({ id, userId: 'u', name: id, bank: 'tbc', role: 'spending', cards: [], figures: [], createdAt: '2026-12-01T00:00:00Z', updatedAt: '', ...over });
 let next = 0;
@@ -52,9 +52,9 @@ describe('money back from savings (LP-602)', () => {
   });
 });
 
-it('lists the person’s own categories once each, the newest first (LP-603)', () => {
-  const spent = (purpose: string, day: string, over = {}) => pay(1, { day, decision: { kind: 'custom', purpose, decidedAt: day, ...over } });
-  expect(usedCategories([spent('Gifts', '2026-12-01'), spent('gifts', '2026-12-05'), spent('Vase', '2026-12-03'), spent('Budgeted', '2026-12-04', { promotedToExpenseId: 'e' }), pay(1, { kind: 'own', move: { to: 'own', by: 'person', label: 'For the trip' } }), pay(1, { kind: 'transfer', direction: 'in', move: { to: 'income', by: 'person', label: 'Sold a bike' } })])).toEqual({ spent: ['gifts', 'Vase'], own: ['For the trip'], in: ['Sold a bike'] });
+it('lists the person’s own labels once each, the newest first (LP-603)', () => {
+  const own = (label: string, day: string) => pay(1, { day, kind: 'own', move: { to: 'own', by: 'person', label } });
+  expect(usedCategories([own('Trip', '2026-12-01'), own('trip', '2026-12-05'), own('Car', '2026-12-03'), pay(1, { kind: 'transfer', direction: 'in', move: { to: 'income', by: 'person', label: 'Sold a bike' } })])).toEqual({ own: ['trip', 'Car'], in: ['Sold a bike'] });
 });
 
 describe('two cards on one account (LP-601)', () => {
@@ -133,6 +133,24 @@ describe('what an account holds', () => {
       expect(balances([main], [before, dollars, short, text(15, 1_000, 'GEL', Math.round(8_430 * 2.55))])).toEqual([['GEL', 0, false], ['USD', 8_430, false]]);
       // A whole cent stays itself: 25.50 lari is exactly $10.
       expect(balances([main], [before, dollars, text(14, 4_550, 'GEL', 9_000 * 2.55)])).toEqual([['GEL', 0, false], ['USD', 9_000, false]]);
+    });
+    it('reads what a price in lira took from how far the balance fell, and says about without one (LP-614)', () => {
+      // 1,000 lira are 50 lari officially; the bank took 51.20.
+      const lira = (hour: number, left?: number) => pay(100_000, { cardLast4: '1111', currency: 'TRY', at: `2026-12-10T${hour}:00:00`, ...(left === undefined ? {} : { reportedBalanceCents: left, reportedBalanceCurrency: 'GEL' as const }) });
+      const lari = text(12, 500, 'GEL', 20_000);
+      expect(balances([main], [lari, lira(13, 14_880)])).toEqual([['GEL', 14_880, false]]);
+      expect(balances([main], [lari, lira(13)])).toEqual([['GEL', 15_000, true]]);
+      // With dollars on the card too, the lari are still exact: 200 - 51.20, and the dollars untouched.
+      expect(balances([main], [lari, dollars, text(14, 1_000, 'GEL', 19_000 + 10_000 * 2.55), lira(15, 13_880 + 10_000 * 2.55)])).toEqual([['GEL', 13_880, false], ['USD', 10_000, false]]);
+    });
+    it('takes what lari do not cover from dollars, and from euros when the dollars do not reach (LP-614)', () => {
+      const few = pay(500, { kind: 'transfer', direction: 'in', currency: 'USD', at: '2026-12-10', rawReceivedAt: '2026-12-10T09:00:00Z' });
+      const euros = pay(10_000, { kind: 'transfer', direction: 'in', currency: 'EUR', at: '2026-12-10', rawReceivedAt: '2026-12-10T09:01:00Z' });
+      const price = pay(5_000, { cardLast4: '1111', at: '2026-12-10T15:00:00' });
+      const left = balances([main], [before, few, euros, price]);
+      expect(left?.[0]).toEqual(['GEL', 0, true]);
+      expect(left?.[1][1]).toBeLessThan(9_000);
+      expect(left?.[2]).toEqual(['USD', 500, expect.any(Boolean)]);
     });
     it('uses the last known rate, about, when the text says no balance', () => {
       const known = text(14, 1_000, 'USD', 2_000 + 9_000 * 2.55);
@@ -247,7 +265,7 @@ describe('income and what life costs', () => {
   });
   it('averages what was spent, without bills, moves and money paid back', () => {
     const on = (day: string, amount: number, over = {}) => pay(amount, { day, ...over });
-    const rows = [on('2026-11-10', 50_000), on('2026-11-20', 20_000, { notReallySpentCents: 10_000 }), on('2026-11-25', 90_000, { kind: 'transfer' }), on('2026-11-26', 30_000, { decision: { kind: 'confirmed', decidedAt: '', allocations: [{ expenseId: 'rent', amountCents: 25_000 }] } }), on('2026-11-27', 1_000, { currency: 'USD' })];
+    const rows = [on('2026-11-10', 50_000), on('2026-11-20', 20_000, { notReallySpentCents: 10_000 }), on('2026-11-25', 90_000, { kind: 'transfer' }), on('2026-11-26', 30_000, { sorted: { by: 'person', parts: [{ categoryId: 'food', cents: 5_000 }, { categoryId: 'rent', cents: 25_000 }] } }), on('2026-11-27', 1_000, { currency: 'USD' })];
     // 676 ₾ over 30 days.
     expect(averageLife(rows, new Set(['rent']), '2026-12-10', (day) => fxOn(day, 'GEL'))).toBe(Math.round((67_600 / 30) * (365.25 / 12)));
     expect(averageLife([on('2026-12-01', 5_000)], new Set(), '2026-12-10', (day) => fxOn(day, 'GEL'))).toBeUndefined();
@@ -287,7 +305,7 @@ describe('what a movement was', () => {
   it('asks only about movements nobody explained', () => {
     expect(needsAnswer(transfer)).toBe(true);
     expect(needsAnswer({ ...transfer, move: { to: 'own', by: 'person' } })).toBe(false);
-    expect(needsAnswer({ ...transfer, decision: { kind: 'custom', purpose: 'Rent', decidedAt: '' } })).toBe(false);
+    expect(needsAnswer({ ...transfer, decision: { kind: 'sorted', parts: [{ categoryId: 'rent' }], decidedAt: '' } })).toBe(false);
     expect(needsAnswer({ ...transfer, likelyPair: { amountCents: 1, currency: 'USD' } })).toBe(false);
     expect(needsAnswer(pay(1))).toBe(false);
   });

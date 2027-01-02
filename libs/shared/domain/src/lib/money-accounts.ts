@@ -54,6 +54,8 @@ export function accountOf(
 
 /** The bank's own rate is worse than the National Bank's: how far apart the two sums may be. */
 const BANK_SPREAD = 0.04;
+/** How far the lari a foreign price really took may be from the official rate (LP-614). */
+const PRICE_SPREAD = 0.1;
 /** Where the bank's card rate usually is, for a payment whose text gives nothing to read it from. */
 const CARD_RATE = 0.977;
 
@@ -154,8 +156,10 @@ function replay(account: MoneyAccount, movements: Movement[], main: Currency | u
   const coverFromAnother = ({ day, states }: Movement, into: Currency) => {
     const own = of(into);
     const missing = -own.cents;
-    const others = [...held].filter(([currency, each]) => currency !== into && each.cents > 0);
-    const [from, other] = others.find(([currency]) => currency === 'USD') ?? others[0] ?? [];
+    // Dollars before euros, as the bank does; the first that has enough.
+    const others = [...held].filter(([currency, each]) => currency !== into && each.cents > 0).sort(([a], [b]) => Number(b === 'USD') - Number(a === 'USD'));
+    const reaches = ([currency, each]: [Currency, Running]) => (worth(each.cents, currency, into, day) ?? 0) * (1 - BANK_SPREAD) >= missing;
+    const [from, other] = others.find(reaches) ?? others[0] ?? [];
     const official = from && worth(1_000_000, from, into, day);
     if (missing <= 0 || !from || !other || !official) return;
     const usual = official / 1_000_000;
@@ -208,10 +212,13 @@ function replay(account: MoneyAccount, movements: Movement[], main: Currency | u
     Object.assign(own, { cents: Math.abs(rest) <= slack ? 0 : rest, fuzzy: true, known });
   };
 
+  /** What the last text said the whole account is worth, carried on by what moved in its currency since. */
+  let sum: number | undefined;
   const steps = [...movements.map((movement) => ({ at: movement.at, movement })), ...[...new Set(figures.map((each) => each.at))].map((at) => ({ at, movement: undefined }))];
   for (const { at, movement } of steps.sort((a, b) => a.at - b.at || Number(!a.movement) - Number(!b.movement))) {
     if (!movement) {
       typed(at);
+      sum = undefined;
       continue;
     }
     let { currency, cents } = movement;
@@ -224,7 +231,10 @@ function replay(account: MoneyAccount, movements: Movement[], main: Currency | u
         stated(movement);
         continue;
       }
-      [currency, cents, fuzzy] = [main, inMain, true];
+      // How far the whole fell between two texts is exactly what the bank took for it.
+      const took = movement.states?.currency === main && sum !== undefined ? movement.states.cents - sum : undefined;
+      const sure = took !== undefined && inMain !== 0 && Math.abs(took / inMain - 1) <= PRICE_SPREAD;
+      [currency, cents, fuzzy] = sure ? [main, took, false] : [main, inMain, true];
     }
     if (at >= start || held.get(currency)?.known) {
       const running = of(currency);
@@ -233,6 +243,8 @@ function replay(account: MoneyAccount, movements: Movement[], main: Currency | u
       if (movement.card && cents < 0 && account.bank === 'tbc' && currency === main) coverFromAnother(movement, currency);
     }
     stated(movement);
+    if (movement.states) sum = movement.states.currency === main ? movement.states.cents : undefined;
+    else sum = movement.currency === main && sum !== undefined ? sum + movement.cents : undefined;
   }
 
   return [...held]

@@ -293,7 +293,7 @@ function LoanBlock({ detail, today }: { detail: LoanDetail; today: string }) {
                                 href="/cashflow"
                                 className="text-accent hover:underline"
                               >
-                                linked to your budget
+                                linked to your bills
                               </Link>
                             </>
                           )}
@@ -880,7 +880,7 @@ function PlanModal({
               onChange={(e) => setCreateLinkedExpense(e.target.checked)}
             />
             <span className="text-xs text-ink-muted">
-              Also add this to my budget, so it shows up in Bills and budget and I can
+              Also add this to my bills, so it shows up in Bills and salary and I can
               adjust the amount from either screen.
             </span>
           </label>

@@ -74,7 +74,7 @@ import { NutritionModule } from '../nutrition/nutrition.module';
 import { TrainingModule } from '../training/training.module';
 import { DashboardModule } from '../dashboard/dashboard.module';
 import { SettingsModule } from '../settings/settings.module';
-import { CashflowModule } from '../cashflow/cashflow.module';
+import { MoneyModule } from '../money/money.module';
 import { StocksModule } from '../stocks/stocks.module';
 import { LoansModule } from '../loans/loans.module';
 import { ItemsModule } from '../items/items.module';
@@ -962,7 +962,7 @@ export class SocialController {
     ]),
     SettingsModule,
     NutritionModule,
-    CashflowModule,
+    MoneyModule,
     StocksModule,
     LoansModule,
     ItemsModule,

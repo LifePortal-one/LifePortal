@@ -5404,3 +5404,37 @@ cannot be worked out again on read, so it is kept on the payment as `suggestion`
 it until the person approves. Sorting runs when the review is opened, not on a schedule, so nothing is sent on a day nobody
 looks. It uses Haiku; Opus stays for analysis. Model names are shown here, unlike in the food coach, because the owner asked
 to choose.
+
+## 2027-01-02 · A payment may be in any currency, an account may not (LP-614)
+
+`PAYMENT_CURRENCIES` is what a card abroad can be charged in; `SUPPORTED_CURRENCIES` stays lari, dollars and euros, and
+is what every picker, account, budget and setting uses. The rates of the other currencies are filed only for the days
+somebody paid in them, asked for by the payment itself, however old it is.
+
+**Why:** adding lira to the supported list would offer it in every form in the app, and storing all 42 rates every day
+would grow the archive for nothing. What the bank really took is read from its own balance before and after the payment;
+the official rate is used only when there is no balance to compare, and then the figure says "about".
+
+**Costs:** for a moment after such a payment arrives, until the rate is read, it shows unconverted.
+
+## 2027-01-01 · Payments are sorted by shop, and everyday spending is not budgeted (LP-615)
+
+The waterfall (spec 002), the cash projection with its chart, budget proposals and the AI test (LP-577) are removed. A
+payment's category comes from the person's answer for it, else for its shop, else the AI's guess for the shop, worked out
+on read.
+
+**Why:** the owner: guessing everyday expenses from timing only works for someone who always follows the plan, and people
+want to be free in daily spending. What matters is where money really went, and a few big amounts.
+
+**Why by shop:** most payments repeat a shop, so a history of thousands is a few hundred questions, one answer fixes them
+all, and it costs cents. **Cost:** a shop that sells everything gets one category; "Differs each time" and splitting are
+for those.
+
+**Why a guess counts before it is approved:** it is labelled with its percentage everywhere, and a month that leaves out
+the unapproved is a wrong month. Superseded: the evening review's estimates that counted nowhere (LP-605).
+
+**Why transfers never go to the AI:** they name people. They are grouped by amount and asked about in the app.
+
+Old answers were turned into categories on start, each kept as it was in `decidedBefore`. `cash_balances` stays registered
+only so that deleting an account removes its rows.
+

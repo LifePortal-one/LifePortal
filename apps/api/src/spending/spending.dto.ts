@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  Equals,
   IsArray,
   IsBoolean,
   IsIn,
@@ -14,7 +15,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { SPEND_BANKS, SPEND_KINDS, SPEND_SORT_MODELS, SUPPORTED_CURRENCIES, type SpendSortModel } from '@life-portal/shared-types';
+import { PAYMENT_CURRENCIES, SPEND_BANKS, SPEND_KINDS, type SortAnswerInput } from '@life-portal/shared-types';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MESSAGE = 'Must be a calendar date in YYYY-MM-DD form';
@@ -43,15 +44,10 @@ export class ImportMessagesDto {
   @IsBoolean() save!: boolean;
 }
 
-/** LP-577: a test of the AI. The tap that sends this is the consent to send the payments. */
-export class StartSortTestDto {
-  @IsIn(SPEND_SORT_MODELS) model!: SpendSortModel;
-}
-
 export class CreatePaymentDto {
   @IsInt() @Min(0) amountCents!: number;
 
-  @IsOptional() @IsIn(SUPPORTED_CURRENCIES) currency?: string;
+  @IsOptional() @IsIn(PAYMENT_CURRENCIES) currency?: string;
 
   @IsOptional() @IsString() @MaxLength(200) merchant?: string;
 
@@ -75,7 +71,7 @@ export class CreatePaymentDto {
 export class UpdatePaymentDto {
   @IsOptional() @IsInt() @Min(0) amountCents?: number;
 
-  @IsOptional() @IsIn(SUPPORTED_CURRENCIES) currency?: string;
+  @IsOptional() @IsIn(PAYMENT_CURRENCIES) currency?: string;
 
   @IsOptional() @IsString() @MaxLength(200) merchant?: string;
 
@@ -104,56 +100,67 @@ export class UpdatePaymentDto {
   @IsOptional() @IsInt() @Min(0) notReallySpentCents?: number;
 }
 
-export class ConfirmedAllocationDto {
-  @IsMongoId() expenseId!: string;
+export class DecisionPartDto {
+  @IsOptional() @IsMongoId() categoryId?: string;
 
-  @IsInt() @Min(1) amountCents!: number;
+  /** Or a category that may not exist yet. */
+  @IsOptional() @IsString() @MaxLength(80) newCategory?: string;
 
-  /** Which day's allowance this consumes. Defaults to the payment's own day. */
-  @IsOptional() @Matches(DAY, { message: DAY_MESSAGE }) forDay?: string;
-
-  /** Last day of a span. The amount is spread evenly across `forDay`..`throughDay`. */
-  @IsOptional() @Matches(DAY, { message: DAY_MESSAGE }) throughDay?: string;
+  /** The first part may leave it out: it is then what the others leave. */
+  @IsOptional() @IsInt() @Min(1) amountCents?: number;
 }
 
-/**
- * `confirmed` may cover only part of the payment — the remainder rejoins the cascade — but never
- * more than it, which the service checks against the spendable amount.
- */
+/** What this one payment was for. `none` takes the answer back. */
 export class SetDecisionDto {
-  @IsIn(['confirmed', 'custom', 'none']) kind!: string;
+  @IsIn(['sorted', 'none']) kind!: 'sorted' | 'none';
 
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(20)
+  @ArrayMaxSize(10)
   @ValidateNested({ each: true })
-  @Type(() => ConfirmedAllocationDto)
-  allocations?: ConfirmedAllocationDto[];
-
-  @IsOptional() @IsString() @MaxLength(120) purpose?: string;
+  @Type(() => DecisionPartDto)
+  parts?: DecisionPartDto[];
 }
 
-/** Turns a custom purpose into a budgeted line, created through `CashflowService`. */
-export class PromotePurposeDto {
-  @IsIn(['daily', 'weekly', 'monthly', 'yearly']) cadence!: string;
+/** One answer for every payment at a shop: a category, or `differs`, or `notSpending`, or `clear`. */
+export class ShopAnswerDto implements SortAnswerInput {
+  @IsString() @MaxLength(260) key!: string;
 
-  @IsString() @MaxLength(120) label!: string;
+  @IsOptional() @IsMongoId() categoryId?: string;
 
-  @IsInt() @Min(0) amountCents!: number;
+  @IsOptional() @IsString() @MaxLength(80) newCategory?: string;
 
-  @IsOptional() @IsIn(SUPPORTED_CURRENCIES) currency?: string;
+  @IsOptional() @Equals(true) differs?: true;
+
+  @IsOptional() @Equals(true) notSpending?: true;
+
+  @IsOptional() @Equals(true) clear?: true;
+}
+
+export class ShopAnswersDto {
+  @IsArray() @ArrayMaxSize(1000) @ValidateNested({ each: true }) @Type(() => ShopAnswerDto) answers!: ShopAnswerDto[];
+}
+
+export class AllowSortingDto {
+  @IsBoolean() allowed!: boolean;
+}
+
+export class JoinDto {
+  /** The categories of the join being answered. */
+  @IsArray() @ArrayMaxSize(50) @IsMongoId({ each: true }) of!: string[];
+
+  @IsBoolean() join!: boolean;
+}
+
+export class CategoryDto {
+  @IsOptional() @IsString() @MaxLength(80) name?: string;
+
+  /** The cash-flow lines it pays. */
+  @IsOptional() @IsArray() @ArrayMaxSize(20) @IsMongoId({ each: true }) lineIds?: string[];
 }
 
 export class CreateIngestTokenDto {
   @IsString() @MaxLength(60) label!: string;
 
   @Matches(DAY, { message: DAY_MESSAGE }) expiresAt!: string;
-}
-
-export class SetSpendOrderDto {
-  @IsArray() @IsMongoId({ each: true }) order!: string[];
-}
-
-export class DismissSuggestionDto {
-  @IsOptional() @IsBoolean() dismissed?: boolean;
 }

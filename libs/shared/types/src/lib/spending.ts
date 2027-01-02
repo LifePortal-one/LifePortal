@@ -1,15 +1,13 @@
 /**
- * Spending waterfall contracts.
+ * What was spent, and on what (spec 066).
  *
- * The rule the whole module turns on: **a payment records what happened, never what it was
- * for.** What it was for is proposed by walking the ladder of budgeted expenses and is
- * recomputed on every read (principle III). The owner may leave that proposal, confirm it in
- * whole or in part, or replace it with what the payment really was.
+ * A payment records what happened. What it was for is the person's own answer for that payment, or
+ * else the answer for its shop, or else the AI's guess for its shop; the last two are worked out on
+ * every read (principle III), so one answer covers every past and future payment there.
  *
- * See `specs/002-spending-waterfall/` and `docs/modules/spending.md`.
+ * See `docs/modules/spending.md`.
  */
-import type { Cadence } from './cashflow';
-import type { Cents, Currency, Estimate, Id, IsoDate, Timestamped } from './common';
+import type { Cents, Currency, Id, IsoDate, Timestamped } from './common';
 
 /** How a payment reached the app. */
 export const SPEND_SOURCES = ['sms', 'notification', 'manual'] as const;
@@ -28,7 +26,7 @@ export type SpendStatus = (typeof SPEND_STATUSES)[number];
 
 /**
  * LP-576: what a movement is when it is no purchase. Absent on a purchase. `own` is a move between
- * the owner's accounts; `exchange` is one currency for another at the bank; `cash` is a withdrawal. None is
+ * the owner's accounts; `exchange` is one currency for another at the bank; `cash` is a withdrawal, or cash put in. None is
  * spending until the owner says what it was for (`isSpending`): rent is often a transfer.
  */
 export const SPEND_KINDS = ['transfer', 'own', 'exchange', 'cash'] as const;
@@ -64,51 +62,37 @@ export interface SpendMoveAnswer {
 /** Money in is recorded but is never spending and never reaches the ladder. */
 export type SpendDirection = 'out' | 'in';
 
-/**
- * Whether a budgeted line is paid by card or settled by hand.
- *
- * A `manual` line — a loan repayment, a utility direct debit — still counts towards its tier's
- * budget but is skipped by the cascade, so one expensive evening cannot be charged against the
- * loan.
- */
+/** Whether a cash-flow line is a bill (`manual`) or an everyday budget from before LP-615 (`auto`). */
 export const SPEND_SETTLEMENTS = ['auto', 'manual'] as const;
 export type SpendSettlement = (typeof SPEND_SETTLEMENTS)[number];
 
-/**
- * One part of a confirmation: an amount, the line it lands on, and the day or days whose
- * allowance it consumes.
- *
- * A span exists because one payment can cover several days — milk bought for four breakfasts is
- * spread evenly across them, and the parts always sum back to `amountCents`.
- */
-export interface ConfirmedAllocation {
-  expenseId: Id;
-  amountCents: Cents;
-  /** First day whose allowance this consumes. Defaults to the payment's own day. */
-  forDay?: IsoDate;
-  /** Last day of the span. Defaults to `forDay`. */
-  throughDay?: IsoDate;
+/** One kind of spending, in the person's own words. */
+export interface SpendCategory {
+  id: Id;
+  name: string;
+  /** The cash-flow bills, debts or savings lines it pays. Such a category is no daily life. */
+  lineIds?: Id[];
 }
 
 /**
- * The owner's answer to "what was this for". Absent for most payments, which is the normal state.
- *
- * `confirmed` may cover only part of the payment; the remainder rejoins the cascade. A confirmed
- * line is closed to *projections* for the period it names, but stays open to further
- * confirmations — a coffee and a dessert bought separately are one meal in two payments.
+ * The person's own answer for one payment. The first part may leave its amount out: it is then what
+ * the others leave, so correcting the payment's amount never breaks the answer.
  */
 export interface SpendDecision {
-  kind: 'confirmed' | 'custom';
-  /** `confirmed` only. */
-  allocations?: ConfirmedAllocation[];
-  /** `custom` only. Free text; consumes no planned allowance. */
-  purpose?: string;
+  kind: 'sorted';
+  parts: { categoryId: Id; amountCents?: Cents }[];
   decidedAt: IsoDate;
-  /** Set once a custom purpose has been turned into a budgeted line. */
-  promotedToExpenseId?: Id;
 }
 
-/** A payment, as stored. It never carries which budget line it fell on. */
+/** What a payment was for, as worked out on read. `ai` is an estimate and says how sure it is. */
+export interface SpendSorted {
+  parts: { categoryId: Id; cents: Cents }[];
+  by: 'person' | 'ai';
+  /** `ai` only: the chance, 0 to 100, that the person would agree. */
+  confidence?: number;
+}
+
+/** A payment. `sorted`, `notSpending`, `shop` and `likelyPair` are derived on read. */
 export interface SpendPayment extends Timestamped {
   id: Id;
   userId: Id;
@@ -160,124 +144,11 @@ export interface SpendPayment extends Timestamped {
   /** Paid back, or refunded. Counts as neither spending nor consumption. */
   notReallySpentCents?: Cents;
   decision?: SpendDecision;
-  /**
-   * LP-605: what the AI thinks it was for, an estimate until the person approves it. Counts in no figure.
-   * Ignored once there is a decision, and when it no longer fits the payment (`fittingSuggestion`).
-   */
-  suggestion?: SpendSuggestion;
-}
-
-export interface SpendSuggestion extends SpendSortAnswer {
-  /** The chance, 0 to 100, that the person would accept it unchanged. */
-  confidence: number;
-}
-
-/** Where one part of a payment landed. `extra` is spending past the last tier. */
-export type SpendAllocationTarget = 'expense' | 'extra';
-
-/**
- * One part of a decomposed payment.
- *
- * `projected` is what the UI reads to decide whether it is showing a guess or a fact
- * (principle VI). `forDay` is the day whose *allowance* this consumes, which is not always the
- * day the money left.
- */
-export interface SpendAllocation {
-  target: SpendAllocationTarget;
-  expenseId?: Id;
-  label: string;
-  amountCents: Cents;
-  forDay: IsoDate;
-  projected: boolean;
-}
-
-/** One budgeted line, as it stands on a given date. */
-export interface LadderRung {
-  expenseId: Id;
-  label: string;
-  budgetCents: Cents;
-  consumedCents: Cents;
-  /** Never negative. A rung past its budget has nothing left, not a debt. */
-  remainingCents: Cents;
-  settlement: SpendSettlement;
-  /**
-   * True once anything has been confirmed against this rung for this period. A confirmed rung is
-   * closed to the cascade, and its remainder is a saving rather than capacity.
-   */
-  confirmed: boolean;
-}
-
-/** One cadence's worth of rungs. `savingCents` is signed: negative means overspent. */
-export interface LadderTier {
-  cadence: Cadence;
-  rungs: LadderRung[];
-  budgetCents: Cents;
-  consumedCents: Cents;
-  savingCents: Cents;
-}
-
-export interface SpendLadder {
-  date: IsoDate;
-  tiers: LadderTier[];
-  /** Spending that exhausted every tier, plus every custom purpose, for the month. */
-  extraCents: Cents;
-  /** Currencies present that no rate was available for, so every figure here is approximate. */
-  unconvertedCurrencies?: Currency[];
-}
-
-/**
- * What a period budgeted, really spent, and therefore saved.
- *
- * `savingCents` is signed. `extraCents` is spending outside the allowances entirely, and
- * `netCents` is what the period actually gained or lost once both are counted.
- */
-export interface PeriodSaving {
-  cadence: Cadence;
-  from: IsoDate;
-  to: IsoDate;
-  budgetCents: Cents;
-  spentCents: Cents;
-  savingCents: Cents;
-  extraCents: Cents;
-  netCents: Cents;
-}
-
-/**
- * Savings across all time, split by which allowance they came from.
- *
- * `daily + weekly + monthly` equals `totalCents` exactly, and the total does not depend on how
- * the payments in the window were decided — confirming moves attribution, never arithmetic.
- */
-export interface SavingsBreakdown {
-  totalCents: Cents;
-  daily: Cents;
-  weekly: Cents;
-  monthly: Cents;
-  extraCents: Cents;
-}
-
-/**
- * One allocation slice as seen from the day whose allowance it consumed, carrying enough of its
- * source payment to say "¼ of the milk you paid for on the 29th".
- *
- * This is the answer to "what did I actually spend today", which is a different question from
- * "what did I pay today": a payment spread across four breakfasts spends on four days while
- * paying on one, and yesterday's shopping can be today's spending.
- */
-export interface SpendDaySlice extends SpendAllocation {
-  paymentId: Id;
-  merchant?: string;
-  /** The day the money left the account, which need not be `forDay`. */
-  paidDay: IsoDate;
-  /** How settled the slice is: absent = a projection, otherwise the owner's decision. */
-  decided?: 'confirmed' | 'custom';
-}
-
-/** A single day read allowance-first. `spentCents` is in the display currency. */
-export interface SpendDayView {
-  date: IsoDate;
-  spentCents: Cents;
-  slices: SpendDaySlice[];
+  sorted?: SpendSorted;
+  /** The person said that what goes there is not spending. */
+  notSpending?: true;
+  /** What is answered once for all payments like it: a shop, a person, or one repeating amount. */
+  shop?: string;
 }
 
 /** LP-575: something a bank said that is no payment: a declined card, a notice. Counts towards nothing. */
@@ -287,15 +158,6 @@ export interface BankText {
   raw: string;
   receivedAt: IsoDate;
   day: IsoDate;
-}
-
-/** A proposed budget, carrying the evidence behind it (principle VI). */
-export interface BudgetProposal extends Estimate<Cents> {
-  expenseId: Id;
-  label: string;
-  cadence: Cadence;
-  currentCents: Cents;
-  suggestedCents: Cents;
 }
 
 /** A token as the UI sees it. The secret exists in exactly one response, at creation. */
@@ -326,65 +188,82 @@ export interface BankImportResult {
   saved: number;
 }
 
-// ------------------------------------------------------------------ the AI sorting test (LP-577)
+// ------------------------------------------------------------------ sorting (LP-615)
 
-/** The models the test can compare; the first is the default. */
+/** The models the coach can be asked to use; the first is the default. */
 export const SPEND_SORT_MODELS = ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5'] as const;
 export type SpendSortModel = (typeof SPEND_SORT_MODELS)[number];
 
-/** What a payment was for, as the AI or the owner says it. */
-export interface SpendSortAnswer {
-  kind: 'confirmed' | 'custom';
-  allocations?: ConfirmedAllocation[];
-  purpose?: string;
+/** What the person said of every payment at one shop. */
+export interface ShopAnswer {
+  categoryId?: Id;
+  /** It differs from payment to payment, so each is asked about. */
+  differs?: true;
+  notSpending?: true;
+  /** Only payments up to this day: for transfers that name nobody and are alike only in their amount. */
+  through?: IsoDate;
 }
 
-/** `close`: the right lines with another split or other days. `none`: no usable answer came back. */
-export const SPEND_SORT_VERDICTS = ['right', 'close', 'wrong', 'none'] as const;
-export type SpendSortVerdict = (typeof SPEND_SORT_VERDICTS)[number];
-
-export interface SpendSortCase {
-  paymentId: Id;
-  day: IsoDate;
-  merchant?: string;
-  amountCents: Cents;
-  currency: Currency;
-  confidence?: number;
-  verdict: SpendSortVerdict;
-  /** In words, for the list. */
-  said: string;
-  was: string;
+/** What the AI thinks of it. Without a category it found nothing, and is not asked again on its own. */
+export interface ShopGuess {
+  categoryId?: Id;
+  confidence: number;
+  /** The second most likely. */
+  otherId?: Id;
 }
 
-/** Of the payments the AI was at least this sure of: how many, and how many it got right. */
-export interface SpendSortLevel {
-  atLeast: number;
-  payments: number;
-  right: number;
-  close: number;
+/** All the payments one answer covers. */
+export interface SortGroup {
+  key: string;
+  name: string;
+  /** `shop` is a card payment; the others are asked about here but never sent to the AI. */
+  kind: 'shop' | 'person' | 'amount' | 'cash';
+  count: number;
+  /** All of it, in the view's currency. */
+  cents: Cents;
+  first: IsoDate;
+  last: IsoDate;
+  guess?: ShopGuess;
+  answer?: ShopAnswer;
 }
 
-export interface SpendSortReport {
-  id: Id;
-  model: SpendSortModel;
-  status: 'running' | 'done' | 'stopped';
-  total: number;
-  done: number;
-  costMicros: number;
-  startedAt: IsoDate;
-  /** Why it stopped, when it did not finish. */
-  problem?: string;
-  levels: SpendSortLevel[];
-  /** The same payments answered without AI: the last answer given at the same shop. */
-  sameShop: { answered: number; right: number };
-  cases: SpendSortCase[];
+export interface SortingCategory extends SpendCategory {
+  count: number;
+  cents: Cents;
 }
 
-export interface SpendSortView {
-  /** Confirmed payments a test would use now. */
-  payments: number;
-  /** False when the server has no key for the models. */
+/** Categories the AI thinks are one. Joined only when the person says so. */
+export interface CategoryJoin {
+  name: string;
+  of: Id[];
+}
+
+export interface SortingView {
+  /** The AI can answer here at all. */
   available: boolean;
-  /** The newest test of each model, newest first. */
-  tests: SpendSortReport[];
+  /** They let the AI sort their payments. */
+  allowed: boolean;
+  working: boolean;
+  /** Why the last sorting stopped. */
+  problem?: string;
+  /** Shops the AI has looked at, of all. */
+  looked: number;
+  shops: number;
+  currency: Currency;
+  categories: SortingCategory[];
+  joins: CategoryJoin[];
+  /** To ask, the most money first. */
+  questions: SortGroup[];
+  /** The AI is sure, and the person has not said. */
+  sure: SortGroup[];
+  /** Answered by the person, newest payment first. */
+  answered: SortGroup[];
+}
+
+export interface SortAnswerInput extends Omit<ShopAnswer, 'through'> {
+  key: string;
+  /** A category that does not exist yet. */
+  newCategory?: string;
+  /** Takes their answer back; the AI's guess stands again. */
+  clear?: true;
 }

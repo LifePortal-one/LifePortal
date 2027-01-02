@@ -53,16 +53,6 @@ export class UserSettings {
   @Prop({ default: 1, min: 1, max: 28 })
   monthStartsOn!: number;
 
-  /**
-   * Budgeted expense ids in the order the spending ladder fills them.
-   *
-   * A list of *preferences*, not positions — the same shape as `widgetOrder`, and for the same
-   * reason: expenses are created and deleted, so this has to tolerate ids it has never seen and
-   * ids that no longer exist.
-   */
-  @Prop({ type: [String], default: [] })
-  spendOrder!: string[];
-
   /** Applied to modelled stock-sale proceeds. Georgia taxes most personal share sales at 0%. */
   @Prop({ default: 0, min: 0, max: 1 })
   capitalGainsTaxRate!: number;
@@ -151,7 +141,6 @@ export const DEFAULT_SETTINGS = {
   monthStartsOn: 1,
   fxRates: {} as Record<string, number>,
   widgetOrder: [] as string[],
-  spendOrder: [] as string[],
 };
 
 @Injectable()
@@ -217,19 +206,6 @@ export class SettingsService {
   async setWidgetSize(userId: string, id: string, size: WidgetSize): Promise<UserSettingsDto> {
     const current = await this.get(userId);
     return this.write(userId, { widgetSizes: withWidgetSize(current.widgetSizes, id, size) });
-  }
-
-  /**
-   * The order the spending ladder fills its rungs, written by `PUT /api/spending/order`.
-   *
-   * Its own method for the same reason `setWidgetOrder` has one: reordering the ladder has exactly
-   * one writer and cannot arrive bundled with a currency change.
-   */
-  setSpendOrder(
-    userId: string,
-    spendOrder: string[],
-  ): Promise<UserSettingsDto> {
-    return this.write(userId, { spendOrder });
   }
 
   async initializeModules(

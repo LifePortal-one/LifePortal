@@ -19,22 +19,22 @@ export function overspentCents(payments: readonly SpendPayment[], from: string, 
     .reduce((sum, payment) => sum + toDisplayCents(payment.amountCents, payment.currency, fxOn(payment.day)).cents, 0);
 }
 
-/** The person's own categories, the newest first, each once however it was typed (LP-603). */
-export function usedCategories(payments: readonly SpendPayment[], most = 8): { spent: string[]; own: string[]; in: string[] } {
-  const found = { spent: new Map<string, string>(), own: new Map<string, string>(), in: new Map<string, string>() };
+/** The person's own labels for moves and money in, the newest first, each once however it was typed (LP-603). */
+export function usedCategories(payments: readonly SpendPayment[], most = 8): { own: string[]; in: string[] } {
+  const found = { own: new Map<string, string>(), in: new Map<string, string>() };
   for (const payment of [...payments].sort((a, b) => b.day.localeCompare(a.day))) {
-    const name = payment.decision?.kind === 'custom' && !payment.decision.promotedToExpenseId ? payment.decision.purpose : payment.move?.label;
+    const name = payment.move?.label;
     if (!name) continue;
-    const list = found[payment.decision ? 'spent' : payment.move?.to === 'income' ? 'in' : 'own'];
+    const list = found[payment.move?.to === 'income' ? 'in' : 'own'];
     if (!list.has(name.toLowerCase())) list.set(name.toLowerCase(), name);
   }
   const names = (list: Map<string, string>) => [...list.values()].slice(0, most);
-  return { spent: names(found.spent), own: names(found.own), in: names(found.in) };
+  return { own: names(found.own), in: names(found.in) };
 }
 
 /** A movement that says nothing of what it was: no purchase, no move, no purpose. */
-export function needsAnswer(payment: Pick<SpendPayment, 'status' | 'kind' | 'move' | 'decision' | 'likelyPair'>): boolean {
-  return payment.status === 'recorded' && (payment.kind === 'transfer' || payment.kind === 'own') && !payment.move && !payment.decision && !payment.likelyPair;
+export function needsAnswer(payment: Pick<SpendPayment, 'status' | 'kind' | 'move' | 'decision' | 'likelyPair' | 'sorted' | 'notSpending'>): boolean {
+  return payment.status === 'recorded' && (payment.kind === 'transfer' || payment.kind === 'own') && !payment.move && !payment.decision && !payment.sorted && !payment.notSpending && !payment.likelyPair;
 }
 
 /** The open move of the plan a text settles by itself: the same amount, and only one of them. */

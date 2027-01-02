@@ -100,8 +100,8 @@ export class StocksService {
     lot.soldPricePerShareCents = dto.pricePerShareCents;
     lot.soldAt = dto.soldAt ?? today;
     // The destination is part of the sale decision: a loan id earmarks that share of the
-    // proceeds (the cashflow inflow shrinks by it — see `realisedSales()`), '' routes everything
-    // to the balance, and an omitted field keeps whatever the lot already said.
+    // proceeds, '' routes everything to the balance, and an omitted field keeps whatever the
+    // lot already said.
     if (dto.allocateToLoanId !== undefined) {
       if (dto.allocateToLoanId === '') {
         lot.allocateToLoanId = undefined;

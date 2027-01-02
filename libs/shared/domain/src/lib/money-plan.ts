@@ -3,7 +3,7 @@
  * currency, and "today" is always given.
  */
 import type { Cents, Expense, FutureResult, FutureWhatIf, FxContext, IncomeSource, PlanLine, SpendPayment } from '@life-portal/shared-types';
-import { incomeOccurrences, nextIncomeDay } from './cash-projection';
+import { incomeOccurrences, nextIncomeDay } from './income-days';
 import { addDays, addMonths, diffDays } from './dates';
 import { canConvert, toDisplayCents } from './fx';
 import { isSpending } from './spend-kinds';
@@ -156,8 +156,8 @@ export function lineKind(expense: Pick<Expense, 'category' | 'settlement' | 'kin
 const ENOUGH_DAYS = 21;
 
 /**
- * What daily life really cost a month, over the last `days`: everything spent that was not confirmed
- * as a bill or a debt. Undefined when there is too little to go by.
+ * What daily life really cost a month, over the last `days`: everything spent outside the
+ * categories that pay a bill, a debt or savings (`notLife`). Undefined when there is too little to go by.
  */
 export function averageLife(payments: readonly SpendPayment[], notLife: ReadonlySet<string>, today: string, fxOn: (day: string) => FxContext, days = 91): Cents | undefined {
   const from = addDays(today, -days);
@@ -168,7 +168,7 @@ export function averageLife(payments: readonly SpendPayment[], notLife: Readonly
   if (covered < ENOUGH_DAYS) return undefined;
   let total = 0;
   for (const payment of spent) {
-    const bills = (payment.decision?.allocations ?? []).reduce((sum, part) => sum + (notLife.has(part.expenseId) ? part.amountCents : 0), 0);
+    const bills = (payment.sorted?.parts ?? []).reduce((sum, part) => sum + (notLife.has(part.categoryId) ? part.cents : 0), 0);
     const cents = payment.amountCents - (payment.notReallySpentCents ?? 0) - bills;
     if (cents > 0) total += toDisplayCents(cents, payment.currency, fxOn(payment.day)).cents;
   }

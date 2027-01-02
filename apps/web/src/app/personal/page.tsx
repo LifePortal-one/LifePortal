@@ -225,9 +225,9 @@ function Personal() {
               Tick &ldquo;add to my budget&rdquo; on a plan with a cost and a
               date, and it appears as one-off spending on the{' '}
               <Link href="/cashflow" className="text-accent hover:underline">
-                Bills and budget
+                Bills and salary
               </Link>{' '}
-              page. Change the cost here and the budget follows — it is stored
+              page. Change the cost here and the bill follows — it is stored
               once.
             </p>
           </Panel>
@@ -556,7 +556,7 @@ function PlanModal({
           onChange={(e) => setForm({ ...form, autoExpense: e.target.checked })}
         />
         <span className="text-xs text-ink-muted">
-          Add to my budget, so it shows up as one-off spending in Bills and budget.
+          Add to my bills, so it is paid for before daily life.
           Needs a cost and a date.
         </span>
       </label>

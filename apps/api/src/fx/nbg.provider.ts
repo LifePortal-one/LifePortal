@@ -44,10 +44,10 @@ export class NbgProvider {
    * *following* day, so an unparameterised call made at 01:00 answers with tomorrow's rate and
    * the archive ends up holding nothing usable for today. Always ask for the day you want.
    *
-   * Only the currencies this app supports are kept — storing all 42 would bloat every
-   * document in the archive for no gain.
+   * Only the currencies this app supports are kept, and `also` the ones a payment was made in
+   * (LP-614): storing all 42 every day would bloat the archive for no gain.
    */
-  async fetchRates(day?: string): Promise<FxRatePoint | null> {
+  async fetchRates(day?: string, also: readonly string[] = []): Promise<FxRatePoint | null> {
     const payload = await this.get(day);
     const entry = payload?.[0];
     if (!entry?.currencies?.length) {
@@ -56,7 +56,7 @@ export class NbgProvider {
     }
 
     const wanted = new Set<string>(
-      SUPPORTED_CURRENCIES.filter((c) => c !== FX_BASE_CURRENCY),
+      [...SUPPORTED_CURRENCIES, ...also].filter((c) => c !== FX_BASE_CURRENCY),
     );
     const rates: Record<string, number> = {};
     for (const currency of entry.currencies) {

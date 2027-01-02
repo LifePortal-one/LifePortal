@@ -1,6 +1,6 @@
 /** LP-576 through the real API and Mongo: transfers are kept, named, and never spending by themselves. */
-import type { BankImportResult, SpendPayment } from '@life-portal/shared-types';
-import { CashflowService } from '../apps/api/src/cashflow/cashflow.service';
+import type { BankImportResult, MoneyReview, SpendPayment } from '@life-portal/shared-types';
+import { isSpending } from '@life-portal/shared-domain';
 import { SpendingService } from '../apps/api/src/spending/spending.service';
 import { startApi, type TestApi } from './harness';
 
@@ -20,7 +20,7 @@ const TEXTS = [
   'გადახდა: GEL4.00\nCard:***1111\nCorner Cafe\n06.12.2026',
 ];
 
-it('keeps transfers out of spending until they are explained, in both sums', async () => {
+it('keeps transfers out of spending until they are explained', async () => {
   const ana = await api.account('ana');
   // One rate for every day asked about: 2.6 lari to the dollar.
   await api.db.collection('fx_rate_history').deleteMany({});
@@ -29,31 +29,27 @@ it('keeps transfers out of spending until they are explained, in both sums', asy
   expect(result).toMatchObject({ found: 6, saved: 6, unread: [] });
   expect((await api.call<BankImportResult>(ana, 'POST', '/spending/import', { text: TEXTS.join('\n'), save: true })).body).toMatchObject({ already: 6, saved: 0 });
 
-  type Overview = { payments: (SpendPayment & { allocations: unknown[] })[]; ladder: { extraCents: number } };
-  const overview = async () => (await api.call<Overview>(ana, 'GET', `/spending?today=${TODAY}`)).body;
-  const { payments } = await overview();
-  const of = (rows: SpendPayment[], amountCents: number, direction = 'out') => rows.find((row) => row.amountCents === amountCents && row.direction === direction) as SpendPayment & { allocations: unknown[] };
-  expect(of(payments, 260000)).toMatchObject({ kind: 'transfer', allocations: [], likelyPair: { amountCents: 100000, currency: 'USD' } });
+  const list = async () => (await api.call<MoneyReview>(ana, 'GET', `/money/review?today=${TODAY}`)).body.rows;
+  const all = async () => (await api.call<SpendPayment[]>(ana, 'GET', '/spending/payments?days=20')).body;
+  const payments = await all();
+  const of = (rows: SpendPayment[], amountCents: number, direction = 'out') => rows.find((row) => row.amountCents === amountCents && row.direction === direction) as SpendPayment;
+  expect(of(payments, 260000)).toMatchObject({ kind: 'transfer', likelyPair: { amountCents: 100000, currency: 'USD' } });
   expect(of(payments, 100000, 'in').likelyPair).toEqual({ amountCents: 260000, currency: 'GEL' });
-  expect(of(payments, 100000)).toMatchObject({ kind: 'own', allocations: [] });
-  expect(of(payments, 1000)).toMatchObject({ kind: 'cash', allocations: [] });
-  expect(of(payments, 400).allocations).toHaveLength(1);
+  expect(of(payments, 100000)).toMatchObject({ kind: 'own' });
+  expect(of(payments, 1000)).toMatchObject({ kind: 'cash' });
   expect(of(payments, 400).kind).toBeUndefined();
-
-  // Cash flow reads the rows itself, so its rule is checked on its own.
-  const cashflow = api.app.get(CashflowService, { strict: false }) as unknown as { readOutByDay(userId: string, currency: string): Promise<Record<string, number>> };
-  expect(await cashflow.readOutByDay(ana.id, 'GEL')).toEqual({ '2026-12-06': 400 });
+  expect(payments.filter(isSpending).map((row) => row.amountCents)).toEqual([400]);
 
   const rent = of(payments, 50000);
-  expect((await api.call(ana, 'PUT', `/spending/payments/${rent.id}/decision?today=${TODAY}`, { kind: 'custom', purpose: 'Rent' })).status).toBe(200);
-  expect(of((await overview()).payments, 50000).allocations).toHaveLength(1);
-  expect(await cashflow.readOutByDay(ana.id, 'GEL')).toEqual({ '2026-12-06': 50400 });
+  expect((await api.call(ana, 'PUT', `/spending/payments/${rent.id}/decision?today=${TODAY}`, { kind: 'sorted', parts: [{ newCategory: 'Rent' }] })).status).toBe(200);
+  expect((await all()).filter(isSpending).map((row) => row.amountCents).sort()).toEqual([400, 50000]);
+  expect((await list()).map((row) => row.amountCents).sort()).toEqual(expect.arrayContaining([400]));
 
   // The owner can say a transfer was a purchase, and the other way round.
   const cash = of(payments, 1000);
   const changed = (await api.call<SpendPayment>(ana, 'PATCH', `/spending/payments/${cash.id}`, { kind: 'payment' })).body;
   expect(changed.kind).toBeUndefined();
-  expect(of((await overview()).payments, 1000).allocations).toHaveLength(1);
+  expect(isSpending(of(await all(), 1000))).toBe(true);
   expect((await api.call(ana, 'PATCH', `/spending/payments/${cash.id}`, { kind: 'gift' })).status).toBe(400);
 });
 

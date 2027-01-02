@@ -50,24 +50,6 @@ export class RecurrenceDto {
   endDate?: string;
 }
 
-export class SetBalanceDto {
-  @IsInt({ message: 'Amounts are integer cents' })
-  amountCents!: number;
-
-  @IsOptional()
-  @IsIn(SUPPORTED_CURRENCIES)
-  currency?: string;
-
-  @IsOptional()
-  @Matches(DAY, DAY_MESSAGE)
-  asOf?: string;
-
-  @IsOptional()
-  @IsString()
-  @MaxLength(300)
-  note?: string;
-}
-
 /** One occurrence that landed on a different day than scheduled. Replaces it, never adds. */
 export class IncomeArrivalOverrideDto {
   @Matches(DAY, DAY_MESSAGE)

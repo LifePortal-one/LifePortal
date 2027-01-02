@@ -2,18 +2,19 @@ import { BadRequestException, ConflictException, Injectable, Logger, NotFoundExc
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
 import type {
-  AccountView, Currency, Expense, FutureView, FutureWhatIf, FxContext, IncomeSource, LoanDetail, MoneyAccount as MoneyAccountDto, MoneyCard, MoneyOverview, MoneyProposal, MoneyQuestion, PaydayView, PlanLine, PlanPart, PlanStep,
-  PotMove as PotMoveDto, PotView, SavingsOverview, SavingsPot as SavingsPotDto, SpendMove, SpendMoveAnswer, SpendPayment, SpendSortAnswer, StockLot,
+  AccountView, Currency, Expense, FutureView, FutureWhatIf, FxContext, IncomeSource, LoanDetail, MoneyAccount as MoneyAccountDto, MoneyCard, MoneyOverview, MoneyProposal, MoneyQuestion, MoneySpending, PaydayView, PlanLine, PlanPart, PlanStep,
+  PotMove as PotMoveDto, PotView, SavingsOverview, SavingsPot as SavingsPotDto, SpendMove, SpendMoveAnswer, SpendCategory, SpendPayment, StockLot,
 } from '@life-portal/shared-types';
 import {
   accountBalances, accountOf, addDays, addMonths, averageLife, cameIn, canConvert, diffDays, formatCents, formatDay, fxContext, guessMove, incomeOccurrences, isSpending, lineKind, monthlyEquivalentCents, needsAnswer, occurrencesBetween, overspentCents, payPeriod, perDay,
-  potGoal, projectFuture, salaryFor, settledStep, splitPayday, startingPlan, STEP_MOVE, toDisplayCents, unknownCards, usedCategories, usualSplit, type FutureInput, type PlanDebt, type PlanPot,
+  potGoal, projectFuture, salaryFor, settledStep, spentByCategory, spentCents, splitPayday, startingPlan, STEP_MOVE, toDisplayCents, unknownCards, usedCategories, usualSplit, type FutureInput, type PlanDebt, type PlanPot,
 } from '@life-portal/shared-domain';
 import { CashflowService } from '../cashflow/cashflow.service';
 import { perRequest } from '../common/request-memo';
 import { FxService } from '../fx/fx.module';
 import { LoansService } from '../loans/loans.service';
 import { SettingsService } from '../settings/settings.module';
+import { SpendSortingService } from '../spending/sorting.service';
 import { SpendingService } from '../spending/spending.service';
 import { StocksService } from '../stocks/stocks.service';
 import type { AnswerDto, CreateAccountDto, FigureDto, MovePotMoneyDto, PotDto, SetPlanDto, UpdateAccountDto, UpdatePotDto } from './money.dto';
@@ -47,6 +48,9 @@ interface Book {
   shareDays: string[];
   investedCents: number;
   lines?: PlanLine[];
+  /** Daily life a month, when the person set it. */
+  lifeCents?: number;
+  categories: SpendCategory[];
   unconverted: Currency[];
 }
 
@@ -54,6 +58,7 @@ interface Month {
   incomeCents: number;
   billsCents: number;
   lifeCents: number;
+  lifeBasis: PaydayView['lifeBasis'];
   /** Daily life as it really was; absent when too little is known. */
   realLifeCents?: number;
 }
@@ -68,6 +73,7 @@ export class MoneyService implements OnModuleInit {
     @InjectModel(PotMove.name) private readonly moves: Model<PotMove>,
     @InjectModel(PaydayPlanRow.name) private readonly plans: Model<PaydayPlanRow>,
     private readonly spending: SpendingService,
+    private readonly sorting: SpendSortingService,
     private readonly cashflow: CashflowService,
     private readonly loans: LoansService,
     private readonly stocks: StocksService,
@@ -98,7 +104,7 @@ export class MoneyService implements OnModuleInit {
 
   /** `into`: count in that currency rather than the one the person sees. */
   private async readBook(userId: string, today: string, into?: Currency): Promise<Book> {
-    const [display, archive, accountRows, potRows, moveRows, plan, payments, incomes, expenses, loans, lots, shareDays, settings] = await Promise.all([
+    const [display, archive, accountRows, potRows, moveRows, plan, payments, incomes, expenses, loans, lots, shareDays, settings, sorting] = await Promise.all([
       into ? this.fx.context(into, today).then((fx) => ({ currency: into, fx })) : this.fx.displayFor(userId, today),
       this.fx.archive(),
       this.accounts.find({ userId }).sort({ createdAt: 1 }),
@@ -112,6 +118,7 @@ export class MoneyService implements OnModuleInit {
       this.stocks.listLots(userId),
       this.spending.shareDays(userId),
       this.settings.get(userId),
+      this.spending.sortingBook(userId),
     ]);
     const accounts = accountRows.map((row) => row.toJSON() as unknown as MoneyAccountDto);
     const { currency, fx } = display;
@@ -129,13 +136,14 @@ export class MoneyService implements OnModuleInit {
     const shares = await this.stocks.summary(userId, today, { taxRate: settings.capitalGainsTaxRate, currency, fx });
     const waiting = views.filter((view) => view.role === 'investment').reduce((sum, view) => sum + view.totalCents, 0);
     return {
-      today, currency, fx, show, fxOn, accounts, views, payments, incomes, expenses, shareDays,
+      today, currency, fx, show, fxOn, accounts, views, payments, incomes, expenses, shareDays, categories: sorting.categories,
       pots: potRows.map((row) => row.toJSON() as unknown as SavingsPotDto),
       moves: moveRows.map((row) => row.toJSON() as unknown as PotMoveDto),
       // One paid off this pay period still belongs to its plan.
       loans: loans.filter((detail) => detail.loan.status === 'active' || (detail.loan.status === 'paid' && detail.payments.some((payment) => payment.date >= addDays(today, -ASK_DAYS)))),
       investedCents: (shares.totalMarketValueCents ?? shares.totalCostCents) + waiting,
       ...(plan?.lines ? { lines: inCurrency(plan.lines as unknown as PlanLine[], (plan.currency as Currency | undefined) ?? currency, show) } : {}),
+      ...(plan?.lifeCents ? { lifeCents: show(plan.lifeCents, (plan.lifeCurrency as Currency | undefined) ?? currency) } : {}),
       get unconverted() {
         return [...unconverted];
       },
@@ -172,14 +180,20 @@ export class MoneyService implements OnModuleInit {
     const each = (rows: { amountCents: number; currency: Currency; recurrence?: Expense['recurrence'] }[]) => rows.reduce((sum, row) => sum + (row.recurrence ? book.show(monthlyEquivalentCents(row.amountCents, row.recurrence), row.currency) : 0), 0);
     const active = book.expenses.filter((expense) => expense.active);
     const budget = each(active.filter((expense) => lineKind(expense) === 'life'));
-    const notLife = new Set(book.expenses.filter((expense) => lineKind(expense) !== 'life').map((expense) => expense.id));
-    const real = averageLife(book.payments, notLife, book.today, (day) => book.fxOn(day, book.currency));
-    return { incomeCents: each(book.incomes.filter((income) => income.active)), billsCents: each(active.filter((expense) => lineKind(expense) === 'bill')), lifeCents: budget || (real ?? 0), ...(real === undefined ? {} : { realLifeCents: real }) };
+    const real = averageLife(book.payments, this.notLife(book), book.today, (day) => book.fxOn(day, book.currency));
+    const [lifeCents, lifeBasis] = book.lifeCents ? [book.lifeCents, 'set' as const] : real !== undefined ? [real, 'real' as const] : [budget, 'lines' as const];
+    return { incomeCents: each(book.incomes.filter((income) => income.active)), billsCents: each(active.filter((expense) => lineKind(expense) === 'bill')), lifeCents, lifeBasis, ...(real === undefined ? {} : { realLifeCents: real }) };
+  }
+
+  /** Categories that pay a bill, a debt or savings: what goes there is no daily life. */
+  private notLife(book: Book): Set<string> {
+    const lines = new Set(book.expenses.filter((expense) => expense.active && lineKind(expense) !== 'life').map((expense) => expense.id));
+    return new Set(book.categories.filter((category) => category.lineIds?.some((id) => lines.has(id))).map((category) => category.id));
   }
 
   private plan(book: Book) {
     const lines = book.lines ?? startingPlan(this.planPots(book), this.planDebts(book), this.savingsRate(book));
-    return { lines, currency: book.currency, starting: !book.lines };
+    return { lines, currency: book.currency, ...(book.lifeCents ? { lifeCents: book.lifeCents } : {}), starting: !book.lines };
   }
 
   /** The main income: the largest active one. Without one there is no payday to plan. */
@@ -205,7 +219,8 @@ export class MoneyService implements OnModuleInit {
     const month = this.month(book);
     const days = diffDays(period.from, last) + 1;
     const billsCents = due('bill');
-    const lifeCents = due('life') || Math.round((month.lifeCents * days) / 30.44);
+    // The old budget lines say it by the day; an amount for a month is divided over the period.
+    const lifeCents = (month.lifeBasis === 'lines' && due('life')) || Math.round((month.lifeCents * days) / 30.44);
 
     const plan = this.plan(book);
     const pots = this.planPots(book, period.from);
@@ -215,6 +230,7 @@ export class MoneyService implements OnModuleInit {
     const parts = split.parts.map((part, index): PlanPart => ({ ...part, ...describe(plan.lines[index], pots, debts, monthCents, book) }));
     return {
       currency: book.currency, from: period.from, ...(period.until ? { until: period.until } : {}), arrived: period.arrived, incomeCents, billsCents, lifeCents, lifePerDayCents: perDay(lifeCents, days),
+      lifeMonthCents: month.lifeCents, lifeBasis: month.lifeBasis, ...(month.realLifeCents === undefined ? {} : { realLifeCents: month.realLifeCents }),
       shortCents: split.shortCents, leftCents: split.leftCents, parts, steps: this.steps(book, parts, period.from, debts), plan,
     };
   }
@@ -249,7 +265,7 @@ export class MoneyService implements OnModuleInit {
     const of = (role: string) => book.views.filter((view) => view.role === role).reduce((sum, view) => sum + view.totalCents, 0);
     return {
       today: book.today, payday: payday?.until ?? addMonths(book.today, 1), months,
-      incomeCents: month.incomeCents, billsCents: month.billsCents, lifeCents: month.realLifeCents ?? month.lifeCents,
+      incomeCents: month.incomeCents, billsCents: month.billsCents, lifeCents: month.lifeCents,
       cashCents: of('spending'), savingsCents: of('savings'), savingsRate: this.savingsRate(book), stocksCents: book.investedCents,
       lines: this.plan(book).lines, pots: this.planPots(book), debts: this.planDebts(book),
     };
@@ -296,19 +312,22 @@ export class MoneyService implements OnModuleInit {
       worthCents: future.points[0], worthInYearCents: future.points[12],
       debts: input.debts.map(({ id, name }) => ({ id, name })), pots: book.pots.map(({ id, name }) => ({ id, name })),
       accounts: book.views, unknownCards: unknownCards(book.accounts, book.payments, addDays(today, -ASK_DAYS)),
-      questions: questions.slice(0, ASK_AT_ONCE), waiting: questions.length, unconverted: book.unconverted,
+      questions: questions.slice(0, ASK_AT_ONCE), waiting: questions.length, unread: book.payments.filter((payment) => payment.status === 'unparsed').length, unconverted: book.unconverted,
       ...(overspent > 0 ? { overspent: { cents: overspent, from: periodFrom } } : {}), categories: usedCategories(book.payments),
     };
   }
 
-  /** What bills still take before the next salary. One already confirmed in this period is paid. */
+  /** What bills still take before the next salary. What its category was paid in this period counts as paid. */
   private billsLeft(book: Book, from: string, until: string): number {
     const last = addDays(until, -1);
     return book.expenses.filter((expense) => expense.active && lineKind(expense) === 'bill').reduce((sum, expense) => {
-      const all = occurrencesOf(expense, from, last) * expense.amountCents;
-      const ahead = occurrencesOf(expense, book.today, last) * expense.amountCents;
-      const paid = book.payments.filter((payment) => payment.day >= from).flatMap((payment) => payment.decision?.allocations ?? []).filter((part) => part.expenseId === expense.id).reduce((total, part) => total + part.amountCents, 0);
-      return sum + book.show(Math.max(0, Math.min(ahead, all - paid)), expense.currency);
+      const all = occurrencesOf(expense, from, last) * book.show(expense.amountCents, expense.currency);
+      const ahead = occurrencesOf(expense, book.today, last) * book.show(expense.amountCents, expense.currency);
+      const categories = new Set(book.categories.filter((category) => category.lineIds?.includes(expense.id)).map((category) => category.id));
+      // One category can pay several bills: each counts its own share of them.
+      const shares = Math.max(1, ...book.categories.filter((category) => categories.has(category.id)).map((category) => category.lineIds?.length ?? 1));
+      const paid = book.payments.filter((payment) => payment.day >= from && isSpending(payment)).reduce((total, payment) => total + (payment.sorted?.parts ?? []).filter((part) => categories.has(part.categoryId)).reduce((cents, part) => cents + book.show(part.cents, payment.currency), 0), 0) / shares;
+      return sum + Math.max(0, Math.min(ahead, Math.round(all - paid)));
     }, 0);
   }
 
@@ -358,15 +377,16 @@ export class MoneyService implements OnModuleInit {
     };
   }
 
-  async future(userId: string, today: string, whatIf: FutureWhatIf = {}, years = 3, lines?: PlanLine[]): Promise<FutureView> {
+  async future(userId: string, today: string, whatIf: FutureWhatIf = {}, years = 3, lines?: PlanLine[], lifeCents?: number | null): Promise<FutureView> {
     const book = await this.book(userId, today);
+    const changed = withLife(book, lifeCents);
     const input = this.futureInput(book, this.readPayday(book), Math.max(12, Math.min(FUTURE_MONTHS, years * 12)));
     const month = this.month(book);
     const now = { currency: book.currency, ...projectFuture(input) };
     return {
-      currency: book.currency, now, then: { currency: book.currency, ...projectFuture(lines ? { ...input, lines } : input, whatIf) },
+      currency: book.currency, now, then: { currency: book.currency, ...projectFuture({ ...input, ...(lines ? { lines } : {}), lifeCents: this.month(changed).lifeCents }, whatIf) },
       lifeCents: input.lifeCents, incomeCents: input.incomeCents, billsCents: input.billsCents,
-      basis: `An estimate from your salary, your bills and ${month.realLifeCents === undefined ? 'your budget for daily life (there are too few payments yet to know what you really spend)' : 'what you really spent on daily life over the last three months'}. Exchange rates and share prices are kept as they are today.`,
+      basis: `An estimate from your salary, your bills and ${month.lifeBasis === 'set' ? 'what you set for daily life' : month.lifeBasis === 'real' ? 'what you really spent on daily life over the last three months' : 'your earlier budget for daily life (there are too few payments yet to know what you really spend)'}. Exchange rates and share prices are kept as they are today.`,
     };
   }
 
@@ -464,8 +484,15 @@ export class MoneyService implements OnModuleInit {
     return this.readPayday(await this.readBook(userId, today));
   }
 
+  /** Daily life a month; null goes back to the real average. */
+  async setLife(userId: string, today: string, cents: number | null): Promise<PaydayView | null> {
+    const currency = (await this.settings.get(userId)).displayCurrency;
+    await this.plans.updateOne({ userId }, cents ? { $set: { lifeCents: cents, lifeCurrency: currency } } : { $unset: { lifeCents: '', lifeCurrency: '' } }, { upsert: !!cents });
+    return this.readPayday(await this.readBook(userId, today));
+  }
+
   async resetPlan(userId: string, today: string): Promise<PaydayView | null> {
-    await this.plans.updateOne({ userId }, { $unset: { lines: '', currency: '' } });
+    await this.plans.updateOne({ userId }, { $unset: { lines: '', currency: '', lifeCents: '', lifeCurrency: '' } });
     return this.readPayday(await this.readBook(userId, today));
   }
 
@@ -584,54 +611,85 @@ export class MoneyService implements OnModuleInit {
       `To spend now: ${show(overview.spendCents)}. Of it, bills before ${overview.nextSalary ?? 'the end of the month'}: ${show(overview.billsLeftCents)}; still to put away by the plan: ${show(overview.toPutAwayCents)}; for daily life: ${show(overview.freeCents)}, ${show(overview.perDayCents)} a day for ${overview.daysLeft} days.`,
       ...(overview.overspent ? [`Overspent since ${overview.overspent.from}: ${show(overview.overspent.cents)} was taken from savings because money ran out before payday.`] : []),
       `Saved ${show(overview.savedCents)}, stocks ${show(overview.investedCents)}, debts ${show(overview.owedCents)}. All owned minus debts: ${show(overview.worthCents)}.`,
-      `An ordinary month: income ${show(month.incomeCents)}, bills ${show(month.billsCents)}, daily life budgeted or averaged ${show(month.lifeCents)}, daily life as really spent ${month.realLifeCents === undefined ? 'not known yet (too few payments)' : show(month.realLifeCents)}.`,
+      `An ordinary month: income ${show(month.incomeCents)}, bills ${show(month.billsCents)}, daily life ${month.lifeBasis === 'set' ? 'as they set it' : month.lifeBasis === 'real' ? 'as they really spend' : 'from an old budget'} ${show(month.lifeCents)}, daily life as really spent over three months ${month.realLifeCents === undefined ? 'not known yet (too few payments)' : show(month.realLifeCents)}.`,
       `Accounts:\n${list(book.views.map((view) => `${view.name} (${view.role}${view.yearlyRate ? `, pays ${Math.round(view.yearlyRate * 1000) / 10}% a year` : ''}): ${held(view)}`))}`,
       `Pots:\n${list(savings.pots.map((pot) => `${pot.name} [${pot.id}]: ${show(pot.savedCents)}${pot.goalCents === undefined ? ', no limit' : ` of ${show(pot.goalCents)}`}${pot.targetMonths ? ` (${pot.targetMonths} months of life)` : ''}${pot.by ? `, needed by ${pot.by}` : ''}${pot.fullIn ? `, full in ${pot.fullIn}` : ''}`))}\nIn savings but in no pot: ${show(savings.looseCents)}.`,
       `Debts:\n${list(debts.map((debt) => `${debt.name} [${debt.id}]: ${show(debt.leftCents)} left at ${Math.round(debt.rate * 1000) / 10}% a year${debt.agreedCents ? `, ${show(debt.agreedCents)} a month agreed` : ''}`))}`,
       `Payday plan${payday ? ` from ${payday.from}${payday.until ? ` to ${payday.until}` : ''}` : ''}, in order:\n${list((payday?.parts ?? []).map((part, place) => `${part.name}${part.targetId ? ` [${part.targetId}]` : ''} (${payday?.plan.lines[place]?.give}${payday?.plan.lines[place]?.upToMonths ? `, up to ${payday.plan.lines[place].upToMonths} months of life` : ''}): ${show(part.cents)}`))}`,
-      `Budget:\n${list(book.expenses.filter((expense) => expense.active && expense.recurrence && lineKind(expense) !== 'plan').map((expense) => `${expense.label}: ${show(book.show(monthlyEquivalentCents(expense.amountCents, expense.recurrence as NonNullable<Expense['recurrence']>), expense.currency))} a month (${lineKind(expense)})`))}`,
+      `Bills:\n${list(book.expenses.filter((expense) => expense.active && expense.recurrence && lineKind(expense) === 'bill').map((expense) => `${expense.label}: ${show(book.show(monthlyEquivalentCents(expense.amountCents, expense.recurrence as NonNullable<Expense['recurrence']>), expense.currency))} a month`))}`,
+      `Spending by category, newest month first (this month is not over; sorted by the AI where they have not said):\n${list(this.monthsInWords(book))}`,
     ].join('\n\n');
   }
 
-  /** Spending between two days, by budget line or purpose and by shop. */
+  private monthsInWords(book: Book): string[] {
+    const spent = book.payments.filter(isSpending);
+    const months = [...new Set(spent.map((payment) => payment.day.slice(0, 7)))].sort().reverse().slice(0, 6);
+    return months.map((month) => {
+      const byCategory = [...spentByCategory(spent.filter((payment) => payment.day.startsWith(month)), (day) => book.fxOn(day, book.currency))].sort((a, b) => b[1].cents - a[1].cents);
+      return `${month}: ${byCategory.slice(0, 20).map(([id, { cents }]) => `${nameOf(book, id)} ${formatCents(Math.round(cents / 100) * 100, book.currency)}`).join(', ')}`;
+    });
+  }
+
+  /** LP-615: where a month's money went, by category, beside what each usually takes. */
+  async spendingOf(userId: string, today: string, wanted?: string): Promise<MoneySpending> {
+    const book = await this.book(userId, today);
+    const into = (day: string) => book.fxOn(day, book.currency);
+    const spent = book.payments.filter(isSpending);
+    const byMonth = new Map<string, SpendPayment[]>();
+    for (const payment of spent) byMonth.set(payment.day.slice(0, 7), [...(byMonth.get(payment.day.slice(0, 7)) ?? []), payment]);
+    const months = [...byMonth.keys()].sort().reverse();
+    const month = wanted && /^\d{4}-\d{2}$/.test(wanted) ? wanted : (months.find((each) => each <= today.slice(0, 7)) ?? today.slice(0, 7));
+    const mine = spentByCategory(byMonth.get(month) ?? [], into);
+    // The first month known is seldom whole, and this one is not over.
+    const first = spent.reduce((least, payment) => (payment.day < least ? payment.day : least), today);
+    const whole = months.filter((each) => each !== month && each < today.slice(0, 7) && `${each}-03` >= first);
+    const others = whole.map((each) => spentByCategory(byMonth.get(each) ?? [], into));
+    const bills = this.notLife(book);
+    const ids = new Set([...mine.keys(), ...(others.length > 1 ? others.flatMap((each) => [...each.keys()]) : [])]);
+    const unexplained = book.payments.filter((payment) => needsAnswer(payment) && payment.direction === 'out' && payment.kind === 'transfer' && payment.day.startsWith(month));
+    return {
+      currency: book.currency, month, months,
+      totalCents: [...mine.values()].reduce((sum, each) => sum + each.cents, 0),
+      rows: [...ids].map((id) => ({
+        ...(id ? { categoryId: id } : {}), cents: 0, count: 0, ...mine.get(id),
+        ...(others.length > 1 ? { usualCents: Math.round(others.reduce((sum, each) => sum + (each.get(id)?.cents ?? 0), 0) / others.length) } : {}),
+        ...(bills.has(id) ? { bill: true as const } : {}),
+      })).sort((a, b) => b.cents - a.cents || (b.usualCents ?? 0) - (a.usualCents ?? 0)),
+      unexplained: { count: unexplained.length, cents: unexplained.reduce((sum, payment) => sum + toDisplayCents(spentCents(payment), payment.currency, into(payment.day)).cents, 0) },
+    };
+  }
+
+  /** Spending between two days, by category and by shop. */
   async spentBetween(userId: string, today: string, from: string, to: string): Promise<string> {
     const book = await this.book(userId, today);
-    const labels = new Map(book.expenses.map((expense) => [expense.id, expense.label]));
-    const purposes = new Map<string, number>();
+    const into = (day: string) => book.fxOn(day, book.currency);
+    const spent = book.payments.filter((payment) => isSpending(payment) && payment.day >= from && payment.day <= to);
     const shops = new Map<string, { cents: number; times: number }>();
-    let total = 0;
-    for (const payment of book.payments) {
-      if (!isSpending(payment) || payment.day < from || payment.day > to) continue;
-      const fx = book.fxOn(payment.day, book.currency);
-      const worth = (cents: number) => toDisplayCents(cents, payment.currency, fx).cents;
-      const spent = worth(Math.max(0, payment.amountCents - (payment.notReallySpentCents ?? 0)));
-      total += spent;
-      const parts = payment.decision?.allocations?.length ? payment.decision.allocations.map((part) => [labels.get(part.expenseId) ?? 'a deleted budget line', worth(part.amountCents)] as const) : [[payment.decision?.purpose ?? 'not sorted yet', spent] as const];
-      for (const [purpose, cents] of parts) purposes.set(purpose, (purposes.get(purpose) ?? 0) + cents);
+    for (const payment of spent) {
       // Who a transfer was with is somebody's name, so it stays here.
       const shop = payment.kind ? 'transfers and cash' : (payment.merchant ?? 'no shop named');
       const seen = shops.get(shop) ?? { cents: 0, times: 0 };
-      shops.set(shop, { cents: seen.cents + spent, times: seen.times + 1 });
+      shops.set(shop, { cents: seen.cents + toDisplayCents(spentCents(payment), payment.currency, into(payment.day)).cents, times: seen.times + 1 });
     }
+    const byCategory = spentByCategory(spent, into);
+    const total = [...byCategory.values()].reduce((sum, each) => sum + each.cents, 0);
     if (!total) return `No spending is recorded from ${from} to ${to}.`;
     const show = (cents: number) => formatCents(Math.round(cents / 100) * 100, book.currency);
     return [
       `Spent ${show(total)} from ${from} to ${to} (${diffDays(from, to) + 1} days).`,
-      `For: ${[...purposes].sort((a, b) => b[1] - a[1]).slice(0, 30).map(([name, cents]) => `${name} ${show(cents)}`).join('; ')}.`,
+      `For: ${[...byCategory].sort((a, b) => b[1].cents - a[1].cents).slice(0, 30).map(([id, { cents }]) => `${nameOf(book, id)} ${show(cents)}`).join('; ')}.`,
       `At: ${[...shops].sort((a, b) => b[1].cents - a[1].cents).slice(0, 40).map(([name, { cents, times }]) => `${name} ${show(cents)} (${times}x)`).join('; ')}.`,
     ].join('\n');
   }
 
-  /** LP-605: single payments with their ids, and the budget lines they can go to, for the coach to sort. */
+  /** LP-605: single payments with their ids, and the categories there are, for the coach to sort. */
   async paymentsInWords(userId: string, today: string, from: string, to: string): Promise<string> {
     const book = await this.book(userId, today);
-    const lines = new Map(book.expenses.map((expense) => [expense.id, expense.label]));
-    const say = (answer: Pick<SpendSortAnswer, 'allocations' | 'purpose'>, currency: Currency) => answer.purpose ?? (answer.allocations ?? []).map((part) => `${lines.get(part.expenseId) ?? 'a deleted line'} ${formatCents(part.amountCents, currency)}`).join(' + ');
     const found = book.payments.filter((payment) => payment.status === 'recorded' && payment.direction !== 'in' && payment.day >= from && payment.day <= to && !payment.move).slice(0, 80);
+    const was = (payment: SpendPayment) => (payment.notSpending ? 'they said it is not spending' : !payment.sorted ? 'not sorted' : `${payment.sorted.by === 'person' ? 'they said' : `the AI guessed, ${payment.sorted.confidence}% sure,`} ${inWords(book, payment)}`);
     return [
-      `Payments:\n${found.map((payment) => `- [${payment.id}] ${payment.day} ${payment.kind ? 'a transfer or cash' : (payment.merchant ?? 'no shop named')} ${formatCents(payment.amountCents, payment.currency)}: ${payment.decision ? `they said ${say(payment.decision, payment.currency)}` : payment.suggestion ? `not answered; the AI guessed ${say(payment.suggestion, payment.currency)}` : 'not answered'}`).join('\n') || '- none'}`,
-      `Budget lines:\n${book.expenses.filter((expense) => expense.active !== false).map((expense) => `- [${expense.id}] ${expense.label}`).join('\n') || '- none'}`,
-      ...(usedCategories(book.payments).spent.length ? [`Their own categories: ${usedCategories(book.payments).spent.join(', ')}`] : []),
+      `Payments:\n${found.map((payment) => `- [${payment.id}] ${payment.day} ${payment.kind ? 'a transfer or cash' : (payment.merchant ?? 'no shop named')} ${formatCents(payment.amountCents, payment.currency)}: ${was(payment)}`).join('\n') || '- none'}`,
+      `Their categories: ${book.categories.map((category) => category.name).join(', ') || 'none yet'}`,
     ].join('\n\n');
   }
 
@@ -651,18 +709,14 @@ export class MoneyService implements OnModuleInit {
       return { title: `New pot: ${proposal.name}`, rows: [{ label: 'Needs', value: proposal.targetCents ? formatCents(proposal.targetCents, proposal.currency) : 'No limit' }, ...(proposal.by ? [{ label: 'By', value: formatDay(proposal.by) }] : [])] };
     }
     if (proposal.kind === 'sort') {
-      const lines = new Map(book.expenses.map((expense) => [expense.id, expense.label]));
       const rows: MoneyCard['rows'] = [];
-      for (const { paymentId, answer } of proposal.answers) {
+      for (const { paymentId, parts, every } of proposal.answers) {
         const payment = book.payments.find((each) => each.id === paymentId);
         if (!payment || payment.status !== 'recorded' || payment.direction === 'in') return `${paymentId} is not a payment of theirs. Take the ids from list_payments.`;
-        const parts = answer.allocations ?? [];
-        if (parts.some((part) => !lines.has(part.expenseId))) return 'One of those budget lines does not exist.';
-        const off = payment.amountCents - (payment.notReallySpentCents ?? 0) - parts.reduce((sum, part) => sum + part.amountCents, 0);
-        if (parts.length && Math.abs(off) > 2) return `The parts of ${paymentId} do not add up to it.`;
-        if (parts.length) parts[parts.length - 1].amountCents += off;
-        const say = (given: Pick<SpendSortAnswer, 'allocations' | 'purpose'>) => given.purpose ?? (given.allocations ?? []).map((part) => `${lines.get(part.expenseId) ?? 'a deleted line'}${(given.allocations?.length ?? 0) > 1 ? ` ${formatCents(part.amountCents, payment.currency)}` : ''}${(part.throughDay ?? part.forDay ?? payment.day) !== payment.day || (part.forDay ?? payment.day) !== payment.day ? ` (${formatDay(part.forDay ?? payment.day)}${part.throughDay && part.throughDay !== part.forDay ? ` to ${formatDay(part.throughDay)}` : ''})` : ''}`).join(' + ');
-        rows.push({ label: `${payment.kind ? 'Transfer' : (payment.merchant ?? 'Payment')}, ${formatCents(payment.amountCents, payment.currency)}`, value: say(answer), ...(payment.decision ? { was: say(payment.decision) } : {}) });
+        if (parts.slice(1).some((part) => !part.amountCents) || parts.slice(1).reduce((sum, part) => sum + (part.amountCents ?? 0), 0) >= spentCents(payment)) return `The parts of ${paymentId} do not fit it. Each after the first needs an amount, and together they must stay below the payment.`;
+        if (every && (parts.length > 1 || !payment.shop)) return 'Only one category can be given to every payment at a shop.';
+        const value = parts.map((part) => `${part.category}${parts.length > 1 && part.amountCents ? ` ${formatCents(part.amountCents, payment.currency)}` : ''}`).join(' + ');
+        rows.push({ label: every ? `${payment.kind ? 'Every transfer like this' : `Everything at ${payment.merchant ?? 'this shop'}`}` : `${payment.kind ? 'Transfer' : (payment.merchant ?? 'Payment')}, ${formatCents(payment.amountCents, payment.currency)}`, value, ...(payment.sorted?.by === 'person' ? { was: inWords(book, payment) } : {}) });
       }
       return { title: rows.length === 1 ? 'What this was for' : `What these ${rows.length} were for`, rows };
     }
@@ -679,14 +733,15 @@ export class MoneyService implements OnModuleInit {
     // It may be tapped after the currency shown has changed.
     proposal.currency ??= book.currency;
     const before = this.readPayday(book);
-    const after = this.readPayday({ ...book, lines: proposal.lines });
+    const after = this.readPayday(withLife({ ...book, lines: proposal.lines }, proposal.lifeCents));
     if (!before || !after) return 'There is no salary to plan yet.';
     const sums = (view: PaydayView) => view.parts.reduce((map, part) => map.set(part.name, (map.get(part.name) ?? 0) + part.cents), new Map<string, number>());
     const [was, now] = [sums(before), sums(after)];
-    const { now: living, then } = await this.future(userId, today, {}, 3, proposal.lines);
+    const { now: living, then } = await this.future(userId, today, {}, 3, proposal.lines, proposal.lifeCents);
     return {
       title: 'Change the payday plan',
       rows: [
+        ...(after.lifeMonthCents !== before.lifeMonthCents ? [{ label: 'Daily life a month', value: show(after.lifeMonthCents), was: show(before.lifeMonthCents) }] : []),
         ...[...new Set([...now.keys(), ...was.keys()])].filter((name) => now.get(name) || was.get(name)).map((name) => ({ label: name, value: show(now.get(name) ?? 0), ...((now.get(name) ?? 0) !== (was.get(name) ?? 0) ? { was: show(was.get(name) ?? 0) } : {}) })),
         { label: 'In a year', value: show(then.points[12]), ...(then.points[12] !== living.points[12] ? { was: show(living.points[12]) } : {}) },
         ...(then.debtFree && then.debtFree !== living.debtFree ? [{ label: 'Debts gone', value: then.debtFree, ...(living.debtFree ? { was: living.debtFree } : {}) }] : []),
@@ -697,9 +752,17 @@ export class MoneyService implements OnModuleInit {
   async applyProposal(userId: string, today: string, proposal: MoneyProposal): Promise<void> {
     if (proposal.kind === 'pot') await this.createPot(userId, today, { name: proposal.name, currency: proposal.currency, ...(proposal.targetCents ? { targetCents: proposal.targetCents } : {}), ...(proposal.by ? { by: proposal.by } : {}) });
     else if (proposal.kind === 'sort') {
-      for (const { paymentId, answer } of proposal.answers) await this.spending.setDecision(userId, paymentId, today, answer.kind === 'custom' ? { kind: 'custom', purpose: answer.purpose } : { kind: 'confirmed', allocations: answer.allocations });
+      if (proposal.answers.some((each) => !each.parts)) throw new BadRequestException('That offer is from before the new categories. Ask again.');
+      for (const { paymentId, parts, every } of proposal.answers) {
+        const shop = every ? (await this.spending.one(userId, paymentId)).shop : undefined;
+        if (shop) await this.sorting.answer(userId, today, [{ key: shop, newCategory: parts[0].category }]);
+        else await this.spending.setDecision(userId, paymentId, today, { kind: 'sorted', parts: parts.map((part, index) => ({ newCategory: part.category, ...(index && part.amountCents ? { amountCents: part.amountCents } : {}) })) });
+      }
     } else if (proposal.kind === 'potMove') await this.movePotMoney(userId, today, proposal);
-    else await this.setPlan(userId, today, { lines: proposal.lines, ...(proposal.currency ? { currency: proposal.currency } : {}) });
+    else {
+      await this.setPlan(userId, today, { lines: proposal.lines, ...(proposal.currency ? { currency: proposal.currency } : {}) });
+      if (proposal.lifeCents !== undefined) await this.plans.updateOne({ userId }, proposal.lifeCents ? { $set: { lifeCents: proposal.lifeCents, lifeCurrency: proposal.currency } } : { $unset: { lifeCents: '', lifeCurrency: '' } });
+    }
   }
 
   // ---------------------------------------------------------------- the coach's consent
@@ -709,9 +772,17 @@ export class MoneyService implements OnModuleInit {
   }
 
   async setCoachConsent(userId: string, given: boolean): Promise<void> {
-    await this.plans.updateOne({ userId }, given ? { $set: { coachConsentAt: new Date().toISOString() } } : { $unset: { coachConsentAt: '', sortConsentAt: '' } }, { upsert: given });
+    await this.plans.updateOne({ userId }, given ? { $set: { coachConsentAt: new Date().toISOString() } } : { $unset: { coachConsentAt: '' } }, { upsert: given });
   }
 }
+
+const nameOf = (book: Book, categoryId: string): string => book.categories.find((category) => category.id === categoryId)?.name ?? 'not sorted yet';
+
+/** What a payment was for; amounts only when there are several parts. */
+const inWords = (book: Book, payment: SpendPayment): string => (payment.sorted?.parts ?? []).map((part, _, all) => `${nameOf(book, part.categoryId)}${all.length > 1 ? ` ${formatCents(part.cents, payment.currency)}` : ''}`).join(' + ');
+
+/** The same money with another amount for daily life: null is the real average, undefined changes nothing. */
+const withLife = (book: Book, lifeCents: number | null | undefined): Book => (lifeCents === undefined ? book : { ...book, lifeCents: lifeCents ?? undefined });
 
 /** Why a line stands where it does, in words. */
 function describe(line: PlanLine, pots: PlanPot[], debts: PlanDebt[], monthCents: number, book: Book): { name: string; why: string } {

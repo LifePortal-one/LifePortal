@@ -22,7 +22,7 @@ async function seed(who: Account) {
     return answer.body;
   };
   await api.db.collection('fx_rate_history').insertOne({ base: 'GEL', fetchedAt: today, points: Array.from({ length: 120 }, (_, index) => ({ date: day(119 - index), rates: { USD: 2.6 + (index % 7) / 100, EUR: 3.1 } })) });
-  await ok('PUT', '/cashflow/balance', { amountCents: 500_000, currency: 'GEL', asOf: day(40) });
+  await ok('POST', '/money/accounts', { name: 'Card', role: 'spending', figures: [{ currency: 'GEL', amountCents: 500_000 }] });
   const monthly = { cadence: 'monthly', interval: 1, startDate: day(100) };
   await ok('POST', '/cashflow/incomes', { label: 'Salary', amountCents: 300_000, currency: 'USD', recurrence: monthly });
   await ok('POST', '/cashflow/expenses', { label: 'Rent', amountCents: 120_000, currency: 'GEL', category: 'housing', kind: 'recurring', recurrence: monthly });
@@ -61,7 +61,7 @@ it('the same figures from a fraction of the reads', async () => {
     return { body: result.body as Record<string, never>, cost: own(commands).length, commands };
   };
   const answers: Record<string, Awaited<ReturnType<typeof read>>> = {};
-  for (const path of ['/cashflow', '/loans', '/spending', '/spending/savings', '/spending/suggestions', '/spending/day']) answers[path] = await read(path);
+  for (const path of ['/cashflow', '/loans', '/money', '/money/spending', '/money/payday', '/spending/sorting']) answers[path] = await read(path);
 
   // To compare with another version of the code: the answers without ids and times of writing.
   if (process.env['MONEY_ANSWERS']) {
@@ -73,9 +73,9 @@ it('the same figures from a fraction of the reads', async () => {
     return;
   }
   const cost = (path: string) => answers[path].cost;
-  expect(['/cashflow', cost('/cashflow') <= 12, answers['/cashflow'].commands]).toEqual(['/cashflow', true, expect.anything()]);
+  expect(['/cashflow', cost('/cashflow') <= 6, answers['/cashflow'].commands]).toEqual(['/cashflow', true, expect.anything()]);
   expect(['/loans', cost('/loans') <= 12, answers['/loans'].commands]).toEqual(['/loans', true, expect.anything()]);
-  for (const path of ['/spending', '/spending/savings', '/spending/suggestions', '/spending/day']) expect([path, cost(path) <= 9, answers[path].commands]).toEqual([path, true, expect.anything()]);
+  for (const path of ['/money', '/money/spending', '/money/payday', '/spending/sorting']) expect([path, cost(path) <= 23, answers[path].commands]).toEqual([path, true, expect.anything()]);
 
   // Three loans, each with its own payments and the repayment the cash flow owns.
   const loans = answers['/loans'].body as unknown as { loan: { lender: string; principalCents: number }; payments: unknown[]; plans: unknown[]; paidCents: number; remainingCents: number }[];

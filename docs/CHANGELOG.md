@@ -7,8 +7,22 @@ User-visible changes. Newest first.
 - The About tab of 116 more exercises has a moving demo with the working muscles lit: powerlifting with chains, bands
   and pins, Olympic lifts, barbell and dumbbell work, cables and bodyweight exercises. 500 exercises have one now (LP-259).
 
+## 2027-01-01: Your spending sorts itself
+
+- The AI sorts your whole history into your own categories, shop by shop. It asks only what it is unsure of, with its
+  likely answers as buttons, and one answer covers every payment there, past and to come (Money → Sort my payments; LP-615).
+- An opened payment shows its category: agree, pick another for the shop or only for this one, make a new one, or split it.
+- "Where it went": a month by category beside a usual month.
+- Everyday spending is no longer planned or guessed. Daily life is one amount: what you really spend, or what you set. The
+  coach can offer the best plan from your real spending.
+- "Bills and budget" is now "Bills and salary": the chart, the everyday budgets and "Which allowance" are gone.
+
 ## 2027-01-01: Money in one place
 
+- Payments abroad are read in any currency (lira, lei, pounds and so on), and what they took from your card is worked out
+  from the bank's own balance. Older payments in dollars and euros get the rate of their own day (LP-614).
+- More of your bank's texts are read: bills and phone top-ups paid in TBC's app, instalments, payments taken back,
+  transfers between your two banks, exchanges at Bank of Georgia and cash put in. Older ones can be added too (LP-613).
 - Money opens on what you can spend now, in every currency and from every card, and how much of it is for bills, for
   putting away and for daily life. Your bank's texts keep it current (LP-587).
 - Savings are apart from spending and split into pots: a safety fund in months of life, a trip with a date, a house

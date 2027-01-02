@@ -8,7 +8,7 @@ import { revalidate, revalidateLinked, useAction } from '../../lib/hooks';
 import { ErrorNote, Modal } from '../ui';
 import { Note, refreshMoney } from './parts';
 
-const NAME: Record<Currency, [string, string]> = { GEL: ['₾', 'Lari'], USD: ['$', 'US dollar'], EUR: ['€', 'Euro'] };
+const NAME: Partial<Record<Currency, [string, string]>> = { GEL: ['₾', 'Lari'], USD: ['$', 'US dollar'], EUR: ['€', 'Euro'] };
 
 /** LP-604: which currency the totals are in, and a tap to change it: the same setting as in Settings. */
 export function CurrencySwitch({ currency }: { currency: Currency }) {
@@ -22,8 +22,8 @@ export function CurrencySwitch({ currency }: { currency: Currency }) {
     }, { revalidate: false }).then((ok) => ok && setOpen(false));
   return (
     <>
-      <button type="button" aria-label={`Shown in ${NAME[currency][1]}. Change currency`} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-sm font-semibold text-ink" onClick={() => setOpen(true)}>
-        {NAME[currency][0]} {currency}
+      <button type="button" aria-label={`Shown in ${NAME[currency]?.[1] ?? currency}. Change currency`} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-border bg-surface px-3.5 text-sm font-semibold text-ink" onClick={() => setOpen(true)}>
+        {NAME[currency]?.[0]} {currency}
         <span aria-hidden className="text-ink-muted">▾</span>
       </button>
       {open && (
@@ -32,8 +32,8 @@ export function CurrencySwitch({ currency }: { currency: Currency }) {
           <div className="space-y-2">
             {SUPPORTED_CURRENCIES.map((each) => (
               <button key={each} type="button" aria-pressed={each === currency} disabled={pending} className={clsx('btn flex min-h-11 w-full items-center gap-3 border text-left text-[15px] text-ink', each === currency ? 'border-accent-solid' : 'border-border')} onClick={() => pick(each)}>
-                <span aria-hidden className="w-5 text-center text-lg font-semibold">{NAME[each][0]}</span>
-                <span className="flex-1">{NAME[each][1]}</span>
+                <span aria-hidden className="w-5 text-center text-lg font-semibold">{NAME[each]?.[0]}</span>
+                <span className="flex-1">{NAME[each]?.[1]}</span>
                 {each === currency && <span aria-hidden className="text-accent">✓</span>}
               </button>
             ))}
