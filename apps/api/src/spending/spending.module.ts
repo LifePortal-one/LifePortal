@@ -24,14 +24,20 @@ import { IngestTokenGuard, type IngestContext } from './ingest-token.guard';
 import { IngestTokenService } from './ingest-token.service';
 import {
   AllowSortingDto,
+  AnswerApartDto,
+  ApartDto,
   CategoryDto,
   CreateIngestTokenDto,
   CreatePaymentDto,
   ImportMessagesDto,
   IngestDto,
   JoinDto,
+  ProjectDto,
+  ProjectPickDto,
   SetDecisionDto,
   ShopAnswersDto,
+  ShopProjectDto,
+  ShopRepeatsDto,
   UpdatePaymentDto,
 } from './spending.dto';
 import {
@@ -43,6 +49,8 @@ import {
   SpendCategoryRowSchema,
   SpendPayment,
   SpendPaymentSchema,
+  SpendProjectRow,
+  SpendProjectRowSchema,
   SpendShopRow,
   SpendShopRowSchema,
   SpendSortingRow,
@@ -105,10 +113,18 @@ export class SpendingController {
     @Query('status') status?: string,
     /** LP-380: only the newest so many days that have payments. */
     @Query('days') days?: string,
+    /** LP-617: only those one answer covers, by its key. */
+    @Query('shop') shop?: string,
   ) {
     const newest = Math.floor(Number(days));
     if (newest >= 1) return this.spending.newestDays(userId, Math.min(newest, 400));
-    return this.spending.list(userId, from, to, status);
+    const found = this.spending.list(userId, from, to, status);
+    return shop ? found.then((payments) => payments.filter((payment) => payment.shop === shop)) : found;
+  }
+
+  @Get('payments/:id')
+  payment(@CurrentUser('userId') userId: string, @Param('id') id: string) {
+    return this.spending.one(userId, id);
   }
 
   @Post('payments')
@@ -167,6 +183,56 @@ export class SpendingController {
     return this.sorting.removeCategory(userId, id, into || undefined);
   }
 
+  /** LP-618: "Infra - Shop" becomes Infra, for the project Shop. */
+  @Put('categories/:id/apart')
+  takeApart(@CurrentUser('userId') userId: string, @Param('id') id: string, @Body() dto: ApartDto) {
+    return this.sorting.takeApart(userId, id, dto.name, dto);
+  }
+
+  // ------------------------------------------------------------ projects and subscriptions (LP-618)
+
+  @Get('projects')
+  async projects(@CurrentUser('userId') userId: string) {
+    return (await this.spending.sortingBook(userId)).projects;
+  }
+
+  @Post('projects')
+  addProject(@CurrentUser('userId') userId: string, @Body() dto: ProjectDto) {
+    return this.spending.projectNamed(userId, dto.name);
+  }
+
+  @Patch('projects/:id')
+  renameProject(@CurrentUser('userId') userId: string, @Param('id') id: string, @Body() dto: ProjectDto) {
+    return this.sorting.renameProject(userId, id, dto.name);
+  }
+
+  @Delete('projects/:id')
+  removeProject(@CurrentUser('userId') userId: string, @Param('id') id: string) {
+    return this.sorting.removeProject(userId, id);
+  }
+
+  /** The project of one payment alone. */
+  @Put('payments/:id/project')
+  setProject(@CurrentUser('userId') userId: string, @Param('id') id: string, @Body() dto: ProjectPickDto) {
+    return this.spending.setProject(userId, id, dto);
+  }
+
+  /** The project of every payment at a shop, or of those of about one amount. */
+  @Put('sorting/projects')
+  answerProject(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: ShopProjectDto) {
+    return this.sorting.answerProject(userId, today, dto);
+  }
+
+  @Put('sorting/repeats')
+  setRepeats(@CurrentUser('userId') userId: string, @Body() dto: ShopRepeatsDto) {
+    return this.sorting.setRepeats(userId, dto.key, dto.repeats ?? null);
+  }
+
+  @Put('sorting/apart')
+  answerApart(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: AnswerApartDto) {
+    return this.sorting.answerApart(userId, today, dto.categoryId, dto.apart);
+  }
+
   @Get('sorting')
   sortingView(@CurrentUser('userId') userId: string, @Today() today: string) {
     return this.sorting.view(userId, today);
@@ -191,7 +257,7 @@ export class SpendingController {
 
   @Put('sorting/joins')
   answerJoin(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: JoinDto) {
-    return this.sorting.answerJoin(userId, today, dto.of, dto.join);
+    return this.sorting.answerJoin(userId, today, dto.of, dto.join, dto.group);
   }
 
   // ------------------------------------------------------------ other bank texts
@@ -243,6 +309,7 @@ export class SpendingController {
       { name: BankText.name, schema: BankTextSchema },
       { name: IngestToken.name, schema: IngestTokenSchema },
       { name: SpendCategoryRow.name, schema: SpendCategoryRowSchema },
+      { name: SpendProjectRow.name, schema: SpendProjectRowSchema },
       { name: SpendShopRow.name, schema: SpendShopRowSchema },
       { name: SpendSortingRow.name, schema: SpendSortingRowSchema },
       { name: SpendSortRun.name, schema: SpendSortRunSchema },

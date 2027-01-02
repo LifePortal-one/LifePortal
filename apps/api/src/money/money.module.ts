@@ -101,8 +101,14 @@ export class MoneyController {
 
   /** LP-615: where a month's money went. */
   @Get('spending')
-  spendingOf(@CurrentUser('userId') userId: string, @Today() today: string, @Query('month') month?: string) {
-    return this.money.spendingOf(userId, today, month);
+  spendingOf(@CurrentUser('userId') userId: string, @Today() today: string, @Query('month') month?: string, @Query('project') project?: string, @Query('repeats') repeats?: string) {
+    return this.money.spendingOf(userId, today, { month, project, repeats });
+  }
+
+  /** LP-618: what comes back every week, month or year. */
+  @Get('subscriptions')
+  subscriptions(@CurrentUser('userId') userId: string, @Today() today: string) {
+    return this.money.subscriptions(userId, today);
   }
 
   @Put('life')

@@ -325,24 +325,37 @@ export interface MoneyReview {
   rows: SpendPayment[];
 }
 
+/** One category's month, or a group's with what is inside it. */
+export interface MoneySpendingRow {
+  /** Absent: not sorted yet. */
+  categoryId?: Id;
+  cents: Cents;
+  /** Payments, each once however it was split. */
+  count: number;
+  /** A usual month of it, over the other full months known. Absent with fewer than two. */
+  usualCents?: Cents;
+  /** A bill, a debt or savings: no daily life. */
+  bill?: true;
+  /** A group's parts. What was filed under the group itself has the group's own id. */
+  inside?: MoneySpendingRow[];
+}
+
 /** LP-615: where a month's money went. */
 export interface MoneySpending {
   currency: Currency;
-  /** `YYYY-MM`. */
+  /** `YYYY-MM`, or `all`. */
   month: string;
   /** Months with payments, newest first. */
   months: string[];
   totalCents: Cents;
-  rows: {
-    /** Absent: not sorted yet. */
-    categoryId?: Id;
-    cents: Cents;
-    count: number;
-    /** A usual month of it, over the other full months known. Absent with fewer than two. */
-    usualCents?: Cents;
-    /** A bill, a debt or savings: no daily life. */
-    bill?: true;
-  }[];
+  /** Groups and the categories in none. */
+  rows: MoneySpendingRow[];
+  /** LP-618: by project, whichever one is looked at. Without an id: for none. */
+  projects: { projectId?: Id; cents: Cents; count: number; usualCents?: Cents }[];
+  /** What subscriptions took, in the project looked at. */
+  repeatCents: Cents;
+  /** The payments that are subscriptions. */
+  repeatIds: Id[];
   /** Transfers out that nobody has explained: in no figure above. */
   unexplained: { cents: Cents; count: number };
 }

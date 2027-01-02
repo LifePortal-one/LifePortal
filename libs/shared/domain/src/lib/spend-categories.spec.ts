@@ -1,5 +1,5 @@
 import type { SpendCategory, SpendPayment } from '@life-portal/shared-types';
-import { categoriesPrompt, groupKey, needsPerson, oldAnswer, partCents, readCategories, readShops, shopKey, shopLines, shopsPrompt, sortedOf, sortGroups, spentByCategory, type ShopRule } from './spend-categories';
+import { categoriesPrompt, categoryPath, categoryTree, groupKey, groupOf, needsPerson, oldAnswer, partCents, readCategories, readShops, shopKey, shopLines, shopsPrompt, shopSplits, sortedOf, sortGroups, spentByCategory, splitsFor, type ShopRule } from './spend-categories';
 import { isSpending } from './spend-kinds';
 
 const FOOD: SpendCategory = { id: 'a'.repeat(24), name: 'Groceries' };
@@ -144,7 +144,7 @@ describe('what the AI is asked', () => {
 
   it('reads new categories and joins, and refuses what it must not do', () => {
     const json = { add: [{ name: 'groceries', bill: '' }, { name: 'Home internet', bill: 'B2' }, { name: 'Flat costs', bill: 'B1' }, { name: '  ', bill: '' }], joins: [{ name: 'Food', of: ['C1', 'C2', 'C9'] }, { name: 'Home', of: ['C1', 'C3'] }] };
-    expect(readCategories(json, categories, bills)).toEqual({ add: [{ name: 'Home internet', lineId: 'line-net' }, { name: 'Flat costs' }], joins: [{ name: 'Food', of: [FOOD.id, OUT.id] }] });
+    expect(readCategories(json, categories, bills)).toEqual({ add: [{ name: 'Home internet', lineId: 'line-net' }, { name: 'Flat costs' }], joins: [{ name: 'Food', of: [FOOD.id, OUT.id] }], apart: [] });
     expect(readCategories({ add: [], joins: [{ name: 'Home', of: ['C1', 'C3'] }] }, categories, bills)?.joins).toEqual([]);
     expect(readCategories('no', categories, bills)).toBeNull();
   });
@@ -154,5 +154,55 @@ describe('what the AI is asked', () => {
     expect([...(read ?? [])]).toEqual([['bike shop', { categoryId: OUT.id, confidence: 100 }], ['green market', { confidence: 0 }]]);
     expect(readShops({ shops: [{ shop: 'S1', category: 'C99', confidence: 90, second: 'C1' }] }, shops, categories)?.get('bike shop')).toEqual({ confidence: 0, otherId: FOOD.id });
     expect(readShops({}, shops, categories)).toBeNull();
+  });
+});
+
+describe('groups (LP-617)', () => {
+  const CAR: SpendCategory = { id: 'd'.repeat(24), name: 'Car' };
+  const FUEL: SpendCategory = { id: 'e'.repeat(24), name: 'Fuel', groupId: CAR.id };
+  const WASH: SpendCategory = { id: 'f'.repeat(24), name: 'Car wash', groupId: CAR.id };
+  const all = [FOOD, OUT, CAR, FUEL, WASH];
+  const every = new Set(all.map((each) => each.id));
+  const split = (parts: string[], over: Partial<SpendPayment> = {}) => pay({ decision: { kind: 'sorted', parts: parts.map((categoryId, index) => ({ categoryId, ...(index ? { amountCents: 300 } : {}) })), decidedAt: '2026-09-10' }, ...over });
+  const read = (payment: SpendPayment) => ({ ...payment, ...sortedOf(payment, new Map(), every) });
+
+  it('names and lists them', () => {
+    expect(categoryPath(all, FUEL.id)).toBe('Car: Fuel');
+    expect(categoryPath(all, CAR.id)).toBe('Car');
+    expect(categoryPath(all, 'gone')).toBeUndefined();
+    expect(categoryTree(all).map(({ category, inside }) => [category.name, inside.map((each) => each.name)])).toEqual([['Groceries', []], ['Eating out', []], ['Car', ['Fuel', 'Car wash']]]);
+  });
+
+  it('adds a group up with what is filed under it alone, and counts a split payment once', () => {
+    const payments = [read(split([FUEL.id, WASH.id])), read(split([FUEL.id, OUT.id])), read(split([CAR.id]))];
+    expect([...spentByCategory(payments, fx, groupOf(all))]).toEqual([[CAR.id, { cents: 2700, count: 3 }], [OUT.id, { cents: 300, count: 1 }]]);
+  });
+
+  it('offers the splits of the same shop first, then of others that were mostly the same', () => {
+    const splits = shopSplits([split([FUEL.id, OUT.id], { merchant: 'Pump One', at: '2026-09-01' }), split([FUEL.id, OUT.id], { merchant: 'Pump One', at: '2026-09-02' }), split([FUEL.id, FOOD.id], { merchant: 'Pump Two', at: '2026-09-03' }), split([FUEL.id, 'gone'], { at: '2026-09-04' }), split([FUEL.id])], every);
+    const parts = (...ids: string[]) => ids.map((categoryId) => ({ categoryId }));
+    expect(splits).toEqual([{ shop: 'pump two', parts: parts(FUEL.id, FOOD.id) }, { shop: 'pump one', parts: parts(FUEL.id, OUT.id) }]);
+    expect(splitsFor({ shop: 'pump one' }, splits)).toEqual([parts(FUEL.id, OUT.id)]);
+    const fuel = { parts: [{ categoryId: FUEL.id, cents: 1 }], by: 'ai' as const };
+    expect(splitsFor({ shop: 'pump one', sorted: fuel }, splits)).toEqual([parts(FUEL.id, OUT.id), parts(FUEL.id, FOOD.id)]);
+    expect(splitsFor({ shop: 'pump nine', sorted: fuel }, splits)).toHaveLength(2);
+    expect(splitsFor({ shop: 'bakery' }, splits)).toEqual([]);
+  });
+
+  it('tells the AI what is in which group', () => {
+    expect(categoriesPrompt([], all, [])).toContain('C3 Car\nC4 Fuel (in Car)');
+  });
+
+  it('adds groups before what goes in them, never a third level', () => {
+    const add = (name: string, group = '') => ({ name, group, bill: '' });
+    expect(readCategories({ add: [add('Taxi', 'Transport'), add('Bus', 'transport'), add('Parking', 'Car'), add('Tyres', 'Fuel'), add('Transport', 'Car')], joins: [] }, all, [])?.add).toEqual([{ name: 'Tyres' }, { name: 'Transport' }, { name: 'Taxi', group: 'Transport' }, { name: 'Bus', group: 'transport' }, { name: 'Parking', group: 'Car' }]);
+  });
+
+  it('asks before putting their own in a group', () => {
+    const groups = (name: string, of: string[], add: object[] = []) => readCategories({ add, joins: [], groups: [{ name, of }] }, all, [])?.joins;
+    expect(groups('Food', ['C1', 'C2', 'C4', 'C3'])).toEqual([{ name: 'Food', of: [FOOD.id, OUT.id], group: true }]);
+    expect(groups('Car', ['C1'])).toEqual([{ name: 'Car', of: [FOOD.id], group: true }]);
+    expect(groups('Food', ['C1'])).toEqual([]);
+    expect(groups('Fuel', ['C1', 'C2'])).toEqual([]);
   });
 });

@@ -2,17 +2,17 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, isValidObjectId } from 'mongoose';
 import {
-  CATEGORIES_SCHEMA, CATEGORIES_SYSTEM, categoriesPrompt, categoryName, fxContext, lineKind, readCategories, readShops, shopLines, SHOPS_SCHEMA, SHOPS_SYSTEM, SHOPS_TOGETHER, shopsPrompt, sortGroups, spentByCategory, SURE_ENOUGH, isSpending,
+  aboutTheSame, CATEGORIES_SCHEMA, CATEGORIES_SYSTEM, categoriesPrompt, categoryName, fxContext, lineKind, readCategories, readShops, shopLines, shopSplits, SHOPS_SCHEMA, SHOPS_SYSTEM, SHOPS_TOGETHER, shopsPrompt, sortGroups, spentByCategory, spentByProject, SURE_ENOUGH, isSpending,
   type ShopLine, type SortBill,
 } from '@life-portal/shared-domain';
-import type { CategoryJoin, FxContext, ShopAnswer, SortAnswerInput, SortGroup, SortingView, SpendCategory, SpendSortModel } from '@life-portal/shared-types';
+import type { CategoryApart, CategoryJoin, FxContext, ShopAnswer, ShopProject, SortAnswerInput, SortGroup, SortingView, SpendCategory, SpendProject, SpendSortModel } from '@life-portal/shared-types';
 import { AiCoreService } from '../ai/ai-core';
 import { CashflowService } from '../cashflow/cashflow.service';
 import { FxService } from '../fx/fx.module';
 import { AnthropicGuesser } from '../nutrition/meal-guess';
-import type { CategoryDto } from './spending.dto';
-import { SpendCategoryRow, SpendPayment, SpendShopRow, SpendSortingRow } from './spending.schemas';
-import { SpendingService } from './spending.service';
+import type { CategoryDto, ProjectPickDto, ShopProjectDto } from './spending.dto';
+import { SpendCategoryRow, SpendPayment, SpendProjectRow, SpendShopRow, SpendSortingRow } from './spending.schemas';
+import { categoryOf, SpendingService } from './spending.service';
 
 /** Reading a whole history and deciding on categories is the analysis; one new shop is a small job (owner, 2027-01-01). */
 const HISTORY_MODEL: SpendSortModel = 'claude-opus-5-6';
@@ -21,6 +21,9 @@ const NEW_SHOP_MODEL: SpendSortModel = 'claude-haiku-5-5';
 const HISTORY_SHOPS = 20;
 /** Requests at the same time, each about `SHOPS_TOGETHER` shops. */
 const AT_ONCE = 3;
+/** Payments whose project is asked about at once, and amounts told apart at one shop. */
+const UNPLACED = 20;
+const SUMS_KEPT = 30;
 const ANSWER_MS = 240_000;
 const ANSWER_TOKENS = 16_000;
 /** Looking again costs real money. */
@@ -40,6 +43,7 @@ export class SpendSortingService implements OnApplicationBootstrap {
 
   constructor(
     @InjectModel(SpendCategoryRow.name) private readonly categories: Model<SpendCategoryRow>,
+    @InjectModel(SpendProjectRow.name) private readonly projects: Model<SpendProjectRow>,
     @InjectModel(SpendShopRow.name) private readonly shops: Model<SpendShopRow>,
     @InjectModel(SpendSortingRow.name) private readonly rows: Model<SpendSortingRow>,
     @InjectModel(SpendPayment.name) private readonly payments: Model<SpendPayment>,
@@ -79,7 +83,9 @@ export class SpendSortingService implements OnApplicationBootstrap {
     const [payments, book, row, display, archive] = await Promise.all([this.spending.listWithPairs(userId), this.spending.sortingBook(userId), this.rows.findOne({ userId }).lean(), this.fx.displayFor(userId, today), this.fx.archive()]);
     const into = (day: string) => fxContext(archive, day, display.currency);
     const groups = sortGroups(payments, book.rules, book.known, into);
-    const spent = spentByCategory(payments.filter(isSpending), into);
+    const spending = payments.filter(isSpending);
+    const spent = spentByCategory(spending, into);
+    const byProject = spentByProject(spending, into);
     const sure = (group: SortGroup) => !!group.guess?.categoryId && group.guess.confidence >= SURE_ENOUGH;
     const shops = groups.filter((group) => group.kind === 'shop');
     const problem = this.problems.get(userId);
@@ -93,6 +99,10 @@ export class SpendSortingService implements OnApplicationBootstrap {
       currency: display.currency,
       categories: book.categories.map((category) => ({ ...category, count: 0, cents: 0, ...spent.get(category.id) })).sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name)),
       joins: openJoins(row?.joins, book.categories),
+      apart: openAparts(row?.apart, book.categories),
+      projects: book.projects.map((project) => ({ ...project, count: 0, cents: 0, ...byProject.get(project.id) })).sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name)),
+      unplaced: payments.filter((payment) => payment.askProject && isSpending(payment)).slice(0, UNPLACED),
+      splits: shopSplits(payments, book.known),
       // One the AI is about to look at is not asked about yet.
       questions: groups.filter((group) => !group.answer && !sure(group) && !(working && group.kind === 'shop' && !group.guess)),
       sure: groups.filter((group) => !group.answer && sure(group)),
@@ -103,7 +113,7 @@ export class SpendSortingService implements OnApplicationBootstrap {
   // ------------------------------------------------------------------ what the person says
 
   async allow(userId: string, today: string, allowed: boolean): Promise<SortingView> {
-    await this.rows.updateOne({ userId }, allowed ? { $set: { allowedAt: new Date() } } : { $unset: { allowedAt: '', joins: '' } }, { upsert: true });
+    await this.rows.updateOne({ userId }, allowed ? { $set: { allowedAt: new Date() } } : { $unset: { allowedAt: '', joins: '', apart: '' } }, { upsert: true });
     if (allowed) await this.sortNew(userId);
     else this.problems.delete(userId);
     return this.view(userId, today);
@@ -122,9 +132,9 @@ export class SpendSortingService implements OnApplicationBootstrap {
 
   /** Many shops at once. Each answer covers every payment there, past and to come. */
   async answer(userId: string, today: string, answers: readonly SortAnswerInput[]): Promise<SortingView> {
-    const { known } = await this.spending.sortingBook(userId);
+    const { known, rules } = await this.spending.sortingBook(userId);
     const made = new Map<string, string>();
-    const writes: { key: string; answer?: ShopAnswer }[] = [];
+    const writes: { key: string; answer?: ShopAnswer; project?: ShopProject }[] = [];
     for (const each of answers) {
       const said = [each.categoryId, each.newCategory, each.differs, each.notSpending, each.clear].filter(Boolean).length;
       if (said !== 1) throw new BadRequestException('Say one thing for each shop');
@@ -136,15 +146,18 @@ export class SpendSortingService implements OnApplicationBootstrap {
       let { categoryId } = each;
       if (each.newCategory) {
         const name = categoryName(each.newCategory).toLowerCase();
-        categoryId = made.get(name) ?? (await this.spending.categoryNamed(userId, each.newCategory)).id;
+        categoryId = made.get(name) ?? (await this.spending.newCategory(userId, each.newCategory, each.groupId)).id;
         made.set(name, categoryId);
       }
       // Transfers alike only in their amount: the next one may be for something else.
       const through = each.key.startsWith('sum:') ? await this.newest(userId, each.key, today) : undefined;
-      writes.push({ key: each.key, answer: { ...(categoryId ? { categoryId } : {}), ...(each.differs ? { differs: true as const } : {}), ...(each.notSpending ? { notSpending: true as const } : {}), ...(through ? { through } : {}) } });
+      // Agreeing with a guess agrees with the project it came with.
+      const rule = rules.get(each.key);
+      const guessed = categoryId && rule?.guess?.categoryId === categoryId && !rule.project ? rule.guess.projectId : undefined;
+      writes.push({ key: each.key, ...(guessed ? { project: { all: { projectId: guessed } } } : {}), answer: { ...(categoryId ? { categoryId } : {}), ...(each.differs ? { differs: true as const } : {}), ...(each.notSpending ? { notSpending: true as const } : {}), ...(through ? { through } : {}) } });
     }
     if (writes.length) {
-      await this.shops.bulkWrite(writes.map(({ key, answer }) => ({ updateOne: { filter: { userId, key }, update: answer ? { $set: { answer } } : { $unset: { answer: '' } }, upsert: true } })));
+      await this.shops.bulkWrite(writes.map(({ key, answer, project }) => ({ updateOne: { filter: { userId, key }, update: answer ? { $set: { answer, ...(project ? { project } : {}) } } : { $unset: { answer: '' } }, upsert: true } })));
     }
     return this.view(userId, today);
   }
@@ -156,12 +169,15 @@ export class SpendSortingService implements OnApplicationBootstrap {
     return row && row.day > today ? row.day : today;
   }
 
-  async answerJoin(userId: string, today: string, of: readonly string[], join: boolean): Promise<SortingView> {
+  async answerJoin(userId: string, today: string, of: readonly string[], join: boolean, group?: boolean): Promise<SortingView> {
     const row = await this.rows.findOne({ userId }).lean();
-    const same = (each: CategoryJoin) => each.of.length === of.length && each.of.every((id) => of.includes(id));
+    const same = (each: CategoryJoin) => !!each.group === !!group && of.length > 0 && of.every((id) => each.of.includes(id));
     const asked = row?.joins?.find(same);
     if (!asked) throw new NotFoundException('That question is gone');
-    if (join) {
+    if (join && asked.group) {
+      const into = await this.spending.categoryNamed(userId, asked.name);
+      for (const id of of) if (id !== into.id) await this.changeCategory(userId, id, { groupId: into.id });
+    } else if (join) {
       const { known, categories } = await this.spending.sortingBook(userId);
       const ids = asked.of.filter((id) => known.has(id));
       const wanted = asked.name.toLowerCase();
@@ -176,10 +192,82 @@ export class SpendSortingService implements OnApplicationBootstrap {
     return this.view(userId, today);
   }
 
+  // ------------------------------------------------------------------ projects (LP-618)
+
+  async renameProject(userId: string, id: string, name: string): Promise<SpendProject> {
+    const clean = categoryName(name);
+    if (!clean) throw new BadRequestException('A project needs a name');
+    if (await this.projects.exists({ userId, key: clean.toLowerCase(), _id: { $ne: mine(id) } })) throw new ConflictException('You have a project with that name.');
+    const row = await this.projects.findOneAndUpdate({ _id: mine(id), userId }, { $set: { name: clean, key: clean.toLowerCase() } }, { new: true }).lean();
+    if (!row) throw new NotFoundException('That project is gone');
+    return { id, name: row.name };
+  }
+
+  /** Its payments stay, for no project: what names one that is gone counts for nothing. */
+  async removeProject(userId: string, id: string): Promise<{ deleted: true }> {
+    if (!(await this.projects.deleteOne({ _id: mine(id), userId })).deletedCount) throw new NotFoundException('That project is gone');
+    return { deleted: true };
+  }
+
+  /** What payments at a shop are for: all of them, or those of about one amount. */
+  async answerProject(userId: string, today: string, dto: ShopProjectDto): Promise<SortingView> {
+    // Payments alike only in their amount, and cash, are each for something else.
+    if (dto.key === 'cash' || dto.key.startsWith('sum:')) throw new BadRequestException('Say it for each of these alone.');
+    if (!!dto.aboutCents !== !!dto.currency) throw new BadRequestException('An amount needs its currency');
+    const answer = await this.spending.pickedProject(userId, dto);
+    const before = (await this.spending.sortingBook(userId)).rules.get(dto.key)?.project;
+    let project: ShopProject | undefined = answer && { all: answer };
+    if (dto.aboutCents && dto.currency) {
+      const { aboutCents: cents, currency } = dto;
+      const others = (before?.sums ?? []).filter((each) => each.currency !== currency || !aboutTheSame(each.cents, cents));
+      const sums = [...others, ...(answer ? [{ currency, cents, ...answer }] : [])].slice(-SUMS_KEPT);
+      project = before?.all || sums.length ? { ...(before?.all ? { all: before.all } : {}), ...(sums.length ? { sums } : {}) } : undefined;
+    }
+    await this.shops.updateOne({ userId, key: dto.key }, project ? { $set: { project } } : { $unset: { project: '' } }, { upsert: true });
+    return this.view(userId, today);
+  }
+
+  async setRepeats(userId: string, key: string, repeats: boolean | null): Promise<{ saved: true }> {
+    await this.shops.updateOne({ userId, key }, repeats === null ? { $unset: { repeats: '' } } : { $set: { repeats } }, { upsert: true });
+    return { saved: true };
+  }
+
+  /**
+   * "Infra - Shop" becomes Infra, for the project Shop: its payments and shops get the project, then
+   * the plain category. What already has a project keeps it. Safe to run again.
+   */
+  async takeApart(userId: string, id: string, name: string, pick: ProjectPickDto): Promise<{ done: true }> {
+    const { known, categories } = await this.spending.sortingBook(userId);
+    const clean = categoryName(name);
+    if (!clean) throw new BadRequestException('A category needs a name');
+    if (!known.has(id)) throw new NotFoundException('That category is gone');
+    const answer = await this.spending.pickedProject(userId, pick);
+    if (!answer?.projectId) throw new BadRequestException('Choose the project');
+    const { projectId } = answer;
+    await this.payments.updateMany({ userId, 'decision.parts': { $size: 1 }, 'decision.parts.categoryId': id, projectAnswer: { $exists: false } }, { $set: { projectAnswer: { projectId } } });
+    await this.payments.updateMany({ userId, 'decision.parts.1': { $exists: true }, 'decision.parts.categoryId': id }, { $set: { 'decision.parts.$[part].projectId': projectId } }, { arrayFilters: [{ 'part.categoryId': id, 'part.projectId': { $exists: false } }] });
+    await this.shops.updateMany({ userId, 'answer.categoryId': id, project: { $exists: false } }, { $set: { project: { all: { projectId } } } });
+    await this.shops.updateMany({ userId, 'guess.categoryId': id, 'guess.projectId': { $exists: false } }, { $set: { 'guess.projectId': projectId } });
+    const target = categories.find((category) => category.name.toLowerCase() === clean.toLowerCase());
+    if (!target) await this.changeCategory(userId, id, { name: clean });
+    else if (target.id !== id) await this.move(userId, id, target.id);
+    return { done: true };
+  }
+
+  async answerApart(userId: string, today: string, categoryId: string, apart: boolean): Promise<SortingView> {
+    const row = await this.rows.findOne({ userId }).lean();
+    const asked = row?.apart?.find((each) => each.categoryId === categoryId);
+    if (!asked) throw new NotFoundException('That question is gone');
+    if (apart) await this.takeApart(userId, categoryId, asked.name, { newProject: asked.project });
+    await this.rows.updateOne({ userId }, { $set: { apart: (row?.apart ?? []).filter((each) => each !== asked) } });
+    return this.view(userId, today);
+  }
+
   // ------------------------------------------------------------------ categories
 
   async addCategory(userId: string, dto: CategoryDto): Promise<SpendCategory> {
-    return this.spending.categoryNamed(userId, dto.name ?? '', await this.ownLines(userId, dto.lineIds));
+    const made = await this.spending.newCategory(userId, dto.name ?? '', dto.groupId ?? undefined, await this.ownLines(userId, dto.lineIds));
+    return dto.projectId ? this.changeCategory(userId, made.id, { projectId: dto.projectId }) : made;
   }
 
   async changeCategory(userId: string, id: string, dto: CategoryDto): Promise<SpendCategory> {
@@ -187,9 +275,16 @@ export class SpendSortingService implements OnApplicationBootstrap {
     if (name === '') throw new BadRequestException('A category needs a name');
     if (name && (await this.categories.exists({ userId, key: name.toLowerCase(), _id: { $ne: mine(id) } }))) throw new ConflictException('You have a category with that name. Join them instead.');
     const lineIds = await this.ownLines(userId, dto.lineIds);
-    const row = await this.categories.findOneAndUpdate({ _id: mine(id), userId }, { $set: { ...(name ? { name, key: name.toLowerCase() } : {}), ...(lineIds ? { lineIds } : {}) } }, { new: true }).lean();
+    if (dto.groupId) {
+      if (dto.groupId === id) throw new BadRequestException('A category cannot be inside itself');
+      await this.spending.assertGroup(userId, dto.groupId);
+      if (await this.categories.exists({ userId, groupId: id })) throw new BadRequestException('It holds other categories, so it cannot go in a group. Take them out first.');
+    }
+    if (dto.projectId) await this.spending.pickedProject(userId, { projectId: dto.projectId });
+    const gone = { ...(dto.groupId === null ? { groupId: '' } : {}), ...(dto.projectId === null ? { projectId: '' } : {}) };
+    const row = await this.categories.findOneAndUpdate({ _id: mine(id), userId }, { $set: { ...(name ? { name, key: name.toLowerCase() } : {}), ...(lineIds ? { lineIds } : {}), ...(dto.groupId ? { groupId: dto.groupId } : {}), ...(dto.projectId ? { projectId: dto.projectId } : {}) }, ...(Object.keys(gone).length ? { $unset: gone } : {}) }, { new: true }).lean();
     if (!row) throw new NotFoundException('That category is gone');
-    return { id, name: row.name, ...(row.lineIds?.length ? { lineIds: row.lineIds } : {}) };
+    return categoryOf(row);
   }
 
   async removeCategory(userId: string, id: string, into?: string): Promise<{ deleted: true }> {
@@ -202,6 +297,8 @@ export class SpendSortingService implements OnApplicationBootstrap {
     const used = (await this.payments.exists({ userId, 'decision.parts.categoryId': id })) ?? (await this.shops.exists({ userId, 'answer.categoryId': id }));
     if (used) throw new ConflictException('Choose the category its payments go to.');
     await this.shops.updateMany({ userId, 'guess.categoryId': id }, { $unset: { guess: '' } });
+    // What was inside it stands alone.
+    await this.categories.updateMany({ userId, groupId: id }, { $unset: { groupId: '' } });
     await this.categories.deleteOne({ _id: id, userId });
     return { deleted: true };
   }
@@ -216,17 +313,22 @@ export class SpendSortingService implements OnApplicationBootstrap {
   /** Everything in one category becomes the other's; then it is gone. Safe to run again. */
   private async move(userId: string, from: string, into: string): Promise<void> {
     for (const row of await this.payments.find({ userId, 'decision.parts.categoryId': from }).select('decision').lean()) {
-      const parts: { categoryId: string; amountCents?: number }[] = [];
+      const parts: { categoryId: string; amountCents?: number; projectId?: string }[] = [];
       for (const part of row.decision?.parts ?? []) {
         const categoryId = part.categoryId === from ? into : part.categoryId;
-        const before = parts.find((each) => each.categoryId === categoryId);
-        if (!before) parts.push({ categoryId, ...(part.amountCents ? { amountCents: part.amountCents } : {}) });
+        const before = parts.find((each) => each.categoryId === categoryId && each.projectId === part.projectId);
+        if (!before) parts.push({ ...part, categoryId });
         // The first part is what the others leave, so it grows by itself.
         else if (before.amountCents) before.amountCents += part.amountCents ?? 0;
       }
       await this.payments.updateOne({ _id: row._id, userId }, { $set: { 'decision.parts': parts } });
     }
     for (const field of ['answer.categoryId', 'guess.categoryId', 'guess.otherId']) await this.shops.updateMany({ userId, [field]: from }, { $set: { [field]: into } });
+    const target = await this.categories.findOne({ _id: into, userId }).select('groupId').lean();
+    // What was inside goes along: into it, or into its group when it has one.
+    const group = target?.groupId && target.groupId !== from ? target.groupId : into;
+    if (target?.groupId === from) await this.categories.updateOne({ _id: into, userId }, { $unset: { groupId: '' } });
+    await this.categories.updateMany({ userId, groupId: from, _id: { $ne: into } }, { $set: { groupId: group } });
     const gone = await this.categories.findOneAndDelete({ _id: from, userId }).lean();
     if (gone?.lineIds?.length) await this.categories.updateOne({ _id: into, userId }, { $addToSet: { lineIds: { $each: gone.lineIds } } });
   }
@@ -287,17 +389,20 @@ export class SpendSortingService implements OnApplicationBootstrap {
     };
 
     let { categories } = book;
+    const { projects } = book;
     if (history) {
-      const read = readCategories(await ask('categories', CATEGORIES_SYSTEM, categoriesPrompt(all, categories, bills), CATEGORIES_SCHEMA), categories, bills);
+      const read = readCategories(await ask('categories', CATEGORIES_SYSTEM, categoriesPrompt(all, categories, bills, projects), CATEGORIES_SCHEMA), categories, bills);
       if (!read) throw new Error('No usable categories');
-      for (const { name, lineId } of read.add) await this.spending.categoryNamed(userId, name, lineId ? [lineId] : undefined);
-      await this.rows.updateOne({ userId }, { $set: { joins: read.joins } });
+      const made = new Map(categories.map((category) => [category.name.toLowerCase(), category.id]));
+      // Groups come first, so what goes in them finds them.
+      for (const { name, lineId, group } of read.add) made.set(name.toLowerCase(), (await this.spending.categoryNamed(userId, name, lineId ? [lineId] : undefined, group && made.get(group.toLowerCase()))).id);
+      await this.rows.updateOne({ userId }, { $set: { joins: read.joins, apart: read.apart } });
       ({ categories } = await this.spending.sortingBook(userId));
     }
 
     const queue = Array.from({ length: Math.ceil(asked.length / SHOPS_TOGETHER) }, (_, index) => asked.slice(index * SHOPS_TOGETHER, (index + 1) * SHOPS_TOGETHER));
     const sort = async (shops: ShopLine[]) => {
-      const guesses = readShops(await ask('shops', SHOPS_SYSTEM, shopsPrompt(shops, all, categories, bills), SHOPS_SCHEMA), shops, categories);
+      const guesses = readShops(await ask('shops', SHOPS_SYSTEM, shopsPrompt(shops, all, categories, bills, projects), SHOPS_SCHEMA), shops, categories, projects);
       if (!guesses) throw new Error('No usable answer');
       // Taken back meanwhile: nothing more is kept.
       if (!(await this.allowed(userId))) return;
@@ -317,10 +422,24 @@ export class SpendSortingService implements OnApplicationBootstrap {
   }
 }
 
+/** Those not taken apart or removed meanwhile. */
+const openAparts = (aparts: readonly CategoryApart[] | undefined, categories: readonly SpendCategory[]): CategoryApart[] =>
+  (aparts ?? []).filter((each) => categories.some((category) => category.id === each.categoryId && category.name.toLowerCase() !== each.name.toLowerCase()));
+
 /** Joins whose categories are all still there. */
 function openJoins(joins: readonly CategoryJoin[] | undefined, categories: readonly SpendCategory[]): CategoryJoin[] {
-  const known = new Set(categories.map((category) => category.id));
-  return (joins ?? []).map((join) => ({ name: join.name, of: join.of.filter((id) => known.has(id)) })).filter((join) => join.of.length > 1);
+  const byId = new Map(categories.map((category) => [category.id, category]));
+  const holds = new Set(categories.map((category) => category.groupId));
+  return (joins ?? []).flatMap((join) => {
+    if (!join.group) {
+      const of = join.of.filter((id) => byId.has(id));
+      return of.length > 1 ? [{ name: join.name, of }] : [];
+    }
+    // Moved by hand meanwhile, or the group became a part of another: nothing left to ask.
+    const group = categories.find((category) => category.name.toLowerCase() === join.name.toLowerCase());
+    const of = join.of.filter((id) => byId.has(id) && !byId.get(id)?.groupId && !holds.has(id) && id !== group?.id);
+    return of.length && !group?.groupId ? [{ name: join.name, of, group: true as const }] : [];
+  });
 }
 
 const said = (error: unknown) => (error instanceof Error ? error.message : String(error));

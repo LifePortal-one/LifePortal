@@ -2,7 +2,7 @@
  * LP-615 through the real API and Mongo: a history is imported, sorted by shop, asked about, and
  * answered in bulk. The model is stubbed: what it is sent is read here.
  */
-import type { BankImportResult, MoneySpending, SortingView, SpendCategory, SpendPayment } from '@life-portal/shared-types';
+import type { BankImportResult, MoneySpending, SortingView, SpendCategory, SpendPayment, SubscriptionsView } from '@life-portal/shared-types';
 import { CONFIG } from '../apps/api/src/config/configuration';
 import { AnthropicGuesser, type PhotoTask } from '../apps/api/src/nutrition/meal-guess';
 import { SpendingService } from '../apps/api/src/spending/spending.service';
@@ -27,7 +27,7 @@ beforeAll(async () => {
     if (task.name === 'categories') {
       const internet = /^(B\d+) Internet$/m.exec(task.prompt)?.[1] ?? '';
       const ref = (name: string) => new RegExp(`^(C\\d+) ${name}`, 'm').exec(task.prompt)?.[1] ?? '';
-      return { json: { add: [{ name: 'Groceries', bill: '' }, { name: 'Home internet', bill: internet }], joins: [{ name: 'Eating out', of: [ref('Coffee'), ref('Lunch')] }] }, refused: false, usage };
+      return { json: { add: [{ name: 'Groceries', group: '', bill: '' }, { name: 'Home internet', group: 'Home', bill: internet }], groups: [], joins: [{ name: 'Eating out', of: [ref('Coffee'), ref('Lunch')] }] }, refused: false, usage };
     }
     const category = (name: string) => new RegExp(`^(C\\d+) ${name}`, 'm').exec(task.prompt)?.[1] ?? '';
     const shops = [...task.prompt.matchAll(/^(S\d+) ([^|]+) \|/gm)].map(([, shop, name]) => {
@@ -123,7 +123,8 @@ it('sorts a whole history by shop, asks what it is unsure of, and applies each a
   expect(view.joins).toMatchObject([{ name: 'Eating out' }]);
   view = await ok(ana, 'PUT', `/spending/sorting/joins?today=${TODAY}`, { of: view.joins[0].of, join: true });
   expect(view.joins).toEqual([]);
-  expect(view.categories.map((each) => each.name).sort()).toEqual(['Eating out', 'Groceries', 'Home internet']);
+  expect(view.categories.map((each) => each.name).sort()).toEqual(['Eating out', 'Groceries', 'Home', 'Home internet']);
+  expect(names(view, view.categories.find((each) => each.name === 'Home internet')?.groupId)).toBe('Home');
   const categoryOf = async (id: string) => names(view, (await ok<SpendPayment[]>(ana, 'GET', '/spending/payments')).find((each) => each.id === id)?.sorted?.parts[0].categoryId);
   expect(await categoryOf(first.id)).toBe('Eating out');
 
@@ -145,7 +146,7 @@ it('sorts a whole history by shop, asks what it is unsure of, and applies each a
 
   // The month, and a usual month of each.
   const month = await ok<MoneySpending>(ana, 'GET', `/money/spending?today=${TODAY}&month=2026-11`);
-  const cents = Object.fromEntries(month.rows.map((row) => [names(view, row.categoryId) ?? '', [row.cents, row.count, !!row.bill]]));
+  const cents = Object.fromEntries(month.rows.flatMap((row) => row.inside ?? [row]).map((row) => [names(view, row.categoryId) ?? '', [row.cents, row.count, !!row.bill]]));
   expect(cents).toMatchObject({ Groceries: [4_000, 2, false], 'Home internet': [5_000, 1, true], Tools: [10_000, 2, false] });
   expect(month.months).toEqual(['2026-12', '2026-11', '2026-10']);
 
@@ -175,3 +176,128 @@ it('sorts a whole history by shop, asks what it is unsure of, and applies each a
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(asked).toEqual([]);
 }, 40_000);
+
+it('LP-617: keeps categories in groups two levels deep, adds them up, and moves what is inside along', async () => {
+  const gia = await api.account('gia');
+  const add = async (name: string, groupId?: string) => (await ok<SpendCategory>(gia, 'POST', '/spending/categories', { name, groupId })).id;
+  const car = await add('Car');
+  const fuel = await add('Fuel', car);
+  const coffee = await add('Coffee');
+  const transport = await add('Transport');
+  const status = async (method: string, path: string, body?: object) => (await api.call(gia, method, path, body)).status;
+  const other = await api.account('hana');
+  expect(await status('POST', '/spending/categories', { name: 'Diesel', groupId: fuel })).toBe(400);
+  expect(await status('POST', '/spending/categories', { name: 'Fuel', groupId: transport })).toBe(409);
+  expect(await status('PATCH', `/spending/categories/${car}`, { groupId: transport })).toBe(400);
+  expect(await status('PATCH', `/spending/categories/${coffee}`, { groupId: coffee })).toBe(400);
+  expect((await api.call(other, 'POST', '/spending/categories', { name: 'Mine', groupId: car })).status).toBe(404);
+
+  const pay = (merchant: string, amountCents: number) => ok<SpendPayment>(gia, 'POST', '/spending/payments', { amountCents, currency: 'GEL', merchant, at: `${TODAY}T12:00:00+04:00` });
+  const first = await pay('Pump One', 9_000);
+  await pay('Pump One', 5_000);
+  await pay('City Parking', 300);
+  await ok(gia, 'PUT', `/spending/payments/${first.id}/decision?today=${TODAY}`, { kind: 'sorted', parts: [{ categoryId: fuel }, { categoryId: coffee, amountCents: 700 }] });
+  let view = await ok<SortingView>(gia, 'PUT', `/spending/sorting/answers?today=${TODAY}`, { answers: [{ key: 'pump one', categoryId: fuel }, { key: 'city parking', newCategory: 'Parking', groupId: car }] });
+  const parking = view.categories.find((each) => each.name === 'Parking') as SpendCategory;
+  expect(parking.groupId).toBe(car);
+  expect(view.splits).toEqual([{ shop: 'pump one', parts: [{ categoryId: fuel }, { categoryId: coffee }] }]);
+  expect(await ok<SpendPayment[]>(gia, 'GET', '/spending/payments?shop=pump%20one')).toHaveLength(2);
+
+  const month = () => ok<MoneySpending>(gia, 'GET', `/money/spending?today=${TODAY}`);
+  let spent = await month();
+  expect(spent.totalCents).toBe(14_300);
+  expect(spent.rows).toEqual([
+    { categoryId: car, cents: 13_600, count: 3, inside: [{ categoryId: fuel, cents: 13_300, count: 2 }, { categoryId: parking.id, cents: 300, count: 1 }] },
+    { categoryId: coffee, cents: 700, count: 1 },
+  ]);
+
+  // Moved to another group, its payments go along; out of it, it stands alone.
+  await ok(gia, 'PATCH', `/spending/categories/${parking.id}`, { groupId: transport });
+  expect((await month()).rows.map((row) => [row.categoryId, row.cents])).toEqual([[car, 13_300], [coffee, 700], [transport, 300]]);
+  await ok(gia, 'PATCH', `/spending/categories/${parking.id}`, { groupId: null });
+  expect((await month()).rows.map((row) => row.categoryId)).toContain(parking.id);
+  // A group joined into another takes what is inside along; removed, it leaves it alone.
+  await ok(gia, 'DELETE', `/spending/categories/${car}?into=${transport}`);
+  const groups = async () => Object.fromEntries((await ok<SpendCategory[]>(gia, 'GET', '/spending/categories')).map((each) => [each.name, each.groupId]));
+  expect(await groups()).toEqual({ Coffee: undefined, Fuel: transport, Parking: undefined, Transport: undefined });
+  await ok(gia, 'DELETE', `/spending/categories/${transport}`);
+  expect(await groups()).toEqual({ Coffee: undefined, Fuel: undefined, Parking: undefined });
+  spent = await month();
+  expect(spent.totalCents).toBe(14_300);
+
+  // What the AI would put together is asked first, and only of what still stands alone.
+  await api.db.collection('spend_sorting').insertOne({ userId: gia.id, joins: [{ name: 'Car', of: [fuel, parking.id], group: true }] });
+  view = await ok(gia, 'GET', `/spending/sorting?today=${TODAY}`);
+  expect(view.joins).toEqual([{ name: 'Car', of: [fuel, parking.id], group: true }]);
+  view = await ok(gia, 'PUT', `/spending/sorting/joins?today=${TODAY}`, { of: view.joins[0].of, join: true, group: true });
+  expect(view.joins).toEqual([]);
+  const made = view.categories.find((each) => each.name === 'Car')?.id;
+  expect((await groups())['Fuel']).toBe(made);
+  expect((await groups())['Parking']).toBe(made);
+});
+
+it('LP-618: a payment has a category and a project, and what repeats is found', async () => {
+  const ira = await api.account('ira');
+  const pay = (merchant: string, amountCents: number, day: string) => ok<SpendPayment>(ira, 'POST', '/spending/payments', { amountCents, currency: 'GEL', merchant, at: `${day}T12:00:00+04:00` });
+  const cloud = [await pay('Cloud Co', 5_000, '2026-09-20'), await pay('Cloud Co', 5_000, '2026-10-20'), await pay('Cloud Co', 5_200, '2026-11-20')];
+  for (const day of ['2026-09-05', '2026-10-05', '2026-11-05']) await pay('Cloud Co', 20_000, day);
+  const logo = await pay('Design Desk', 30_000, '2026-11-11');
+  const both = await pay('Domain Store', 1_000, '2026-11-12');
+  const category = async (name: string) => (await ok<SpendCategory>(ira, 'POST', '/spending/categories', { name })).id;
+  const infra = await category('Infra - My app');
+  const q = `today=${TODAY}`;
+  await ok(ira, 'PUT', `/spending/sorting/answers?${q}`, { answers: [{ key: 'cloud co', categoryId: infra }, { key: 'design desk', newCategory: 'Design' }] });
+  await ok(ira, 'PUT', `/spending/payments/${both.id}/decision?${q}`, { kind: 'sorted', parts: [{ categoryId: infra }] });
+
+  // Taken apart: a plain category, and the project on everything that was in it.
+  await ok(ira, 'PUT', `/spending/categories/${infra}/apart`, { name: 'Hosting', newProject: 'My app' });
+  let view = await ok<SortingView>(ira, 'GET', `/spending/sorting?${q}`);
+  expect(view.categories.map((each) => each.name).sort()).toEqual(['Design', 'Hosting']);
+  const app = view.projects[0];
+  expect(app).toMatchObject({ name: 'My app', count: 7, cents: 76_200 });
+
+  // One shop bills two projects: the large one is the other's, told by its amount.
+  view = await ok(ira, 'PUT', `/spending/sorting/projects?${q}`, { key: 'cloud co', newProject: 'The shop', aboutCents: 20_000, currency: 'GEL' });
+  const shop = view.projects.find((each) => each.name === 'The shop')?.id as string;
+  expect(view.projects.map((each) => [each.name, each.cents])).toEqual([['The shop', 60_000], ['My app', 16_200]]);
+  await ok(ira, 'PUT', `/spending/payments/${logo.id}/project`, { projectId: app.id });
+  await ok(ira, 'PUT', `/spending/payments/${both.id}/decision?${q}`, { kind: 'sorted', parts: [{ categoryId: infra, projectId: app.id }, { categoryId: infra, projectId: shop, amountCents: 400 }] });
+
+  const month = (more = '') => ok<MoneySpending>(ira, 'GET', `/money/spending?${q}&month=2026-11${more}`);
+  const all = await month();
+  expect([all.totalCents, all.repeatCents]).toEqual([56_200, 25_200]);
+  expect(all.projects.map((each) => [each.projectId, each.cents, each.count])).toEqual([[app.id, 35_800, 3], [shop, 20_400, 2]]);
+  const mine = await month(`&project=${app.id}`);
+  expect([mine.totalCents, mine.repeatCents]).toEqual([35_800, 5_200]);
+  expect((await month(`&project=${app.id}&repeats=yes`)).totalCents).toBe(5_200);
+  expect((await month(`&project=${app.id}&repeats=no`)).rows.map((row) => row.cents)).toEqual([30_000, 600]);
+  expect((await month('&project=none')).totalCents).toBe(0);
+  expect((await ok<MoneySpending>(ira, 'GET', `/money/spending?${q}&month=all&project=${app.id}`)).totalCents).toBe(45_800);
+
+  const repeating = () => ok<SubscriptionsView>(ira, 'GET', `/money/subscriptions?${q}`);
+  expect((await repeating()).rows.map((each) => [each.every, each.cents, each.monthly.map((part) => part.projectId)])).toEqual([['month', 20_000, [shop]], ['month', 5_200, [app.id]]]);
+  await ok(ira, 'PUT', '/spending/sorting/repeats', { key: 'cloud co', repeats: false });
+  expect((await repeating()).rows).toEqual([]);
+  await ok(ira, 'PUT', '/spending/sorting/repeats', { key: 'cloud co', repeats: null });
+  expect((await repeating()).rows).toHaveLength(2);
+
+  // For none, on one payment; then as its shop again. Another person's project is no answer.
+  const read = () => ok<SpendPayment>(ira, 'GET', `/spending/payments/${cloud[0].id}`);
+  await ok(ira, 'PUT', `/spending/payments/${cloud[0].id}/project`, { none: true });
+  expect((await read()).project).toEqual({ by: 'person' });
+  await ok(ira, 'PUT', `/spending/payments/${cloud[0].id}/project`, { clear: true });
+  expect((await read()).project).toEqual({ id: app.id, by: 'person' });
+  const jo = await api.account('jo');
+  expect((await api.call(jo, 'PUT', `/spending/sorting/projects?${q}`, { key: 'x', projectId: app.id })).status).toBe(404);
+  expect((await api.call(jo, 'GET', `/spending/payments/${cloud[0].id}`)).status).toBe(404);
+  expect((await api.call(ira, 'PUT', `/spending/sorting/projects?${q}`, { key: 'sum:GEL:500', projectId: app.id })).status).toBe(400);
+
+  // Only amounts known: a new one is asked about. Removed, a project holds nothing.
+  await ok(ira, 'PUT', `/spending/sorting/projects?${q}`, { key: 'cloud co', clear: true });
+  await ok(ira, 'PUT', `/spending/sorting/projects?${q}`, { key: 'cloud co', projectId: shop, aboutCents: 20_000, currency: 'GEL' });
+  view = await ok(ira, 'GET', `/spending/sorting?${q}`);
+  expect(view.unplaced.map((each) => each.id)).toEqual([...cloud].reverse().map((each) => each.id));
+  await ok(ira, 'DELETE', `/spending/projects/${shop}`);
+  view = await ok(ira, 'GET', `/spending/sorting?${q}`);
+  expect([view.projects.map((each) => each.name), view.unplaced]).toEqual([['My app'], []]);
+});

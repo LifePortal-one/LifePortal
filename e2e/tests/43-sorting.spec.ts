@@ -121,3 +121,135 @@ test('LP-615: daily life is one amount, set or really spent', async ({ page }) =
   await page.getByRole('button', { name: 'Use my real average' }).click();
   await expect(page.getByText(/Your real average/)).toBeVisible();
 });
+
+test('LP-617: categories in groups, seen together in a month, and a split used before is one tap', async ({ page }) => {
+  const { me, ids } = await history();
+  const add = async (name: string, groupId?: string) => (await call<{ id: string }>(me, 'POST', '/spending/categories', { name, groupId })).id;
+  const car = await add('Car');
+  const fuel = await add('Fuel', car);
+  const parking = await add('Parking', car);
+  const pay = (merchant: string, amountCents: number, back: number) => call<{ id: string }>(me, 'POST', '/spending/payments', { amountCents, currency: 'GEL', merchant, at: `${day(back)}T12:00:00+04:00` });
+  const old = await pay('Pump One', 9_000, 1);
+  await pay('Pump One', 8_000, 0);
+  await pay('City Parking', 300, 0);
+  await call(me, 'PUT', `/spending/sorting/answers?today=${today()}`, { answers: [{ key: 'pump one', categoryId: fuel }, { key: 'city parking', categoryId: parking }] });
+  await call(me, 'PUT', `/spending/payments/${old.id}/decision?today=${today()}`, { kind: 'sorted', parts: [{ categoryId: fuel }, { categoryId: ids['Eating out'], amountCents: 700 }] });
+  await signIn(page, me);
+
+  await page.goto('/money/payments');
+  await page.getByRole('button', { name: /^Pump One/ }).first().click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByText('Car: Fuel')).toBeVisible();
+  for (const scheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(500);
+    await snap(page, `43-groups-sheet-${scheme}`);
+  }
+  await sheet.getByRole('button', { name: 'Fuel + Eating out' }).click();
+  await sheet.locator('input[inputmode=decimal]').fill('6.5');
+  await expect(sheet.getByText('₾73.50', { exact: true })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Fuel · Eating out')).toHaveCount(2);
+
+  // Transport becomes a group, and Parking moves there.
+  await page.goto('/money/sorting');
+  await page.getByRole('button', { name: /^Parking/ }).last().click();
+  await sheet.getByLabel('Where it goes').selectOption({ label: 'Inside Transport' });
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: /^Transport Group, 1 inside/ })).toBeVisible();
+  // And Health goes into it from the group's own form.
+  await page.getByRole('button', { name: /^Transport Group/ }).click();
+  await sheet.getByRole('checkbox', { name: 'Health' }).check();
+  await page.waitForTimeout(400);
+  await snap(page, '43-group-form');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: /^Transport Group, 2 inside/ })).toBeVisible();
+  // One payment of a question, alone.
+  await page.getByRole('button', { name: 'Answer or split one of the 2' }).click();
+  await expect(page.getByRole('button', { name: /AI 48%/ }).first()).toBeVisible();
+  await fits(page, 'groups');
+  await page.screenshot({ path: `${__dirname}/../screenshots/43-groups-sorting.png`, fullPage: true });
+
+  await page.goto('/money/spending');
+  await page.getByLabel('Month').selectOption(today().slice(0, 7));
+  await page.getByRole('button', { name: /^Car / }).click();
+  await expect(page.getByRole('button', { name: /^Fuel/ })).toBeVisible();
+  for (const scheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(300);
+    await fits(page, 'where it went, by group');
+    await page.screenshot({ path: `${__dirname}/../screenshots/43-groups-spending-${scheme}.png`, fullPage: true });
+  }
+  await page.getByRole('button', { name: /^Fuel/ }).click();
+  await expect(page.getByRole('button', { name: /^Pump One/ }).first()).toBeVisible();
+});
+
+test('LP-618: a payment’s project, its subscription, and a group made where a category is picked', async ({ page }) => {
+  const { me } = await history();
+  const pay = (merchant: string, amountCents: number, back: number) => call<{ id: string }>(me, 'POST', '/spending/payments', { amountCents, currency: 'GEL', merchant, at: `${day(back)}T12:00:00+04:00` });
+  for (const back of [90, 60, 30, 0]) await pay('Cloud Co', 5_000, back);
+  await pay('Design Desk', 30_000, 0);
+  await call(me, 'PUT', `/spending/sorting/answers?today=${today()}`, { answers: [{ key: 'cloud co', newCategory: 'Infra - My app' }, { key: 'design desk', newCategory: 'Design' }] });
+  await signIn(page, me);
+
+  // The category that was two things is taken apart.
+  await page.goto('/money/sorting');
+  await page.getByRole('button', { name: /^Infra - My app/ }).click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByText('It is really a category and a project').click();
+  await sheet.getByLabel('The plain category').fill('Hosting');
+  await sheet.getByRole('button', { name: '+ New project' }).click();
+  await sheet.getByLabel('New project').fill('My app');
+  await page.waitForTimeout(400);
+  await snap(page, '43-apart');
+  await sheet.getByRole('button', { name: 'Add', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^Hosting/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^My app 4 payments/ })).toBeVisible();
+  await fits(page, 'projects');
+  await page.screenshot({ path: `${__dirname}/../screenshots/43-projects.png`, fullPage: true });
+
+  // A one-time payment for the same project, from the payment itself; and a group, made there.
+  await page.goto('/money/payments');
+  await page.getByRole('button', { name: /^Design Desk/ }).click();
+  await sheet.getByRole('button', { name: 'My app', exact: true }).click();
+  await expect(sheet.getByText('For My app', { exact: true })).toBeVisible();
+  await sheet.getByRole('button', { name: '+ New group' }).click();
+  await sheet.getByLabel('Name of the group').fill('Work');
+  await sheet.getByRole('button', { name: 'Design', exact: true }).last().click();
+  await sheet.getByRole('button', { name: 'Hosting', exact: true }).last().click();
+  await snap(page, '43-new-group');
+  await sheet.getByRole('button', { name: 'Make the group' }).click();
+  await expect(sheet.getByRole('group', { name: 'Work' })).toBeVisible();
+  await expect(sheet.getByText('Work: Design')).toBeVisible();
+  for (const scheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(400);
+    await snap(page, `43-project-sheet-${scheme}`);
+  }
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByText('Design for My app')).toBeVisible();
+
+  await page.goto('/money/spending');
+  await page.getByLabel('Month').selectOption('all');
+  await page.getByRole('button', { name: 'My app', exact: true }).click();
+  await expect(page.getByText('₾200 subscriptions, ₾300 one-time')).toBeVisible();
+  for (const scheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(300);
+    await fits(page, 'one project');
+    await page.screenshot({ path: `${__dirname}/../screenshots/43-project-${scheme}.png`, fullPage: true });
+  }
+  await page.getByRole('button', { name: 'Subscriptions', exact: true }).click();
+  await page.getByRole('button', { name: /^Work / }).click();
+  await page.getByRole('button', { name: /^Hosting/ }).click();
+  await expect(page.getByRole('button', { name: /^Cloud Co/ })).toHaveCount(4);
+  await expect(page.getByRole('button', { name: /^Design Desk/ })).toHaveCount(0);
+
+  await page.goto('/money/subscriptions');
+  await expect(page.getByText('₾50 a month').first()).toBeVisible();
+  await fits(page, 'subscriptions');
+  await page.screenshot({ path: `${__dirname}/../screenshots/43-subscriptions.png`, fullPage: true });
+  await page.getByRole('button', { name: /^Cloud Co/ }).click();
+  await page.getByRole('button', { name: 'Not a subscription' }).click();
+  await expect(page.getByText('Nothing that repeats yet.')).toBeVisible();
+});

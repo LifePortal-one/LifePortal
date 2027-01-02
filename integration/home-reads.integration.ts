@@ -77,10 +77,10 @@ describe('opening Home', () => {
     const still = (value: unknown) => JSON.parse(JSON.stringify(value, (key, each) => (['generatedAt', 'activeSeconds', 'serverTime', 'elapsedSeconds'].includes(key) ? undefined : each)));
     expect(still(result.body.parts['/dashboard'])).toEqual(still(own.cards));
     expect(still(result.body.parts['/training/sessions/current'])).toEqual(still(own.current));
-    // This account has every card there is, money included (23 of these); the very first frame also
+    // This account has every card there is, money included (24 of these, one of them the projects of LP-618); the very first frame also
     // sets its portal up, so a second one is counted. Nothing is asked for twice.
     const { commands } = await api.counted(() => api.call(ana, 'GET', frame));
-    expect(queries(commands).length).toBeLessThanOrEqual(56);
+    expect(queries(commands).length).toBeLessThanOrEqual(57);
 
     // Only a screen that names the cards pays for them, and nobody is told there is a workout when there is none.
     const beka = await person('beka');
@@ -97,7 +97,7 @@ describe('opening Home', () => {
     // workout then asks for its own "last time" (two short reads where there was one long one).
     // LP-457: one more for the Wishlist card, a new card this account has (one `wishes.find`).
     // LP-615: the Money card reads accounts, pots and the plan in place of the old cash flow.
-    expect(queries(pull.commands).length).toBeLessThanOrEqual(54);
+    expect(queries(pull.commands).length).toBeLessThanOrEqual(55);
   });
 
   it('tells a connection that opens after the frame whether anything happened since', async () => {

@@ -2,6 +2,23 @@
 
 User-visible changes. Newest first.
 
+## 2027-01-02: Projects and subscriptions
+
+- A payment can be for a project, whatever its category: an app, one of two cars, a trip, a person. Say it once for a shop,
+  for payments of about one amount there, or for one payment. A category can have a usual project (LP-618).
+- "Where it went" shows one project, only subscriptions or only one-time payments, in a month or over all time.
+- Subscriptions are found by themselves from payments that come back, with what they take a month and when the next comes.
+- A category that is really two things ("Infra - My app") can be taken apart; the AI suggests it too.
+- "+ New group" is a button wherever you pick a category.
+
+## 2027-01-02: Categories inside groups
+
+- A category can go inside a group: Car with fuel, parking and fines in it, Transport with taxis and buses. You can also
+  pick just the group. "Where it went" shows groups beside each other, and a tap opens one (LP-617).
+- The AI uses groups: new categories go into them, and it asks before putting your own in one.
+- Fuel and a coffee in one payment: a split you used before is offered with a tap, and you type only the amount. From a
+  question you can open one payment and answer or split it alone.
+
 ## 2027-01-01: 500 exercises show how they are done
 
 - The About tab of 116 more exercises has a moving demo with the working muscles lit: powerlifting with chains, bands
