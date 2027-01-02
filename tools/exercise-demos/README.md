@@ -21,7 +21,7 @@ runs in the app. Rendered files are never committed.
 - `variations8.py` (chains, bands, pins, barbells) and `variations9.py` (Olympic lifts, cables, bodyweight) are the
   fifth hundred: all in the app since 2027-01-01. Point the camera so the working muscle shows: the back from behind.
 - `variations10.py` (kettlebell lifts by moments, split and block Olympic lifts) and `variations11.py` (bars that turn
-  on the floor, side-lying work, jumps, walking) are the sixth hundred. `Flow` poses a whole lift from a few moments.
+  on the floor, side-lying work, jumps, walking) are the sixth hundred: all in the app since 2027-01-02. `Flow` poses a whole lift from a few moments.
 - `moves.py` holds movements that go through stages or work one side: keys at given moments, smoothly joined
   (`lift='cycle'`), left and right posed apart (`Two`), and one side glowing (`only`). Clips there may have `n` frames.
 - `sheet.py` draws many exercises on one sheet, to look at before rendering; `worker.sh` renders and encodes a

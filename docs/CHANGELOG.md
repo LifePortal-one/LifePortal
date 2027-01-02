@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2027-01-02: 600 exercises show how they are done
+
+- The About tab of 100 more exercises has a moving demo with the working muscles lit: kettlebell lifts, split and block
+  Olympic lifts, landmine and barbell work, cables, stomach exercises, dumbbells, jumps and the farmer's walk. 600
+  exercises have one now (LP-259).
+
 ## 2027-01-02: Projects and subscriptions
 
 - A payment can be for a project, whatever its category: an app, one of two cars, a trip, a person. Say it once for a shop,

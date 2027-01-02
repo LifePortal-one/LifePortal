@@ -47,6 +47,9 @@ A check of all 384 against their names (2026-12-31, two moments each) found six 
 The fifth hundred (asked for 2026-12-31) is 106 new clips (powerlifting with chains, bands and pins, Olympic lifts, barbells,
 dumbbells, cables, bodyweight) and ten that share one (`SAME`). All 116 are in the app since 2027-01-01, checked the same
 way: 500 exercises have a demo.
+The sixth hundred (asked for 2027-01-01) is 91 new clips (kettlebells, split and block Olympic lifts, landmine, barbells,
+cables, abs, dumbbells, jumps, walking) and nine that share one (`SAME`). All 100 are in the app since 2027-01-02, checked
+the same way: 600 exercises have a demo.
 The owner then asked for the Full Range-Of-Motion Lat Pulldown by name (2026-12-26): two single handles, arms crossed
 overhead, so no other pulldown's clip fits it.
 
