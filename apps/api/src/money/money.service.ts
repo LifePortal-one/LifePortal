@@ -516,6 +516,7 @@ export class MoneyService implements OnModuleInit {
     if (dto.back && (payment.kind !== 'own' || payment.direction === 'in' || (to !== 'savings' && to !== 'investment'))) throw new BadRequestException('Only a move between your own accounts can have come back');
     const incoming = payment.direction === 'in' || !!dto.back;
     if (dto.short && !(to === 'savings' && incoming)) throw new BadRequestException('Only money taken from savings can mean it ran out');
+    if (dto.counted && to !== 'debt') throw new BadRequestException('Only a payment to a debt can be in its figure already');
     const label = to === 'own' || to === 'income' ? dto.label?.trim() : undefined;
 
     let targetId = dto.targetId;
@@ -528,7 +529,7 @@ export class MoneyService implements OnModuleInit {
     const sign = incoming ? -1 : 1;
     const shares = to !== 'savings' || dto.pot === 'none' ? [] : dto.pot && dto.pot !== 'usual' ? [{ potId: dto.pot, cents: payment.amountCents }] : sign > 0 ? await this.split(userId, payment) : [];
     // A debt that cannot be paid refuses the answer before anything changes (LP-596).
-    const debtPayment = to === 'debt' && targetId ? await this.debtPayment(userId, targetId, payment) : undefined;
+    const debtPayment = to === 'debt' && targetId && !dto.counted ? await this.debtPayment(userId, targetId, payment) : undefined;
     await this.forgetEffects(userId, paymentId);
     const updated = await this.spending.setMove(userId, paymentId, {
       move: to === 'none' ? null : { to, by, ...(targetId && to !== 'own' && to !== 'income' ? { targetId } : {}), ...(to === 'savings' && dto.pot === 'none' ? { noPot: true as const } : {}), ...(dto.back ? { back: true as const } : {}), ...(dto.short ? { short: true as const } : {}), ...(label ? { label } : {}) },

@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2027-01-02: The bank's message, and debts, while sorting
+
+- "Sort my payments" shows what the bank wrote, and so do the payment sheets (LP-621).
+- A transfer there can be said to have gone to a debt, savings or stocks. For one older than a week you are asked whether
+  the debt has it already, so nothing is taken off twice; debts paid off long ago can be chosen too.
+
 ## 2027-01-02: 600 exercises show how they are done
 
 - The About tab of 100 more exercises has a moving demo with the working muscles lit: kettlebell lifts, split and block

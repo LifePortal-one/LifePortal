@@ -1,14 +1,15 @@
 'use client';
 
 import { useState } from 'react';
-import type { Expense, SortAnswerInput, SortGroup, SortingCategory, SortingProject, SortingView, SpendCategory, SpendPayment, SpendProject } from '@life-portal/shared-types';
+import type { Expense, MoneyOverview, SortAnswerInput, SortGroup, SortingCategory, SortingProject, SortingView, SpendCategory, SpendPayment, SpendProject } from '@life-portal/shared-types';
 import { categoryPath, categoryTree, formatCents, formatDay, lineKind } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
+import { AnswerSheet } from '../../../components/money/answer-sheet';
 import { CategoryPicker, GroupSelect, type Picked } from '../../../components/money/category-picker';
 import { NewGroup } from '../../../components/money/new-group';
 import { ProjectPicker, ProjectSelect, type PickedProject } from '../../../components/money/project-picker';
 import { CategorySheet, saidBy, sortedAs, useFiled } from '../../../components/money/category-sheet';
-import { Card, Divider, Fill, Line, MONEY_FILL, Note, refreshMoney, useToday, whole } from '../../../components/money/parts';
+import { BankMessage, Card, Divider, Fill, Line, MONEY_FILL, Note, refreshMoney, useToday, whole } from '../../../components/money/parts';
 import { ErrorNote, Field, Input, Modal, Select, Spinner } from '../../../components/ui';
 import { api } from '../../../lib/api';
 import { useAction, useApi } from '../../../lib/hooks';
@@ -30,6 +31,9 @@ function Sorting() {
   const [last, setLast] = useState<{ key: string; name: string } | null>(null);
   const [choosing, setChoosing] = useState<SortGroup | null>(null);
   const [single, setSingle] = useState<SpendPayment | null>(null);
+  /** A transfer that was no spending: to a debt, savings or stocks. */
+  const [moving, setMoving] = useState<SpendPayment | null>(null);
+  const money = useApi<MoneyOverview>(moving && today ? `/money?today=${today}` : null);
   const [grouping, setGrouping] = useState(false);
   const [project, setProject] = useState<SortingProject | 'new' | null>(null);
   const filedAs = useFiled();
@@ -117,7 +121,7 @@ function Sorting() {
         </p>
       )}
       {group ? (
-        <Ask key={group.key} group={group} left={data.questions.length} show={show} categories={data.categories} projects={data.projects} pending={pending} onProject={(picked) => forProject(group, picked)} onSay={(given) => void say(group, given)} onOpen={setSingle} onSkip={() => setSkipped((old) => [...old.filter((key) => key !== group.key), group.key])} />
+        <Ask key={group.key} group={group} left={data.questions.length} show={show} categories={data.categories} projects={data.projects} pending={pending} onProject={(picked) => forProject(group, picked)} onSay={(given) => void say(group, given)} onMove={setMoving} onOpen={setSingle} onSkip={() => setSkipped((old) => [...old.filter((key) => key !== group.key), group.key])} />
       ) : !data.working && data.shops > 0 && <Card><Note>Nothing to ask. {data.sure.length > 0 ? 'Below is what the AI is sure of.' : 'Everything is sorted.'}</Note></Card>}
 
       {byMoney.length > 0 && (
@@ -204,6 +208,8 @@ function Sorting() {
         </Modal>
       )}
       {single && <CategorySheet payment={single} today={today} onClose={() => setSingle(null)} />}
+      {moving && money.error && <ErrorNote message={(money.error as Error).message} />}
+      {moving && money.data && <AnswerSheet payment={moving} overview={money.data} onClose={() => setMoving(null)} onSpending={() => { setSingle(moving); setMoving(null); }} />}
       {project && <ProjectForm project={project === 'new' ? undefined : project} onClose={() => setProject(null)} />}
       {category && <CategoryForm category={category === 'new' ? undefined : category} all={data.categories} projects={data.projects} onClose={() => setCategory(null)} />}
     </div>
@@ -260,10 +266,15 @@ function ProjectForm({ project, onClose }: { project?: SortingProject; onClose: 
 }
 
 /** One question: the likeliest answers as buttons, everything else one tap away. */
-function Ask({ group, left, show, categories, projects, pending, onProject, onSay, onOpen, onSkip }: { group: SortGroup; left: number; show: (cents: number) => string; categories: SortingCategory[]; projects: readonly SpendProject[]; pending: boolean; onProject: (picked: PickedProject) => void; onSay: (given: Omit<SortAnswerInput, 'key'>) => void; onOpen: (payment: SpendPayment) => void; onSkip: () => void }) {
+function Ask({ group, left, show, categories, projects, pending, onProject, onSay, onOpen, onMove, onSkip }: { group: SortGroup; left: number; show: (cents: number) => string; categories: SortingCategory[]; projects: readonly SpendProject[]; pending: boolean; onProject: (picked: PickedProject) => void; onSay: (given: Omit<SortAnswerInput, 'key'>) => void; onOpen: (payment: SpendPayment) => void; onMove: (payment: SpendPayment) => void; onSkip: () => void }) {
   const likely = [group.guess?.categoryId, group.guess?.otherId].flatMap((id) => categories.find((each) => each.id === id) ?? []);
   const [more, setMore] = useState(likely.length === 0);
+  const [which, setWhich] = useState(false);
   const pick = (picked: Picked) => onSay(picked);
+  const payments = useApi<SpendPayment[]>(`/spending/payments?shop=${encodeURIComponent(group.key)}`);
+  // Those asked about: an amount answered before is asked about again when it comes back.
+  const mine = (payments.data ?? []).filter((each) => each.day >= group.first && each.day <= group.last && !each.move && !each.decision && !each.likelyPair);
+  const transfer = group.kind === 'amount' || group.kind === 'person';
   return (
     <Card title="What is this?" aside={`${left} to answer`}>
       <div>
@@ -272,6 +283,7 @@ function Ask({ group, left, show, categories, projects, pending, onProject, onSa
           {times(group)}, {show(group.cents)}{group.count > 1 ? ` in all, about ${show(group.cents / group.count)} each` : ''} · {group.first === group.last ? formatDay(group.last) : `${formatDay(group.first)} to ${formatDay(group.last)}`}
         </Note>
       </div>
+      <BankMessage payment={mine[0]} />
       {(group.kind === 'shop' || group.kind === 'person') && <ForProject group={group} projects={projects} pending={pending} onPick={onProject} />}
       {likely.map((category, place) => (
         <button key={category.id} type="button" className={place ? 'btn-ghost min-h-11 w-full' : 'btn-primary min-h-11 w-full'} disabled={pending} onClick={() => pick({ categoryId: category.id })}>
@@ -279,6 +291,13 @@ function Ask({ group, left, show, categories, projects, pending, onProject, onSa
         </button>
       ))}
       {more ? <CategoryPicker categories={categories} without={likely.map((each) => each.id)} disabled={pending} onPick={pick} /> : <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => setMore(true)}>Something else</button>}
+      {transfer && <button type="button" className="btn-ghost min-h-11 w-full" disabled={pending || !mine.length} onClick={() => (mine.length === 1 ? onMove(mine[0]) : setWhich(!which))}>To a debt, savings or stocks</button>}
+      {transfer && which && mine.length > 1 && (
+        <div className="max-h-80 space-y-2 overflow-y-auto border-l-2 border-border pl-3">
+          <Note>Which one?</Note>
+          {mine.map((payment) => <button key={payment.id} type="button" className="block min-h-11 w-full" onClick={() => onMove(payment)}><Line name={formatDay(payment.day)} amount={formatCents(payment.amountCents, payment.currency)} /></button>)}
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <Others group={group} pending={pending} onSay={onSay} />
         {left > 1 && <button type="button" className="btn-ghost min-h-11" disabled={pending} onClick={onSkip}>Skip</button>}

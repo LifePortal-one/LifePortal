@@ -253,3 +253,35 @@ test('LP-618: a payment’s project, its subscription, and a group made where a 
   await page.getByRole('button', { name: 'Not a subscription' }).click();
   await expect(page.getByText('Nothing that repeats yet.')).toBeVisible();
 });
+
+test('LP-621: an old transfer shows the bank’s words and goes to a debt that has it already, or not', async ({ page }) => {
+  const { me } = await history();
+  const loan = await call<{ id: string }>(me, 'POST', '/loans', { lender: 'A friend', principalCents: 1_000_000, currency: 'USD', startDate: '2026-06-01' });
+  await call(me, 'POST', `/loans/${loan.id}/payments`, { amountCents: 330_000, date: day(40) });
+  const date = (back: number) => day(back).split('-').reverse().join('/');
+  await call(me, 'POST', '/spending/import', { save: true, text: [3300, 700].map((sum, place) => `Gadaricxva:\n${sum}.00 USD\nTBC CARD\n${date(40 + place * 20)}`).join('\n\n') });
+  await signIn(page, me);
+  await page.goto('/money/sorting');
+  await expect(page.getByText('Transfer of 3300.00 USD', { exact: true })).toBeVisible();
+  await expect(page.getByText(/Gadaricxva:\s+3300.00 USD/)).toBeVisible();
+  await fits(page, 'message');
+  await snap(page, '43-message');
+  const sheet = page.getByRole('dialog');
+  const owed = async () => (await call<{ loans: { remainingCents: number }[] }>(me, 'GET', `/loans?today=${today()}`)).loans[0].remainingCents;
+  await page.getByRole('button', { name: 'To a debt, savings or stocks' }).click();
+  await sheet.getByRole('button', { name: 'To pay A friend' }).click();
+  await expect(sheet.getByText(/^Written down there: \$3,300/)).toBeVisible();
+  for (const scheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(400);
+    await snap(page, `43-debt-${scheme}`);
+  }
+  await sheet.getByRole('button', { name: /^Yes, it is in there/ }).click();
+  await expect(page.getByText('Transfer of 700.00 USD', { exact: true })).toBeVisible();
+  expect(await owed()).toBe(670_000);
+  await page.getByRole('button', { name: 'To a debt, savings or stocks' }).click();
+  await sheet.getByRole('button', { name: 'To pay A friend' }).click();
+  await sheet.getByRole('button', { name: /^No, take it off now/ }).click();
+  await expect(page.getByText('Transfer of 700.00 USD', { exact: true })).toHaveCount(0);
+  expect(await owed()).toBe(600_000);
+});

@@ -101,6 +101,8 @@ export class AnswerDto {
   @IsOptional() @IsBoolean() short?: boolean;
   /** The person's own category, for a move between own accounts or money in. */
   @IsOptional() @IsString() @MaxLength(60) label?: string;
+  /** LP-621: a debt whose figure has this payment in it already, so none is added. */
+  @IsOptional() @IsBoolean() counted?: boolean;
   /** The account it left or reached, when the text named no card. */
   @IsOptional() @IsMongoId() accountId?: string;
 }

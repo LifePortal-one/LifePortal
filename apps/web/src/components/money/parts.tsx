@@ -124,4 +124,16 @@ export function Fill({ ratio, fill, label }: { ratio: number; fill: string; labe
 
 export const Divider = () => <div aria-hidden className="h-px bg-border" />;
 export const Big = ({ children }: { children: ReactNode }) => <p className="tabular text-4xl font-bold leading-tight text-ink">{children}</p>;
+/** LP-621: the bank's own words, for the person to recognise a payment by. Nothing when it was typed in. */
+export function BankMessage({ payment }: { payment?: Pick<SpendPayment, 'raw' | 'twin'> }) {
+  const raw = payment?.raw ?? payment?.twin?.raw;
+  if (!raw) return null;
+  return (
+    <figure className="rounded-xl border border-border bg-surface px-3 py-2">
+      <figcaption className="text-[13px] text-ink-muted">What the bank wrote</figcaption>
+      <p className="whitespace-pre-wrap break-words text-sm">{raw.trim()}</p>
+    </figure>
+  );
+}
+
 export const Note = ({ children }: { children: ReactNode }) => <p className="text-[13px] text-ink-muted">{children}</p>;

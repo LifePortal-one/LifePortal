@@ -3,13 +3,13 @@
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useState } from 'react';
-import type { MoneyOverview, SpendMove, SpendPayment } from '@life-portal/shared-types';
-import { formatCents, formatDay } from '@life-portal/shared-domain';
+import type { LoanDetail, MoneyOverview, SpendMove, SpendPayment } from '@life-portal/shared-types';
+import { diffDays, formatCents, formatDay } from '@life-portal/shared-domain';
 import { api } from '../../lib/api';
-import { useAction } from '../../lib/hooks';
+import { useAction, useApi } from '../../lib/hooks';
 import { paymentName } from '../payments-panel';
-import { ErrorNote, Field, Input, Modal } from '../ui';
-import { MONEY_FILL, moveOf, Note, refreshMoney } from './parts';
+import { ErrorNote, Field, Input, Modal, Spinner } from '../ui';
+import { BankMessage, MONEY_FILL, moveOf, Note, refreshMoney } from './parts';
 
 export interface Answer {
   to?: SpendMove | 'none';
@@ -19,6 +19,7 @@ export interface Answer {
   short?: boolean;
   label?: string;
   accountId?: string;
+  counted?: boolean;
 }
 
 /** Sends an answer and reads again what it changed. */
@@ -26,6 +27,9 @@ export const sendAnswer = async (paymentId: string, today: string, answer: Answe
   await api.put(`/money/answers/${paymentId}?today=${today}`, answer);
   await refreshMoney();
 };
+
+/** From here on a debt may have been written down, or paid off, with the payment already in it. */
+const OLD_DAYS = 7;
 
 function Choice({ fill, sub, children, onClick, disabled }: { fill?: string; sub?: string; children: string; onClick: () => void; disabled?: boolean }) {
   return (
@@ -41,10 +45,15 @@ function Choice({ fill, sub, children, onClick, disabled }: { fill?: string; sub
   );
 }
 
+/** What the debt has written down around that day, from anything but this payment. */
+const near = (debt: LoanDetail, payment: SpendPayment) => debt.payments.filter((each) => each.sourceRefId !== payment.id && Math.abs(diffDays(each.date, payment.day)) <= OLD_DAYS);
+
 /** "What was this?" about a movement: one tap, or two when it has to say which pot. */
 export function AnswerSheet({ payment, overview, askAccount, onSpending, onClose }: { payment: SpendPayment; overview: MoneyOverview; askAccount?: boolean; onSpending: () => void; onClose: () => void }) {
   /** The answer so far, while it still needs a pot. */
   const [forPot, setForPot] = useState<Answer | null>(null);
+  /** An older payment to a debt: is it in the debt's figure already? */
+  const [debtId, setDebtId] = useState<string>();
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const [accountId, setAccountId] = useState<string>();
@@ -52,6 +61,11 @@ export function AnswerSheet({ payment, overview, askAccount, onSpending, onClose
   const answer = (given: Answer) =>
     void run(() => sendAnswer(payment.id, overview.today, { ...given, ...(accountId ? { accountId } : {}) }), { revalidate: false }).then((ok) => ok && onClose());
   const incoming = payment.direction === 'in';
+  const old = !incoming && diffDays(payment.day, overview.today) > OLD_DAYS;
+  // With the ones paid off long ago, which an old payment may have gone to.
+  const loans = useApi<{ loans: LoanDetail[] }>(old ? `/loans?today=${overview.today}` : null);
+  const debts = loans.data ? loans.data.loans.filter(({ loan }) => loan.status !== 'archived').map(({ loan }) => ({ id: loan.id, name: loan.label || loan.lender })) : overview.debts;
+  const debt = loans.data?.loans.find(({ loan }) => loan.id === debtId);
   const from = overview.accounts.filter((account) => account.role === 'spending' && (!payment.bank || account.bank === payment.bank));
   const moved = payment.move;
   const now = moveOf(payment);
@@ -77,7 +91,8 @@ export function AnswerSheet({ payment, overview, askAccount, onSpending, onClose
           {now && ` · now: ${now.label}`}
         </Note>
       </div>
-      {error && <ErrorNote message={error} />}
+      <BankMessage payment={payment} />
+      {(error || loans.error) && <ErrorNote message={error ?? (loans.error as Error).message} />}
       {(askAccount || own) && from.length > 1 && !naming && (
         <fieldset className="space-y-2">
           <legend className="mb-2 text-sm font-medium">{own ? 'Which card was it?' : incoming ? 'Which card did it reach?' : 'Which card did it leave?'}</legend>
@@ -100,6 +115,17 @@ export function AnswerSheet({ payment, overview, askAccount, onSpending, onClose
             <button type="submit" className="btn-primary min-h-11" disabled={pending || !name.trim()}>Save</button>
           </div>
         </form>
+      ) : debtId ? (
+        !debt ? (!loans.error && <Spinner label="Opening the debt…" />) : (
+          <div className="space-y-2">
+            <p className="text-sm font-medium">Is this payment already counted in “{debt.loan.label || debt.loan.lender}”?</p>
+            <Note>Loans says you still owe {formatCents(debt.remainingCents, debt.loan.currency)}, of {formatCents(debt.loan.principalCents, debt.loan.currency)} at the start.</Note>
+            {near(debt, payment).map((each) => <Note key={each.id}>Written down there: {formatCents(each.amountCents, each.currency)} on {formatDay(each.date)}</Note>)}
+            <Choice fill={MONEY_FILL.debt} disabled={pending} sub="What you owe stays as it is" onClick={() => answer({ to: 'debt', targetId: debtId, counted: true })}>Yes, it is in there</Choice>
+            <Choice fill={MONEY_FILL.debt} disabled={pending} sub="It is taken off what you owe" onClick={() => answer({ to: 'debt', targetId: debtId })}>No, take it off now</Choice>
+            <Choice disabled={pending} onClick={() => setDebtId(undefined)}>Back</Choice>
+          </div>
+        )
       ) : forPot ? (
         <div className="space-y-2">
           <p className="text-sm font-medium">{back ? 'Which pot did it come from?' : 'Which pot is it for?'}</p>
@@ -121,8 +147,8 @@ export function AnswerSheet({ payment, overview, askAccount, onSpending, onClose
           {!incoming && <Choice fill={MONEY_FILL.save} disabled={pending} onClick={() => savings({ to: 'savings' })}>To my savings</Choice>}
           {!incoming && <Choice fill={MONEY_FILL.stock} disabled={pending} onClick={() => answer({ to: 'investment' })}>To buy stocks</Choice>}
           {(incoming || own) && <Choice fill={MONEY_FILL.stock} disabled={pending} onClick={() => answer({ to: 'investment', ...(own ? { back: true } : {}) })}>From my stocks account</Choice>}
-          {!incoming && overview.debts.map((debt) => (
-            <Choice key={debt.id} fill={MONEY_FILL.debt} disabled={pending} onClick={() => answer({ to: 'debt', targetId: debt.id })}>{`To pay ${debt.name}`}</Choice>
+          {!incoming && debts.map((each) => (
+            <Choice key={each.id} fill={MONEY_FILL.debt} disabled={pending} onClick={() => (old ? setDebtId(each.id) : answer({ to: 'debt', targetId: each.id }))}>{`To pay ${each.name}`}</Choice>
           ))}
           <Choice disabled={pending} onClick={() => answer({ to: 'own' })}>Between my own cards</Choice>
           {!incoming && <Choice fill={MONEY_FILL.life} disabled={pending} sub="Then pick what on" onClick={spent}>I spent it</Choice>}

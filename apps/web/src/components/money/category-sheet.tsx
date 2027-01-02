@@ -10,7 +10,7 @@ import { paymentName, PaymentModal, timeOf } from '../payments-panel';
 import { ErrorNote, Modal, MoneyInput, Spinner } from '../ui';
 import { CategoryPicker, type Picked } from './category-picker';
 import { ProjectPicker, ProjectSelect, type PickedProject } from './project-picker';
-import { Divider, Note, refreshMoney } from './parts';
+import { BankMessage, Divider, Note, refreshMoney } from './parts';
 
 /** What a payment is filed under, in words: "Groceries", "Hosting for My app", or "Groceries · Gifts" when it is split. */
 export const sortedAs = (payment: SpendPayment, categories: readonly SpendCategory[], projects: readonly SpendProject[] = []) =>
@@ -87,6 +87,7 @@ export function CategorySheet({ payment: given, today, onClose }: { payment: Spe
         <p className="tabular text-2xl font-bold">{formatCents(payment.amountCents, payment.currency)}</p>
         <Note>{paymentName(payment)} · {formatDay(payment.day)} {timeOf(payment.at)}{payment.notReallySpentCents ? ` · ${formatCents(payment.notReallySpentCents, payment.currency)} paid back` : ''}</Note>
       </div>
+      <BankMessage payment={payment} />
       {(error || sorting.error) && <ErrorNote message={error ?? (sorting.error as Error).message} />}
       {!data ? <Spinner label="Opening…" /> : splitting ? (
         <Split payment={payment} start={splitting} categories={data.categories} projects={data.projects} pending={pending} onBack={() => setSplitting(null)} onSave={(parts) => save(() => decide({ kind: 'sorted', parts }))} />
@@ -138,7 +139,6 @@ export function CategorySheet({ payment: given, today, onClose }: { payment: Spe
             <button type="button" className="btn-ghost min-h-11" onClick={() => setEditing(true)}>Edit or paid back</button>
             <button type="button" className="btn-ghost min-h-11 text-danger" disabled={pending} onClick={() => { if (window.confirm('Delete this payment?')) save(() => api.delete(`/spending/payments/${payment.id}`)); }}>Delete</button>
           </div>
-          {payment.raw && <details className="text-[13px] text-ink-muted"><summary className="min-h-11 cursor-pointer py-3">What the bank wrote</summary><p className="whitespace-pre-wrap break-words">{payment.raw}</p></details>}
           <button type="button" className="btn-primary min-h-11 w-full" disabled={pending} onClick={onClose}>Done</button>
         </>
       )}

@@ -83,6 +83,11 @@ it('divides a salary, and ticks off each move when its text arrives', async () =
   expect((await overview()).questions.map((each) => [each.payment.id, each.guess])).toEqual([[odd.paymentId, undefined]]);
   await ok(who, 'PUT', `/money/answers/${odd.paymentId}?${q}`, { to: 'debt', targetId: loan.id });
   expect((await detail()).remainingCents).toBe(394_500);
+  // LP-621: the debt has it already, so it is a payment to the debt that takes nothing off.
+  await ok(who, 'PUT', `/money/answers/${odd.paymentId}?${q}`, { to: 'debt', targetId: loan.id, counted: true });
+  expect((await detail()).remainingCents).toBe(400_000);
+  expect((await payment(who, odd.paymentId)).move).toEqual({ to: 'debt', targetId: loan.id, by: 'person' });
+  expect((await api.call(who, 'PUT', `/money/answers/${odd.paymentId}?${q}`, { to: 'savings', counted: true })).status).toBe(400);
   await ok(who, 'PUT', `/money/answers/${odd.paymentId}?${q}`, { to: 'savings', pot: trip.id });
   expect((await detail()).remainingCents).toBe(400_000);
   expect(await pots()).toEqual([195_500, 680_000]);
