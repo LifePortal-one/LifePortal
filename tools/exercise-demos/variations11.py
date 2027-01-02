@@ -355,10 +355,10 @@ class FarmersWalk(Flow):
         Flow.setup(s,F); K=s.K
         def step(u):
             u%=1
-            if u<.6: a=u/.6; return lerp(-.30,.28,a),0.,38*ease01((a-.62)/.38)
-            a=(u-.6)/.4; return lerp(.28,-.30,ease01(a)),.085*math.sin(math.pi*a),lerp(38,-0,ease01(a*1.3))
+            if u<.6: a=u/.6; return lerp(-.24,.24,a),0.,34*ease01((a-.55)/.45)
+            a=(u-.6)/.4; return lerp(.24,-.24,ease01(a)),.075*math.sin(math.pi*a)**2,lerp(34,0,ease01(a*1.15))
         def W(n,t):
-            u=2*t; f,z,p=step(u); f2,z2,p2=step(u+.5); return dict(f=f,z=z,p=p,f2=f2,z2=z2,p2=p2,y=0.,h=.968+.010*math.cos(4*math.pi*(u-.30)),ln=3.,tw=5*math.cos(2*math.pi*u),up=0.,up2=0.).get(n,None) if n in('f','z','p','f2','z2','p2','y','h','ln','tw','up','up2') else K(n,t)
+            u=2*t; f,z,p=step(u); f2,z2,p2=step(u+.5); return dict(f=f,z=z,p=p,f2=f2,z2=z2,p2=p2,y=0.,h=.945+.010*math.cos(4*math.pi*(u-.30)),ln=3.,tw=5*math.cos(2*math.pi*u),up=0.,up2=0.).get(n,None) if n in('f','z','p','f2','z2','p2','y','h','ln','tw','up','up2') else K(n,t)
         s.K=W
 VAR11={'Bent_Over_One-Arm_Long_Bar_Row':LandRow1,'Landmine_180s':Land180,'Landmine_Linear_Jammer':LandJam,'Single-Arm_Linear_Jammer':LandJam1,'Car_Drivers':CarDriver,'Decline_Close-Grip_Bench_To_Skull_Crusher':DecPressSkull,'Front_Raise_And_Pullover':RaisePull,'Incline_Bench_Pull':BenchPull,'Anti-Gravity_Press':AntiGravity,'Wide-Grip_Decline_Barbell_Pullover':WidePullover,'Jefferson_Squats':Jefferson,'One-Arm_Side_Deadlift':SideDead,'One_Arm_Floor_Press':OneFloor,'Press_Sit-Up':PressSitUp,'Seated_Close-Grip_Concentration_Barbell_Curl':SeatCloseCurl,'Weighted_Sissy_Squat':SissyPlate,'Barbell_Ab_Rollout':BarPike,
 'Body_Tricep_Press':BodyTri,'Close-Grip_Push-Up_off_of_a_Dumbbell':DumbPush,'Spider_Crawl':Spider,'Leg_Lift':LegLift,'Natural_Glute_Ham_Raise':FloorHam,'Oblique_Crunches':TwistCrunch,'Oblique_Crunches_-_On_The_Floor':SideCrunch,'Elbow_to_Knee':ElbowKnee,'Bottoms_Up':BottomsUp,'Side_Jackknife':SideJack,
