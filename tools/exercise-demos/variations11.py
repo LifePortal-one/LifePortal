@@ -71,7 +71,7 @@ class DecPressSkull(DeclineSkull):
         p=s.body(F); S=shoulder(F,p); u=nrm(.10,.10,1); e=S+u*F.ua; r=math.radians(-2); R=F.fa*.985+F.handlen*.84; g0=V((.135,e.y+math.sin(r)*R,e.z+math.cos(r)*R)); c=F.chest@V((0,F.front-.02,F.sh.z-.19)); g=g0.lerp(V((.135,c.y,c.z)),a); m=ease01(a*4); bar(F,p,g,X,u.lerp(V((.45,-1,-.4)),m),-4); return s.done(F,p)
 class RaisePull(Press):
     """on a flat bench, straight arms from the thighs to behind the head"""
-    long=True; prim=['chest']; sec=['front_delts','lats','triceps']; cam=CAM(64,14,.70,5.3,.15); lift='first'; plate=.13
+    long=True; prim=['chest']; sec=['front_delts','lats','triceps']; cam=CAM(95,35,.70,5.3,.15); lift='first'; plate=.13
     def setup(s,F): s.bar=gear.shortbar(.12); s.scene(F)
     def pose(s,F,t): p=s.body(F); p['clav']=(lerp(-2,8,t),2); a=lerp(22,194,t); b=12*math.sin(math.pi*min(1,t*.9)); fk(F,p,rot(X,-90)@sag(a-b*.3,.06),rot(X,-90)@sag(a+b*.3+2,.02),X); return s.done(F,p)
 class BenchPull(SpiderCurl):
@@ -86,7 +86,7 @@ class AntiGravity(BenchPull):
     def pose(s,F,t): p=s.body(F); p['headR']=rot(X,s.tilt*.35); p['clav']=(lerp(2,12,t),0); S=shoulder(F,p); R=s.R; x=F.sh.x+.10; L=reach(F)*.975; a=F.chest@V((x,F.front-.085,F.sh.z+.03)); b=S+R@V((.10,-.02,math.sqrt(L*L-.10**2-.02**2))); m=S+R@V((.10,-.17,.30)); g=(a*(1-t)**2+m*2*t*(1-t)+b*t*t); bar(F,p,g,X,R@V((1,-.35,-.7))); return s.done(F,p)
 class WidePullover(Decline):
     """on a decline, wide and nearly straight arms go back over the head"""
-    prim=['chest']; sec=['triceps','front_delts','lats']; cam=CAM(64,14,.72,5.5,.20); plate=.15
+    prim=['chest']; sec=['triceps','front_delts','lats']; cam=CAM(95,35,.72,5.5,.20); plate=.15
     def pose(s,F,t): p=s.body(F); p['clav']=(lerp(-2,8,t),3); S=shoulder(F,p); a=math.radians(lerp(98,-14,t)); d=V((0,math.cos(a),math.sin(a))); x=F.sh.x+.24; L=reach(F)*.965; c=S+d*math.sqrt(L*L-.24**2); bar(F,p,(x,c.y,c.z),X,V((.9,0,0))+X.cross(d)*.6,-4); return s.done(F,p)
 class Jefferson(Two):
     """astride the bar: one hand in front, one behind"""
