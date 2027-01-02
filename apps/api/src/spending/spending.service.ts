@@ -542,7 +542,7 @@ export class SpendingService implements OnApplicationBootstrap {
         categories: categories.map((row) => ({ ...categoryOf(row), ...(row.groupId && !groups.has(row.groupId) ? { groupId: undefined } : {}) })),
         known,
         rules: new Map(shops.map((row) => [row.key, { ...(row.answer ? { answer: row.answer } : {}), ...(row.guess ? { guess: row.guess } : {}), ...(row.project ? { project: row.project } : {}), ...(typeof row.repeats === 'boolean' ? { repeats: row.repeats } : {}) }])),
-        projects: projects.map((row) => ({ id: String(row._id), name: row.name })),
+        projects: projects.map((row) => projectOf(row)),
       };
     });
   }
@@ -743,14 +743,30 @@ export class SpendingService implements OnApplicationBootstrap {
   // ---------------------------------------------------------------- projects (LP-618)
 
   /** The project of that name, made when there is none. */
-  async projectNamed(userId: string, name: string): Promise<SpendProject> {
+  async newProject(userId: string, { name, group, groupId }: { name: string; group?: true; groupId?: string }): Promise<SpendProject> {
+    if (group && groupId) throw new BadRequestException('A group cannot go in another.');
+    if (groupId) await this.assertNameGroup(userId, groupId);
+    const made = await this.projectNamed(userId, name, groupId);
+    if (groupId && made.groupId !== groupId) throw new ConflictException(`You already have ${made.name}, in another place. Give this one its own name, or move that one.`);
+    if (!group || made.group) return made;
+    if (made.groupId) throw new ConflictException(`${made.name} is in a group already. Take it out first.`);
+    await this.projects.updateOne({ _id: made.id, userId }, { $set: { group: true } });
+    return { ...made, group: true };
+  }
+
+  /** LP-626: two levels, never more. */
+  async assertNameGroup(userId: string, groupId: string): Promise<void> {
+    if (!(await this.projects.exists({ _id: groupId, userId, group: true }))) throw new NotFoundException('That group is gone');
+  }
+
+  async projectNamed(userId: string, name: string, groupId?: string): Promise<SpendProject> {
     const clean = categoryName(name);
     if (!clean) throw new BadRequestException('It needs a name');
     if (isMe(clean)) throw new ConflictException(ME_TAKEN);
     const key = clean.toLowerCase();
-    const make = () => this.projects.findOneAndUpdate({ userId, key }, { $setOnInsert: { name: clean } }, { upsert: true, new: true }).lean();
+    const make = () => this.projects.findOneAndUpdate({ userId, key }, { $setOnInsert: { name: clean, ...(groupId ? { groupId } : {}) } }, { upsert: true, new: true }).lean();
     const row = await make().catch((error: { code?: number }) => (error.code === 11000 ? make() : Promise.reject(error)));
-    return { id: String(row._id), name: row.name };
+    return projectOf(row);
   }
 
   /** What they picked; undefined when they took their answer back. */
@@ -758,7 +774,7 @@ export class SpendingService implements OnApplicationBootstrap {
     if ([pick.projectId, pick.newProject, pick.none, pick.clear].filter(Boolean).length !== 1) throw new BadRequestException('Say one thing');
     if (pick.clear) return undefined;
     if (pick.none) return { none: true };
-    if (pick.newProject) return { projectId: (await this.projectNamed(userId, pick.newProject)).id };
+    if (pick.newProject) return { projectId: (await this.newProject(userId, { name: pick.newProject, groupId: pick.groupId })).id };
     if (!(await this.projects.exists({ _id: pick.projectId, userId }))) throw new NotFoundException('That name is gone');
     return { projectId: pick.projectId };
   }
@@ -797,6 +813,10 @@ export class SpendingService implements OnApplicationBootstrap {
 }
 
 /** A category as everyone reads it. */
+export const projectOf = (row: { _id: unknown; name: string; group?: boolean; groupId?: string }): SpendProject => ({
+  id: String(row._id), name: row.name, ...(row.group ? { group: true as const } : {}), ...(row.groupId ? { groupId: row.groupId } : {}),
+});
+
 export const categoryOf = (row: { _id: unknown; name: string; groupId?: string; projectId?: string; lineIds?: string[] }): SpendCategory => ({
   id: String(row._id), name: row.name, ...(row.groupId ? { groupId: row.groupId } : {}), ...(row.projectId ? { projectId: row.projectId } : {}), ...(row.lineIds?.length ? { lineIds: row.lineIds } : {}),
 });

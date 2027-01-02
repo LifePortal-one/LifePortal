@@ -160,6 +160,9 @@ export class ProjectPickDto {
 
   @IsOptional() @IsString() @MaxLength(80) newProject?: string;
 
+  /** Where a new one goes. */
+  @IsOptional() @IsMongoId() groupId?: string;
+
   @IsOptional() @Equals(true) none?: true;
 
   @IsOptional() @Equals(true) clear?: true;
@@ -183,6 +186,18 @@ export class ShopRepeatsDto {
 
 export class ProjectDto {
   @IsString() @MaxLength(80) name!: string;
+
+  /** LP-626: a group of names, or the group it goes in. */
+  @IsOptional() @Equals(true) group?: true;
+
+  @IsOptional() @IsMongoId() groupId?: string;
+}
+
+export class ChangeProjectDto {
+  @IsOptional() @IsString() @MaxLength(80) name?: string;
+
+  /** Null: out of its group. */
+  @IsOptional() @IsMongoId() groupId?: string | null;
 }
 
 /** A category that is really one and a project together. */

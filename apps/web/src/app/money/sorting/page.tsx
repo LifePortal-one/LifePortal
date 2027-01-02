@@ -6,8 +6,8 @@ import { ASK_DAYS, categoryPath, categoryTree, formatCents, formatDay, lineKind 
 import { AppShell, PageHeader } from '../../../components/app-shell';
 import { AnswerSheet } from '../../../components/money/answer-sheet';
 import { CategoryPicker, GroupSelect, type Picked } from '../../../components/money/category-picker';
-import { NewGroup } from '../../../components/money/new-group';
-import { ME, ProjectPicker, ProjectSelect, WHO_HINT, type PickedProject } from '../../../components/money/project-picker';
+import { NewGroup, NewNameGroup } from '../../../components/money/new-group';
+import { ME, NameGroupSelect, ProjectPicker, ProjectSelect, WHO_HINT, type PickedProject } from '../../../components/money/project-picker';
 import { CategorySheet, saidBy, sortedAs, useFiled } from '../../../components/money/category-sheet';
 import { BankMessage, Card, Divider, Fill, Line, MONEY_FILL, Note, refreshMoney, useToday, whole } from '../../../components/money/parts';
 import { ErrorNote, Field, Input, Modal, Select, Spinner } from '../../../components/ui';
@@ -38,6 +38,7 @@ function Sorting() {
   const [moving, setMoving] = useState<SpendPayment | null>(null);
   const money = useApi<MoneyOverview>(moving && today ? `/money?today=${today}` : null);
   const [grouping, setGrouping] = useState(false);
+  const [groupingNames, setGroupingNames] = useState(false);
   const [project, setProject] = useState<SortingProject | 'new' | null>(null);
   const filedAs = useFiled();
   const [category, setCategory] = useState<SortingCategory | 'new' | null>(null);
@@ -177,18 +178,29 @@ function Sorting() {
       </Card>
 
       <Card title="Who and what it’s for">
-        <Note>Every payment is for you, unless you say it was for someone or something else: a person, a car, an app, a trip.</Note>
+        <Note>Every payment is for you, unless you say it was for someone or something else: a person, a car, an app, a trip. Groups, such as Friends, add theirs up.</Note>
         {/* A server one version older does not send it. */}
         {data.me && <><Divider /><Line name={ME} sub={`${data.me.count} ${data.me.count === 1 ? 'payment' : 'payments'}`} amount={show(data.me.cents)} /></>}
-        {data.projects.map((each) => (
+        {categoryTree(data.projects).map(({ category: each, inside }) => (
           <div key={each.id} className="space-y-3">
             <Divider />
             <button type="button" className="block min-h-11 w-full" onClick={() => setProject(each)}>
-              <Line name={each.name} sub={`${each.count} ${each.count === 1 ? 'payment' : 'payments'}`} amount={show(each.cents)} />
+              <Line name={each.name} sub={each.group ? `Group, ${inside.length || 'nothing'} inside` : counted(each.count)} amount={show(inside.reduce((sum, one) => sum + one.cents, each.cents))} />
             </button>
+            {inside.length > 0 && (
+              <div className="space-y-2 border-l-2 border-border pl-3">
+                {inside.map((one) => <button key={one.id} type="button" className="block min-h-11 w-full" onClick={() => setProject(one)}><Line name={one.name} sub={counted(one.count)} amount={show(one.cents)} /></button>)}
+                {each.count > 0 && <Line name={`${each.name}, all together`} sub={counted(each.count)} amount={show(each.cents)} />}
+              </div>
+            )}
           </div>
         ))}
-        <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => setProject('new')}>+ Add a name</button>
+        {groupingNames ? <NewNameGroup projects={data.projects} onDone={() => setGroupingNames(false)} /> : (
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className="btn-ghost min-h-11" aria-label="New group of names" onClick={() => setGroupingNames(true)}>+ New group</button>
+            <button type="button" className="btn-ghost min-h-11" onClick={() => setProject('new')}>+ Add a name</button>
+          </div>
+        )}
       </Card>
 
       {older.length > 0 && (
@@ -232,12 +244,13 @@ function Sorting() {
       {single && <CategorySheet payment={single} today={today} onClose={() => setSingle(null)} />}
       {moving && money.error && <ErrorNote message={(money.error as Error).message} />}
       {moving && money.data && <AnswerSheet payment={moving} overview={money.data} onClose={() => setMoving(null)} onSpending={() => { setSingle(moving); setMoving(null); }} />}
-      {project && <ProjectForm project={project === 'new' ? undefined : project} onClose={() => setProject(null)} />}
+      {project && <ProjectForm project={project === 'new' ? undefined : project} all={data.projects} onClose={() => setProject(null)} />}
       {category && <CategoryForm category={category === 'new' ? undefined : category} all={data.categories} projects={data.projects} onClose={() => setCategory(null)} />}
     </div>
   );
 }
 
+const counted = (count: number) => `${count} ${count === 1 ? 'payment' : 'payments'}`;
 const about = (category: SortingCategory) => `${category.count} ${category.count === 1 ? 'payment' : 'payments'}${category.lineIds?.length ? ' · pays a bill' : ''}`;
 
 /** The payments one answer covers, to answer or split one of them alone. */
@@ -275,14 +288,35 @@ function ForProject({ group, projects, pending, onPick }: { group: SortGroup; pr
   );
 }
 
-function ProjectForm({ project, onClose }: { project?: SortingProject; onClose: () => void }) {
+function ProjectForm({ project, all, onClose }: { project?: SortingProject; all: readonly SortingProject[]; onClose: () => void }) {
   const [name, setName] = useState(project?.name ?? '');
+  const [groupId, setGroupId] = useState(project?.groupId ?? '');
+  const held = all.filter((each) => project && each.groupId === project.id).map((each) => each.id);
+  const [inside, setInside] = useState(held);
+  const candidates = project?.group ? [...all.filter((each) => held.includes(each.id)), ...all.filter((each) => !each.group && !each.groupId)] : [];
+  const store = async () => {
+    if (!project) return api.post('/spending/projects', { name, ...(groupId ? { groupId } : {}) });
+    await api.patch(`/spending/projects/${project.id}`, { name, ...(groupId !== (project.groupId ?? '') ? { groupId: groupId || null } : {}) });
+    for (const { id } of candidates) if (inside.includes(id) !== held.includes(id)) await api.patch(`/spending/projects/${id}`, { groupId: inside.includes(id) ? project.id : null });
+  };
   const { run, pending, error } = useAction();
   const save = (work: () => Promise<unknown>) => void run(async () => { await work(); await refreshMoney(); }, { revalidate: false }).then((ok) => ok && onClose());
   return (
-    <Modal open onClose={onClose} title={project ? project.name : 'Add a name'} pending={pending} error={error} onSubmit={() => save(() => (project ? api.patch(`/spending/projects/${project.id}`, { name }) : api.post('/spending/projects', { name })))}>
+    <Modal open onClose={onClose} title={project ? project.name : 'Add a name'} pending={pending} error={error} onSubmit={() => save(store)}>
       <Field label="Name"><Input required maxLength={40} placeholder={WHO_HINT} value={name} onChange={(event) => setName(event.target.value)} /></Field>
-      {project && <button type="button" className="btn-ghost min-h-11 w-full text-danger" disabled={pending} onClick={() => { if (window.confirm(`Remove ${project.name}? Its payments stay, and count as for you.`)) save(() => api.delete(`/spending/projects/${project.id}`)); }}>Remove {project.name}</button>}
+      {!project?.group && all.some((each) => each.group) && <Field label="Group"><NameGroupSelect label="Group" projects={all} value={groupId} onChange={setGroupId} /></Field>}
+      {candidates.length > 0 && (
+        <fieldset>
+          <legend className="label">Who or what is in it</legend>
+          {candidates.map((each) => (
+            <label key={each.id} className="flex min-h-11 items-center gap-3 text-[15px]">
+              <input type="checkbox" className="h-5 w-5 shrink-0 accent-accent-solid" checked={inside.includes(each.id)} onChange={(event) => setInside((old) => (event.target.checked ? [...old, each.id] : old.filter((id) => id !== each.id)))} />
+              {each.name}
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {project && <button type="button" className="btn-ghost min-h-11 w-full text-danger" disabled={pending} onClick={() => { if (window.confirm(project.group ? `Remove the group ${project.name}? The names in it stay.${project.count ? ' Payments for the group as a whole count as for you.' : ''}` : `Remove ${project.name}? Its payments stay, and count as for you.`)) save(() => api.delete(`/spending/projects/${project.id}`)); }}>Remove {project.name}</button>}
     </Modal>
   );
 }

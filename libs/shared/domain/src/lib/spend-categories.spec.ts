@@ -1,5 +1,5 @@
 import type { SpendCategory, SpendPayment } from '@life-portal/shared-types';
-import { categoriesPrompt, categoryPath, categoryTree, groupKey, groupOf, needsPerson, oldAnswer, partCents, readCategories, readShops, shopKey, shopLines, shopsPrompt, shopSplits, sortedOf, sortGroups, spentByCategory, splitsFor, type ShopRule } from './spend-categories';
+import { categoriesPrompt, categoryPath, categoryTree, forProject, groupKey, groupOf, needsPerson, oldAnswer, partCents, readCategories, readShops, shopKey, shopLines, shopsPrompt, shopSplits, sortedOf, sortGroups, spentByCategory, splitsFor, type ShopRule, withInside } from './spend-categories';
 import { isSpending } from './spend-kinds';
 
 const FOOD: SpendCategory = { id: 'a'.repeat(24), name: 'Groceries' };
@@ -209,4 +209,15 @@ describe('groups (LP-617)', () => {
     expect(groups('Food', ['C1'])).toEqual([]);
     expect(groups('Fuel', ['C1', 'C2'])).toEqual([]);
   });
+});
+
+it('adds up a group of names, with what was for the group as a whole (LP-626)', () => {
+  const names = [{ id: 'friends', name: 'Friends', group: true as const }, { id: 'tom', name: 'Tom', groupId: 'friends' }, { id: 'car', name: 'Car' }];
+  const friends = withInside(names, 'friends');
+  expect([...friends]).toEqual(['friends', 'tom']);
+  expect([...withInside(names, 'tom')]).toEqual(['tom']);
+  const split = { amountCents: 1000, currency: 'GEL', sorted: { by: 'person', parts: [{ categoryId: 'a', cents: 600, projectId: 'tom' }, { categoryId: 'a', cents: 300, projectId: 'friends' }, { categoryId: 'a', cents: 100 }] } } as unknown as SpendPayment;
+  expect(forProject(split, friends)?.sorted?.parts.map((part) => part.cents)).toEqual([600, 300]);
+  expect(forProject(split, withInside(names, 'car'))).toBeUndefined();
+  expect(categoryPath(names, 'tom')).toBe('Friends: Tom');
 });

@@ -227,10 +227,10 @@ export function projectReader(rules: ReadonlyMap<string, ShopRule>, { projects, 
 
 const partsOf = (payment: SpendPayment) => payment.sorted?.parts ?? [{ categoryId: '', cents: spentCents(payment), ...(payment.project?.id ? { projectId: payment.project.id } : {}) }];
 
-/** What of a payment was for a project (`''`: for none); undefined when nothing was. */
-export function forProject(payment: SpendPayment, projectId: string): SpendPayment | undefined {
+/** What of a payment was for one of these projects (`''`: for none); undefined when nothing was. */
+export function forProject(payment: SpendPayment, wanted: string | ReadonlySet<string>): SpendPayment | undefined {
   const parts = partsOf(payment);
-  const mine = parts.filter((part) => (part.projectId ?? '') === projectId);
+  const mine = parts.filter((part) => (typeof wanted === 'string' ? (part.projectId ?? '') === wanted : wanted.has(part.projectId ?? '')));
   if (!mine.length) return undefined;
   return payment.sorted ? { ...payment, sorted: { ...payment.sorted, parts: mine } } : payment;
 }
@@ -249,20 +249,26 @@ export function spentByProject(payments: readonly SpendPayment[], into: (day: st
   return found;
 }
 
-// ------------------------------------------------------------------ groups (LP-617)
+// ------------------------------------------------------------------ groups (LP-617; of names, LP-626)
+
+/** What can be in a group: a category, or who or what a payment is for. */
+type Grouped = Pick<SpendCategory, 'id' | 'name' | 'groupId'>;
+
+/** A name and, when it is a group, everything in it. */
+export const withInside = (all: readonly Grouped[], id: string): ReadonlySet<string> => new Set([id, ...all.filter((each) => each.groupId === id).map((each) => each.id)]);
 
 /** The id a category adds up under: its group's, or its own. */
-export function groupOf(categories: readonly SpendCategory[]): (categoryId: string) => string {
+export function groupOf(categories: readonly Grouped[]): (categoryId: string) => string {
   const groups = new Map(categories.map((category) => [category.id, category.groupId ?? category.id]));
   return (id) => groups.get(id) ?? id;
 }
 
 /** Groups and the categories in none, in the order given, each with what is inside it. */
-export const categoryTree = <T extends SpendCategory>(categories: readonly T[]): { category: T; inside: T[] }[] =>
+export const categoryTree = <T extends Grouped>(categories: readonly T[]): { category: T; inside: T[] }[] =>
   categories.filter((category) => !category.groupId).map((category) => ({ category, inside: categories.filter((each) => each.groupId === category.id) }));
 
 /** Its name with its group's before it: "Car: Fuel". */
-export function categoryPath(categories: readonly SpendCategory[], id: string | undefined): string | undefined {
+export function categoryPath(categories: readonly Grouped[], id: string | undefined): string | undefined {
   const category = categories.find((each) => each.id === id);
   const group = category?.groupId && categories.find((each) => each.id === category.groupId);
   return category && (group ? `${group.name}: ${category.name}` : category.name);

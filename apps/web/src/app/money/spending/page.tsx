@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { MoneySpending, MoneySpendingRow, SpendCategory, SpendPayment, SpendProject } from '@life-portal/shared-types';
-import { forProject, formatCents, formatDay, isSpending, spentCents } from '@life-portal/shared-domain';
+import { categoryTree, forProject, formatCents, formatDay, isSpending, spentCents, withInside } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
 import { ME } from '../../../components/money/project-picker';
 import { CategorySheet, saidBy } from '../../../components/money/category-sheet';
@@ -37,13 +37,31 @@ function Spending() {
   if (!data || !categories.data || !projects.data || !today) return <Spinner label="Adding it up…" />;
   if (!data.months.length) return <EmptyState message="No spending yet." action={<Link href="/spending/import" className="btn-primary">Add older messages</Link>} />;
   const show = (cents: number) => whole(cents, data.currency);
+  const names = projects.data;
+  const tree = categoryTree(names);
+  // The group looked at, or the one the chosen name is in.
+  const chosen = names.find((each) => each.id === project);
+  const group = tree.find(({ category, inside }) => inside.length > 0 && category.id === (chosen?.groupId ?? chosen?.id));
+  const found = new Map(data.projects.map((each) => [each.projectId ?? '', each]));
+  type Who = { id: string; name: string; cents: number; count: number; usualCents?: number; inside?: number };
+  const whoOf = (id: string, name: string): Who[] => { const one = found.get(id); return one ? [{ id, name, cents: one.cents, count: one.count, usualCents: one.usualCents }] : []; };
+  const who = (group
+    ? [...group.inside.flatMap((each) => whoOf(each.id, each.name)), ...whoOf(group.category.id, `${group.category.name}, all together`)]
+    : [...whoOf('', ME), ...tree.flatMap(({ category, inside }) => {
+        const mine = [category, ...inside].flatMap((each) => whoOf(each.id, each.name));
+        if (!inside.length || !mine.length) return mine;
+        const usual = mine.flatMap((each) => each.usualCents ?? []);
+        return [{ id: category.id, name: category.name, cents: mine.reduce((sum, each) => sum + each.cents, 0), count: 0, inside: inside.length, ...(usual.length ? { usualCents: usual.reduce((sum, each) => sum + each, 0) } : {}) }];
+      })]
+  ).sort((a, b) => b.cents - a.cents || (b.usualCents ?? 0) - (a.usualCents ?? 0));
   return (
     <div className="space-y-3">
       <Select aria-label="Month" value={data.month} onChange={(event) => { setMonth(event.target.value); }}>
         {data.months.map((each) => <option key={each} value={each}>{monthName(each)}</option>)}
         <option value="all">All time</option>
       </Select>
-      {projects.data.length > 0 && <Chips label="Who or what it was for" value={project} onChange={setProject} options={[['', 'All'], ['none', ME], ...projects.data.map((each): [string, string] => [each.id, each.name])]} />}
+      {names.length > 0 && <Chips label="Who or what it was for" value={group?.category.id ?? project} onChange={setProject} options={[['', 'All'], ['none', ME], ...tree.map(({ category }): [string, string] => [category.id, category.name])]} />}
+      {group && <Chips label={`Who or what in ${group.category.name}`} value={project} onChange={setProject} options={[[group.category.id, `All ${group.category.name}`], ...group.inside.map((each): [string, string] => [each.id, each.name])]} />}
       <Chips label="Subscriptions or one-time" value={repeats} onChange={(value) => setRepeats(value as typeof repeats)} options={[['', 'All payments'], ['yes', 'Subscriptions'], ['no', 'One-time']]} />
       <Card>
         <Note>{data.month === today.slice(0, 7) ? 'Spent so far' : 'Spent'}</Note>
@@ -51,21 +69,21 @@ function Spending() {
         {!repeats && data.repeatCents > 0 && <Note>{show(data.repeatCents)} subscriptions, {show(data.totalCents - data.repeatCents)} one-time</Note>}
         {!project && !repeats && data.unexplained.count > 0 && <p className="text-sm"><Link href="/money/payments" className="text-accent">{data.unexplained.count} {data.unexplained.count === 1 ? 'transfer' : 'transfers'} out, {show(data.unexplained.cents)}, not explained and not counted</Link></p>}
       </Card>
-      {!project && projects.data.length > 0 && data.projects.some((each) => each.projectId) && (
-        <Card title="Who and what it was for">
-          {data.projects.map((each, place) => (
-            <div key={each.projectId ?? ''} className="space-y-2">
+      {(!project || project === group?.category.id) && who.some((each) => each.id) && (
+        <Card title={group ? group.category.name : 'Who and what it was for'}>
+          {who.map((each, place) => (
+            <div key={each.id} className="space-y-2">
               {place > 0 && <Divider />}
-              <button type="button" className="block min-h-11 w-full" onClick={() => setProject(each.projectId ?? 'none')}>
-                <Line name={projects.data?.find((one) => one.id === each.projectId)?.name ?? ME} sub={`${each.count} ${each.count === 1 ? 'payment' : 'payments'}`} amount={show(each.cents)} under={each.usualCents !== undefined && `usually ${show(each.usualCents)}`} />
+              <button type="button" className="block min-h-11 w-full" disabled={each.id === group?.category.id} onClick={() => setProject(each.id || 'none')}>
+                <Line name={each.name} sub={each.inside ? `Group, ${each.inside} inside` : `${each.count} ${each.count === 1 ? 'payment' : 'payments'}`} amount={show(each.cents)} under={each.usualCents !== undefined && `usually ${show(each.usualCents)}`} />
               </button>
             </div>
           ))}
         </Card>
       )}
-      <Card title={projects.data.length > 0 ? 'By category' : undefined}>
+      <Card title={names.length > 0 ? 'By category' : undefined}>
         {data.rows.length === 0 && <Note>Nothing here.</Note>}
-        <Rows key={`${data.month}${project}${repeats}`} filter={{ project, repeats, repeatIds: data.repeatIds }} rows={data.rows} month={data.month} today={today} show={show} categories={categories.data} />
+        <Rows key={`${data.month}${project}${repeats}`} filter={{ project: project && project !== 'none' ? withInside(names, project) : project, repeats, repeatIds: data.repeatIds }} rows={data.rows} month={data.month} today={today} show={show} categories={categories.data} />
       </Card>
       <Link href="/money/subscriptions" className="btn-ghost flex min-h-11 items-center justify-center">All my subscriptions</Link>
       <Link href="/money/products" className="btn-ghost flex min-h-11 items-center justify-center">What I bought</Link>
@@ -83,7 +101,7 @@ function Chips({ label, value, options, onChange }: { label: string; value: stri
   );
 }
 
-interface Filter { project: string; repeats: string; repeatIds: readonly string[] }
+interface Filter { project: string | ReadonlySet<string>; repeats: string; repeatIds: readonly string[] }
 
 function Rows({ rows, within, ...rest }: { rows: readonly MoneySpendingRow[]; within?: string; filter: Filter; month: string; today: string; show: (cents: number) => string; categories: readonly SpendCategory[] }) {
   const { month, today, show, categories, filter } = rest;

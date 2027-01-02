@@ -54,7 +54,7 @@ test('LP-615: the AI’s questions are answered with a tap, and each answer cove
   expect(payments.filter((each) => each.merchant === 'Mystery Trade').map((each) => each.sorted?.parts[0].categoryId)).toEqual([ids['Home'], ids['Home']]);
 
   await page.getByRole('button', { name: /^Going out/ }).click();
-  await page.getByLabel('Name').fill('Nights out');
+  await page.getByRole('dialog').getByLabel('Name').fill('Nights out');
   await page.waitForTimeout(400);
   await snap(page, '43-category');
   await page.getByRole('button', { name: 'Save' }).click();
@@ -425,4 +425,57 @@ test('LP-625: an answer given for a shop paid once is moved to that payment alon
   await expect.poll(async () => (await read(gift.id)).decision === undefined).toBe(true);
   const last = await read((await pay(0)).id);
   expect([last.sorted?.parts[0].categoryId, last.project?.id]).toEqual([ids['Home'], friend.id]);
+});
+
+test('LP-626: names are put in groups, which add them up', async ({ page }) => {
+  const { me } = await history();
+  const made: Record<string, string> = {};
+  for (const name of ['Tom', 'Nia', 'Blue car']) made[name] = (await call<{ id: string }>(me, 'POST', '/spending/projects', { name })).id;
+  for (const [name, amountCents] of [['Tom', 30_000], ['Nia', 12_000], ['Blue car', 9_000]] as const) {
+    const { id } = await call<{ id: string }>(me, 'POST', '/spending/payments', { amountCents, currency: 'GEL', merchant: `Shop ${name}`, at: `${today()}T12:00:00+04:00` });
+    await call(me, 'PUT', `/spending/payments/${id}/project`, { projectId: made[name] });
+  }
+  await signIn(page, me);
+  await page.goto('/money/sorting');
+  await page.getByRole('button', { name: 'New group of names' }).click();
+  await page.getByLabel('Name of the group').fill('Friends');
+  await page.getByRole('button', { name: 'Tom', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Nia', exact: true }).last().click();
+  await page.getByRole('button', { name: 'Make the group' }).click();
+  const group = page.getByRole('button', { name: /^Friends Group, 2 inside/ });
+  await expect(group).toContainText('₾420');
+  await fits(page, 'names in groups');
+  await page.screenshot({ path: `${__dirname}/../screenshots/43-names.png`, fullPage: true });
+  await group.click();
+  const sheet = page.getByRole('dialog');
+  await sheet.getByLabel('Nia').uncheck();
+  await page.waitForTimeout(400);
+  await snap(page, '43-name-group');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: /^Friends Group, 1 inside/ })).toContainText('₾300');
+  await page.getByRole('button', { name: /^Nia 1 payment/ }).click();
+  await sheet.getByLabel('Group').selectOption({ label: 'In Friends' });
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(group).toContainText('₾420');
+
+  await page.goto('/money/spending');
+  await page.getByRole('button', { name: 'Friends', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'All Friends' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByText('₾420').first()).toBeVisible();
+  for (const scheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(300);
+    await fits(page, 'a group of names');
+    await snap(page, `43-friends-${scheme}`);
+  }
+  await page.getByRole('button', { name: 'Nia', exact: true }).click();
+  await expect(page.getByText('₾120').first()).toBeVisible();
+
+  // Picked on a payment, inside the group's own frame.
+  await page.goto('/money/payments');
+  await page.getByText('Shop Tom', { exact: true }).click();
+  await expect(sheet.getByRole('group', { name: 'Friends' }).getByRole('button', { name: 'Tom' })).toHaveAttribute('aria-pressed', 'true');
+  await sheet.getByRole('group', { name: 'Friends' }).scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
+  await snap(page, '43-name-picker');
 });

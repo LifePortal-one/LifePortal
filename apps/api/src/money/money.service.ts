@@ -6,8 +6,8 @@ import type {
   PotMove as PotMoveDto, PotView, RepaidOption, SavingsOverview, SavingsPot as SavingsPotDto, SpendMove, SpendMoveAnswer, SpendCategory, SpendPayment, SpendProject, StockLot, SubscriptionsView,
 } from '@life-portal/shared-types';
 import {
-  accountBalances, accountOf, ASK_DAYS, addDays, addMonths, averageLife, cameIn, categoryTree, canConvert, diffDays, findSubscriptions, formatCents, formatDay, forProject, fxContext, groupOf, guessMove, incomeOccurrences, isSpending, lineKind, monthlyEquivalentCents, needsAnswer, occurrencesBetween, overspentCents, chargedCents, repaidOptions, repaidShares, repaysGuess, payPeriod, perDay,
-  potGoal, projectFuture, salaryFor, settledStep, spentByCategory, spentByProject, spentCents, splitPayday, startingPlan, STEP_MOVE, toDisplayCents, unknownCards, usedCategories, usualSplit, type FutureInput, type PlanDebt, type PlanPot, type ShopRule,
+  accountBalances, accountOf, ASK_DAYS, addDays, addMonths, averageLife, cameIn, categoryPath, categoryTree, canConvert, diffDays, findSubscriptions, formatCents, formatDay, forProject, fxContext, groupOf, guessMove, incomeOccurrences, isSpending, lineKind, monthlyEquivalentCents, needsAnswer, occurrencesBetween, overspentCents, chargedCents, repaidOptions, repaidShares, repaysGuess, payPeriod, perDay,
+  potGoal, projectFuture, salaryFor, settledStep, spentByCategory, spentByProject, spentCents, splitPayday, startingPlan, STEP_MOVE, toDisplayCents, unknownCards, usedCategories, usualSplit, type FutureInput, type PlanDebt, type PlanPot, type ShopRule, withInside,
 } from '@life-portal/shared-domain';
 import { CashflowService } from '../cashflow/cashflow.service';
 import { perRequest } from '../common/request-memo';
@@ -670,7 +670,8 @@ export class MoneyService implements OnModuleInit {
     const into = (day: string) => book.fxOn(day, book.currency);
     const every = book.payments.filter(isSpending);
     // `none`: what is for no project. Another's part of a split payment is left out.
-    const wantedProject = project === 'none' ? '' : project || undefined;
+    // A group is everything in it (LP-626).
+    const wantedProject = project === 'none' ? '' : project ? withInside(book.projects, project) : undefined;
     const ours = (payments: readonly SpendPayment[]) => (wantedProject === undefined ? [...payments] : payments.flatMap((payment) => forProject(payment, wantedProject) ?? []));
     const repeating = new Set(findSubscriptions(every, book.rules, today, into).flatMap((each) => each.paymentIds));
     const asked = every.filter((payment) => (repeats === 'yes' ? repeating.has(payment.id) : repeats === 'no' ? !repeating.has(payment.id) : true));
@@ -746,7 +747,7 @@ export class MoneyService implements OnModuleInit {
     const total = [...spentByCategory(spent, into).values()].reduce((sum, each) => sum + each.cents, 0);
     if (!total) return `No spending is recorded from ${from} to ${to}.`;
     const show = (cents: number) => formatCents(Math.round(cents / 100) * 100, book.currency);
-    const projectName = (id: string) => book.projects.find((project) => project.id === id)?.name ?? 'themself';
+    const projectName = (id: string) => categoryPath(book.projects, id) ?? 'themself';
     const byProject = [...spentByProject(spent, into)].sort((a, b) => b[1].cents - a[1].cents);
     const repeating = this.repeating(book, today).rows.filter((each) => !each.stopped);
     return [

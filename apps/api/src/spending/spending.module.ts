@@ -33,6 +33,7 @@ import {
   ImportMessagesDto,
   IngestDto,
   JoinDto,
+  ChangeProjectDto,
   ProjectDto,
   ProjectPickDto,
   ReceiptDto,
@@ -205,12 +206,12 @@ export class SpendingController {
 
   @Post('projects')
   addProject(@CurrentUser('userId') userId: string, @Body() dto: ProjectDto) {
-    return this.spending.projectNamed(userId, dto.name);
+    return this.spending.newProject(userId, dto);
   }
 
   @Patch('projects/:id')
-  renameProject(@CurrentUser('userId') userId: string, @Param('id') id: string, @Body() dto: ProjectDto) {
-    return this.sorting.renameProject(userId, id, dto.name);
+  changeProject(@CurrentUser('userId') userId: string, @Param('id') id: string, @Body() dto: ChangeProjectDto) {
+    return this.sorting.changeProject(userId, id, dto);
   }
 
   @Delete('projects/:id')

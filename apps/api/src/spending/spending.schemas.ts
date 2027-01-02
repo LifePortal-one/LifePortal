@@ -252,6 +252,12 @@ export class SpendProjectRow {
 
   /** The name in lower case, so a person has each only once. */
   @Prop({ required: true }) key!: string;
+
+  /** LP-626: it holds other names. */
+  @Prop() group?: boolean;
+
+  /** The group it is in. */
+  @Prop() groupId?: string;
 }
 
 export const SpendProjectRowSchema = SchemaFactory.createForClass(SpendProjectRow);

@@ -10,9 +10,9 @@ import { AiCoreService } from '../ai/ai-core';
 import { CashflowService } from '../cashflow/cashflow.service';
 import { FxService } from '../fx/fx.module';
 import { AnthropicGuesser } from '../nutrition/meal-guess';
-import type { CategoryDto, ProjectPickDto, ShopProjectDto } from './spending.dto';
+import type { CategoryDto, ChangeProjectDto, ProjectPickDto, ShopProjectDto } from './spending.dto';
 import { SpendCategoryRow, SpendPayment, SpendProjectRow, SpendReceiptRow, SpendShopRow, SpendSortingRow } from './spending.schemas';
-import { categoryOf, isMe, ME_TAKEN, SpendingService } from './spending.service';
+import { categoryOf, isMe, ME_TAKEN, projectOf, SpendingService } from './spending.service';
 
 /** Reading a whole history and deciding on categories is the analysis; one new shop is a small job (owner, 2027-01-01). */
 const HISTORY_MODEL: SpendSortModel = 'claude-opus-5-6';
@@ -198,18 +198,23 @@ export class SpendSortingService implements OnApplicationBootstrap {
 
   // ------------------------------------------------------------------ projects (LP-618)
 
-  async renameProject(userId: string, id: string, name: string): Promise<SpendProject> {
-    const clean = categoryName(name);
-    if (!clean) throw new BadRequestException('It needs a name');
-    if (isMe(clean)) throw new ConflictException(ME_TAKEN);
-    if (await this.projects.exists({ userId, key: clean.toLowerCase(), _id: { $ne: mine(id) } })) throw new ConflictException('You have that name already.');
-    const row = await this.projects.findOneAndUpdate({ _id: mine(id), userId }, { $set: { name: clean, key: clean.toLowerCase() } }, { new: true }).lean();
+  async changeProject(userId: string, id: string, { name, groupId }: ChangeProjectDto): Promise<SpendProject> {
+    const clean = name === undefined ? undefined : categoryName(name);
+    if (clean === '') throw new BadRequestException('It needs a name');
+    if (clean && isMe(clean)) throw new ConflictException(ME_TAKEN);
+    if (clean && (await this.projects.exists({ userId, key: clean.toLowerCase(), _id: { $ne: mine(id) } }))) throw new ConflictException('You have that name already.');
+    if (groupId) {
+      await this.spending.assertNameGroup(userId, groupId);
+      if (await this.projects.exists({ _id: mine(id), userId, group: true })) throw new BadRequestException('A group cannot go in another.');
+    }
+    const row = await this.projects.findOneAndUpdate({ _id: mine(id), userId }, { $set: { ...(clean ? { name: clean, key: clean.toLowerCase() } : {}), ...(groupId ? { groupId } : {}) }, ...(groupId === null ? { $unset: { groupId: '' } } : {}) }, { new: true }).lean();
     if (!row) throw new NotFoundException('That name is gone');
-    return { id, name: row.name };
+    return projectOf(row);
   }
 
-  /** Its payments stay, for no project: what names one that is gone counts for nothing. */
+  /** Its payments stay, for no project: what names one that is gone counts for nothing. Those in a group stand alone. */
   async removeProject(userId: string, id: string): Promise<{ deleted: true }> {
+    await this.projects.updateMany({ userId, groupId: mine(id) }, { $unset: { groupId: '' } });
     if (!(await this.projects.deleteOne({ _id: mine(id), userId })).deletedCount) throw new NotFoundException('That name is gone');
     return { deleted: true };
   }

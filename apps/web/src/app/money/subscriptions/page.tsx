@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import type { Repeats, SpendPayment, SpendProject, Subscription, SubscriptionsView } from '@life-portal/shared-types';
-import { formatCents, formatDay } from '@life-portal/shared-domain';
+import { formatCents, formatDay, withInside } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
 import { CategorySheet, useFiled } from '../../../components/money/category-sheet';
 import { Big, Card, Divider, Line, MONEY_FILL, Note, refreshMoney, useToday, whole } from '../../../components/money/parts';
@@ -33,8 +33,9 @@ function Subscriptions() {
   if (!view.data || !projects.data || !today) return <Spinner label="Looking for what repeats…" />;
   const { currency } = view.data;
   const show = (cents: number) => whole(cents, currency);
-  const month = (each: Subscription) => each.monthly.filter((part) => !project || (part.projectId ?? 'none') === project).reduce((sum, part) => sum + part.cents, 0);
-  const rows = view.data.rows.filter((each) => !project || each.monthly.some((part) => (part.projectId ?? 'none') === project));
+  const wanted = withInside(projects.data, project);
+  const month = (each: Subscription) => each.monthly.filter((part) => !project || wanted.has(part.projectId ?? 'none')).reduce((sum, part) => sum + part.cents, 0);
+  const rows = view.data.rows.filter((each) => !project || each.monthly.some((part) => wanted.has(part.projectId ?? 'none')));
   const now = rows.filter((each) => !each.stopped);
   const over = rows.filter((each) => each.stopped);
   const names = (each: Subscription) => each.monthly.flatMap((part) => projects.data?.find((one) => one.id === part.projectId)?.name ?? []).join(', ');

@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2027-01-02: Groups for who and what it's for
+
+- Names can be in a group, such as Friends, Family or Cars. Each name keeps its own total and the group adds them up, in
+  "Sort my payments", "Where it went" and the subscriptions. A payment can be for the group as a whole too (LP-626).
+
 ## 2027-01-02: A one-off stays a one-off
 
 - At a shop you have paid once, choose **Always at** that shop or **Only this one**. Changing an answer you already gave

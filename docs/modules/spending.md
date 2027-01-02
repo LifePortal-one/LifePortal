@@ -21,7 +21,7 @@ for nothing.
 | `spend_payments` | One row per payment. What happened, plus the owner's decision. Never what it was for. |
 | (fields since LP-587) | `move` `{to, targetId, by, noPot, back, short, label, for}`; where a movement went when it was no purchase, never beside a `decision`; `accountId`: the account it touched when the text did not say. Both are written only by the Money module through `setMove()`. Editing the amount, currency, day or direction asks again. |
 | `spend_categories` | LP-615: a person's own categories: `name`, `key` (its lower case, unique), `groupId`: the group it sits in (LP-617), `lineIds`: the bills it pays. |
-| `spend_projects` | LP-618: what payments are for, across categories: `name`, `key`. |
+| `spend_projects` | LP-618: what payments are for, across categories: `name`, `key`, `group` (it holds others, LP-626), `groupId` (the one it is in). |
 | `spend_receipts` | LP-623: a payment's receipt (one each): `photos` (storage keys, never answered), `currency`, `items`, `otherCents`, `readAt`. |
 | `spend_shops` | One row a shop (`key`): `project` (`all`, and `sums` by amount), `repeats` (the person's word on a subscription), `answer` (the person's: a category, `differs`, or `notSpending`) and `guess` (the AI's: category, second choice, confidence). |
 | `spend_sorting` | One row a person: `allowedAt`, the joins waiting for a yes, and how often a day they asked again. |
@@ -66,6 +66,9 @@ them. See `docs/DECISIONS.md`.
   Photos are re-drawn on the phone, cleaned with `cleanJpeg()` and kept under `receipts/<user>/`. The AI gets them on a tap,
   after a yes of its own (`spend_sorting.receiptsAllowedAt`), with the category names; never the amount paid, so that it
   cannot fit the list to it. 40 reads a day. Deleting a payment goes through `dropReceipt()`, which removes the files.
+- **Groups of names** (LP-626): two levels, as for categories, but a group is marked as one (`group`), so the app never
+  offers to put a person in a person. A payment for the group itself is for all of them together. Wherever spending is asked
+  for one name, a group means it and everything in it (`withInside`). Removing a group keeps the names in it.
 - **Taking apart** (`PUT categories/:id/apart`): "Infra - Shop" becomes the category Infra for the project Shop. What was
   in it gets the project, unless it had one, then the category is renamed or joined.
 - **Subscriptions** (`findSubscriptions`, never stored): the same shop and currency, 26 to 35 days apart (or 6 to 8, or 350
@@ -235,7 +238,7 @@ rows have `source: 'sms'` and **no `rawReceivedAt`**, so a payment captured minu
 | `PUT` | `/api/spending/payments/:id/decision` | `{kind: 'sorted', parts: [{categoryId or newCategory (with groupId?), amountCents?}]}` · `{kind: 'none'}` |
 | `GET` `POST` `PATCH` `DELETE` | `/api/spending/categories[/:id]` | `{name, groupId, lineIds}`; `groupId: null` takes it out. One in use is deleted only with `?into=` another |
 | `PUT` | `/api/spending/categories/:id/apart` | `{name, projectId or newProject}` |
-| `GET` `POST` `PATCH` `DELETE` | `/api/spending/projects[/:id]` | `{name}` |
+| `GET` `POST` `PATCH` `DELETE` | `/api/spending/projects[/:id]` | `{name, group or groupId}`; `PATCH` `{name, groupId}`, null takes it out |
 | `GET` `PUT` `DELETE` | `/api/spending/payments/:id/receipt` | `{items, otherCents, currency?}` |
 | `POST` | `/api/spending/payments/:id/receipt/photos` · `/receipt/read` | `{photo}` (base64 JPEG, four at most); nothing |
 | `PUT` | `/api/spending/receipts/allowed` | `{allowed}` |

@@ -87,6 +87,10 @@ export interface SpendCategory {
 export interface SpendProject {
   id: Id;
   name: string;
+  /** LP-626: it holds other names, such as Friends. A payment may be for the group as a whole too. */
+  group?: true;
+  /** The group it is in. */
+  groupId?: Id;
 }
 
 /**
