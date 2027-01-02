@@ -105,10 +105,13 @@ export class SpendingController {
     @Query('status') status?: string,
     /** LP-380: only the newest so many days that have payments. */
     @Query('days') days?: string,
+    /** LP-617: only those one answer covers, by its key. */
+    @Query('shop') shop?: string,
   ) {
     const newest = Math.floor(Number(days));
     if (newest >= 1) return this.spending.newestDays(userId, Math.min(newest, 400));
-    return this.spending.list(userId, from, to, status);
+    const found = this.spending.list(userId, from, to, status);
+    return shop ? found.then((payments) => payments.filter((payment) => payment.shop === shop)) : found;
   }
 
   @Post('payments')
@@ -191,7 +194,7 @@ export class SpendingController {
 
   @Put('sorting/joins')
   answerJoin(@CurrentUser('userId') userId: string, @Today() today: string, @Body() dto: JoinDto) {
-    return this.sorting.answerJoin(userId, today, dto.of, dto.join);
+    return this.sorting.answerJoin(userId, today, dto.of, dto.join, dto.group);
   }
 
   // ------------------------------------------------------------ other bank texts

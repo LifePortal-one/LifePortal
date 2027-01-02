@@ -5438,3 +5438,18 @@ the unapproved is a wrong month. Superseded: the evening review's estimates that
 Old answers were turned into categories on start, each kept as it was in `decidedBefore`. `cash_balances` stays registered
 only so that deleting an account removes its rows.
 
+
+## 2027-01-02 · Categories have groups, two levels deep, and a group is a category itself (LP-617)
+
+`spend_categories.groupId` names another category that is in no group. Payments and shops name the category only.
+
+**Why a group is a category:** "just Car" must be a valid answer, and any category can become a group later without moving
+a payment. **Why two levels:** it answers "car against transport" and "what in the car", and more is work to keep.
+
+**Why names stay unique across groups:** the AI, the coach and a typed new category find one by name. **Cost:** insurance
+of a car and of a home need two names; the app says so.
+
+**Why a bill link is not inherited:** a car loan on Car must not take fuel out of daily life.
+
+**Mixed shops:** the bank's text has one total, so fuel with a coffee counts as fuel until it is split. Splits are never
+guessed; the ones used before are offered.

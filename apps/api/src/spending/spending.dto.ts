@@ -106,6 +106,9 @@ export class DecisionPartDto {
   /** Or a category that may not exist yet. */
   @IsOptional() @IsString() @MaxLength(80) newCategory?: string;
 
+  /** The group a new category goes in. */
+  @IsOptional() @IsMongoId() groupId?: string;
+
   /** The first part may leave it out: it is then what the others leave. */
   @IsOptional() @IsInt() @Min(1) amountCents?: number;
 }
@@ -130,6 +133,9 @@ export class ShopAnswerDto implements SortAnswerInput {
 
   @IsOptional() @IsString() @MaxLength(80) newCategory?: string;
 
+  /** The group a new category goes in. */
+  @IsOptional() @IsMongoId() groupId?: string;
+
   @IsOptional() @Equals(true) differs?: true;
 
   @IsOptional() @Equals(true) notSpending?: true;
@@ -150,10 +156,16 @@ export class JoinDto {
   @IsArray() @ArrayMaxSize(50) @IsMongoId({ each: true }) of!: string[];
 
   @IsBoolean() join!: boolean;
+
+  /** The question was whether they go in one group. */
+  @IsOptional() @Equals(true) group?: true;
 }
 
 export class CategoryDto {
   @IsOptional() @IsString() @MaxLength(80) name?: string;
+
+  /** The group it goes in; null takes it out of its group. */
+  @IsOptional() @IsMongoId() groupId?: string | null;
 
   /** The cash-flow lines it pays. */
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsMongoId({ each: true }) lineIds?: string[];

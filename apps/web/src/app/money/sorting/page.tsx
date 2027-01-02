@@ -1,10 +1,11 @@
 'use client';
 
 import { useState } from 'react';
-import type { Expense, SortAnswerInput, SortGroup, SortingCategory, SortingView } from '@life-portal/shared-types';
-import { formatDay, lineKind } from '@life-portal/shared-domain';
+import type { Expense, SortAnswerInput, SortGroup, SortingCategory, SortingView, SpendCategory, SpendPayment } from '@life-portal/shared-types';
+import { categoryPath, categoryTree, formatCents, formatDay, lineKind } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
-import { CategoryPicker, type Picked } from '../../../components/money/category-picker';
+import { CategoryPicker, GroupSelect, type Picked } from '../../../components/money/category-picker';
+import { CategorySheet, saidBy, sortedAs } from '../../../components/money/category-sheet';
 import { Card, Divider, Fill, Line, MONEY_FILL, Note, refreshMoney, useToday, whole } from '../../../components/money/parts';
 import { ErrorNote, Field, Input, Modal, Select, Spinner } from '../../../components/ui';
 import { api } from '../../../lib/api';
@@ -26,6 +27,7 @@ function Sorting() {
   const [skipped, setSkipped] = useState<string[]>([]);
   const [last, setLast] = useState<{ key: string; name: string } | null>(null);
   const [choosing, setChoosing] = useState<SortGroup | null>(null);
+  const [single, setSingle] = useState<SpendPayment | null>(null);
   const [category, setCategory] = useState<SortingCategory | 'new' | null>(null);
   const { run, pending, error } = useAction();
   const data = view.data;
@@ -33,7 +35,7 @@ function Sorting() {
   if (!data || !today) return <Spinner label="Looking at your payments…" />;
 
   const show = (cents: number) => whole(cents, data.currency);
-  const nameOf = (id?: string) => data.categories.find((each) => each.id === id)?.name;
+  const nameOf = (id?: string) => categoryPath(data.categories, id);
   /** The answer is the new view; the other Money screens read theirs again when opened. */
   const send = (work: () => Promise<SortingView>) =>
     run(async () => {
@@ -54,6 +56,7 @@ function Sorting() {
   const byMoney = [...sure].map(([id, groups]) => ({ id, groups, cents: groups.reduce((sum, each) => sum + each.cents, 0) })).sort((a, b) => b.cents - a.cents);
   const agree = (groups: SortGroup[]) => void answer(groups.map((each) => ({ key: each.key, categoryId: each.guess?.categoryId })));
   const left = data.shops - data.looked;
+  const tree = categoryTree(data.categories).map((each) => ({ ...each, cents: [each.category, ...each.inside].reduce((sum, one) => sum + one.cents, 0) })).sort((a, b) => b.cents - a.cents);
 
   return (
     <div className="space-y-3">
@@ -76,11 +79,11 @@ function Sorting() {
       {data.allowed && !data.working && left > 0 && <button type="button" className="btn-primary min-h-11 w-full" disabled={pending} onClick={() => void send(() => api.post<SortingView>(`/spending/sorting/again?today=${today}`, {}))}>Look at the {left} {left === 1 ? 'shop' : 'shops'} left</button>}
 
       {data.joins.map((join) => (
-        <Card key={join.of.join()} title="Are these the same?">
+        <Card key={join.of.join()} title={join.group ? 'Put these in one group?' : 'Are these the same?'}>
           <p className="text-[15px]">{join.of.map(nameOf).filter(Boolean).join(', ')}</p>
           <div className="grid grid-cols-2 gap-2">
-            <button type="button" className="btn-primary min-h-11" disabled={pending} onClick={() => void send(() => api.put<SortingView>(`/spending/sorting/joins?today=${today}`, { of: join.of, join: true }))}>Yes, call it {join.name}</button>
-            <button type="button" className="btn-ghost min-h-11" disabled={pending} onClick={() => void send(() => api.put<SortingView>(`/spending/sorting/joins?today=${today}`, { of: join.of, join: false }))}>Keep them apart</button>
+            <button type="button" className="btn-primary min-h-11" disabled={pending} onClick={() => void send(() => api.put<SortingView>(`/spending/sorting/joins?today=${today}`, { of: join.of, join: true, group: join.group }))}>{join.group ? `Yes, in ${join.name}` : `Yes, call it ${join.name}`}</button>
+            <button type="button" className="btn-ghost min-h-11" disabled={pending} onClick={() => void send(() => api.put<SortingView>(`/spending/sorting/joins?today=${today}`, { of: join.of, join: false, group: join.group }))}>{join.group ? 'Leave them' : 'Keep them apart'}</button>
           </div>
         </Card>
       ))}
@@ -92,7 +95,7 @@ function Sorting() {
         </p>
       )}
       {group ? (
-        <Ask key={group.key} group={group} left={data.questions.length} show={show} categories={data.categories} pending={pending} onSay={(given) => void say(group, given)} onSkip={() => setSkipped((old) => [...old.filter((key) => key !== group.key), group.key])} />
+        <Ask key={group.key} group={group} left={data.questions.length} show={show} categories={data.categories} pending={pending} onSay={(given) => void say(group, given)} onOpen={setSingle} onSkip={() => setSkipped((old) => [...old.filter((key) => key !== group.key), group.key])} />
       ) : !data.working && data.shops > 0 && <Card><Note>Nothing to ask. {data.sure.length > 0 ? 'Below is what the AI is sure of.' : 'Everything is sorted.'}</Note></Card>}
 
       {byMoney.length > 0 && (
@@ -118,12 +121,18 @@ function Sorting() {
       )}
 
       <Card title="Your categories" aside={`${data.categories.length}`}>
-        {data.categories.map((each, place) => (
+        <Note>Tap one to rename it, put it in a group, or remove it.</Note>
+        {tree.map(({ category: each, inside, cents }) => (
           <div key={each.id} className="space-y-3">
-            {place > 0 && <Divider />}
+            <Divider />
             <button type="button" className="block min-h-11 w-full" onClick={() => setCategory(each)}>
-              <Line name={each.name} sub={`${each.count} ${each.count === 1 ? 'payment' : 'payments'}${each.lineIds?.length ? ' · pays a bill' : ''}`} amount={show(each.cents)} />
+              <Line name={each.name} sub={inside.length ? `Group, ${inside.length} inside` : about(each)} amount={show(cents)} />
             </button>
+            {inside.length > 0 && (
+              <div className="space-y-2 border-l-2 border-border pl-3">
+                {inside.map((one) => <button key={one.id} type="button" className="block min-h-11 w-full" onClick={() => setCategory(one)}><Line name={one.name} sub={about(one)} amount={show(one.cents)} /></button>)}
+              </div>
+            )}
           </div>
         ))}
         <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => setCategory('new')}>+ New category</button>
@@ -149,10 +158,28 @@ function Sorting() {
           <Note>{times(choosing)}, {show(choosing.cents)} in all. Your answer is for all of them.</Note>
           <CategoryPicker categories={data.categories} current={choosing.answer?.categoryId ?? choosing.guess?.categoryId} disabled={pending} onPick={(picked) => void say(choosing, picked)} />
           <Others group={choosing} pending={pending} onSay={(given) => void say(choosing, given)} />
+          <Each group={choosing} categories={data.categories} onOpen={(payment) => { setChoosing(null); setSingle(payment); }} />
           {choosing.answer && <button type="button" className="btn-ghost min-h-11 w-full" disabled={pending} onClick={() => void say(choosing, { clear: true })}>Take my answer back</button>}
         </Modal>
       )}
+      {single && <CategorySheet payment={single} today={today} onClose={() => setSingle(null)} />}
       {category && <CategoryForm category={category === 'new' ? undefined : category} all={data.categories} onClose={() => setCategory(null)} />}
+    </div>
+  );
+}
+
+const about = (category: SortingCategory) => `${category.count} ${category.count === 1 ? 'payment' : 'payments'}${category.lineIds?.length ? ' · pays a bill' : ''}`;
+
+/** The payments one answer covers, to answer or split one of them alone. */
+function Each({ group, categories, onOpen }: { group: SortGroup; categories: readonly SpendCategory[]; onOpen: (payment: SpendPayment) => void }) {
+  const [open, setOpen] = useState(false);
+  const { data, error } = useApi<SpendPayment[]>(open ? `/spending/payments?shop=${encodeURIComponent(group.key)}` : null);
+  if (!open) return <button type="button" className="min-h-11 w-full text-sm text-accent" onClick={() => setOpen(true)}>{group.count > 1 ? `Answer or split one of the ${group.count}` : 'Split it'}</button>;
+  if (error) return <ErrorNote message={(error as Error).message} />;
+  if (!data) return <Spinner label="Opening…" />;
+  return (
+    <div className="max-h-80 space-y-2 overflow-y-auto border-l-2 border-border pl-3">
+      {data.map((payment) => <button key={payment.id} type="button" className="block min-h-11 w-full" onClick={() => onOpen(payment)}><Line name={formatDay(payment.day)} sub={[sortedAs(payment, categories), saidBy(payment)].filter(Boolean).join(' · ') || 'Not sorted'} amount={formatCents(payment.amountCents, payment.currency)} /></button>)}
     </div>
   );
 }
@@ -169,7 +196,7 @@ function Others({ group, pending, onSay }: { group: SortGroup; pending: boolean;
 }
 
 /** One question: the likeliest answers as buttons, everything else one tap away. */
-function Ask({ group, left, show, categories, pending, onSay, onSkip }: { group: SortGroup; left: number; show: (cents: number) => string; categories: SortingCategory[]; pending: boolean; onSay: (given: Omit<SortAnswerInput, 'key'>) => void; onSkip: () => void }) {
+function Ask({ group, left, show, categories, pending, onSay, onOpen, onSkip }: { group: SortGroup; left: number; show: (cents: number) => string; categories: SortingCategory[]; pending: boolean; onSay: (given: Omit<SortAnswerInput, 'key'>) => void; onOpen: (payment: SpendPayment) => void; onSkip: () => void }) {
   const likely = [group.guess?.categoryId, group.guess?.otherId].flatMap((id) => categories.find((each) => each.id === id) ?? []);
   const [more, setMore] = useState(likely.length === 0);
   const pick = (picked: Picked) => onSay(picked);
@@ -183,14 +210,15 @@ function Ask({ group, left, show, categories, pending, onSay, onSkip }: { group:
       </div>
       {likely.map((category, place) => (
         <button key={category.id} type="button" className={place ? 'btn-ghost min-h-11 w-full' : 'btn-primary min-h-11 w-full'} disabled={pending} onClick={() => pick({ categoryId: category.id })}>
-          {category.name}{!place && group.guess ? ` (AI, ${group.guess.confidence}% sure)` : ''}
+          {categoryPath(categories, category.id)}{!place && group.guess ? ` (AI, ${group.guess.confidence}% sure)` : ''}
         </button>
       ))}
-      {more ? <CategoryPicker categories={categories.filter((each) => !likely.includes(each))} disabled={pending} onPick={pick} /> : <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => setMore(true)}>Something else</button>}
+      {more ? <CategoryPicker categories={categories} without={likely.map((each) => each.id)} disabled={pending} onPick={pick} /> : <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => setMore(true)}>Something else</button>}
       <div className="flex flex-wrap items-center gap-2">
         <Others group={group} pending={pending} onSay={onSay} />
         {left > 1 && <button type="button" className="btn-ghost min-h-11" disabled={pending} onClick={onSkip}>Skip</button>}
       </div>
+      <Each group={group} categories={categories} onOpen={onOpen} />
     </Card>
   );
 }
@@ -200,12 +228,38 @@ function CategoryForm({ category, all, onClose }: { category?: SortingCategory; 
   const [name, setName] = useState(category?.name ?? '');
   const [lines, setLines] = useState(category?.lineIds ?? []);
   const [into, setInto] = useState('');
+  const [groupId, setGroupId] = useState(category?.groupId ?? '');
+  const held = all.filter((each) => category && each.groupId === category.id).map((each) => each.id);
+  const [inside, setInside] = useState(held);
+  // What can go in it: whatever is in no group and holds nothing.
+  const loose = categoryTree(all).filter((each) => each.category.id !== category?.id && !each.inside.length).map((each) => each.category);
+  const candidates = [...all.filter((each) => held.includes(each.id)), ...loose];
   const { run, pending, error } = useAction();
   const bills = (expenses.data ?? []).filter((each) => lines.includes(each.id) || (each.active && each.recurrence && lineKind(each) !== 'life'));
   const save = (work: () => Promise<unknown>) => void run(async () => { await work(); await refreshMoney(); }, { revalidate: false }).then((ok) => ok && onClose());
+  const store = async () => {
+    const wanted = groupId ? [] : inside;
+    // Out first, so that it can go in a group itself.
+    for (const id of held) if (!wanted.includes(id)) await api.patch(`/spending/categories/${id}`, { groupId: null });
+    const body = { name, lineIds: lines, groupId: groupId || null };
+    const { id } = category ? await api.patch<SpendCategory>(`/spending/categories/${category.id}`, body) : await api.post<SpendCategory>('/spending/categories', body);
+    for (const each of wanted) if (!held.includes(each)) await api.patch(`/spending/categories/${each}`, { groupId: id });
+  };
   return (
-    <Modal open onClose={onClose} title={category ? category.name : 'New category'} pending={pending} error={error} onSubmit={() => save(() => (category ? api.patch(`/spending/categories/${category.id}`, { name, lineIds: lines }) : api.post('/spending/categories', { name, lineIds: lines })))}>
+    <Modal open onClose={onClose} title={category ? category.name : 'New category'} pending={pending} error={error} onSubmit={() => save(store)}>
       <Field label="Name"><Input required maxLength={60} value={name} onChange={(event) => setName(event.target.value)} /></Field>
+      {all.some((each) => each.id !== category?.id) && !inside.length && <Field label="Where it goes"><GroupSelect label="Where it goes" categories={all} self={category?.id} value={groupId} onChange={setGroupId} /></Field>}
+      {!groupId && candidates.length > 0 && (
+        <details open={held.length > 0}>
+          <summary className="min-h-11 cursor-pointer py-3 text-[15px] font-medium">{held.length ? 'What is inside it' : 'Make it a group: what goes in it'}{inside.length > 0 && ` (${inside.length})`}</summary>
+          {candidates.map((each) => (
+            <label key={each.id} className="flex min-h-11 items-center gap-3 text-[15px]">
+              <input type="checkbox" className="h-5 w-5 shrink-0 accent-accent-solid" checked={inside.includes(each.id)} onChange={(event) => setInside((old) => (event.target.checked ? [...old, each.id] : old.filter((id) => id !== each.id)))} />
+              {each.name}
+            </label>
+          ))}
+        </details>
+      )}
       {bills.length > 0 && (
         <fieldset>
           <legend className="label">Does it pay one of these? Then it is no daily life.</legend>
@@ -223,7 +277,7 @@ function CategoryForm({ category, all, onClose }: { category?: SortingCategory; 
             <Field label="Remove it, and move its payments to">
               <Select value={into} onChange={(event) => setInto(event.target.value)}>
                 <option value="">Nowhere: sort them again</option>
-                {all.filter((each) => each.id !== category.id).map((each) => <option key={each.id} value={each.id}>{each.name}</option>)}
+                {all.filter((each) => each.id !== category.id).map((each) => <option key={each.id} value={each.id}>{categoryPath(all, each.id)}</option>)}
               </Select>
             </Field>
           )}

@@ -218,6 +218,9 @@ export class SpendCategoryRow {
   /** The name in lower case, so a person has each only once. */
   @Prop({ required: true }) key!: string;
 
+  /** LP-617: the group it sits in, a category that is in none itself. */
+  @Prop() groupId?: string;
+
   /** The cash-flow lines it pays; such a category is no daily life. */
   @Prop({ type: [String], default: undefined }) lineIds?: string[];
 }

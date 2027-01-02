@@ -121,3 +121,65 @@ test('LP-615: daily life is one amount, set or really spent', async ({ page }) =
   await page.getByRole('button', { name: 'Use my real average' }).click();
   await expect(page.getByText(/Your real average/)).toBeVisible();
 });
+
+test('LP-617: categories in groups, seen together in a month, and a split used before is one tap', async ({ page }) => {
+  const { me, ids } = await history();
+  const add = async (name: string, groupId?: string) => (await call<{ id: string }>(me, 'POST', '/spending/categories', { name, groupId })).id;
+  const car = await add('Car');
+  const fuel = await add('Fuel', car);
+  const parking = await add('Parking', car);
+  const pay = (merchant: string, amountCents: number, back: number) => call<{ id: string }>(me, 'POST', '/spending/payments', { amountCents, currency: 'GEL', merchant, at: `${day(back)}T12:00:00+04:00` });
+  const old = await pay('Pump One', 9_000, 1);
+  await pay('Pump One', 8_000, 0);
+  await pay('City Parking', 300, 0);
+  await call(me, 'PUT', `/spending/sorting/answers?today=${today()}`, { answers: [{ key: 'pump one', categoryId: fuel }, { key: 'city parking', categoryId: parking }] });
+  await call(me, 'PUT', `/spending/payments/${old.id}/decision?today=${today()}`, { kind: 'sorted', parts: [{ categoryId: fuel }, { categoryId: ids['Eating out'], amountCents: 700 }] });
+  await signIn(page, me);
+
+  await page.goto('/money/payments');
+  await page.getByRole('button', { name: /^Pump One/ }).first().click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByText('Car: Fuel')).toBeVisible();
+  for (const scheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(500);
+    await snap(page, `43-groups-sheet-${scheme}`);
+  }
+  await sheet.getByRole('button', { name: 'Fuel + Eating out' }).click();
+  await sheet.locator('input[inputmode=decimal]').fill('6.5');
+  await expect(sheet.getByText('₾73.50', { exact: true })).toBeVisible();
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('Fuel · Eating out')).toHaveCount(2);
+
+  // Transport becomes a group, and Parking moves there.
+  await page.goto('/money/sorting');
+  await page.getByRole('button', { name: /^Parking/ }).last().click();
+  await sheet.getByLabel('Where it goes').selectOption({ label: 'Inside Transport' });
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: /^Transport Group, 1 inside/ })).toBeVisible();
+  // And Health goes into it from the group's own form.
+  await page.getByRole('button', { name: /^Transport Group/ }).click();
+  await sheet.getByRole('checkbox', { name: 'Health' }).check();
+  await page.waitForTimeout(400);
+  await snap(page, '43-group-form');
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('button', { name: /^Transport Group, 2 inside/ })).toBeVisible();
+  // One payment of a question, alone.
+  await page.getByRole('button', { name: 'Answer or split one of the 2' }).click();
+  await expect(page.getByRole('button', { name: /AI 48%/ }).first()).toBeVisible();
+  await fits(page, 'groups');
+  await page.screenshot({ path: `${__dirname}/../screenshots/43-groups-sorting.png`, fullPage: true });
+
+  await page.goto('/money/spending');
+  await page.getByLabel('Month').selectOption(today().slice(0, 7));
+  await page.getByRole('button', { name: /^Car / }).click();
+  await expect(page.getByRole('button', { name: /^Fuel/ })).toBeVisible();
+  for (const scheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(300);
+    await fits(page, 'where it went, by group');
+    await page.screenshot({ path: `${__dirname}/../screenshots/43-groups-spending-${scheme}.png`, fullPage: true });
+  }
+  await page.getByRole('button', { name: /^Fuel/ }).click();
+  await expect(page.getByRole('button', { name: /^Pump One/ }).first()).toBeVisible();
+});

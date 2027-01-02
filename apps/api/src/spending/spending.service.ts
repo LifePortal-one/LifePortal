@@ -1,5 +1,5 @@
 import { perRequest, perRequestCopy } from '../common/request-memo';
-import { BadRequestException, Injectable, Logger, NotFoundException, type OnApplicationBootstrap } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, type OnApplicationBootstrap } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { plainRow } from '../common/mongoose';
 import { Model, isValidObjectId } from 'mongoose';
@@ -501,23 +501,41 @@ export class SpendingService implements OnApplicationBootstrap {
   sortingBook(userId: string): Promise<SortingBook> {
     return perRequest(`spend-sorting:${userId}`, async () => {
       const [categories, shops] = await Promise.all([this.categoryRows.find({ userId }).sort({ name: 1 }).lean(), this.shops.find({ userId }).lean()]);
+      const known = new Set(categories.map((row) => String(row._id)));
+      const groups = new Set(categories.filter((row) => !row.groupId).map((row) => String(row._id)));
       return {
-        categories: categories.map((row) => ({ id: String(row._id), name: row.name, ...(row.lineIds?.length ? { lineIds: row.lineIds } : {}) })),
-        known: new Set(categories.map((row) => String(row._id))),
+        // A group that is gone, or went into another, holds nothing.
+        categories: categories.map((row) => ({ ...categoryOf(row), ...(row.groupId && !groups.has(row.groupId) ? { groupId: undefined } : {}) })),
+        known,
         rules: new Map(shops.map((row) => [row.key, { ...(row.answer ? { answer: row.answer } : {}), ...(row.guess ? { guess: row.guess } : {}) }])),
       };
     });
   }
 
   /** The category of that name, made when there is none. `lineIds` are added to what it pays. */
-  async categoryNamed(userId: string, name: string, lineIds?: string[]): Promise<SpendCategory> {
+  async categoryNamed(userId: string, name: string, lineIds?: string[], groupId?: string): Promise<SpendCategory> {
     const clean = categoryName(name);
     if (!clean) throw new BadRequestException('A category needs a name');
     const key = clean.toLowerCase();
-    const make = () => this.categoryRows.findOneAndUpdate({ userId, key }, { $setOnInsert: { name: clean }, ...(lineIds?.length ? { $addToSet: { lineIds: { $each: lineIds } } } : {}) }, { upsert: true, new: true }).lean();
+    const make = () => this.categoryRows.findOneAndUpdate({ userId, key }, { $setOnInsert: { name: clean, ...(groupId ? { groupId } : {}) }, ...(lineIds?.length ? { $addToSet: { lineIds: { $each: lineIds } } } : {}) }, { upsert: true, new: true }).lean();
     // Two at once: the second finds what the first made.
     const row = await make().catch((error: { code?: number }) => (error.code === 11000 ? make() : Promise.reject(error)));
-    return { id: String(row._id), name: row.name, ...(row.lineIds?.length ? { lineIds: row.lineIds } : {}) };
+    return categoryOf(row);
+  }
+
+  /** LP-617: a category a person asked for, in a group when they chose one. */
+  async newCategory(userId: string, name: string, groupId?: string, lineIds?: string[]): Promise<SpendCategory> {
+    if (groupId) await this.assertGroup(userId, groupId);
+    const made = await this.categoryNamed(userId, name, lineIds, groupId);
+    if (groupId && made.groupId !== groupId) throw new ConflictException(`You already have ${made.name}, in another place. Give this one its own name, or move that one.`);
+    return made;
+  }
+
+  /** Two levels, never more: a group is a category that is in no group itself. */
+  async assertGroup(userId: string, groupId: string): Promise<void> {
+    const group = await this.categoryRows.findOne({ _id: groupId, userId }).lean();
+    if (!group) throw new NotFoundException('That group is gone');
+    if (group.groupId) throw new BadRequestException(`${group.name} is inside a group already, so nothing can go in it.`);
   }
 
   /**
@@ -655,7 +673,7 @@ export class SpendingService implements OnApplicationBootstrap {
       if (!part.categoryId && !part.newCategory) throw new BadRequestException('Each part needs a category');
       if (part.categoryId && !known.has(part.categoryId)) throw new NotFoundException('That category is gone');
       if (index && !part.amountCents) throw new BadRequestException('Each part after the first needs an amount');
-      const categoryId = part.categoryId ?? (await this.categoryNamed(userId, part.newCategory as string)).id;
+      const categoryId = part.categoryId ?? (await this.newCategory(userId, part.newCategory as string, part.groupId)).id;
       if (parts.some((each) => each.categoryId === categoryId)) throw new BadRequestException('Each category can be used once in a split');
       parts.push({ categoryId, ...(index ? { amountCents: part.amountCents } : {}) });
     }
@@ -691,5 +709,10 @@ export class SpendingService implements OnApplicationBootstrap {
   }
 
 }
+
+/** A category as everyone reads it. */
+export const categoryOf = (row: { _id: unknown; name: string; groupId?: string; lineIds?: string[] }): SpendCategory => ({
+  id: String(row._id), name: row.name, ...(row.groupId ? { groupId: row.groupId } : {}), ...(row.lineIds?.length ? { lineIds: row.lineIds } : {}),
+});
 
 const withSorted = (payment: SpendPaymentDto, book: SortingBook): SpendPaymentDto => ({ ...payment, ...sortedOf(payment, book.rules, book.known) });

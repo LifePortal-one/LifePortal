@@ -70,6 +70,8 @@ export type SpendSettlement = (typeof SPEND_SETTLEMENTS)[number];
 export interface SpendCategory {
   id: Id;
   name: string;
+  /** The group it sits in: another category, which is in none itself. So there are two levels, never more (LP-617). */
+  groupId?: Id;
   /** The cash-flow bills, debts or savings lines it pays. Such a category is no daily life. */
   lineIds?: Id[];
 }
@@ -232,10 +234,19 @@ export interface SortingCategory extends SpendCategory {
   cents: Cents;
 }
 
-/** Categories the AI thinks are one. Joined only when the person says so. */
+/** Categories the AI thinks are one, or belong in one group. Done only when the person says so. */
 export interface CategoryJoin {
   name: string;
   of: Id[];
+  /** They stay apart, inside the group of that name. */
+  group?: true;
+}
+
+/** How one payment was split before, to offer again. The first part took what the others left. */
+export interface ShopSplit {
+  /** The shop's key, when it has one. */
+  shop?: string;
+  parts: Id[];
 }
 
 export interface SortingView {
@@ -252,6 +263,8 @@ export interface SortingView {
   currency: Currency;
   categories: SortingCategory[];
   joins: CategoryJoin[];
+  /** Splits used before, newest first. */
+  splits: ShopSplit[];
   /** To ask, the most money first. */
   questions: SortGroup[];
   /** The AI is sure, and the person has not said. */
@@ -264,6 +277,8 @@ export interface SortAnswerInput extends Omit<ShopAnswer, 'through'> {
   key: string;
   /** A category that does not exist yet. */
   newCategory?: string;
+  /** The group a new category goes in. */
+  groupId?: Id;
   /** Takes their answer back; the AI's guess stands again. */
   clear?: true;
 }

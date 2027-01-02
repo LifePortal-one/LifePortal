@@ -20,6 +20,10 @@ suggestions, apply the answers in bulk, and go on by itself. An opened payment m
    new category, or split it. *Test:* parts always add up to the payment.
 4. **Where it went (P2).** A month by category beside a usual month. *Test:* bills are told apart from daily life.
 5. **Daily life is one amount (P2).** My real average, or what I set. *Test:* the payday split and the future use it.
+6. **Groups (P1, LP-617).** Car holds fuel, parking and fines; Transport holds taxis and buses, to compare. I can stop at
+   the group. *Test:* a group's total is its own payments and its parts'; moving a part moves its payments; no third level.
+7. **Quick split (P1, LP-617).** Fuel and a coffee in one payment: the split I used before is one tap, then an amount.
+   *Test:* it is offered at that shop and at others that are mostly the same thing.
 
 ## Rules
 

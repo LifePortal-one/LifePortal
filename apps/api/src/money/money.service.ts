@@ -2,11 +2,11 @@ import { BadRequestException, ConflictException, Injectable, Logger, NotFoundExc
 import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
 import type {
-  AccountView, Currency, Expense, FutureView, FutureWhatIf, FxContext, IncomeSource, LoanDetail, MoneyAccount as MoneyAccountDto, MoneyCard, MoneyOverview, MoneyProposal, MoneyQuestion, MoneySpending, PaydayView, PlanLine, PlanPart, PlanStep,
+  AccountView, Currency, Expense, FutureView, FutureWhatIf, FxContext, IncomeSource, LoanDetail, MoneyAccount as MoneyAccountDto, MoneyCard, MoneyOverview, MoneyProposal, MoneyQuestion, MoneySpending, MoneySpendingRow, PaydayView, PlanLine, PlanPart, PlanStep,
   PotMove as PotMoveDto, PotView, SavingsOverview, SavingsPot as SavingsPotDto, SpendMove, SpendMoveAnswer, SpendCategory, SpendPayment, StockLot,
 } from '@life-portal/shared-types';
 import {
-  accountBalances, accountOf, addDays, addMonths, averageLife, cameIn, canConvert, diffDays, formatCents, formatDay, fxContext, guessMove, incomeOccurrences, isSpending, lineKind, monthlyEquivalentCents, needsAnswer, occurrencesBetween, overspentCents, payPeriod, perDay,
+  accountBalances, accountOf, addDays, addMonths, averageLife, cameIn, categoryTree, canConvert, diffDays, formatCents, formatDay, fxContext, groupOf, guessMove, incomeOccurrences, isSpending, lineKind, monthlyEquivalentCents, needsAnswer, occurrencesBetween, overspentCents, payPeriod, perDay,
   potGoal, projectFuture, salaryFor, settledStep, spentByCategory, spentCents, splitPayday, startingPlan, STEP_MOVE, toDisplayCents, unknownCards, usedCategories, usualSplit, type FutureInput, type PlanDebt, type PlanPot,
 } from '@life-portal/shared-domain';
 import { CashflowService } from '../cashflow/cashflow.service';
@@ -625,8 +625,21 @@ export class MoneyService implements OnModuleInit {
     const spent = book.payments.filter(isSpending);
     const months = [...new Set(spent.map((payment) => payment.day.slice(0, 7)))].sort().reverse().slice(0, 6);
     return months.map((month) => {
-      const byCategory = [...spentByCategory(spent.filter((payment) => payment.day.startsWith(month)), (day) => book.fxOn(day, book.currency))].sort((a, b) => b[1].cents - a[1].cents);
-      return `${month}: ${byCategory.slice(0, 20).map(([id, { cents }]) => `${nameOf(book, id)} ${formatCents(Math.round(cents / 100) * 100, book.currency)}`).join(', ')}`;
+      const mine = spent.filter((payment) => payment.day.startsWith(month));
+      return `${month}: ${this.byGroup(book, mine, 20).join(', ')}`;
+    });
+  }
+
+  /** Spending by group, the most first, in whole money: "Car 300 (Fuel 200, Parking 100)". */
+  private byGroup(book: Book, payments: readonly SpendPayment[], most: number): string[] {
+    const into = (day: string) => book.fxOn(day, book.currency);
+    const group = groupOf(book.categories);
+    const show = ([id, { cents }]: [string, { cents: number }]) => `${nameOf(book, id)} ${formatCents(Math.round(cents / 100) * 100, book.currency)}`;
+    const sorted = (found: Map<string, { cents: number }>) => [...found].sort((a, b) => b[1].cents - a[1].cents);
+    const parts = sorted(spentByCategory(payments, into));
+    return sorted(spentByCategory(payments, into, group)).slice(0, most).map((each) => {
+      const inside = parts.filter(([id]) => id !== each[0] && group(id) === each[0]);
+      return `${show(each)}${inside.length ? ` (${inside.map(show).join(', ')})` : ''}`;
     });
   }
 
@@ -639,22 +652,33 @@ export class MoneyService implements OnModuleInit {
     for (const payment of spent) byMonth.set(payment.day.slice(0, 7), [...(byMonth.get(payment.day.slice(0, 7)) ?? []), payment]);
     const months = [...byMonth.keys()].sort().reverse();
     const month = wanted && /^\d{4}-\d{2}$/.test(wanted) ? wanted : (months.find((each) => each <= today.slice(0, 7)) ?? today.slice(0, 7));
-    const mine = spentByCategory(byMonth.get(month) ?? [], into);
     // The first month known is seldom whole, and this one is not over.
     const first = spent.reduce((least, payment) => (payment.day < least ? payment.day : least), today);
     const whole = months.filter((each) => each !== month && each < today.slice(0, 7) && `${each}-03` >= first);
-    const others = whole.map((each) => spentByCategory(byMonth.get(each) ?? [], into));
     const bills = this.notLife(book);
-    const ids = new Set([...mine.keys(), ...(others.length > 1 ? others.flatMap((each) => [...each.keys()]) : [])]);
-    const unexplained = book.payments.filter((payment) => needsAnswer(payment) && payment.direction === 'out' && payment.kind === 'transfer' && payment.day.startsWith(month));
-    return {
-      currency: book.currency, month, months,
-      totalCents: [...mine.values()].reduce((sum, each) => sum + each.cents, 0),
-      rows: [...ids].map((id) => ({
+    const group = groupOf(book.categories);
+    const rowsOf = (as?: (id: string) => string): MoneySpendingRow[] => {
+      const mine = spentByCategory(byMonth.get(month) ?? [], into, as);
+      const others = whole.map((each) => spentByCategory(byMonth.get(each) ?? [], into, as));
+      const ids = new Set([...mine.keys(), ...(others.length > 1 ? others.flatMap((each) => [...each.keys()]) : [])]);
+      return [...ids].map((id) => ({
         ...(id ? { categoryId: id } : {}), cents: 0, count: 0, ...mine.get(id),
         ...(others.length > 1 ? { usualCents: Math.round(others.reduce((sum, each) => sum + (each.get(id)?.cents ?? 0), 0) / others.length) } : {}),
         ...(bills.has(id) ? { bill: true as const } : {}),
-      })).sort((a, b) => b.cents - a.cents || (b.usualCents ?? 0) - (a.usualCents ?? 0)),
+      })).sort((a, b) => b.cents - a.cents || (b.usualCents ?? 0) - (a.usualCents ?? 0));
+    };
+    const parts = rowsOf();
+    // A group is a bill only when everything in it is one.
+    const rows = rowsOf(group).map(({ bill: _, ...row }): MoneySpendingRow => {
+      const inside = parts.filter((part) => part.categoryId && group(part.categoryId) === row.categoryId);
+      const bill = inside.length > 0 && inside.every((part) => part.bill) ? { bill: true as const } : {};
+      return inside.some((part) => part.categoryId !== row.categoryId) ? { ...row, ...bill, inside } : { ...row, ...bill };
+    });
+    const unexplained = book.payments.filter((payment) => needsAnswer(payment) && payment.direction === 'out' && payment.kind === 'transfer' && payment.day.startsWith(month));
+    return {
+      currency: book.currency, month, months,
+      totalCents: rows.reduce((sum, row) => sum + row.cents, 0),
+      rows,
       unexplained: { count: unexplained.length, cents: unexplained.reduce((sum, payment) => sum + toDisplayCents(spentCents(payment), payment.currency, into(payment.day)).cents, 0) },
     };
   }
@@ -671,13 +695,12 @@ export class MoneyService implements OnModuleInit {
       const seen = shops.get(shop) ?? { cents: 0, times: 0 };
       shops.set(shop, { cents: seen.cents + toDisplayCents(spentCents(payment), payment.currency, into(payment.day)).cents, times: seen.times + 1 });
     }
-    const byCategory = spentByCategory(spent, into);
-    const total = [...byCategory.values()].reduce((sum, each) => sum + each.cents, 0);
+    const total = [...spentByCategory(spent, into).values()].reduce((sum, each) => sum + each.cents, 0);
     if (!total) return `No spending is recorded from ${from} to ${to}.`;
     const show = (cents: number) => formatCents(Math.round(cents / 100) * 100, book.currency);
     return [
       `Spent ${show(total)} from ${from} to ${to} (${diffDays(from, to) + 1} days).`,
-      `For: ${[...byCategory].sort((a, b) => b[1].cents - a[1].cents).slice(0, 30).map(([id, { cents }]) => `${nameOf(book, id)} ${show(cents)}`).join('; ')}.`,
+      `For: ${this.byGroup(book, spent, 30).join('; ')}.`,
       `At: ${[...shops].sort((a, b) => b[1].cents - a[1].cents).slice(0, 40).map(([name, { cents, times }]) => `${name} ${show(cents)} (${times}x)`).join('; ')}.`,
     ].join('\n');
   }
@@ -689,7 +712,7 @@ export class MoneyService implements OnModuleInit {
     const was = (payment: SpendPayment) => (payment.notSpending ? 'they said it is not spending' : !payment.sorted ? 'not sorted' : `${payment.sorted.by === 'person' ? 'they said' : `the AI guessed, ${payment.sorted.confidence}% sure,`} ${inWords(book, payment)}`);
     return [
       `Payments:\n${found.map((payment) => `- [${payment.id}] ${payment.day} ${payment.kind ? 'a transfer or cash' : (payment.merchant ?? 'no shop named')} ${formatCents(payment.amountCents, payment.currency)}: ${was(payment)}`).join('\n') || '- none'}`,
-      `Their categories: ${book.categories.map((category) => category.name).join(', ') || 'none yet'}`,
+      `Their categories: ${categoryTree(book.categories).map(({ category, inside }) => `${category.name}${inside.length ? ` (a group, with ${inside.map((each) => each.name).join(', ')} in it)` : ''}`).join(', ') || 'none yet'}`,
     ].join('\n\n');
   }
 

@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, isValidObjectId } from 'mongoose';
 import {
-  CATEGORIES_SCHEMA, CATEGORIES_SYSTEM, categoriesPrompt, categoryName, fxContext, lineKind, readCategories, readShops, shopLines, SHOPS_SCHEMA, SHOPS_SYSTEM, SHOPS_TOGETHER, shopsPrompt, sortGroups, spentByCategory, SURE_ENOUGH, isSpending,
+  CATEGORIES_SCHEMA, CATEGORIES_SYSTEM, categoriesPrompt, categoryName, fxContext, lineKind, readCategories, readShops, shopLines, shopSplits, SHOPS_SCHEMA, SHOPS_SYSTEM, SHOPS_TOGETHER, shopsPrompt, sortGroups, spentByCategory, SURE_ENOUGH, isSpending,
   type ShopLine, type SortBill,
 } from '@life-portal/shared-domain';
 import type { CategoryJoin, FxContext, ShopAnswer, SortAnswerInput, SortGroup, SortingView, SpendCategory, SpendSortModel } from '@life-portal/shared-types';
@@ -12,7 +12,7 @@ import { FxService } from '../fx/fx.module';
 import { AnthropicGuesser } from '../nutrition/meal-guess';
 import type { CategoryDto } from './spending.dto';
 import { SpendCategoryRow, SpendPayment, SpendShopRow, SpendSortingRow } from './spending.schemas';
-import { SpendingService } from './spending.service';
+import { categoryOf, SpendingService } from './spending.service';
 
 /** Reading a whole history and deciding on categories is the analysis; one new shop is a small job (owner, 2027-01-01). */
 const HISTORY_MODEL: SpendSortModel = 'claude-opus-5-6';
@@ -93,6 +93,7 @@ export class SpendSortingService implements OnApplicationBootstrap {
       currency: display.currency,
       categories: book.categories.map((category) => ({ ...category, count: 0, cents: 0, ...spent.get(category.id) })).sort((a, b) => b.cents - a.cents || a.name.localeCompare(b.name)),
       joins: openJoins(row?.joins, book.categories),
+      splits: shopSplits(payments, book.known),
       // One the AI is about to look at is not asked about yet.
       questions: groups.filter((group) => !group.answer && !sure(group) && !(working && group.kind === 'shop' && !group.guess)),
       sure: groups.filter((group) => !group.answer && sure(group)),
@@ -136,7 +137,7 @@ export class SpendSortingService implements OnApplicationBootstrap {
       let { categoryId } = each;
       if (each.newCategory) {
         const name = categoryName(each.newCategory).toLowerCase();
-        categoryId = made.get(name) ?? (await this.spending.categoryNamed(userId, each.newCategory)).id;
+        categoryId = made.get(name) ?? (await this.spending.newCategory(userId, each.newCategory, each.groupId)).id;
         made.set(name, categoryId);
       }
       // Transfers alike only in their amount: the next one may be for something else.
@@ -156,12 +157,15 @@ export class SpendSortingService implements OnApplicationBootstrap {
     return row && row.day > today ? row.day : today;
   }
 
-  async answerJoin(userId: string, today: string, of: readonly string[], join: boolean): Promise<SortingView> {
+  async answerJoin(userId: string, today: string, of: readonly string[], join: boolean, group?: boolean): Promise<SortingView> {
     const row = await this.rows.findOne({ userId }).lean();
-    const same = (each: CategoryJoin) => each.of.length === of.length && each.of.every((id) => of.includes(id));
+    const same = (each: CategoryJoin) => !!each.group === !!group && of.length > 0 && of.every((id) => each.of.includes(id));
     const asked = row?.joins?.find(same);
     if (!asked) throw new NotFoundException('That question is gone');
-    if (join) {
+    if (join && asked.group) {
+      const into = await this.spending.categoryNamed(userId, asked.name);
+      for (const id of of) if (id !== into.id) await this.changeCategory(userId, id, { groupId: into.id });
+    } else if (join) {
       const { known, categories } = await this.spending.sortingBook(userId);
       const ids = asked.of.filter((id) => known.has(id));
       const wanted = asked.name.toLowerCase();
@@ -179,7 +183,7 @@ export class SpendSortingService implements OnApplicationBootstrap {
   // ------------------------------------------------------------------ categories
 
   async addCategory(userId: string, dto: CategoryDto): Promise<SpendCategory> {
-    return this.spending.categoryNamed(userId, dto.name ?? '', await this.ownLines(userId, dto.lineIds));
+    return this.spending.newCategory(userId, dto.name ?? '', dto.groupId ?? undefined, await this.ownLines(userId, dto.lineIds));
   }
 
   async changeCategory(userId: string, id: string, dto: CategoryDto): Promise<SpendCategory> {
@@ -187,9 +191,14 @@ export class SpendSortingService implements OnApplicationBootstrap {
     if (name === '') throw new BadRequestException('A category needs a name');
     if (name && (await this.categories.exists({ userId, key: name.toLowerCase(), _id: { $ne: mine(id) } }))) throw new ConflictException('You have a category with that name. Join them instead.');
     const lineIds = await this.ownLines(userId, dto.lineIds);
-    const row = await this.categories.findOneAndUpdate({ _id: mine(id), userId }, { $set: { ...(name ? { name, key: name.toLowerCase() } : {}), ...(lineIds ? { lineIds } : {}) } }, { new: true }).lean();
+    if (dto.groupId) {
+      if (dto.groupId === id) throw new BadRequestException('A category cannot be inside itself');
+      await this.spending.assertGroup(userId, dto.groupId);
+      if (await this.categories.exists({ userId, groupId: id })) throw new BadRequestException('It holds other categories, so it cannot go in a group. Take them out first.');
+    }
+    const row = await this.categories.findOneAndUpdate({ _id: mine(id), userId }, { $set: { ...(name ? { name, key: name.toLowerCase() } : {}), ...(lineIds ? { lineIds } : {}), ...(dto.groupId ? { groupId: dto.groupId } : {}) }, ...(dto.groupId === null ? { $unset: { groupId: '' } } : {}) }, { new: true }).lean();
     if (!row) throw new NotFoundException('That category is gone');
-    return { id, name: row.name, ...(row.lineIds?.length ? { lineIds: row.lineIds } : {}) };
+    return categoryOf(row);
   }
 
   async removeCategory(userId: string, id: string, into?: string): Promise<{ deleted: true }> {
@@ -202,6 +211,8 @@ export class SpendSortingService implements OnApplicationBootstrap {
     const used = (await this.payments.exists({ userId, 'decision.parts.categoryId': id })) ?? (await this.shops.exists({ userId, 'answer.categoryId': id }));
     if (used) throw new ConflictException('Choose the category its payments go to.');
     await this.shops.updateMany({ userId, 'guess.categoryId': id }, { $unset: { guess: '' } });
+    // What was inside it stands alone.
+    await this.categories.updateMany({ userId, groupId: id }, { $unset: { groupId: '' } });
     await this.categories.deleteOne({ _id: id, userId });
     return { deleted: true };
   }
@@ -227,6 +238,11 @@ export class SpendSortingService implements OnApplicationBootstrap {
       await this.payments.updateOne({ _id: row._id, userId }, { $set: { 'decision.parts': parts } });
     }
     for (const field of ['answer.categoryId', 'guess.categoryId', 'guess.otherId']) await this.shops.updateMany({ userId, [field]: from }, { $set: { [field]: into } });
+    const target = await this.categories.findOne({ _id: into, userId }).select('groupId').lean();
+    // What was inside goes along: into it, or into its group when it has one.
+    const group = target?.groupId && target.groupId !== from ? target.groupId : into;
+    if (target?.groupId === from) await this.categories.updateOne({ _id: into, userId }, { $unset: { groupId: '' } });
+    await this.categories.updateMany({ userId, groupId: from, _id: { $ne: into } }, { $set: { groupId: group } });
     const gone = await this.categories.findOneAndDelete({ _id: from, userId }).lean();
     if (gone?.lineIds?.length) await this.categories.updateOne({ _id: into, userId }, { $addToSet: { lineIds: { $each: gone.lineIds } } });
   }
@@ -290,7 +306,9 @@ export class SpendSortingService implements OnApplicationBootstrap {
     if (history) {
       const read = readCategories(await ask('categories', CATEGORIES_SYSTEM, categoriesPrompt(all, categories, bills), CATEGORIES_SCHEMA), categories, bills);
       if (!read) throw new Error('No usable categories');
-      for (const { name, lineId } of read.add) await this.spending.categoryNamed(userId, name, lineId ? [lineId] : undefined);
+      const made = new Map(categories.map((category) => [category.name.toLowerCase(), category.id]));
+      // Groups come first, so what goes in them finds them.
+      for (const { name, lineId, group } of read.add) made.set(name.toLowerCase(), (await this.spending.categoryNamed(userId, name, lineId ? [lineId] : undefined, group && made.get(group.toLowerCase()))).id);
       await this.rows.updateOne({ userId }, { $set: { joins: read.joins } });
       ({ categories } = await this.spending.sortingBook(userId));
     }
@@ -319,8 +337,18 @@ export class SpendSortingService implements OnApplicationBootstrap {
 
 /** Joins whose categories are all still there. */
 function openJoins(joins: readonly CategoryJoin[] | undefined, categories: readonly SpendCategory[]): CategoryJoin[] {
-  const known = new Set(categories.map((category) => category.id));
-  return (joins ?? []).map((join) => ({ name: join.name, of: join.of.filter((id) => known.has(id)) })).filter((join) => join.of.length > 1);
+  const byId = new Map(categories.map((category) => [category.id, category]));
+  const holds = new Set(categories.map((category) => category.groupId));
+  return (joins ?? []).flatMap((join) => {
+    if (!join.group) {
+      const of = join.of.filter((id) => byId.has(id));
+      return of.length > 1 ? [{ name: join.name, of }] : [];
+    }
+    // Moved by hand meanwhile, or the group became a part of another: nothing left to ask.
+    const group = categories.find((category) => category.name.toLowerCase() === join.name.toLowerCase());
+    const of = join.of.filter((id) => byId.has(id) && !byId.get(id)?.groupId && !holds.has(id) && id !== group?.id);
+    return of.length && !group?.groupId ? [{ name: join.name, of, group: true as const }] : [];
+  });
 }
 
 const said = (error: unknown) => (error instanceof Error ? error.message : String(error));

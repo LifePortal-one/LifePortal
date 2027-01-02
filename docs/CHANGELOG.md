@@ -2,6 +2,14 @@
 
 User-visible changes. Newest first.
 
+## 2027-01-02: Categories inside groups
+
+- A category can go inside a group: Car with fuel, parking and fines in it, Transport with taxis and buses. You can also
+  pick just the group. "Where it went" shows groups beside each other, and a tap opens one (LP-617).
+- The AI uses groups: new categories go into them, and it asks before putting your own in one.
+- Fuel and a coffee in one payment: a split you used before is offered with a tap, and you type only the amount. From a
+  question you can open one payment and answer or split it alone.
+
 ## 2027-01-01: 500 exercises show how they are done
 
 - The About tab of 116 more exercises has a moving demo with the working muscles lit: powerlifting with chains, bands

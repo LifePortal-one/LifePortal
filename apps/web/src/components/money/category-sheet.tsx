@@ -3,7 +3,7 @@
 import clsx from 'clsx';
 import { useState } from 'react';
 import type { SortingView, SpendCategory, SpendPayment } from '@life-portal/shared-types';
-import { formatCents, formatDay } from '@life-portal/shared-domain';
+import { categoryPath, formatCents, formatDay, splitsFor } from '@life-portal/shared-domain';
 import { api } from '../../lib/api';
 import { useAction, useApi } from '../../lib/hooks';
 import { paymentName, PaymentModal, timeOf } from '../payments-panel';
@@ -22,7 +22,8 @@ export const saidBy = ({ sorted }: SpendPayment) => (!sorted ? undefined : sorte
 export function CategorySheet({ payment, today, onClose }: { payment: SpendPayment; today: string; onClose: () => void }) {
   const sorting = useApi<SortingView>(`/spending/sorting?today=${today}`);
   const [just, setJust] = useState<boolean>();
-  const [splitting, setSplitting] = useState(false);
+  /** The categories it is being split into, to begin with. */
+  const [splitting, setSplitting] = useState<readonly string[] | null>(null);
   const [editing, setEditing] = useState(false);
   const { run, pending, error } = useAction();
   if (editing) return <PaymentModal existing={payment} onClose={onClose} onChanged={refreshMoney} />;
@@ -33,6 +34,8 @@ export function CategorySheet({ payment, today, onClose }: { payment: SpendPayme
   const many = (group?.count ?? 0) > 1 && !!payment.shop;
   const one = just ?? (!group || !!payment.decision || !!group.answer?.differs);
   const named = data && sortedAs(payment, data.categories);
+  const nameOf = (id: string) => data?.categories.find((each) => each.id === id)?.name ?? 'Deleted';
+  const before = data ? splitsFor(payment, data.splits) : [];
   const single = payment.sorted?.parts.length === 1 ? payment.sorted.parts[0].categoryId : undefined;
   const save = (work: () => Promise<unknown>) => void run(async () => { await work(); await refreshMoney(); }, { revalidate: false }).then((ok) => ok && onClose());
   const decide = (body: object) => api.put(`/spending/payments/${payment.id}/decision?today=${today}`, body);
@@ -53,11 +56,11 @@ export function CategorySheet({ payment, today, onClose }: { payment: SpendPayme
       </div>
       {(error || sorting.error) && <ErrorNote message={error ?? (sorting.error as Error).message} />}
       {!data ? <Spinner label="Opening…" /> : splitting ? (
-        <Split payment={payment} categories={data.categories} pending={pending} onBack={() => setSplitting(false)} onSave={(parts) => save(() => decide({ kind: 'sorted', parts }))} />
+        <Split payment={payment} start={splitting} categories={data.categories} pending={pending} onBack={() => setSplitting(null)} onSave={(parts) => save(() => decide({ kind: 'sorted', parts }))} />
       ) : (
         <>
           <div className="rounded-xl border border-border p-3">
-            <p className="text-[15px] font-semibold">{payment.notSpending ? 'Not spending' : (named ?? 'Not sorted yet')}</p>
+            <p className="text-[15px] font-semibold">{payment.notSpending ? 'Not spending' : ((single && categoryPath(data.categories, single)) ?? named ?? 'Not sorted yet')}</p>
             <Note>{payment.notSpending || payment.sorted?.by === 'person' ? 'You said' : payment.sorted ? `The AI thinks so, ${payment.sorted.confidence}% sure` : 'Pick what it was for'}</Note>
           </div>
           {many && (
@@ -69,10 +72,18 @@ export function CategorySheet({ payment, today, onClose }: { payment: SpendPayme
           )}
           {!one && <Note>The next ones {group?.kind === 'amount' ? 'are asked about again' : 'get the same answer'}.</Note>}
           {single && payment.sorted?.by === 'ai' && <button type="button" className="btn-primary min-h-11 w-full" disabled={pending} onClick={() => pick({ categoryId: single })}>Yes, {named}</button>}
+          {before.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Split it as before</p>
+              <div className="flex flex-wrap gap-2">
+                {before.map((parts) => <button key={parts.join()} type="button" disabled={pending} className="min-h-11 rounded-full border border-accent-solid px-3.5 text-sm font-semibold text-accent" onClick={() => setSplitting(parts)}>{parts.map(nameOf).join(' + ')}</button>)}
+              </div>
+            </div>
+          )}
           <CategoryPicker categories={data.categories} current={payment.sorted?.by === 'person' ? single : undefined} disabled={pending} onPick={pick} />
           <Divider />
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn-ghost min-h-11" onClick={() => setSplitting(true)}>Split it</button>
+            <button type="button" className="btn-ghost min-h-11" onClick={() => setSplitting([])}>Split it</button>
             {many && !one && <button type="button" className="btn-ghost min-h-11" disabled={pending} onClick={() => save(() => answerShop({ differs: true }))}>Differs each time</button>}
             {payment.shop && !one && <button type="button" className="btn-ghost min-h-11" disabled={pending} onClick={() => save(() => answerShop({ notSpending: true }))}>Not spending</button>}
             {(payment.decision || group?.answer) && <button type="button" className="btn-ghost min-h-11" disabled={pending} onClick={() => save(() => (payment.decision ? decide({ kind: 'none' }) : answerShop({ clear: true })))}>Take my answer back</button>}
@@ -86,11 +97,11 @@ export function CategorySheet({ payment, today, onClose }: { payment: SpendPayme
   );
 }
 
-interface Part { categoryId?: string; newCategory?: string; amountCents?: number }
+interface Part { categoryId?: string; newCategory?: string; groupId?: string; amountCents?: number }
 
-/** One payment, several purposes. The first takes what the others leave, so it always adds up. */
-function Split({ payment, categories, pending, onBack, onSave }: { payment: SpendPayment; categories: readonly SpendCategory[]; pending: boolean; onBack: () => void; onSave: (parts: Part[]) => void }) {
-  const [parts, setParts] = useState<Part[]>(() => (payment.sorted?.parts.length ? payment.sorted.parts.map(({ categoryId, cents }, place) => ({ categoryId, ...(place ? { amountCents: cents } : {}) })) : []));
+/** One payment, several purposes: fuel and a coffee. The first takes what the others leave, so it always adds up. */
+function Split({ payment, start, categories, pending, onBack, onSave }: { payment: SpendPayment; start: readonly string[]; categories: readonly SpendCategory[]; pending: boolean; onBack: () => void; onSave: (parts: Part[]) => void }) {
+  const [parts, setParts] = useState<Part[]>(() => (start.length ? start.map((categoryId) => ({ categoryId })) : payment.sorted?.parts.length ? payment.sorted.parts.map(({ categoryId, cents }, place) => ({ categoryId, ...(place ? { amountCents: cents } : {}) })) : []));
   const [adding, setAdding] = useState(parts.length < 2);
   const total = payment.amountCents - (payment.notReallySpentCents ?? 0);
   const left = total - parts.slice(1).reduce((sum, part) => sum + (part.amountCents ?? 0), 0);
@@ -108,7 +119,7 @@ function Split({ payment, categories, pending, onBack, onSave }: { payment: Spen
       {adding || parts.length < 2 ? (
         <>
           <p className="text-sm font-medium">{parts.length ? 'And what else?' : 'What was most of it?'}</p>
-          <CategoryPicker categories={categories.filter((each) => !parts.some((part) => part.categoryId === each.id))} disabled={pending} onPick={(picked) => { setParts((old) => [...old, picked]); setAdding(false); }} />
+          <CategoryPicker categories={categories} without={parts.flatMap((part) => part.categoryId ?? [])} disabled={pending} onPick={(picked) => { setParts((old) => [...old, picked]); setAdding(false); }} />
         </>
       ) : parts.length < 10 && <button type="button" className="text-sm text-accent" onClick={() => setAdding(true)}>+ Another part</button>}
       {left < 0 && <p className="text-sm text-danger">The parts come to more than the payment.</p>}

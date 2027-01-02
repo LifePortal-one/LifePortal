@@ -20,7 +20,7 @@ for nothing.
 | --- | --- |
 | `spend_payments` | One row per payment. What happened, plus the owner's decision. Never what it was for. |
 | (fields since LP-587) | `move` `{to, targetId, by, noPot, back, short, label}`; where a movement went when it was no purchase, never beside a `decision`; `accountId`: the account it touched when the text did not say. Both are written only by the Money module through `setMove()`. Editing the amount, currency, day or direction asks again. |
-| `spend_categories` | LP-615: a person's own categories: `name`, `key` (its lower case, unique), `lineIds`: the bills it pays. |
+| `spend_categories` | LP-615: a person's own categories: `name`, `key` (its lower case, unique), `groupId`: the group it sits in (LP-617), `lineIds`: the bills it pays. |
 | `spend_shops` | One row a shop (`key`): `answer` (the person's: a category, `differs`, or `notSpending`) and `guess` (the AI's: category, second choice, confidence). |
 | `spend_sorting` | One row a person: `allowedAt`, the joins waiting for a yes, and how often a day they asked again. |
 | `bank_texts` | LP-575: a bank's text that is no payment (declined, a notice). Apart from payments, so no figure can count one. |
@@ -42,7 +42,16 @@ them. See `docs/DECISIONS.md`.
   (`notSpending`): its payments count in no spending.
 - **Split**: `decision.parts`, where the first part has no amount and takes what the others leave, so a corrected amount
   or money paid back keeps the sum right.
-- **Joining or removing** a category rewrites the payments and shops that name it.
+- **Groups** (LP-617): a group is a category that others name in `groupId`. It is in none itself, so there are two levels
+  (`assertGroup`; a deeper one is ignored on read). Payments name the category, never its group, so moving one to another
+  group moves its payments, and a payment may be filed under the group itself. Names are unique across groups. A bill link
+  belongs to the one category, never to what is beside or inside it. Totals: `spentByCategory` with `groupOf`; a payment
+  split inside one group counts once.
+- **Splits used before** (`splits`, `splitsFor`): an opened payment offers the splits of its own shop, then those of other
+  shops that were mostly the same thing (a second petrol station), so only an amount is typed. A question lists its
+  payments (`?shop=`), to answer or split one alone.
+- **Joining or removing** a category rewrites the payments and shops that name it. What was inside goes along to the one
+  it is joined with (or that one's group), or stands alone.
 - **Asked about** (`questions`): no answer, and the guess is less than `SURE_ENOUGH` (70) sure. At or above it the guess
   counts, shown as the AI's with its percentage, until the person agrees or changes it.
 - **Old answers** (`moveOldAnswers`, on start): a confirmed budget line or a purpose became a category of that name; the
@@ -51,14 +60,14 @@ them. See `docs/DECISIONS.md`.
 ### What the AI does (`sorting.service.ts`)
 
 Only after `PUT sorting/allowed`. Twenty or more new shops, or no categories yet, is a **history**: Opus first says which
-categories to add and which to suggest joining (`CATEGORIES_SYSTEM`), then sorts the shops 100 at a time
+categories to add and in which group, which to suggest joining and which of theirs to suggest putting in a group (`CATEGORIES_SYSTEM`), then sorts the shops 100 at a time
 (`SHOPS_SYSTEM`), three requests at once. Fewer is a day's shopping: Haiku, one request. Every new payment starts it; a
 shop already looked at is never asked about again unless the person taps "Look again" (5 a day), and then only the unsure
 ones. Each answer is saved as it comes, so a restart goes on with the rest. Cost counts in the day's AI totals and the
 provider's cap, in no person's allowance.
 
 Sent per shop: its name, how many payments, how much, first and last day, the categories the person gave it; and the
-names of their categories and bills. **Never sent:** a transfer or whom it was with, card digits, bank text, a balance,
+names of their categories, with their groups, and of their bills. **Never sent:** a transfer or whom it was with, card digits, bank text, a balance,
 their name.
 
 ## Capture
@@ -193,12 +202,12 @@ rows have `source: 'sms'` and **no `rawReceivedAt`**, so a payment captured minu
 | Method | Path | Notes |
 | --- | --- | --- |
 | `POST` | `/api/spending/ingest` | Token-authenticated. Always 2xx. `source`: `sms` (default), `notification`, `manual`. `status` in the answer: `recorded`, `unparsed`, `kept` or `ignored` (not stored) |
-| `GET` | `/api/spending/payments` | `?from=&to=&status=`, or `?days=n`: the newest n days that have payments, not counting days with only unread (`unparsed`) messages (LP-380; "See all" reads 14 more at a time) |
+| `GET` | `/api/spending/payments` | `?from=&to=&status=&shop=`, or `?days=n`: the newest n days that have payments, not counting days with only unread (`unparsed`) messages (LP-380; "See all" reads 14 more at a time) |
 | `POST` `PATCH` `DELETE` | `/api/spending/payments[/:id]` | Manual entry; PATCH also completes an unparsed row |
-| `PUT` | `/api/spending/payments/:id/decision` | `{kind: 'sorted', parts: [{categoryId or newCategory, amountCents?}]}` · `{kind: 'none'}` |
-| `GET` `POST` `PATCH` `DELETE` | `/api/spending/categories[/:id]` | One in use is deleted only with `?into=` another |
-| `GET` | `/api/spending/sorting` | Questions, what the AI is sure of, what was answered, joins, categories with totals |
-| `PUT` | `/api/spending/sorting/allowed` · `/answers` · `/joins` | `{allowed}` · `{answers: [{key, categoryId | newCategory | differs | notSpending | clear}]}` · `{of, join}` |
+| `PUT` | `/api/spending/payments/:id/decision` | `{kind: 'sorted', parts: [{categoryId or newCategory (with groupId?), amountCents?}]}` · `{kind: 'none'}` |
+| `GET` `POST` `PATCH` `DELETE` | `/api/spending/categories[/:id]` | `{name, groupId, lineIds}`; `groupId: null` takes it out. One in use is deleted only with `?into=` another |
+| `GET` | `/api/spending/sorting` | Questions, what the AI is sure of, what was answered, joins and groups to confirm, splits used before, categories with totals |
+| `PUT` | `/api/spending/sorting/allowed` · `/answers` · `/joins` | `{allowed}` · `{answers: [{key, categoryId | newCategory | differs | notSpending | clear}]}` · `{of, join, group?}` |
 | `POST` | `/api/spending/sorting/again` | Looks again at the unsure ones |
 | `GET` `DELETE` | `/api/spending/texts[/:id]` | Bank texts that are no payment: the newest 200 |
 | `POST` | `/api/spending/import` | `{text, save}`: many pasted messages. `save: false` only says what it would add |
