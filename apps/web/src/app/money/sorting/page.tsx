@@ -244,7 +244,7 @@ const about = (category: SortingCategory) => `${category.count} ${category.count
 function Each({ group, categories, onOpen }: { group: SortGroup; categories: readonly SpendCategory[]; onOpen: (payment: SpendPayment) => void }) {
   const [open, setOpen] = useState(false);
   const { data, error } = useApi<SpendPayment[]>(open ? `/spending/payments?shop=${encodeURIComponent(group.key)}` : null);
-  if (!open) return <button type="button" className="min-h-11 w-full text-sm text-accent" onClick={() => setOpen(true)}>{group.count > 1 ? `Answer or split one of the ${group.count}` : 'Split it'}</button>;
+  if (!open) return <button type="button" className="min-h-11 w-full text-sm text-accent" onClick={() => setOpen(true)}>{group.count > 1 ? `Answer or split one of the ${group.count}` : 'Only this one, or split it'}</button>;
   if (error) return <ErrorNote message={(error as Error).message} />;
   if (!data) return <Spinner label="Opening…" />;
   return (

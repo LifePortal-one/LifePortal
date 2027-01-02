@@ -396,3 +396,33 @@ test('LP-624: a friend’s half of a gift is joined to it, from either side, and
   await page.getByRole('button', { name: 'Skip' }).click();
   await expect(page.getByText('An older one')).toHaveCount(0);
 });
+
+test('LP-625: an answer given for a shop paid once is moved to that payment alone, and back', async ({ page }) => {
+  const { me, ids } = await history();
+  const pay = (back: number) => call<{ id: string }>(me, 'POST', '/spending/payments', { amountCents: 29_000, currency: 'GEL', merchant: 'Gadget Store', at: `${day(back)}T13:00:00+04:00` });
+  const gift = await pay(1);
+  const friend = await call<{ id: string }>(me, 'POST', '/spending/projects', { name: 'Friend' });
+  await call(me, 'PUT', `/spending/sorting/answers?today=${today()}`, { answers: [{ key: 'gadget store', categoryId: ids['Home'] }] });
+  await call(me, 'PUT', `/spending/sorting/projects?today=${today()}`, { key: 'gadget store', projectId: friend.id });
+  type Read = { decision?: { parts: { categoryId: string }[] }; sorted?: { parts: { categoryId: string }[] }; project?: { id?: string } };
+  const read = (id: string) => call<Read>(me, 'GET', `/spending/payments/${id}`);
+  await signIn(page, me);
+  await page.goto('/money/payments');
+  await page.getByText('Gadget Store', { exact: true }).click();
+  const sheet = page.getByRole('dialog');
+  await expect(sheet.getByRole('button', { name: 'Always at Gadget Store' })).toHaveAttribute('aria-pressed', 'true');
+  await sheet.getByRole('button', { name: 'Only this one' }).click();
+  await expect(sheet.getByText(/^Your answer stays with this payment/)).toBeVisible();
+  await expect.poll(async () => (await read(gift.id)).decision?.parts[0].categoryId).toBe(ids['Home']);
+  await expect(sheet.getByText('For Friend')).toBeVisible();
+  await page.waitForTimeout(500);
+  await snap(page, '43-only-this');
+  // The next one there starts afresh.
+  const next = await pay(0);
+  await expect.poll(async () => { const { sorted, project } = await read(next.id); return [sorted?.parts.length ?? 0, project?.id ?? '']; }).toEqual([0, '']);
+  await call(me, 'DELETE', `/spending/payments/${next.id}`);
+  await sheet.getByRole('button', { name: 'Always at Gadget Store' }).click();
+  await expect.poll(async () => (await read(gift.id)).decision === undefined).toBe(true);
+  const last = await read((await pay(0)).id);
+  expect([last.sorted?.parts[0].categoryId, last.project?.id]).toEqual([ids['Home'], friend.id]);
+});

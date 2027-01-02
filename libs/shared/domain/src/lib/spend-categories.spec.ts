@@ -131,14 +131,18 @@ describe('what the AI is asked', () => {
 
   it('sends shops with what was said there, never a transfer, a card, a text or a balance', () => {
     const text = `${categoriesPrompt(shops, categories, bills)}\n${shopsPrompt(shops, shops, categories, bills)}`;
-    expect(text).toContain('Green Market | 2× | 10.00 to 25.00 GEL | 2026-09-10 to 2026-09-20 | they said: Groceries ×1');
+    expect(text).toContain('Green Market | 2× | 10.00 to 25.00 GEL | 2026-09-10 to 2026-09-20 | they said of single payments: Groceries ×1');
     expect(text).toContain('C3 Rent (pays the bill "Flat")');
     for (const secret of ['Some Person', '9876', 'SECRET', '7777', '990.00']) expect(text).not.toContain(secret);
   });
 
   it('shows shops the person settled as examples, except those being asked about', () => {
     const bike = shops.filter((shop) => shop.key === 'bike shop');
-    expect(shopsPrompt(bike, shops, categories, bills)).toContain('Shops they have sorted:\nGreen Market => C1');
+    // Said of one payment alone it may be the exception, such as a gift (LP-625); of two it is how they see the shop.
+    expect(shopsPrompt(bike, shops, categories, bills)).toContain('Shops they have sorted:\n(none)');
+    const food = { kind: 'sorted' as const, decidedAt: '', parts: [{ categoryId: FOOD.id }] };
+    const twice = shopLines([pay({ decision: food }), pay({ day: '2026-09-20', decision: food }), pay({ merchant: 'Bike Shop' })], new Map(), fx);
+    expect(shopsPrompt(bike, twice, categories, bills)).toContain('Shops they have sorted:\nGreen Market => C1');
     expect(shopsPrompt(shops, shops, categories, bills)).toContain('Shops they have sorted:\n(none)');
   });
 

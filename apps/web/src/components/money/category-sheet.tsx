@@ -75,13 +75,35 @@ export function CategorySheet({ payment: given, today, onClose }: { payment: Spe
       return answerShop(picked);
   };
   // A shop's answer covers the next ones too; sums and cash are each for something else.
-  const wide = !!group && (group.kind === 'shop' || group.kind === 'person');
+  const wide = group ? group.kind === 'shop' || group.kind === 'person' : !!payment.shop && !payment.kind && payment.direction !== 'in';
+  const alone = wide && !many;
   const setFor = (picked: PickedProject, which: 'all' | 'about' | 'one') =>
     keep(async () => {
       if (which === 'one' || !payment.shop) return api.put(`/spending/payments/${payment.id}/project`, picked);
       if (payment.projectAnswer) await api.put(`/spending/payments/${payment.id}/project`, { clear: true });
       return api.put(`/spending/sorting/projects?today=${today}`, { key: payment.shop, ...picked, ...(which === 'about' ? { aboutCents: payment.amountCents, currency: payment.currency } : {}) });
     }).then((ok) => ok && setProject(undefined));
+  /** LP-625: the only payment there so far. What was said of it goes with the choice: to the shop, or off it. */
+  const choose = (only: boolean) => {
+    setJust(only);
+    if (!alone || only === one) return;
+    const said = payment.sorted?.by === 'person' && single ? { categoryId: single } : undefined;
+    const who: PickedProject | undefined = payment.project?.by !== 'person' ? undefined : payment.project.id ? { projectId: payment.project.id } : { none: true };
+    const shopProject = (picked: object) => api.put(`/spending/sorting/projects?today=${today}`, { key: payment.shop, ...picked });
+    const ownProject = (picked: object) => api.put(`/spending/payments/${payment.id}/project`, picked);
+    void keep(async () => {
+      // The new place first: if it stops half way, nothing said is lost.
+      if (only) {
+        if (said) await decide({ kind: 'sorted', parts: [said] });
+        if (who && group?.project) { await ownProject(who); await shopProject({ clear: true }); }
+        if (group?.answer) await answerShop({ clear: true });
+      } else if (said && payment.decision) {
+        await answerShop(said);
+        if (who && payment.projectAnswer) { await shopProject(who); await ownProject({ clear: true }); }
+        await decide({ kind: 'none' });
+      }
+    });
+  };
   const repeat = repeats.data?.rows.find((each) => each.paymentIds.includes(payment.id));
   const setRepeats = (value: boolean | null) => void keep(() => api.put('/spending/sorting/repeats', { key: payment.shop, repeats: value }));
   const projectName = payment.project?.id && data?.projects.find((each) => each.id === payment.project?.id)?.name;
@@ -127,13 +149,14 @@ export function CategorySheet({ payment: given, today, onClose }: { payment: Spe
             </div>
           ))}
           {payment.direction !== 'in' && <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => setOnRepaid(true)}>{payment.repaid?.length ? 'Someone else paid me back' : 'Someone paid me back'}</button>}
-          {many && (
+          {(many || alone) && (
             <div className="grid grid-cols-2 gap-2" role="group" aria-label="What your answer is for">
-              {([[false, `All ${group?.count} ${where}`], [true, 'Only this one']] as const).map(([value, label]) => (
-                <button key={label} type="button" aria-pressed={one === value} className={clsx('btn min-h-11 break-words border text-sm', one === value ? 'border-accent-solid bg-accent-solid text-on-accent' : 'border-border')} onClick={() => setJust(value)}>{label}</button>
+              {([[false, alone ? `Always at ${group?.name ?? paymentName(payment)}` : `All ${group?.count} ${where}`], [true, 'Only this one']] as const).map(([value, label]) => (
+                <button key={label} type="button" aria-pressed={one === value} className={clsx('btn min-h-11 break-words border text-sm', one === value ? 'border-accent-solid bg-accent-solid text-on-accent' : 'border-border')} disabled={pending} onClick={() => choose(value)}>{label}</button>
               ))}
             </div>
           )}
+          {one && alone && <Note>Your answer stays with this payment. The next one there is sorted on its own.</Note>}
           {!one && <Note>The next ones {group?.kind === 'amount' ? 'are asked about again' : 'get the same answer'}.</Note>}
           {single && payment.sorted?.by === 'ai' && <button type="button" className="btn-primary min-h-11 w-full" disabled={pending} onClick={() => save(answer({ categoryId: single }))}>Yes, {named}</button>}
           {before.length > 0 && (
@@ -147,7 +170,7 @@ export function CategorySheet({ payment: given, today, onClose }: { payment: Spe
           <CategoryPicker categories={data.categories} current={payment.sorted?.by === 'person' ? single : undefined} disabled={pending} onPick={(picked) => void keep(answer(picked))} />
           <Divider />
           <p className="text-sm font-medium">{payment.askProject ? 'Who or what is this one for?' : 'Who or what is it for?'}</p>
-          <ProjectPicker projects={data.projects} current={payment.askProject ? undefined : (payment.project?.id ?? '')} disabled={pending} onPick={(picked) => (wide && many ? setProject(picked) : void setFor(picked, wide ? 'all' : 'one'))} />
+          <ProjectPicker projects={data.projects} current={payment.askProject ? undefined : (payment.project?.id ?? '')} disabled={pending} onPick={(picked) => (wide && many ? setProject(picked) : void setFor(picked, wide && !one ? 'all' : 'one'))} />
           {project && group && (
             <div className="space-y-2 rounded-xl border border-border p-3" role="group" aria-label="Which payments">
               <p className="text-sm font-medium">Which payments?</p>

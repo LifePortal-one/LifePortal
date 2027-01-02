@@ -74,6 +74,9 @@ them. See `docs/DECISIONS.md`.
   month of it is the mean of the last three. `repeats` on the shop is the person's correction either way.
 - **Joining or removing** a category rewrites the payments and shops that name it. What was inside goes along to the one
   it is joined with (or that one's group), or stands alone.
+- **Only this one** (LP-625): offered for a shop paid once too. Switching moves the category and who it was for between the
+  shop's answer and the payment's `decision`. What is said of one payment alone is told to the AI as such, and makes the
+  shop an example for others only when it was said the same way at least twice.
 - **Not asked about any more** (`older`, LP-624): transfers and cash last seen more than `ASK_DAYS` (45) ago. They stay unexplained
   and can be answered from the list. Shops are always asked about: the name still says what it is.
 - **Asked about** (`questions`): no answer, and the guess is less than `SURE_ENOUGH` (70) sure. At or above it the guess

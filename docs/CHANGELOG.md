@@ -2,6 +2,11 @@
 
 User-visible changes. Newest first.
 
+## 2027-01-02: A one-off stays a one-off
+
+- At a shop you have paid once, choose **Always at** that shop or **Only this one**. Changing an answer you already gave
+  moves it, so a gift no longer decides what the next purchase there is (LP-625).
+
 ## 2027-01-02: When friends pay you back
 
 - Money that came in can be **Paid back to me**: pick the payment it was for, and only your own part of that counts as

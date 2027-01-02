@@ -109,7 +109,7 @@ it('sorts a whole history by shop, asks what it is unsure of, and applies each a
   expect(view.problem).toBeUndefined();
   expect(asked.map((each) => [each.model, each.task.name])).toEqual([['claude-opus-5-6', 'categories'], ['claude-opus-5-6', 'shops']]);
   const sent = asked.map(({ task }) => `${task.system}${task.prompt}`).join('\n');
-  expect(sent).toContain('they said: Coffee ×1');
+  expect(sent).toContain('they said of single payments: Coffee ×1');
   expect(sent).not.toMatch(/1111|Card:|გადა|500\.00|\bana\b/);
 
   // Sure of three, asks about one, and its guesses already count without becoming the person's word.
