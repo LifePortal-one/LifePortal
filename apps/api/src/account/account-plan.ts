@@ -60,6 +60,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   spend_sort_runs: owned,
   spend_categories: owned,
   spend_projects: owned,
+  spend_receipts: owned,
   spend_shops: owned,
   spend_sorting: owned,
   personal_plans: owned,
@@ -200,4 +201,4 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
 };
 
 /** Collections whose rows may point at stored files that go with the account. */
-export const FILE_COLLECTIONS = ['post_media', 'foods', 'food_brands', 'exercises', 'training_machines', 'training_plans', 'social_profiles', 'food_posts', 'meal_scans', 'ai_chat_messages', 'workout_sessions', 'progress_photos', 'known_image_matches', 'wishes', 'feedback'] as const;
+export const FILE_COLLECTIONS = ['post_media', 'foods', 'food_brands', 'exercises', 'training_machines', 'training_plans', 'social_profiles', 'food_posts', 'meal_scans', 'ai_chat_messages', 'workout_sessions', 'progress_photos', 'known_image_matches', 'wishes', 'feedback', 'spend_receipts'] as const;

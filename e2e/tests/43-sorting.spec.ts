@@ -288,3 +288,62 @@ test('LP-621: an old transfer shows the bank’s words and goes to a debt that h
   await expect(page.getByText('Transfer of 700.00 USD', { exact: true })).toHaveCount(0);
   expect(await owed()).toBe(600_000);
 });
+
+test('LP-623: a receipt is checked against its payment, makes the split, and its products are found', async ({ page }) => {
+  const { me } = await history();
+  const categories = await call<{ id: string; name: string }[]>(me, 'GET', '/spending/categories');
+  const id = (name: string) => categories.find((each) => each.name === name)?.id;
+  const payment = await call<{ id: string }>(me, 'POST', '/spending/payments', { amountCents: 4_000, currency: 'GEL', merchant: 'Big Market', at: `${today()}T12:00:00+04:00` });
+  await call(me, 'PUT', `/spending/payments/${payment.id}/receipt`, { otherCents: 0, items: [{ name: 'Eggs, 10', printed: 'KVERCXI 10C', cents: 1_380, count: 2, categoryId: id('Groceries') }, { name: 'Vitamins', printed: 'VIT C 500', cents: 1_500, categoryId: id('Health'), unsure: true }] });
+  // The tests have no storage and no AI: a photo is put in on the way.
+  const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="600"><rect width="300" height="600" fill="#eee"/><text x="30" y="60" font-size="24">BIG MARKET</text></svg>')}`;
+  let bare = true;
+  await page.route(/\/receipt$/, async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const response = await route.fetch();
+    const view = await response.json();
+    return route.fulfill({ response, json: { ...view, canKeep: true, canRead: true, allowed: !bare, receipt: { ...view.receipt, photos: [{ url: picture, width: 300, height: 600 }], ...(bare ? { items: [] } : {}) } } });
+  });
+  await signIn(page, me);
+  await page.goto('/money/payments');
+  const sheet = page.getByRole('dialog');
+  const open = async () => {
+    await page.getByRole('button', { name: /^Big Market/ }).click();
+    await sheet.getByRole('button', { name: /^Receipt/ }).click();
+  };
+  await open();
+  await expect(sheet.getByRole('button', { name: 'Allow and read it' })).toBeVisible();
+  await page.waitForTimeout(400);
+  await snap(page, '43-receipt-ask');
+  bare = false;
+  await page.reload();
+  await open();
+  await expect(sheet.getByText(/^₾11\.20 of the payment is not in the list/)).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Use this split' })).toHaveCount(0);
+  await sheet.getByRole('button', { name: '+ Add a line' }).click();
+  await sheet.getByLabel('Product').fill('Taxi home');
+  await sheet.getByLabel('Category').selectOption({ label: 'Transport' });
+  await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(sheet.getByText('Adds up to the payment.')).toBeVisible();
+  await fits(page, 'receipt');
+  for (const scheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(400);
+    await snap(page, `43-receipt-${scheme}`);
+  }
+  await sheet.getByRole('button', { name: 'Use this split' }).scrollIntoViewIfNeeded();
+  await snap(page, '43-receipt-split');
+  await sheet.getByRole('button', { name: 'Use this split' }).click();
+  await expect(sheet).toHaveCount(0);
+  const saved = await call<{ sorted: { by: string; parts: { categoryId: string; cents: number }[] } }>(me, 'GET', `/spending/payments/${payment.id}`);
+  expect(saved.sorted.by).toBe('person');
+  expect(saved.sorted.parts.map((part) => [part.categoryId, part.cents])).toEqual([[id('Health'), 1_500], [id('Groceries'), 1_380], [id('Transport'), 1_120]]);
+
+  await page.goto('/money/spending');
+  await page.getByRole('link', { name: 'What I bought' }).click();
+  await page.getByLabel('Find a product').fill('kverc');
+  await expect(page.getByText('1 bought, the newest first')).toBeVisible();
+  await expect(page.getByText('₾6.90 each')).toBeVisible();
+  await fits(page, 'products');
+  await snap(page, '43-products');
+});

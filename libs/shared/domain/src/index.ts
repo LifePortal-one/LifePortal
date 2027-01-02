@@ -76,5 +76,6 @@ export * from './lib/photo-timelapse';
 export * from './lib/packaged-foods';
 export * from './lib/bank-import';
 export * from './lib/spend-categories';
+export * from './lib/receipts';
 export * from './lib/subscriptions';
 export * from './lib/spend-kinds';

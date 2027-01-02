@@ -68,6 +68,7 @@ function Spending() {
         <Rows key={`${data.month}${project}${repeats}`} filter={{ project, repeats, repeatIds: data.repeatIds }} rows={data.rows} month={data.month} today={today} show={show} categories={categories.data} />
       </Card>
       <Link href="/money/subscriptions" className="btn-ghost flex min-h-11 items-center justify-center">All my subscriptions</Link>
+      <Link href="/money/products" className="btn-ghost flex min-h-11 items-center justify-center">What I bought</Link>
       <Link href="/money/sorting" className="btn-ghost flex min-h-11 items-center justify-center">Sort my payments</Link>
       <Link href="/money/coach?ask=plan" className="btn-primary flex min-h-11 items-center justify-center">Ask the AI for the best plan</Link>
     </div>

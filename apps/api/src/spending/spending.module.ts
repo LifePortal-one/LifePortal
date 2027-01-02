@@ -4,6 +4,7 @@ import {
   Controller,
   Delete,
   Get,
+  Header,
   Module,
   Param,
   Patch,
@@ -34,6 +35,8 @@ import {
   JoinDto,
   ProjectDto,
   ProjectPickDto,
+  ReceiptDto,
+  ReceiptPhotoDto,
   SetDecisionDto,
   ShopAnswersDto,
   ShopProjectDto,
@@ -51,6 +54,8 @@ import {
   SpendPaymentSchema,
   SpendProjectRow,
   SpendProjectRowSchema,
+  SpendReceiptRow,
+  SpendReceiptRowSchema,
   SpendShopRow,
   SpendShopRowSchema,
   SpendSortingRow,
@@ -59,6 +64,7 @@ import {
   SpendSortRunSchema,
 } from './spending.schemas';
 import { AiCoreModule } from '../ai/ai-core.module';
+import { SpendReceiptsService } from './receipts.service';
 import { SpendSortingService } from './sorting.service';
 import { SpendingService } from './spending.service';
 
@@ -103,6 +109,7 @@ export class SpendingController {
     private readonly spending: SpendingService,
     private readonly tokens: IngestTokenService,
     private readonly sorting: SpendSortingService,
+    private readonly receipts: SpendReceiptsService,
   ) {}
 
   @Get('payments')
@@ -279,6 +286,44 @@ export class SpendingController {
     return this.spending.importMessages(userId, dto.text, dto.save);
   }
 
+  // ---------------------------------------------------------------- receipts (LP-623)
+
+  @Get('payments/:id/receipt')
+  @Header('Cache-Control', 'no-store')
+  receipt(@CurrentUser('userId') userId: string, @Param('id') id: string) {
+    return this.receipts.view(userId, id);
+  }
+
+  @Put('payments/:id/receipt')
+  saveReceipt(@CurrentUser('userId') userId: string, @Param('id') id: string, @Body() dto: ReceiptDto) {
+    return this.receipts.save(userId, id, dto);
+  }
+
+  @Delete('payments/:id/receipt')
+  removeReceipt(@CurrentUser('userId') userId: string, @Param('id') id: string) {
+    return this.receipts.remove(userId, id);
+  }
+
+  @Post('payments/:id/receipt/photos')
+  addReceiptPhoto(@CurrentUser('userId') userId: string, @Param('id') id: string, @Body() dto: ReceiptPhotoDto) {
+    return this.receipts.addPhoto(userId, id, dto.photo);
+  }
+
+  @Post('payments/:id/receipt/read')
+  readReceipt(@CurrentUser('userId') userId: string, @Today() today: string, @Param('id') id: string) {
+    return this.receipts.readPhotos(userId, today, id);
+  }
+
+  @Put('receipts/allowed')
+  allowReceipts(@CurrentUser('userId') userId: string, @Body() dto: AllowSortingDto) {
+    return this.receipts.allow(userId, dto.allowed);
+  }
+
+  @Get('receipts/products')
+  products(@CurrentUser('userId') userId: string, @Query('q') q?: string) {
+    return this.receipts.products(userId, String(q ?? '').slice(0, 80));
+  }
+
   // ---------------------------------------------------------------- tokens
 
   @Get('tokens')
@@ -310,6 +355,7 @@ export class SpendingController {
       { name: IngestToken.name, schema: IngestTokenSchema },
       { name: SpendCategoryRow.name, schema: SpendCategoryRowSchema },
       { name: SpendProjectRow.name, schema: SpendProjectRowSchema },
+      { name: SpendReceiptRow.name, schema: SpendReceiptRowSchema },
       { name: SpendShopRow.name, schema: SpendShopRowSchema },
       { name: SpendSortingRow.name, schema: SpendSortingRowSchema },
       { name: SpendSortRun.name, schema: SpendSortRunSchema },
@@ -320,7 +366,7 @@ export class SpendingController {
     AiCoreModule,
   ],
   controllers: [SpendingIngestController, SpendingController],
-  providers: [SpendingService, SpendSortingService, IngestTokenService, IngestTokenGuard],
+  providers: [SpendingService, SpendSortingService, SpendReceiptsService, IngestTokenService, IngestTokenGuard],
   exports: [SpendingService, SpendSortingService],
 })
 export class SpendingModule {}

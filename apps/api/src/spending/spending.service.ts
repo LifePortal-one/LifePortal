@@ -1,6 +1,7 @@
 import { perRequest, perRequestCopy } from '../common/request-memo';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException, type OnApplicationBootstrap } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import { StorageService } from '../storage/storage.module';
 import { plainRow } from '../common/mongoose';
 import { Model, isValidObjectId } from 'mongoose';
 import type {
@@ -46,7 +47,7 @@ import { FOREIGN_CURRENCIES } from '@life-portal/shared-types';
 import { CashflowService } from '../cashflow/cashflow.service';
 import { FxService } from '../fx/fx.module';
 import { NutritionService } from '../nutrition/nutrition.service';
-import { BankText, SpendCategoryRow, SpendPayment, SpendProjectRow, SpendShopRow } from './spending.schemas';
+import { BankText, SpendCategoryRow, SpendPayment, SpendProjectRow, SpendReceiptRow, SpendShopRow } from './spending.schemas';
 import type {
   CreatePaymentDto,
   IngestDto,
@@ -134,6 +135,8 @@ export class SpendingService implements OnApplicationBootstrap {
     @InjectModel(SpendCategoryRow.name) private readonly categoryRows: Model<SpendCategoryRow>,
     @InjectModel(SpendProjectRow.name) private readonly projects: Model<SpendProjectRow>,
     @InjectModel(SpendShopRow.name) private readonly shops: Model<SpendShopRow>,
+    @InjectModel(SpendReceiptRow.name) private readonly receipts: Model<SpendReceiptRow>,
+    private readonly storage: StorageService,
   ) {}
 
   /**
@@ -666,6 +669,15 @@ export class SpendingService implements OnApplicationBootstrap {
     const deleted = await this.payments.findOneAndDelete(this.scoped(userId, { _id: id }));
     if (!deleted) throw new NotFoundException(`Payment ${id} not found`);
     if (deleted.move) await this.watcher?.undone(userId, id);
+    await this.dropReceipt(userId, id);
+  }
+
+  /** LP-623: a payment's receipt with its photos, files first. A file that stays is logged by the storage. */
+  async dropReceipt(userId: string, paymentId: string): Promise<void> {
+    const row = await this.receipts.findOne({ userId, paymentId }).select('photos').lean();
+    if (!row) return;
+    if (this.storage.configured) await Promise.all(row.photos.map(({ key }) => this.storage.delete(key)));
+    await this.receipts.deleteOne({ userId, paymentId });
   }
 
   /**

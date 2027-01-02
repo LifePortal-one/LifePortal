@@ -10,6 +10,7 @@ import {
   type CategoryApart, CategoryJoin,
   type ShopAnswer,
   type ShopGuess, ShopProject, ProjectAnswer,
+  type ReceiptItem,
 } from '@life-portal/shared-types';
 import {
   baseSchemaOptions,
@@ -289,9 +290,39 @@ export class SpendSortingRow {
   @Prop() runsDay?: string;
 
   @Prop() runs?: number;
+
+  /** LP-623: whether receipts may be sent to the AI, apart from the shops. */
+  @Prop() receiptsAllowedAt?: Date;
+
+  @Prop() readsDay?: string;
+
+  @Prop() reads?: number;
 }
 
 export const SpendSortingRowSchema = SchemaFactory.createForClass(SpendSortingRow);
+
+/** LP-623: a payment's receipt: its photos, and the products read from them or typed in. */
+@Schema({ ...baseSchemaOptions, collection: 'spend_receipts' })
+export class SpendReceiptRow {
+  @Prop({ required: true }) userId!: string;
+
+  @Prop({ required: true }) paymentId!: string;
+
+  /** Storage keys never leave the API: a read signs them. */
+  @Prop({ type: Array, default: [] }) photos!: { key: string; width: number; height: number }[];
+
+  @Prop({ required: true, enum: PAYMENT_CURRENCIES }) currency!: string;
+
+  @Prop({ type: Array, default: [] }) items!: ReceiptItem[];
+
+  /** A service charge, or a discount below zero. */
+  @Prop({ type: Number, default: 0 }) otherCents!: number;
+
+  @Prop() readAt?: Date;
+}
+
+export const SpendReceiptRowSchema = SchemaFactory.createForClass(SpendReceiptRow);
+SpendReceiptRowSchema.index({ userId: 1, paymentId: 1 }, { unique: true });
 
 /** The sorting tests of LP-577. Nothing writes or reads them; kept so deleting an account removes what is there. */
 @Schema({ ...baseSchemaOptions, collection: 'spend_sort_runs' })

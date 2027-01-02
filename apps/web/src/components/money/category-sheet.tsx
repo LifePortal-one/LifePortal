@@ -3,12 +3,13 @@
 import clsx from 'clsx';
 import { useState } from 'react';
 import type { Repeats, ShopSplit, SortingView, SpendCategory, SpendPayment, SpendProject, SubscriptionsView } from '@life-portal/shared-types';
-import { categoryPath, formatCents, formatDay, splitsFor } from '@life-portal/shared-domain';
+import { categoryPath, formatCents, formatDay, splitsFor, SPLIT_MAX, type ReceiptPart } from '@life-portal/shared-domain';
 import { api } from '../../lib/api';
 import { useAction, useApi } from '../../lib/hooks';
 import { paymentName, PaymentModal, timeOf } from '../payments-panel';
 import { ErrorNote, Modal, MoneyInput, Spinner } from '../ui';
 import { CategoryPicker, type Picked } from './category-picker';
+import { Receipt, receiptLabel, useReceipt } from './receipt';
 import { ME, ProjectPicker, ProjectSelect, type PickedProject } from './project-picker';
 import { BankMessage, Divider, Note, refreshMoney } from './parts';
 
@@ -47,6 +48,8 @@ export function CategorySheet({ payment: given, today, onClose }: { payment: Spe
   /** The categories it is being split into, to begin with. */
   const [splitting, setSplitting] = useState<ShopSplit['parts'] | null>(null);
   const [editing, setEditing] = useState(false);
+  const receipt = useReceipt(payment);
+  const [onReceipt, setOnReceipt] = useState(false);
   const { run, pending, error } = useAction();
   if (editing) return <PaymentModal existing={payment} onClose={onClose} onChanged={refreshMoney} />;
 
@@ -82,14 +85,24 @@ export function CategorySheet({ payment: given, today, onClose }: { payment: Spe
   const where = group?.kind === 'amount' ? 'of this amount so far' : group?.kind === 'cash' ? 'cash withdrawals' : `at ${group?.name}`;
 
   return (
-    <Modal open onClose={onClose} title="What was it for?">
+    <Modal open onClose={onClose} title={onReceipt ? 'Receipt' : 'What was it for?'}>
       <div>
         <p className="tabular text-2xl font-bold">{formatCents(payment.amountCents, payment.currency)}</p>
         <Note>{paymentName(payment)} · {formatDay(payment.day)} {timeOf(payment.at)}{payment.notReallySpentCents ? ` · ${formatCents(payment.notReallySpentCents, payment.currency)} paid back` : ''}</Note>
       </div>
-      <BankMessage payment={payment} />
+      {!onReceipt && <BankMessage payment={payment} />}
       {(error || sorting.error) && <ErrorNote message={error ?? (sorting.error as Error).message} />}
-      {!data ? <Spinner label="Opening…" /> : splitting ? (
+      {!data ? <Spinner label="Opening…" /> : onReceipt ? (
+        <Receipt
+          payment={payment}
+          view={receipt}
+          categories={data.categories}
+          projects={data.projects}
+          onBack={() => setOnReceipt(false)}
+          onUse={(parts) => save(() => decide({ kind: 'sorted', parts: asSplit(parts) }))}
+          onChange={(parts) => { setOnReceipt(false); setSplitting(asSplit(parts)); }}
+        />
+      ) : splitting ? (
         <Split payment={payment} start={splitting} categories={data.categories} projects={data.projects} pending={pending} onBack={() => setSplitting(null)} onSave={(parts) => save(() => decide({ kind: 'sorted', parts }))} />
       ) : (
         <>
@@ -100,6 +113,7 @@ export function CategorySheet({ payment: given, today, onClose }: { payment: Spe
             {projectName && payment.project?.by === 'ai' && <Note>The AI thinks so</Note>}
             {repeat && <p className="pt-2 text-[15px] font-semibold">{repeat.stopped ? 'Was a subscription' : 'Subscription'}, {EVERY[repeat.every]}</p>}
           </div>
+          {payment.direction !== 'in' && receipt.data && <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => setOnReceipt(true)}>{receiptLabel(receipt.data)}</button>}
           {many && (
             <div className="grid grid-cols-2 gap-2" role="group" aria-label="What your answer is for">
               {([[false, `All ${group?.count} ${where}`], [true, 'Only this one']] as const).map(([value, label]) => (
@@ -146,6 +160,9 @@ export function CategorySheet({ payment: given, today, onClose }: { payment: Spe
   );
 }
 
+/** The first part takes what the others leave. */
+const asSplit = (parts: readonly ReceiptPart[]) => parts.map(({ cents, ...part }, place) => (place ? { ...part, amountCents: cents } : part));
+
 interface Part { categoryId?: string; newCategory?: string; groupId?: string; amountCents?: number; projectId?: string }
 
 /** One payment, several purposes: fuel and a coffee. The first takes what the others leave, so it always adds up. */
@@ -174,7 +191,7 @@ function Split({ payment, start, categories, projects, pending, onBack, onSave }
           <p className="text-sm font-medium">{parts.length ? 'And what else?' : 'What was most of it?'}</p>
           <CategoryPicker categories={categories} without={projects.length ? [] : parts.flatMap((part) => part.categoryId ?? [])} disabled={pending} onPick={(picked) => { setParts((old) => [...old, picked]); setAdding(false); }} />
         </>
-      ) : parts.length < 10 && <button type="button" className="text-sm text-accent" onClick={() => setAdding(true)}>+ Another part</button>}
+      ) : parts.length < SPLIT_MAX && <button type="button" className="text-sm text-accent" onClick={() => setAdding(true)}>+ Another part</button>}
       {twice && <p className="text-sm text-danger">Two parts are the same. Say one is for someone else, or remove it.</p>}
       {left < 0 && <p className="text-sm text-danger">The parts come to more than the payment.</p>}
       <div className="grid grid-cols-2 gap-2">

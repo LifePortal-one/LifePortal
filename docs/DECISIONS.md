@@ -5470,3 +5470,15 @@ text says nothing else. Within 10%, since prices and rates move.
 itself. They are estimates, labelled so, and the person's word on a shop wins.
 
 **Why a mixed name is taken apart only on a yes:** it renames the person's own category.
+
+## 2027-01-02: The AI that reads a receipt is not told what was paid (LP-623, spec 067)
+
+It is asked for the products alone, and the app compares their sum with the payment. Told the amount, a model tends to
+bend a line until the sum fits, and a wrong split would look checked. The cost: a list that misses a line shows a
+difference the person has to correct. Receipts have their own yes, apart from the one for shop names, because a photo can
+show a name or a card's last digits, which the other promises never to send.
+
+## 2027-01-02: "Project" is not a word the app says (LP-622)
+
+People, cars, trips and apps are all things money is for, and no one word covers them, so the app asks "Who or what is it
+for?" and shows the names. No answer means **Me**. The code and the stored rows keep `project`, so nothing was rewritten.

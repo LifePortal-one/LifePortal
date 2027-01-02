@@ -11,7 +11,7 @@ import { CashflowService } from '../cashflow/cashflow.service';
 import { FxService } from '../fx/fx.module';
 import { AnthropicGuesser } from '../nutrition/meal-guess';
 import type { CategoryDto, ProjectPickDto, ShopProjectDto } from './spending.dto';
-import { SpendCategoryRow, SpendPayment, SpendProjectRow, SpendShopRow, SpendSortingRow } from './spending.schemas';
+import { SpendCategoryRow, SpendPayment, SpendProjectRow, SpendReceiptRow, SpendShopRow, SpendSortingRow } from './spending.schemas';
 import { categoryOf, isMe, ME_TAKEN, SpendingService } from './spending.service';
 
 /** Reading a whole history and deciding on categories is the analysis; one new shop is a small job (owner, 2027-01-01). */
@@ -44,6 +44,7 @@ export class SpendSortingService implements OnApplicationBootstrap {
   constructor(
     @InjectModel(SpendCategoryRow.name) private readonly categories: Model<SpendCategoryRow>,
     @InjectModel(SpendProjectRow.name) private readonly projects: Model<SpendProjectRow>,
+    @InjectModel(SpendReceiptRow.name) private readonly receipts: Model<SpendReceiptRow>,
     @InjectModel(SpendShopRow.name) private readonly shops: Model<SpendShopRow>,
     @InjectModel(SpendSortingRow.name) private readonly rows: Model<SpendSortingRow>,
     @InjectModel(SpendPayment.name) private readonly payments: Model<SpendPayment>,
@@ -325,6 +326,7 @@ export class SpendSortingService implements OnApplicationBootstrap {
       }
       await this.payments.updateOne({ _id: row._id, userId }, { $set: { 'decision.parts': parts } });
     }
+    await this.receipts.updateMany({ userId, 'items.categoryId': from }, { $set: { 'items.$[item].categoryId': into } }, { arrayFilters: [{ 'item.categoryId': from }] });
     for (const field of ['answer.categoryId', 'guess.categoryId', 'guess.otherId']) await this.shops.updateMany({ userId, [field]: from }, { $set: { [field]: into } });
     const target = await this.categories.findOne({ _id: into, userId }).select('groupId').lean();
     // What was inside goes along: into it, or into its group when it has one.

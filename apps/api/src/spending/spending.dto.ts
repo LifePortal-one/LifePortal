@@ -8,14 +8,18 @@ import {
   IsInt,
   IsISO8601,
   IsMongoId,
+  IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
 } from 'class-validator';
-import { PAYMENT_CURRENCIES, SPEND_BANKS, SPEND_KINDS, type Currency, type SortAnswerInput } from '@life-portal/shared-types';
+import { PAYMENT_CURRENCIES, RECEIPT_UNITS, SPEND_BANKS, SPEND_KINDS, type Currency, type ReceiptItem, type ReceiptUnit, type SortAnswerInput } from '@life-portal/shared-types';
+import { RECEIPT_ITEMS_MAX, SPLIT_MAX } from '@life-portal/shared-domain';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MESSAGE = 'Must be a calendar date in YYYY-MM-DD form';
@@ -122,7 +126,7 @@ export class SetDecisionDto {
 
   @IsOptional()
   @IsArray()
-  @ArrayMaxSize(10)
+  @ArrayMaxSize(SPLIT_MAX)
   @ValidateNested({ each: true })
   @Type(() => DecisionPartDto)
   parts?: DecisionPartDto[];
@@ -223,4 +227,36 @@ export class CreateIngestTokenDto {
   @IsString() @MaxLength(60) label!: string;
 
   @Matches(DAY, { message: DAY_MESSAGE }) expiresAt!: string;
+}
+
+/** LP-623: a photo of a receipt, re-drawn on the phone and sent as base64 JPEG. */
+export class ReceiptPhotoDto {
+  @IsString() @MaxLength(1_900_000) photo!: string;
+}
+
+export class ReceiptItemDto implements ReceiptItem {
+  @IsString() @IsNotEmpty() @MaxLength(80) name!: string;
+
+  @IsOptional() @IsString() @MaxLength(120) printed?: string;
+
+  @IsInt() @Min(0) @Max(100_000_000) cents!: number;
+
+  @IsOptional() @IsNumber({ maxDecimalPlaces: 3 }) @Min(0.001) @Max(10_000) count?: number;
+
+  @IsOptional() @IsIn(RECEIPT_UNITS) unit?: ReceiptUnit;
+
+  @IsOptional() @IsMongoId() categoryId?: string;
+
+  @IsOptional() @IsMongoId() projectId?: string;
+
+  @IsOptional() @Equals(true) unsure?: true;
+}
+
+export class ReceiptDto {
+  @IsArray() @ArrayMaxSize(RECEIPT_ITEMS_MAX) @ValidateNested({ each: true }) @Type(() => ReceiptItemDto) items!: ReceiptItemDto[];
+
+  @IsInt() @Min(-100_000_000) @Max(100_000_000) otherCents!: number;
+
+  /** When it was read in the wrong one. */
+  @IsOptional() @IsIn(PAYMENT_CURRENCIES) currency?: Currency;
 }

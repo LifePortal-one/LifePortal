@@ -22,6 +22,7 @@ for nothing.
 | (fields since LP-587) | `move` `{to, targetId, by, noPot, back, short, label}`; where a movement went when it was no purchase, never beside a `decision`; `accountId`: the account it touched when the text did not say. Both are written only by the Money module through `setMove()`. Editing the amount, currency, day or direction asks again. |
 | `spend_categories` | LP-615: a person's own categories: `name`, `key` (its lower case, unique), `groupId`: the group it sits in (LP-617), `lineIds`: the bills it pays. |
 | `spend_projects` | LP-618: what payments are for, across categories: `name`, `key`. |
+| `spend_receipts` | LP-623: a payment's receipt (one each): `photos` (storage keys, never answered), `currency`, `items`, `otherCents`, `readAt`. |
 | `spend_shops` | One row a shop (`key`): `project` (`all`, and `sums` by amount), `repeats` (the person's word on a subscription), `answer` (the person's: a category, `differs`, or `notSpending`) and `guess` (the AI's: category, second choice, confidence). |
 | `spend_sorting` | One row a person: `allowedAt`, the joins waiting for a yes, and how often a day they asked again. |
 | `bank_texts` | LP-575: a bank's text that is no payment (declined, a notice). Apart from payments, so no figure can count one. |
@@ -59,6 +60,12 @@ them. See `docs/DECISIONS.md`.
   (`sums`, within 10%), the shop's for all, the project the category (or its group) is usually for, the AI's guess. Where a
   shop has only `sums` and none fits, `askProject` is set and the payment is asked about. `none` is an answer too. A
   project that is gone counts for nothing, so removing one rewrites no payment.
+- **Receipts** (spec 067, `receipts.ts` in the domain, `receipts.service.ts`): `receiptParts` turns the products into a
+  split: only when list and payment agree to 5 cents (`addsUp`) and each product has a category; other charges, discounts,
+  money paid back and another currency are shared in proportion. It is offered, and saved as the payment's `decision`.
+  Photos are re-drawn on the phone, cleaned with `cleanJpeg()` and kept under `receipts/<user>/`. The AI gets them on a tap,
+  after a yes of its own (`spend_sorting.receiptsAllowedAt`), with the category names; never the amount paid, so that it
+  cannot fit the list to it. 40 reads a day. Deleting a payment goes through `dropReceipt()`, which removes the files.
 - **Taking apart** (`PUT categories/:id/apart`): "Infra - Shop" becomes the category Infra for the project Shop. What was
   in it gets the project, unless it had one, then the category is renamed or joined.
 - **Subscriptions** (`findSubscriptions`, never stored): the same shop and currency, 26 to 35 days apart (or 6 to 8, or 350
@@ -224,6 +231,10 @@ rows have `source: 'sms'` and **no `rawReceivedAt`**, so a payment captured minu
 | `GET` `POST` `PATCH` `DELETE` | `/api/spending/categories[/:id]` | `{name, groupId, lineIds}`; `groupId: null` takes it out. One in use is deleted only with `?into=` another |
 | `PUT` | `/api/spending/categories/:id/apart` | `{name, projectId or newProject}` |
 | `GET` `POST` `PATCH` `DELETE` | `/api/spending/projects[/:id]` | `{name}` |
+| `GET` `PUT` `DELETE` | `/api/spending/payments/:id/receipt` | `{items, otherCents, currency?}` |
+| `POST` | `/api/spending/payments/:id/receipt/photos` · `/receipt/read` | `{photo}` (base64 JPEG, four at most); nothing |
+| `PUT` | `/api/spending/receipts/allowed` | `{allowed}` |
+| `GET` | `/api/spending/receipts/products?q=` | |
 | `PUT` | `/api/spending/payments/:id/project` · `/sorting/projects` | `{projectId}`, `{newProject}`, `{none}` or `{clear}`; for a shop with `key`, and `aboutCents` + `currency` for one amount |
 | `PUT` | `/api/spending/sorting/repeats` · `/sorting/apart` | `{key, repeats: true, false or null}` · `{categoryId, apart}` |
 | `GET` | `/api/spending/sorting` | Questions, what the AI is sure of, what was answered, joins and groups to confirm, splits used before, categories with totals |

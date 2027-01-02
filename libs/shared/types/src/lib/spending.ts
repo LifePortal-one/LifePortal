@@ -364,3 +364,65 @@ export interface SortAnswerInput extends Omit<ShopAnswer, 'through'> {
   /** Takes their answer back; the AI's guess stands again. */
   clear?: true;
 }
+
+export const RECEIPT_UNITS = ['pcs', 'kg', 'l'] as const;
+export type ReceiptUnit = (typeof RECEIPT_UNITS)[number];
+
+/** LP-623: one line of a receipt, as read by the AI or corrected by the person. */
+export interface ReceiptItem {
+  /** What it is, in plain words. */
+  name: string;
+  /** As the receipt prints it. */
+  printed?: string;
+  /** What was paid for the line, its own discount taken off. */
+  cents: Cents;
+  count?: number;
+  unit?: ReceiptUnit;
+  categoryId?: Id;
+  /** Who or what it was for, when not for the same as the whole payment. */
+  projectId?: Id;
+  /** The AI could not read it well. */
+  unsure?: true;
+}
+
+export interface SpendReceipt {
+  paymentId: Id;
+  /** Signed links: a long receipt is a few photos, top to bottom. */
+  photos: { url: string; width: number; height: number }[];
+  currency: Currency;
+  items: ReceiptItem[];
+  /** Added to or taken off the whole receipt: a service charge, or a discount below zero. */
+  otherCents: number;
+  /** When the AI last read it. Absent: only kept. */
+  readAt?: string;
+}
+
+export interface ReceiptView {
+  receipt?: SpendReceipt;
+  /** Photos can be kept on this server. */
+  canKeep: boolean;
+  /** The AI that reads them is there. */
+  canRead: boolean;
+  /** The person lets receipts be sent to it. */
+  allowed: boolean;
+}
+
+/** One product bought, from any receipt. */
+export interface BoughtProduct {
+  paymentId: Id;
+  day: IsoDate;
+  shop?: string;
+  name: string;
+  printed?: string;
+  cents: Cents;
+  currency: Currency;
+  count?: number;
+  unit?: ReceiptUnit;
+}
+
+export interface BoughtProducts {
+  rows: BoughtProduct[];
+  /** All that fit, of which `rows` are the newest. */
+  found: number;
+  receipts: number;
+}

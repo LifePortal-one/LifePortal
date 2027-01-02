@@ -2,6 +2,12 @@
 
 User-visible changes. Newest first.
 
+## 2027-01-02: Receipts
+
+- Add the receipt to a payment: a photo, or typed in. If you allow it, the AI lists the products and what each cost; the
+  app checks them against the payment and offers the split, which you use or change (LP-623).
+- **What I bought**, under Where it went: find any product, when you bought it and for how much.
+
 ## 2027-01-02: Who or what a payment was for
 
 - "Projects" in Money are now who and what a payment was for: a person, a car, an app, a trip. Every payment is for
