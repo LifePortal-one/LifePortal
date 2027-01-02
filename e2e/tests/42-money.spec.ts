@@ -193,6 +193,7 @@ test('LP-602 to LP-604: money ran out, an own category, and another currency', a
   await page.getByRole('button', { name: /^I spent it/ }).click();
   await page.getByPlaceholder('Gifts').fill('Wedding gift');
   await page.getByRole('button', { name: 'Add', exact: true }).click();
+  await page.getByRole('button', { name: 'Done', exact: true }).click();
   await expect(page.getByText('What was this?')).toHaveCount(0);
 
   await expect(page.getByText('$500', { exact: true }).first()).toBeVisible();

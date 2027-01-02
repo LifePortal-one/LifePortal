@@ -61,7 +61,9 @@ Balances, pot totals, the split and the future are derived on every read.
   /money/life`, null takes it back), else the real average of the last 90 days without categories that pay a bill, else,
   until there are 21 days of payments, the old budget lines.
 - **Where it went** (`GET /money/spending?month=`): a month by category beside the mean of the other whole months, shown
-  once there are two. Groups come first, each with its parts in `inside` (LP-617). The first month known counts only when its payments start by the 3rd.
+  once there are two. Groups come first, each with its parts in `inside` (LP-617). `project` (an id or `none`) and
+  `repeats` (`yes`, `no`) narrow it, and `month=all` is every month (LP-618). `GET /money/subscriptions` lists what
+  repeats, with about what it takes a month, by project. The first month known counts only when its payments start by the 3rd.
 
 ## Endpoints
 

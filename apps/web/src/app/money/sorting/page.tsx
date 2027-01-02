@@ -1,11 +1,13 @@
 'use client';
 
 import { useState } from 'react';
-import type { Expense, SortAnswerInput, SortGroup, SortingCategory, SortingView, SpendCategory, SpendPayment } from '@life-portal/shared-types';
+import type { Expense, SortAnswerInput, SortGroup, SortingCategory, SortingProject, SortingView, SpendCategory, SpendPayment, SpendProject } from '@life-portal/shared-types';
 import { categoryPath, categoryTree, formatCents, formatDay, lineKind } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
 import { CategoryPicker, GroupSelect, type Picked } from '../../../components/money/category-picker';
-import { CategorySheet, saidBy, sortedAs } from '../../../components/money/category-sheet';
+import { NewGroup } from '../../../components/money/new-group';
+import { ProjectPicker, ProjectSelect, type PickedProject } from '../../../components/money/project-picker';
+import { CategorySheet, saidBy, sortedAs, useFiled } from '../../../components/money/category-sheet';
 import { Card, Divider, Fill, Line, MONEY_FILL, Note, refreshMoney, useToday, whole } from '../../../components/money/parts';
 import { ErrorNote, Field, Input, Modal, Select, Spinner } from '../../../components/ui';
 import { api } from '../../../lib/api';
@@ -28,6 +30,9 @@ function Sorting() {
   const [last, setLast] = useState<{ key: string; name: string } | null>(null);
   const [choosing, setChoosing] = useState<SortGroup | null>(null);
   const [single, setSingle] = useState<SpendPayment | null>(null);
+  const [grouping, setGrouping] = useState(false);
+  const [project, setProject] = useState<SortingProject | 'new' | null>(null);
+  const filedAs = useFiled();
   const [category, setCategory] = useState<SortingCategory | 'new' | null>(null);
   const { run, pending, error } = useAction();
   const data = view.data;
@@ -43,6 +48,8 @@ function Sorting() {
       void refreshMoney();
     }, { revalidate: false });
   const answer = (answers: SortAnswerInput[]) => send(() => api.put<SortingView>(`/spending/sorting/answers?today=${today}`, { answers }));
+  const forProject = (group: SortGroup, picked: PickedProject) => void send(() => api.put<SortingView>(`/spending/sorting/projects?today=${today}`, { key: group.key, ...picked }));
+  const projectOf = (id?: string) => data.projects.find((each) => each.id === id)?.name;
   const say = async (group: SortGroup, given: Omit<SortAnswerInput, 'key'>) => {
     if (!(await answer([{ key: group.key, ...given }]))) return;
     setLast({ key: group.key, name: group.name });
@@ -63,7 +70,7 @@ function Sorting() {
       {data.available && !data.allowed && (
         <Card title="Let the AI sort your payments">
           <p className="text-[15px]">It looks at every shop you ever paid, puts each in a category, makes new categories where yours do not fit, and asks you only about what it is not sure of.</p>
-          <Note>What goes to Anthropic: each shop’s name, how often, when and how much you paid there, your categories and bills by name, and what you already said. Never your name, cards, bank texts, balances, or who a transfer was with. After this, each new shop is looked at as its payment arrives. You can stop it here.</Note>
+          <Note>What goes to Anthropic: each shop’s name, how often, when and how much you paid there, your categories, projects and bills by name, and what you already said. Never your name, cards, bank texts, balances, or who a transfer was with. After this, each new shop is looked at as its payment arrives. You can stop it here.</Note>
           <button type="button" className="btn-primary min-h-11 w-full" disabled={pending} onClick={() => void send(() => api.put<SortingView>(`/spending/sorting/allowed?today=${today}`, { allowed: true }))}>Sort all my payments</button>
         </Card>
       )}
@@ -78,6 +85,21 @@ function Sorting() {
       {data.problem && !data.working && <ErrorNote message={data.problem} />}
       {data.allowed && !data.working && left > 0 && <button type="button" className="btn-primary min-h-11 w-full" disabled={pending} onClick={() => void send(() => api.post<SortingView>(`/spending/sorting/again?today=${today}`, {}))}>Look at the {left} {left === 1 ? 'shop' : 'shops'} left</button>}
 
+      {data.apart.map((each) => (
+        <Card key={each.categoryId} title="Two things in one name?">
+          <p className="text-[15px]">“{nameOf(each.categoryId)}” could be <strong>{each.name}</strong>, for the project <strong>{each.project}</strong>. Then you see {each.project} across everything, and {each.name} on its own. Its payments come along.</p>
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className="btn-primary min-h-11" disabled={pending} onClick={() => void send(() => api.put<SortingView>(`/spending/sorting/apart?today=${today}`, { categoryId: each.categoryId, apart: true }))}>Yes, take it apart</button>
+            <button type="button" className="btn-ghost min-h-11" disabled={pending} onClick={() => void send(() => api.put<SortingView>(`/spending/sorting/apart?today=${today}`, { categoryId: each.categoryId, apart: false }))}>Leave it</button>
+          </div>
+        </Card>
+      ))}
+      {data.unplaced.length > 0 && (
+        <Card title="Which project are these for?">
+          <Note>This shop bills more than one project, and these amounts are new.</Note>
+          {data.unplaced.map((each) => <button key={each.id} type="button" className="block min-h-11 w-full" onClick={() => setSingle(each)}><Line name={each.merchant} sub={[formatDay(each.day), filedAs(each)].filter(Boolean).join(' · ')} amount={formatCents(each.amountCents, each.currency)} /></button>)}
+        </Card>
+      )}
       {data.joins.map((join) => (
         <Card key={join.of.join()} title={join.group ? 'Put these in one group?' : 'Are these the same?'}>
           <p className="text-[15px]">{join.of.map(nameOf).filter(Boolean).join(', ')}</p>
@@ -95,7 +117,7 @@ function Sorting() {
         </p>
       )}
       {group ? (
-        <Ask key={group.key} group={group} left={data.questions.length} show={show} categories={data.categories} pending={pending} onSay={(given) => void say(group, given)} onOpen={setSingle} onSkip={() => setSkipped((old) => [...old.filter((key) => key !== group.key), group.key])} />
+        <Ask key={group.key} group={group} left={data.questions.length} show={show} categories={data.categories} projects={data.projects} pending={pending} onProject={(picked) => forProject(group, picked)} onSay={(given) => void say(group, given)} onOpen={setSingle} onSkip={() => setSkipped((old) => [...old.filter((key) => key !== group.key), group.key])} />
       ) : !data.working && data.shops > 0 && <Card><Note>Nothing to ask. {data.sure.length > 0 ? 'Below is what the AI is sure of.' : 'Everything is sorted.'}</Note></Card>}
 
       {byMoney.length > 0 && (
@@ -120,7 +142,7 @@ function Sorting() {
         </Card>
       )}
 
-      <Card title="Your categories" aside={`${data.categories.length}`}>
+      <Card title="Your categories and groups" aside={`${data.categories.length}`}>
         <Note>Tap one to rename it, put it in a group, or remove it.</Note>
         {tree.map(({ category: each, inside, cents }) => (
           <div key={each.id} className="space-y-3">
@@ -135,7 +157,25 @@ function Sorting() {
             )}
           </div>
         ))}
-        <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => setCategory('new')}>+ New category</button>
+        {grouping ? <NewGroup categories={data.categories} onDone={() => setGrouping(false)} /> : (
+          <div className="grid grid-cols-2 gap-2">
+            <button type="button" className="btn-ghost min-h-11" onClick={() => setGrouping(true)}>+ New group</button>
+            <button type="button" className="btn-ghost min-h-11" onClick={() => setCategory('new')}>+ New category</button>
+          </div>
+        )}
+      </Card>
+
+      <Card title="Your projects" aside={data.projects.length ? `${data.projects.length}` : undefined}>
+        <Note>A project is what money is for, whatever it was spent on: an app, a car, a trip, a person.</Note>
+        {data.projects.map((each) => (
+          <div key={each.id} className="space-y-3">
+            <Divider />
+            <button type="button" className="block min-h-11 w-full" onClick={() => setProject(each)}>
+              <Line name={each.name} sub={`${each.count} ${each.count === 1 ? 'payment' : 'payments'}`} amount={show(each.cents)} />
+            </button>
+          </div>
+        ))}
+        <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => setProject('new')}>+ New project</button>
       </Card>
 
       {data.answered.length > 0 && (
@@ -144,7 +184,7 @@ function Sorting() {
           <div className="space-y-2 pt-2">
             {data.answered.map((each) => (
               <button key={`${each.key}-${each.last}`} type="button" className="block min-h-11 w-full" onClick={() => setChoosing(each)}>
-                <Line name={each.name} sub={each.answer?.notSpending ? 'Not spending' : each.answer?.differs ? 'Differs each time' : nameOf(each.answer?.categoryId)} amount={show(each.cents)} />
+                <Line name={each.name} sub={each.answer?.notSpending ? 'Not spending' : each.answer?.differs ? 'Differs each time' : [nameOf(each.answer?.categoryId), projectOf(each.project?.all?.projectId)].filter(Boolean).join(' for ')} amount={show(each.cents)} />
               </button>
             ))}
           </div>
@@ -157,13 +197,15 @@ function Sorting() {
         <Modal open onClose={() => setChoosing(null)} title={choosing.name} error={error}>
           <Note>{times(choosing)}, {show(choosing.cents)} in all. Your answer is for all of them.</Note>
           <CategoryPicker categories={data.categories} current={choosing.answer?.categoryId ?? choosing.guess?.categoryId} disabled={pending} onPick={(picked) => void say(choosing, picked)} />
+          {(choosing.kind === 'shop' || choosing.kind === 'person') && <ForProject group={choosing} projects={data.projects} pending={pending} onPick={(picked) => { forProject(choosing, picked); setChoosing(null); }} />}
           <Others group={choosing} pending={pending} onSay={(given) => void say(choosing, given)} />
           <Each group={choosing} categories={data.categories} onOpen={(payment) => { setChoosing(null); setSingle(payment); }} />
           {choosing.answer && <button type="button" className="btn-ghost min-h-11 w-full" disabled={pending} onClick={() => void say(choosing, { clear: true })}>Take my answer back</button>}
         </Modal>
       )}
       {single && <CategorySheet payment={single} today={today} onClose={() => setSingle(null)} />}
-      {category && <CategoryForm category={category === 'new' ? undefined : category} all={data.categories} onClose={() => setCategory(null)} />}
+      {project && <ProjectForm project={project === 'new' ? undefined : project} onClose={() => setProject(null)} />}
+      {category && <CategoryForm category={category === 'new' ? undefined : category} all={data.categories} projects={data.projects} onClose={() => setCategory(null)} />}
     </div>
   );
 }
@@ -195,8 +237,30 @@ function Others({ group, pending, onSay }: { group: SortGroup; pending: boolean;
   );
 }
 
+function ForProject({ group, projects, pending, onPick }: { group: SortGroup; projects: readonly SpendProject[]; pending: boolean; onPick: (picked: PickedProject) => void }) {
+  const current = group.project?.all ? (group.project.all.projectId ?? '') : group.guess?.projectId;
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-medium">For a project?{current && !group.project?.all ? ' The AI thinks so.' : ''}</p>
+      <ProjectPicker projects={projects} current={current} disabled={pending} onPick={onPick} />
+    </div>
+  );
+}
+
+function ProjectForm({ project, onClose }: { project?: SortingProject; onClose: () => void }) {
+  const [name, setName] = useState(project?.name ?? '');
+  const { run, pending, error } = useAction();
+  const save = (work: () => Promise<unknown>) => void run(async () => { await work(); await refreshMoney(); }, { revalidate: false }).then((ok) => ok && onClose());
+  return (
+    <Modal open onClose={onClose} title={project ? project.name : 'New project'} pending={pending} error={error} onSubmit={() => save(() => (project ? api.patch(`/spending/projects/${project.id}`, { name }) : api.post('/spending/projects', { name })))}>
+      <Field label="Name"><Input required maxLength={40} placeholder="An app, a car, a trip, a person" value={name} onChange={(event) => setName(event.target.value)} /></Field>
+      {project && <button type="button" className="btn-ghost min-h-11 w-full text-danger" disabled={pending} onClick={() => { if (window.confirm(`Remove ${project.name}? Its payments stay, for no project.`)) save(() => api.delete(`/spending/projects/${project.id}`)); }}>Remove {project.name}</button>}
+    </Modal>
+  );
+}
+
 /** One question: the likeliest answers as buttons, everything else one tap away. */
-function Ask({ group, left, show, categories, pending, onSay, onOpen, onSkip }: { group: SortGroup; left: number; show: (cents: number) => string; categories: SortingCategory[]; pending: boolean; onSay: (given: Omit<SortAnswerInput, 'key'>) => void; onOpen: (payment: SpendPayment) => void; onSkip: () => void }) {
+function Ask({ group, left, show, categories, projects, pending, onProject, onSay, onOpen, onSkip }: { group: SortGroup; left: number; show: (cents: number) => string; categories: SortingCategory[]; projects: readonly SpendProject[]; pending: boolean; onProject: (picked: PickedProject) => void; onSay: (given: Omit<SortAnswerInput, 'key'>) => void; onOpen: (payment: SpendPayment) => void; onSkip: () => void }) {
   const likely = [group.guess?.categoryId, group.guess?.otherId].flatMap((id) => categories.find((each) => each.id === id) ?? []);
   const [more, setMore] = useState(likely.length === 0);
   const pick = (picked: Picked) => onSay(picked);
@@ -208,6 +272,7 @@ function Ask({ group, left, show, categories, pending, onSay, onOpen, onSkip }: 
           {times(group)}, {show(group.cents)}{group.count > 1 ? ` in all, about ${show(group.cents / group.count)} each` : ''} · {group.first === group.last ? formatDay(group.last) : `${formatDay(group.first)} to ${formatDay(group.last)}`}
         </Note>
       </div>
+      {(group.kind === 'shop' || group.kind === 'person') && <ForProject group={group} projects={projects} pending={pending} onPick={onProject} />}
       {likely.map((category, place) => (
         <button key={category.id} type="button" className={place ? 'btn-ghost min-h-11 w-full' : 'btn-primary min-h-11 w-full'} disabled={pending} onClick={() => pick({ categoryId: category.id })}>
           {categoryPath(categories, category.id)}{!place && group.guess ? ` (AI, ${group.guess.confidence}% sure)` : ''}
@@ -223,12 +288,14 @@ function Ask({ group, left, show, categories, pending, onSay, onOpen, onSkip }: 
   );
 }
 
-function CategoryForm({ category, all, onClose }: { category?: SortingCategory; all: SortingCategory[]; onClose: () => void }) {
+function CategoryForm({ category, all, projects, onClose }: { category?: SortingCategory; all: SortingCategory[]; projects: readonly SpendProject[]; onClose: () => void }) {
   const expenses = useApi<Expense[]>('/cashflow/expenses');
   const [name, setName] = useState(category?.name ?? '');
   const [lines, setLines] = useState(category?.lineIds ?? []);
   const [into, setInto] = useState('');
   const [groupId, setGroupId] = useState(category?.groupId ?? '');
+  const [usual, setUsual] = useState(category?.projectId ?? '');
+  const [plainName, setPlainName] = useState('');
   const held = all.filter((each) => category && each.groupId === category.id).map((each) => each.id);
   const [inside, setInside] = useState(held);
   // What can go in it: whatever is in no group and holds nothing.
@@ -241,7 +308,7 @@ function CategoryForm({ category, all, onClose }: { category?: SortingCategory; 
     const wanted = groupId ? [] : inside;
     // Out first, so that it can go in a group itself.
     for (const id of held) if (!wanted.includes(id)) await api.patch(`/spending/categories/${id}`, { groupId: null });
-    const body = { name, lineIds: lines, groupId: groupId || null };
+    const body = { name, lineIds: lines, groupId: groupId || null, projectId: usual || null };
     const { id } = category ? await api.patch<SpendCategory>(`/spending/categories/${category.id}`, body) : await api.post<SpendCategory>('/spending/categories', body);
     for (const each of wanted) if (!held.includes(each)) await api.patch(`/spending/categories/${each}`, { groupId: id });
   };
@@ -260,6 +327,7 @@ function CategoryForm({ category, all, onClose }: { category?: SortingCategory; 
           ))}
         </details>
       )}
+      {projects.length > 0 && <Field label="Usually for the project"><ProjectSelect label="Usually for the project" projects={projects} value={usual} none="No project" onChange={setUsual} /></Field>}
       {bills.length > 0 && (
         <fieldset>
           <legend className="label">Does it pay one of these? Then it is no daily life.</legend>
@@ -270,6 +338,16 @@ function CategoryForm({ category, all, onClose }: { category?: SortingCategory; 
             </label>
           ))}
         </fieldset>
+      )}
+      {category && !held.length && (
+        <details className="border-t border-border">
+          <summary className="min-h-11 cursor-pointer py-3 text-[15px] font-medium">It is really a category and a project</summary>
+          <div className="space-y-3">
+            <Note>Such as “Hosting, my app”: say the plain category, then the project. Its payments come along.</Note>
+            <Input aria-label="The plain category" maxLength={40} placeholder="Hosting" value={plainName} onChange={(event) => setPlainName(event.target.value)} />
+            {plainName.trim() ? <ProjectPicker projects={projects} canBeNone={false} disabled={pending} onPick={(picked) => { if (!('none' in picked)) save(() => api.put(`/spending/categories/${category.id}/apart`, { name: plainName, ...picked })); }} /> : null}
+          </div>
+        </details>
       )}
       {category && (
         <div className="space-y-2 border-t border-border pt-3">

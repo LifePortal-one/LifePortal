@@ -343,13 +343,19 @@ export interface MoneySpendingRow {
 /** LP-615: where a month's money went. */
 export interface MoneySpending {
   currency: Currency;
-  /** `YYYY-MM`. */
+  /** `YYYY-MM`, or `all`. */
   month: string;
   /** Months with payments, newest first. */
   months: string[];
   totalCents: Cents;
   /** Groups and the categories in none. */
   rows: MoneySpendingRow[];
+  /** LP-618: by project, whichever one is looked at. Without an id: for none. */
+  projects: { projectId?: Id; cents: Cents; count: number; usualCents?: Cents }[];
+  /** What subscriptions took, in the project looked at. */
+  repeatCents: Cents;
+  /** The payments that are subscriptions. */
+  repeatIds: Id[];
   /** Transfers out that nobody has explained: in no figure above. */
   unexplained: { cents: Cents; count: number };
 }

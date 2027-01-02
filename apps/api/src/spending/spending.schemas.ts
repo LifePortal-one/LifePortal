@@ -7,9 +7,9 @@ import {
   SPEND_STATUSES,
   PAYMENT_CURRENCIES,
   SUPPORTED_CURRENCIES,
-  type CategoryJoin,
+  type CategoryApart, CategoryJoin,
   type ShopAnswer,
-  type ShopGuess,
+  type ShopGuess, ShopProject, ProjectAnswer,
 } from '@life-portal/shared-types';
 import {
   baseSchemaOptions,
@@ -24,6 +24,9 @@ export class DecisionPartSub {
 
   /** Absent on the first part: what the others leave. */
   @Prop(centsField) amountCents?: number;
+
+  /** LP-618: for another project than the payment's own. */
+  @Prop() projectId?: string;
 }
 
 const DecisionPartSchema = SchemaFactory.createForClass(DecisionPartSub);
@@ -146,6 +149,9 @@ export class SpendPayment {
 
   @Prop({ type: DecisionSchema }) decision?: DecisionSub;
 
+  /** LP-618: the project this payment alone is for, or none. */
+  @Prop({ type: Object }) projectAnswer?: ProjectAnswer;
+
   /** LP-615: the answer as it was kept before categories, so nothing the owner said is lost. Never read. */
   @Prop({ type: Object }) decidedBefore?: Record<string, unknown>;
 
@@ -221,12 +227,29 @@ export class SpendCategoryRow {
   /** LP-617: the group it sits in, a category that is in none itself. */
   @Prop() groupId?: string;
 
+  /** LP-618: the project it is usually for. */
+  @Prop() projectId?: string;
+
   /** The cash-flow lines it pays; such a category is no daily life. */
   @Prop({ type: [String], default: undefined }) lineIds?: string[];
 }
 
 export const SpendCategoryRowSchema = SchemaFactory.createForClass(SpendCategoryRow);
 SpendCategoryRowSchema.index({ userId: 1, key: 1 }, { unique: true });
+
+/** LP-618: what payments are for, across categories. */
+@Schema({ ...baseSchemaOptions, collection: 'spend_projects' })
+export class SpendProjectRow {
+  @Prop({ required: true }) userId!: string;
+
+  @Prop({ required: true, trim: true, maxlength: 40 }) name!: string;
+
+  /** The name in lower case, so a person has each only once. */
+  @Prop({ required: true }) key!: string;
+}
+
+export const SpendProjectRowSchema = SchemaFactory.createForClass(SpendProjectRow);
+SpendProjectRowSchema.index({ userId: 1, key: 1 }, { unique: true });
 
 /** LP-615: what the person said of a shop, and what the AI thinks of it. Payments there are read through it. */
 @Schema({ ...baseSchemaOptions, collection: 'spend_shops' })
@@ -239,6 +262,12 @@ export class SpendShopRow {
   @Prop({ type: Object }) answer?: ShopAnswer;
 
   @Prop({ type: Object }) guess?: ShopGuess;
+
+  /** LP-618: what payments there are for. */
+  @Prop({ type: Object }) project?: ShopProject;
+
+  /** LP-618: the person said it is a subscription, or that it is none. */
+  @Prop() repeats?: boolean;
 }
 
 export const SpendShopRowSchema = SchemaFactory.createForClass(SpendShopRow);
@@ -252,6 +281,9 @@ export class SpendSortingRow {
   @Prop() allowedAt?: Date;
 
   @Prop({ type: Array, default: undefined }) joins?: CategoryJoin[];
+
+  /** LP-618: categories it thinks are a category and a project in one. */
+  @Prop({ type: Array, default: undefined }) apart?: CategoryApart[];
 
   /** Large runs started on a day: each costs real money. */
   @Prop() runsDay?: string;

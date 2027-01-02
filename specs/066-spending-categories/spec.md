@@ -24,6 +24,10 @@ suggestions, apply the answers in bulk, and go on by itself. An opened payment m
    the group. *Test:* a group's total is its own payments and its parts'; moving a part moves its payments; no third level.
 7. **Quick split (P1, LP-617).** Fuel and a coffee in one payment: the split I used before is one tap, then an amount.
    *Test:* it is offered at that shop and at others that are mostly the same thing.
+8. **Projects (P1, LP-618).** Everything for one app, or one of two cars, across categories. *Test:* projects add up to what
+   was spent; a shop billing two is told apart by amount, and a new amount is asked about.
+9. **Subscriptions (P1, LP-618).** What repeats, by itself, all or for one project. *Test:* a habit is none; two at one shop
+   are two; my word on a shop wins.
 
 ## Rules
 

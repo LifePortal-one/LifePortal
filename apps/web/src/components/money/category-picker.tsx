@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { SpendCategory } from '@life-portal/shared-types';
 import { categoryTree } from '@life-portal/shared-domain';
 import { Input, Select } from '../ui';
+import { NewGroup } from './new-group';
 
 export type Picked = { categoryId: string } | { newCategory: string; groupId?: string };
 
@@ -14,6 +15,7 @@ export type Picked = { categoryId: string } | { newCategory: string; groupId?: s
  */
 export function CategoryPicker({ categories, without = [], current, disabled, onPick }: { categories: readonly SpendCategory[]; without?: readonly string[]; current?: string; disabled?: boolean; onPick: (picked: Picked) => void }) {
   const [naming, setNaming] = useState(categories.length === 0);
+  const [grouping, setGrouping] = useState(false);
   const [name, setName] = useState('');
   const [groupId, setGroupId] = useState('');
   const tree = categoryTree(categories);
@@ -35,7 +37,9 @@ export function CategoryPicker({ categories, without = [], current, disabled, on
         ))}
         {tree.filter(({ category, inside }) => inside.length > 0 && !inside.some(offered) && offered(category)).map(({ category }) => button(category))}
         {!naming && <button type="button" disabled={disabled} className="min-h-11 rounded-full border border-dashed border-border px-3.5 text-sm font-semibold text-accent" onClick={() => setNaming(true)}>+ New category</button>}
+        {!grouping && categories.length > 0 && <button type="button" disabled={disabled} className="min-h-11 rounded-full border border-dashed border-border px-3.5 text-sm font-semibold text-accent" onClick={() => setGrouping(true)}>+ New group</button>}
       </div>
+      {grouping && <NewGroup categories={categories} onDone={() => setGrouping(false)} />}
       {naming && (
         <form className="space-y-2" onSubmit={(event) => { event.preventDefault(); event.stopPropagation(); if (name.trim()) onPick({ newCategory: name.trim(), ...(groupId ? { groupId } : {}) }); }}>
           <div className="flex gap-2">

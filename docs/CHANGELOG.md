@@ -2,6 +2,15 @@
 
 User-visible changes. Newest first.
 
+## 2027-01-02: Projects and subscriptions
+
+- A payment can be for a project, whatever its category: an app, one of two cars, a trip, a person. Say it once for a shop,
+  for payments of about one amount there, or for one payment. A category can have a usual project (LP-618).
+- "Where it went" shows one project, only subscriptions or only one-time payments, in a month or over all time.
+- Subscriptions are found by themselves from payments that come back, with what they take a month and when the next comes.
+- A category that is really two things ("Infra - My app") can be taken apart; the AI suggests it too.
+- "+ New group" is a button wherever you pick a category.
+
 ## 2027-01-02: Categories inside groups
 
 - A category can go inside a group: Car with fuel, parking and fines in it, Transport with taxis and buses. You can also

@@ -74,6 +74,17 @@ export interface SpendCategory {
   groupId?: Id;
   /** The cash-flow bills, debts or savings lines it pays. Such a category is no daily life. */
   lineIds?: Id[];
+  /** LP-618: the project it is usually for, when nothing closer says: the one car there is. */
+  projectId?: Id;
+}
+
+/**
+ * LP-618: what payments are for, across categories: an app, one of two cars, a trip, a person. A
+ * payment is for one at most, so they add up; one for two is split.
+ */
+export interface SpendProject {
+  id: Id;
+  name: string;
 }
 
 /**
@@ -82,13 +93,14 @@ export interface SpendCategory {
  */
 export interface SpendDecision {
   kind: 'sorted';
-  parts: { categoryId: Id; amountCents?: Cents }[];
+  /** `projectId` is only for a part that is not for the payment's own project. */
+  parts: { categoryId: Id; amountCents?: Cents; projectId?: Id }[];
   decidedAt: IsoDate;
 }
 
 /** What a payment was for, as worked out on read. `ai` is an estimate and says how sure it is. */
 export interface SpendSorted {
-  parts: { categoryId: Id; cents: Cents }[];
+  parts: { categoryId: Id; cents: Cents; projectId?: Id }[];
   by: 'person' | 'ai';
   /** `ai` only: the chance, 0 to 100, that the person would agree. */
   confidence?: number;
@@ -146,6 +158,12 @@ export interface SpendPayment extends Timestamped {
   /** Paid back, or refunded. Counts as neither spending nor consumption. */
   notReallySpentCents?: Cents;
   decision?: SpendDecision;
+  /** LP-618: the person's answer for this payment alone. */
+  projectAnswer?: ProjectAnswer;
+  /** Derived, as `sorted` is. Without an id, they said it is for none. */
+  project?: { id?: Id; by: 'person' | 'ai' };
+  /** Derived: this shop is told apart by amount, and this amount is a new one. */
+  askProject?: true;
   sorted?: SpendSorted;
   /** The person said that what goes there is not spending. */
   notSpending?: true;
@@ -206,12 +224,25 @@ export interface ShopAnswer {
   through?: IsoDate;
 }
 
+/** A project, or `none`: it is for no project. Said in full, since the database drops an empty answer. */
+export interface ProjectAnswer {
+  projectId?: Id;
+  none?: true;
+}
+
+/** LP-618: what payments at one shop are for. `sums` tell two projects it bills apart. */
+export interface ShopProject {
+  all?: ProjectAnswer;
+  sums?: ({ currency: Currency; cents: Cents } & ProjectAnswer)[];
+}
+
 /** What the AI thinks of it. Without a category it found nothing, and is not asked again on its own. */
 export interface ShopGuess {
   categoryId?: Id;
   confidence: number;
   /** The second most likely. */
   otherId?: Id;
+  projectId?: Id;
 }
 
 /** All the payments one answer covers. */
@@ -227,6 +258,7 @@ export interface SortGroup {
   last: IsoDate;
   guess?: ShopGuess;
   answer?: ShopAnswer;
+  project?: ShopProject;
 }
 
 export interface SortingCategory extends SpendCategory {
@@ -246,7 +278,51 @@ export interface CategoryJoin {
 export interface ShopSplit {
   /** The shop's key, when it has one. */
   shop?: string;
-  parts: Id[];
+  parts: { categoryId: Id; projectId?: Id }[];
+}
+
+/** A category that is really one and a project together, such as "Infra - Shop". Taken apart only when they say so. */
+export interface CategoryApart {
+  categoryId: Id;
+  /** What it is called then. */
+  name: string;
+  project: string;
+}
+
+export interface SortingProject extends SpendProject {
+  count: number;
+  cents: Cents;
+}
+
+export const REPEATS = ['week', 'month', 'year'] as const;
+export type Repeats = (typeof REPEATS)[number];
+
+/** LP-618: payments that come back. Worked out on read. */
+export interface Subscription {
+  /** The shop's key. */
+  shop: string;
+  name: string;
+  every: Repeats;
+  /** `person`: they said it is one. */
+  by: 'person' | 'pattern';
+  /** The last payment, as it was paid. */
+  cents: Cents;
+  currency: Currency;
+  first: IsoDate;
+  last: IsoDate;
+  /** About when the next one comes. */
+  next: IsoDate;
+  /** One is long overdue, so it has stopped. */
+  stopped?: true;
+  /** About what it takes a month, in the view's currency, by project (`''`: none). */
+  monthly: { projectId: Id | ''; cents: Cents }[];
+  categoryId?: Id;
+  paymentIds: Id[];
+}
+
+export interface SubscriptionsView {
+  currency: Currency;
+  rows: Subscription[];
 }
 
 export interface SortingView {
@@ -263,6 +339,10 @@ export interface SortingView {
   currency: Currency;
   categories: SortingCategory[];
   joins: CategoryJoin[];
+  apart: CategoryApart[];
+  projects: SortingProject[];
+  /** Payments whose project is asked about, newest first. */
+  unplaced: SpendPayment[];
   /** Splits used before, newest first. */
   splits: ShopSplit[];
   /** To ask, the most money first. */

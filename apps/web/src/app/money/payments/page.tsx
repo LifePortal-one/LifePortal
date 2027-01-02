@@ -3,12 +3,12 @@
 import clsx from 'clsx';
 import Link from 'next/link';
 import { useState } from 'react';
-import type { MoneyOverview, MoneyQuestion, SpendCategory, SpendPayment } from '@life-portal/shared-types';
+import type { MoneyOverview, MoneyQuestion, SpendPayment } from '@life-portal/shared-types';
 import { formatCents, formatDay, isSpending, relativeDays } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
 import { AnswerSheet } from '../../../components/money/answer-sheet';
 import { Card, Divider, Line, MONEY_FILL, MOVE, moveOf, refreshMoney, useToday } from '../../../components/money/parts';
-import { CategorySheet, saidBy, sortedAs } from '../../../components/money/category-sheet';
+import { CategorySheet, saidBy, useFiled } from '../../../components/money/category-sheet';
 import { BankTextsModal, PairNote, PaymentModal, paymentName, UnparsedModal } from '../../../components/payments-panel';
 import { EmptyState, ErrorNote, Spinner } from '../../../components/ui';
 import { useApi } from '../../../lib/hooks';
@@ -33,7 +33,7 @@ function Payments() {
   const [spent, setSpent] = useState<SpendPayment | null>(null);
   const [extra, setExtra] = useState<'add' | 'unread' | 'texts' | null>(null);
   const list = useApi<SpendPayment[]>(`/spending/payments?days=${days + 1}`, { keepPreviousData: true });
-  const categories = useApi<SpendCategory[]>('/spending/categories');
+  const filedAs = useFiled();
   const money = useApi<MoneyOverview>(today ? `/money?today=${today}` : null);
   const asked = useApi<MoneyQuestion[]>(today ? `/money/questions?today=${today}` : null);
   const failed = list.error ?? money.error ?? asked.error;
@@ -61,8 +61,8 @@ function Payments() {
       return { fill: answered.fill, what: debt || answered.label, tag: answered.short ? 'Overspent' : payment.move.by === 'person' ? 'You said' : payment.move.by === 'plan' ? 'Your plan' : undefined };
     }
     if (payment.notSpending) return { fill: MONEY_FILL.none, what: 'Not spending', tag: 'You said' };
-    const filed = sortedAs(payment, categories.data ?? []);
-    if (filed) return { fill: MONEY_FILL.life, what: filed, tag: saidBy(payment) };
+    const filed = filedAs(payment);
+    if (filed) return { fill: MONEY_FILL.life, what: filed, tag: payment.askProject ? 'Which project?' : saidBy(payment) };
     if (payment.kind) return { fill: MONEY_FILL.none, what: payment.kind === 'own' ? 'Between my own accounts' : payment.kind === 'exchange' ? 'Exchanged' : payment.kind === 'cash' ? 'Cash' : payment.direction === 'in' ? 'Money in' : 'Transfer' };
     if (payment.direction === 'in') return { fill: MONEY_FILL.none, what: 'Money in' };
     return { fill: MONEY_FILL.life, what: 'Not sorted yet' };
@@ -94,7 +94,7 @@ function Payments() {
                       name={paymentName(payment)}
                       sub={<>{what}<PairNote payment={payment} /></>}
                       amount={<span className={payment.direction === 'in' ? 'text-success' : undefined}>{payment.direction === 'in' ? '+' : ''}{formatCents(payment.amountCents, payment.currency)}</span>}
-                      under={tag && <span className={clsx('mt-1 inline-block rounded-lg border px-1.5 text-xs font-semibold', tag === 'Answer' ? 'border-accent text-accent' : tag === 'Overspent' ? 'border-danger text-danger' : 'border-border text-ink-muted')}>{tag}</span>}
+                      under={tag && <span className={clsx('mt-1 inline-block rounded-lg border px-1.5 text-xs font-semibold', tag === 'Answer' || tag === 'Which project?' ? 'border-accent text-accent' : tag === 'Overspent' ? 'border-danger text-danger' : 'border-border text-ink-muted')}>{tag}</span>}
                     />
                   </button>
                 </div>

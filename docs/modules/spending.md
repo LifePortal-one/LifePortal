@@ -21,7 +21,8 @@ for nothing.
 | `spend_payments` | One row per payment. What happened, plus the owner's decision. Never what it was for. |
 | (fields since LP-587) | `move` `{to, targetId, by, noPot, back, short, label}`; where a movement went when it was no purchase, never beside a `decision`; `accountId`: the account it touched when the text did not say. Both are written only by the Money module through `setMove()`. Editing the amount, currency, day or direction asks again. |
 | `spend_categories` | LP-615: a person's own categories: `name`, `key` (its lower case, unique), `groupId`: the group it sits in (LP-617), `lineIds`: the bills it pays. |
-| `spend_shops` | One row a shop (`key`): `answer` (the person's: a category, `differs`, or `notSpending`) and `guess` (the AI's: category, second choice, confidence). |
+| `spend_projects` | LP-618: what payments are for, across categories: `name`, `key`. |
+| `spend_shops` | One row a shop (`key`): `project` (`all`, and `sums` by amount), `repeats` (the person's word on a subscription), `answer` (the person's: a category, `differs`, or `notSpending`) and `guess` (the AI's: category, second choice, confidence). |
 | `spend_sorting` | One row a person: `allowedAt`, the joins waiting for a yes, and how often a day they asked again. |
 | `bank_texts` | LP-575: a bank's text that is no payment (declined, a notice). Apart from payments, so no figure can count one. |
 | `ingest_tokens` | Credentials letting a phone automation submit. Kept as `sha256:<hex>` of a 32-byte random secret, never recoverable. One made before LP-379 is a bcrypt hash until the first message that proves it. |
@@ -50,6 +51,18 @@ them. See `docs/DECISIONS.md`.
 - **Splits used before** (`splits`, `splitsFor`): an opened payment offers the splits of its own shop, then those of other
   shops that were mostly the same thing (a second petrol station), so only an amount is typed. A question lists its
   payments (`?shop=`), to answer or split one alone.
+- **Projects** (LP-618, `projectReader`): a second answer beside the category: an app, a car, a trip, a person. A payment
+  is for one at most, so projects add up; a split's part may have its own (`parts[].projectId`), and one category may then
+  be in it twice. Read in this order: the payment's own answer (`projectAnswer`), the shop's for about this amount
+  (`sums`, within 10%), the shop's for all, the project the category (or its group) is usually for, the AI's guess. Where a
+  shop has only `sums` and none fits, `askProject` is set and the payment is asked about. `none` is an answer too. A
+  project that is gone counts for nothing, so removing one rewrites no payment.
+- **Taking apart** (`PUT categories/:id/apart`): "Infra - Shop" becomes the category Infra for the project Shop. What was
+  in it gets the project, unless it had one, then the category is renamed or joined.
+- **Subscriptions** (`findSubscriptions`, never stored): the same shop and currency, 26 to 35 days apart (or 6 to 8, or 350
+  to 380), one gap in four may be off. About one amount: three payments (two when yearly). Different amounts: four, and
+  never weekly, which is a habit. Two at one shop are told apart by amount. Overdue by half its period, it has stopped. A
+  month of it is the mean of the last three. `repeats` on the shop is the person's correction either way.
 - **Joining or removing** a category rewrites the payments and shops that name it. What was inside goes along to the one
   it is joined with (or that one's group), or stands alone.
 - **Asked about** (`questions`): no answer, and the guess is less than `SURE_ENOUGH` (70) sure. At or above it the guess
@@ -67,7 +80,8 @@ ones. Each answer is saved as it comes, so a restart goes on with the rest. Cost
 provider's cap, in no person's allowance.
 
 Sent per shop: its name, how many payments, how much, first and last day, the categories the person gave it; and the
-names of their categories, with their groups, and of their bills. **Never sent:** a transfer or whom it was with, card digits, bank text, a balance,
+names of their categories, with their groups, of their projects and of their bills. It may answer with a project too, and
+suggest taking a mixed name apart. **Never sent:** a transfer or whom it was with, card digits, bank text, a balance,
 their name.
 
 ## Capture
@@ -206,6 +220,10 @@ rows have `source: 'sms'` and **no `rawReceivedAt`**, so a payment captured minu
 | `POST` `PATCH` `DELETE` | `/api/spending/payments[/:id]` | Manual entry; PATCH also completes an unparsed row |
 | `PUT` | `/api/spending/payments/:id/decision` | `{kind: 'sorted', parts: [{categoryId or newCategory (with groupId?), amountCents?}]}` · `{kind: 'none'}` |
 | `GET` `POST` `PATCH` `DELETE` | `/api/spending/categories[/:id]` | `{name, groupId, lineIds}`; `groupId: null` takes it out. One in use is deleted only with `?into=` another |
+| `PUT` | `/api/spending/categories/:id/apart` | `{name, projectId or newProject}` |
+| `GET` `POST` `PATCH` `DELETE` | `/api/spending/projects[/:id]` | `{name}` |
+| `PUT` | `/api/spending/payments/:id/project` · `/sorting/projects` | `{projectId}`, `{newProject}`, `{none}` or `{clear}`; for a shop with `key`, and `aboutCents` + `currency` for one amount |
+| `PUT` | `/api/spending/sorting/repeats` · `/sorting/apart` | `{key, repeats: true, false or null}` · `{categoryId, apart}` |
 | `GET` | `/api/spending/sorting` | Questions, what the AI is sure of, what was answered, joins and groups to confirm, splits used before, categories with totals |
 | `PUT` | `/api/spending/sorting/allowed` · `/answers` · `/joins` | `{allowed}` · `{answers: [{key, categoryId | newCategory | differs | notSpending | clear}]}` · `{of, join, group?}` |
 | `POST` | `/api/spending/sorting/again` | Looks again at the unsure ones |

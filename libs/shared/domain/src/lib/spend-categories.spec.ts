@@ -144,7 +144,7 @@ describe('what the AI is asked', () => {
 
   it('reads new categories and joins, and refuses what it must not do', () => {
     const json = { add: [{ name: 'groceries', bill: '' }, { name: 'Home internet', bill: 'B2' }, { name: 'Flat costs', bill: 'B1' }, { name: '  ', bill: '' }], joins: [{ name: 'Food', of: ['C1', 'C2', 'C9'] }, { name: 'Home', of: ['C1', 'C3'] }] };
-    expect(readCategories(json, categories, bills)).toEqual({ add: [{ name: 'Home internet', lineId: 'line-net' }, { name: 'Flat costs' }], joins: [{ name: 'Food', of: [FOOD.id, OUT.id] }] });
+    expect(readCategories(json, categories, bills)).toEqual({ add: [{ name: 'Home internet', lineId: 'line-net' }, { name: 'Flat costs' }], joins: [{ name: 'Food', of: [FOOD.id, OUT.id] }], apart: [] });
     expect(readCategories({ add: [], joins: [{ name: 'Home', of: ['C1', 'C3'] }] }, categories, bills)?.joins).toEqual([]);
     expect(readCategories('no', categories, bills)).toBeNull();
   });
@@ -180,10 +180,11 @@ describe('groups (LP-617)', () => {
 
   it('offers the splits of the same shop first, then of others that were mostly the same', () => {
     const splits = shopSplits([split([FUEL.id, OUT.id], { merchant: 'Pump One', at: '2026-09-01' }), split([FUEL.id, OUT.id], { merchant: 'Pump One', at: '2026-09-02' }), split([FUEL.id, FOOD.id], { merchant: 'Pump Two', at: '2026-09-03' }), split([FUEL.id, 'gone'], { at: '2026-09-04' }), split([FUEL.id])], every);
-    expect(splits).toEqual([{ shop: 'pump two', parts: [FUEL.id, FOOD.id] }, { shop: 'pump one', parts: [FUEL.id, OUT.id] }]);
-    expect(splitsFor({ shop: 'pump one' }, splits)).toEqual([[FUEL.id, OUT.id]]);
+    const parts = (...ids: string[]) => ids.map((categoryId) => ({ categoryId }));
+    expect(splits).toEqual([{ shop: 'pump two', parts: parts(FUEL.id, FOOD.id) }, { shop: 'pump one', parts: parts(FUEL.id, OUT.id) }]);
+    expect(splitsFor({ shop: 'pump one' }, splits)).toEqual([parts(FUEL.id, OUT.id)]);
     const fuel = { parts: [{ categoryId: FUEL.id, cents: 1 }], by: 'ai' as const };
-    expect(splitsFor({ shop: 'pump one', sorted: fuel }, splits)).toEqual([[FUEL.id, OUT.id], [FUEL.id, FOOD.id]]);
+    expect(splitsFor({ shop: 'pump one', sorted: fuel }, splits)).toEqual([parts(FUEL.id, OUT.id), parts(FUEL.id, FOOD.id)]);
     expect(splitsFor({ shop: 'pump nine', sorted: fuel }, splits)).toHaveLength(2);
     expect(splitsFor({ shop: 'bakery' }, splits)).toEqual([]);
   });

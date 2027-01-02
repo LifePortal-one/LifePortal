@@ -15,7 +15,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { PAYMENT_CURRENCIES, SPEND_BANKS, SPEND_KINDS, type SortAnswerInput } from '@life-portal/shared-types';
+import { PAYMENT_CURRENCIES, SPEND_BANKS, SPEND_KINDS, type Currency, type SortAnswerInput } from '@life-portal/shared-types';
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const DAY_MESSAGE = 'Must be a calendar date in YYYY-MM-DD form';
@@ -111,6 +111,9 @@ export class DecisionPartDto {
 
   /** The first part may leave it out: it is then what the others leave. */
   @IsOptional() @IsInt() @Min(1) amountCents?: number;
+
+  /** LP-618: a part for another project than the payment's own. */
+  @IsOptional() @IsMongoId() projectId?: string;
 }
 
 /** What this one payment was for. `none` takes the answer back. */
@@ -147,6 +150,48 @@ export class ShopAnswersDto {
   @IsArray() @ArrayMaxSize(1000) @ValidateNested({ each: true }) @Type(() => ShopAnswerDto) answers!: ShopAnswerDto[];
 }
 
+/** LP-618: one of: a project, a new one, `none` (it is for no project), `clear` (they have not said). */
+export class ProjectPickDto {
+  @IsOptional() @IsMongoId() projectId?: string;
+
+  @IsOptional() @IsString() @MaxLength(80) newProject?: string;
+
+  @IsOptional() @Equals(true) none?: true;
+
+  @IsOptional() @Equals(true) clear?: true;
+}
+
+export class ShopProjectDto extends ProjectPickDto {
+  @IsString() @MaxLength(260) key!: string;
+
+  /** Only payments of about this much, where one shop bills several projects. */
+  @IsOptional() @IsInt() @Min(1) aboutCents?: number;
+
+  @IsOptional() @IsIn(PAYMENT_CURRENCIES) currency?: Currency;
+}
+
+export class ShopRepeatsDto {
+  @IsString() @MaxLength(260) key!: string;
+
+  /** Null: as the payments themselves show. */
+  @IsOptional() @IsBoolean() repeats?: boolean | null;
+}
+
+export class ProjectDto {
+  @IsString() @MaxLength(80) name!: string;
+}
+
+/** A category that is really one and a project together. */
+export class ApartDto extends ProjectPickDto {
+  @IsString() @MaxLength(80) name!: string;
+}
+
+export class AnswerApartDto {
+  @IsMongoId() categoryId!: string;
+
+  @IsBoolean() apart!: boolean;
+}
+
 export class AllowSortingDto {
   @IsBoolean() allowed!: boolean;
 }
@@ -166,6 +211,9 @@ export class CategoryDto {
 
   /** The group it goes in; null takes it out of its group. */
   @IsOptional() @IsMongoId() groupId?: string | null;
+
+  /** LP-618: the project it is usually for; null for none. */
+  @IsOptional() @IsMongoId() projectId?: string | null;
 
   /** The cash-flow lines it pays. */
   @IsOptional() @IsArray() @ArrayMaxSize(20) @IsMongoId({ each: true }) lineIds?: string[];

@@ -59,6 +59,7 @@ export const ACCOUNT_PLAN: Record<string, CollectionRule> = {
   money_messages: owned,
   spend_sort_runs: owned,
   spend_categories: owned,
+  spend_projects: owned,
   spend_shops: owned,
   spend_sorting: owned,
   personal_plans: owned,

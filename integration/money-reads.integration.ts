@@ -75,7 +75,8 @@ it('the same figures from a fraction of the reads', async () => {
   const cost = (path: string) => answers[path].cost;
   expect(['/cashflow', cost('/cashflow') <= 6, answers['/cashflow'].commands]).toEqual(['/cashflow', true, expect.anything()]);
   expect(['/loans', cost('/loans') <= 12, answers['/loans'].commands]).toEqual(['/loans', true, expect.anything()]);
-  for (const path of ['/money', '/money/spending', '/money/payday', '/spending/sorting']) expect([path, cost(path) <= 23, answers[path].commands]).toEqual([path, true, expect.anything()]);
+  // LP-618: one more, the person's projects.
+  for (const path of ['/money', '/money/spending', '/money/payday', '/spending/sorting']) expect([path, cost(path) <= 24, answers[path].commands]).toEqual([path, true, expect.anything()]);
 
   // Three loans, each with its own payments and the repayment the cash flow owns.
   const loans = answers['/loans'].body as unknown as { loan: { lender: string; principalCents: number }; payments: unknown[]; plans: unknown[]; paidCents: number; remainingCents: number }[];

@@ -5453,3 +5453,20 @@ of a car and of a home need two names; the app says so.
 
 **Mixed shops:** the bank's text has one total, so fuel with a coffee counts as fuel until it is split. Splits are never
 guessed; the ones used before are offered.
+
+## 2027-01-02 · A payment says what it is, what it is for, and whether it repeats, each on its own (LP-618)
+
+Categories stay what was bought. `spend_projects` is a second, optional answer, and a subscription is worked out.
+
+**Why:** the owner: "all of LifePortal" and "all subscriptions" cross each other, so neither can be a category.
+
+**Why one project a payment, not tags:** projects then add up to what was spent. One for two is split. **Cost:** a trip in
+one of two cars is for the trip or for the car.
+
+**Why by amount at one shop:** a cloud company bills two projects from one name; its bills differ in size, and the bank's
+text says nothing else. Within 10%, since prices and rates move.
+
+**Why subscriptions are never stored:** they follow from the payments (principle III), so a late or cancelled one corrects
+itself. They are estimates, labelled so, and the person's word on a shop wins.
+
+**Why a mixed name is taken apart only on a yes:** it renames the person's own category.

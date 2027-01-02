@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import type { MoneyOverview, MoneyQuestion, MoneyReview, SpendCategory, SpendPayment } from '@life-portal/shared-types';
+import type { MoneyOverview, MoneyQuestion, MoneyReview, SpendPayment } from '@life-portal/shared-types';
 import { addDays, formatCents, formatDay, needsPerson, SURE_ENOUGH } from '@life-portal/shared-domain';
 import { api } from '../../lib/api';
 import { useAction, useApi } from '../../lib/hooks';
@@ -9,14 +9,14 @@ import { paymentName } from '../payments-panel';
 import { ErrorNote } from '../ui';
 import { Card, Divider, Line, MONEY_FILL, Note, refreshMoney } from './parts';
 import { Question } from './question';
-import { CategorySheet, sortedAs } from './category-sheet';
+import { CategorySheet, useFiled } from './category-sheet';
 
 /** LP-605: the day's spending with what the AI thinks each was for: approve, change, or ask below. */
 export function DayReview({ today }: { today: string }) {
   const view = useApi<MoneyReview>(`/money/review?today=${today}`, { refreshInterval: (latest) => (latest?.sorting ? 1500 : 0) });
   const money = useApi<MoneyOverview>(`/money?today=${today}`);
   const asked = useApi<MoneyQuestion[]>(`/money/questions?today=${today}`);
-  const categories = useApi<SpendCategory[]>('/spending/categories');
+  const filedAs = useFiled();
   const [open, setOpen] = useState<SpendPayment | null>(null);
   const { run, pending, error } = useAction();
   const started = useRef(false);
@@ -48,7 +48,7 @@ export function DayReview({ today }: { today: string }) {
   return (
     <Card title="Today" aside={sums.size ? `${[...sums].map(([currency, cents]) => formatCents(cents, currency)).join(' + ')} spent` : undefined}>
       {data.rows.map((payment, place) => {
-        const what = payment.notSpending ? 'Not spending' : sortedAs(payment, categories.data ?? []);
+        const what = payment.notSpending ? 'Not spending' : filedAs(payment);
         const waits = needsPerson(payment);
         const sure = payment.sorted?.confidence ?? 0;
         return (
@@ -81,7 +81,7 @@ export function DayReview({ today }: { today: string }) {
       {data.available && !data.allowed && unsorted > 0 && (
         <>
           <button type="button" className="btn-primary min-h-11 w-full" disabled={pending} onClick={() => allow(true)}>Let the AI sort them</button>
-          <Note>Each shop’s name goes to Anthropic, with how often, when and how much you paid there, your categories and what you said before. Never your name, cards, bank texts or transfers. New shops are sorted as payments arrive.</Note>
+          <Note>Each shop’s name goes to Anthropic, with how often, when and how much you paid there, your categories and projects, and what you said before. Never your name, cards, bank texts or transfers. New shops are sorted as payments arrive.</Note>
         </>
       )}
       {questions.length > 0 && money.data && (
