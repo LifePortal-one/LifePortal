@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { MoneyOverview, MoneyQuestion, MoneyReview, SpendPayment } from '@life-portal/shared-types';
-import { addDays, formatCents, formatDay, needsPerson, SURE_ENOUGH } from '@life-portal/shared-domain';
+import { addDays, formatCents, formatDay, needsPerson, spentCents, SURE_ENOUGH } from '@life-portal/shared-domain';
 import { api } from '../../lib/api';
 import { useAction, useApi } from '../../lib/hooks';
 import { paymentName } from '../payments-panel';
 import { ErrorNote } from '../ui';
 import { Card, Divider, Line, MONEY_FILL, Note, refreshMoney } from './parts';
 import { Question } from './question';
+import { repaidText } from './repaid';
 import { CategorySheet, useFiled } from './category-sheet';
 
 /** LP-605: the day's spending with what the AI thinks each was for: approve, change, or ask below. */
@@ -42,7 +43,7 @@ export function DayReview({ today }: { today: string }) {
   if (!data.rows.length && !questions.length) return <Card title="Today"><Note>No spending yet today.</Note></Card>;
 
   const sums = new Map<string, number>();
-  for (const payment of data.rows) if (payment.day >= today) sums.set(payment.currency, (sums.get(payment.currency) ?? 0) + payment.amountCents - (payment.notReallySpentCents ?? 0));
+  for (const payment of data.rows) if (payment.day >= today) sums.set(payment.currency, (sums.get(payment.currency) ?? 0) + spentCents(payment));
   const approve = (ids: string[]) => void go('approve', { ids }).then((ok) => { if (ok) void refreshMoney(); });
 
   return (
@@ -57,7 +58,7 @@ export function DayReview({ today }: { today: string }) {
             <Line
               fill={what ? MONEY_FILL.life : MONEY_FILL.none}
               name={paymentName(payment)}
-              sub={<>{payment.day < today && `${formatDay(payment.day)} · `}{what ?? (data.sorting ? 'The AI is looking…' : 'Not sorted yet')}</>}
+              sub={<>{payment.day < today && `${formatDay(payment.day)} · `}{what ?? (data.sorting ? 'The AI is looking…' : 'Not sorted yet')}{payment.repaid?.length ? ` · ${repaidText(payment)}` : ''}</>}
               amount={formatCents(payment.amountCents, payment.currency)}
               under={!waits ? '✓ You said' : what ? `AI, ${sure >= SURE_ENOUGH ? '' : 'only '}${sure}% sure` : ''}
             />

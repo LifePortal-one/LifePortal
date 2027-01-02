@@ -19,7 +19,7 @@ for nothing.
 | Collection | Purpose |
 | --- | --- |
 | `spend_payments` | One row per payment. What happened, plus the owner's decision. Never what it was for. |
-| (fields since LP-587) | `move` `{to, targetId, by, noPot, back, short, label}`; where a movement went when it was no purchase, never beside a `decision`; `accountId`: the account it touched when the text did not say. Both are written only by the Money module through `setMove()`. Editing the amount, currency, day or direction asks again. |
+| (fields since LP-587) | `move` `{to, targetId, by, noPot, back, short, label, for}`; where a movement went when it was no purchase, never beside a `decision`; `accountId`: the account it touched when the text did not say. Both are written only by the Money module through `setMove()`. Editing the amount, currency, day or direction asks again. |
 | `spend_categories` | LP-615: a person's own categories: `name`, `key` (its lower case, unique), `groupId`: the group it sits in (LP-617), `lineIds`: the bills it pays. |
 | `spend_projects` | LP-618: what payments are for, across categories: `name`, `key`. |
 | `spend_receipts` | LP-623: a payment's receipt (one each): `photos` (storage keys, never answered), `currency`, `items`, `otherCents`, `readAt`. |
@@ -74,6 +74,8 @@ them. See `docs/DECISIONS.md`.
   month of it is the mean of the last three. `repeats` on the shop is the person's correction either way.
 - **Joining or removing** a category rewrites the payments and shops that name it. What was inside goes along to the one
   it is joined with (or that one's group), or stands alone.
+- **Not asked about any more** (`older`, LP-624): transfers and cash last seen more than `ASK_DAYS` (45) ago. They stay unexplained
+  and can be answered from the list. Shops are always asked about: the name still says what it is.
 - **Asked about** (`questions`): no answer, and the guess is less than `SURE_ENOUGH` (70) sure. At or above it the guess
   counts, shown as the AI's with its percentage, until the person agrees or changes it.
 - **Old answers** (`moveOldAnswers`, on start): a confirmed budget line or a purpose became a category of that name; the
@@ -250,6 +252,21 @@ rows have `source: 'sms'` and **no `rawReceivedAt`**, so a payment captured minu
 - **money** reads payments with their categories from here, and owns moves.
 - **fx** converts payments to the display currency at the rate in force on each payment's own day.
 - **nutrition** owns `dayStartHour`, read to decide which day a payment belongs to.
+
+## Paid back by others (LP-624)
+
+Money in can be `move: { to: 'repaid', for: [{ paymentId, cents }] }`: someone's share of what the person paid for. `cents`
+is in the currency of the money in; one transfer for several payments is shared by what is left of each (`repaidShares`).
+
+- Derived on every read, never stored on the payment: `repaid` `[{ id, day, cents }]`, in the payment's own currency at the
+  rate of the day the money came. `chargedCents` is what was paid, `spentCents` what is left of it: the person's own part,
+  never below zero. Every spending figure uses `spentCents`; the month it counts in is the payment's.
+- A split is of `chargedCents`, and what came back is taken off every part alike.
+- It is not income, and the account it reached still goes up by it.
+- Deleting the payment, or saying it was a move, takes the answer off the money in, which is asked about again.
+- `GET /money/repaid/:paymentId` lists what it may be for (money in) or what may pay it back (a payment): 90 days back, those
+  it is all, half, a third or a quarter of first. `repays` on a question is offered only when one payment of the last 7
+  days fits. Cash, or a shop's refund, is still typed as `notReallySpentCents`.
 
 ## Open questions
 

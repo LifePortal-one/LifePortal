@@ -7,7 +7,7 @@
  */
 import type { CategoryApart, CategoryJoin, Currency, FxContext, ShopAnswer, ShopGuess, ShopProject, ShopSplit, SortGroup, SpendCategory, SpendPayment, SpendProject } from '@life-portal/shared-types';
 import { toDisplayCents } from './fx';
-import { fromCents } from './money';
+import { fromCents, shareCents } from './money';
 import { isTransferRoute } from './sms-parsers';
 
 /** At least this sure, a guess stands until the person looks; below it, they are asked. */
@@ -65,8 +65,14 @@ export interface ShopRule {
   repeats?: boolean;
 }
 
-/** What is left of a payment once what was paid back is taken off. */
-export const spentCents = (payment: Pick<SpendPayment, 'amountCents' | 'notReallySpentCents'>) => Math.max(0, payment.amountCents - (payment.notReallySpentCents ?? 0));
+/** What a payment took, without a refund typed in. A person's own split is of this. */
+export const chargedCents = (payment: Pick<SpendPayment, 'amountCents' | 'notReallySpentCents'>) => Math.max(0, payment.amountCents - (payment.notReallySpentCents ?? 0));
+
+/** LP-624: what money in paid back of it. */
+export const repaidCents = (payment: Pick<SpendPayment, 'repaid'>) => (payment.repaid ?? []).reduce((sum, each) => sum + each.cents, 0);
+
+/** The person's own part of a payment: what is left once all that was paid back is taken off. */
+export const spentCents = (payment: Pick<SpendPayment, 'amountCents' | 'notReallySpentCents' | 'repaid'>) => Math.max(0, chargedCents(payment) - repaidCents(payment));
 
 /** A person's parts with their amounts: the first takes what the others leave. */
 export function partCents(parts: readonly { categoryId: string; amountCents?: number; projectId?: string }[], whole: number): { categoryId: string; cents: number; projectId?: string }[] {
@@ -77,6 +83,13 @@ export function partCents(parts: readonly { categoryId: string; amountCents?: nu
     return { categoryId: part.categoryId, cents, ...(part.projectId ? { projectId: part.projectId } : {}) };
   });
   return parts.length ? [{ categoryId: parts[0].categoryId, cents: left, ...(parts[0].projectId ? { projectId: parts[0].projectId } : {}) }, ...rest] : [];
+}
+
+/** What others paid back is taken off every part alike. */
+function ownShare<T extends { cents: number }>(parts: T[], left: number): T[] {
+  if (parts.reduce((sum, part) => sum + part.cents, 0) === left) return parts;
+  const shares = shareCents(left, parts.map((part) => part.cents));
+  return parts.map((part, place) => ({ ...part, cents: shares[place] }));
 }
 
 const applies = (answer: ShopAnswer | undefined, day: string) => !!answer && (!answer.through || day <= answer.through);
@@ -90,7 +103,7 @@ export function sortedOf(payment: SpendPayment, rules: ReadonlyMap<string, ShopR
   const head = shop ? { shop } : {};
   if (payment.direction === 'in' || payment.status !== 'recorded' || payment.move) return head;
   const own = payment.decision?.parts ?? [];
-  if (own.length && own.every((part) => known.has(part.categoryId))) return { ...head, sorted: { parts: partCents(own, spentCents(payment)), by: 'person' } };
+  if (own.length && own.every((part) => known.has(part.categoryId))) return { ...head, sorted: { parts: ownShare(partCents(own, chargedCents(payment)), spentCents(payment)), by: 'person' } };
   const rule = shop ? rules.get(shop) : undefined;
   const all = (categoryId: string) => [{ categoryId, cents: spentCents(payment) }];
   const answer = applies(rule?.answer, payment.day) ? rule?.answer : undefined;

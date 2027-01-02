@@ -1,8 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import type { Expense, MoneyOverview, SortAnswerInput, SortGroup, SortingCategory, SortingProject, SortingView, SpendCategory, SpendPayment, SpendProject } from '@life-portal/shared-types';
-import { categoryPath, categoryTree, formatCents, formatDay, lineKind } from '@life-portal/shared-domain';
+import { ASK_DAYS, categoryPath, categoryTree, formatCents, formatDay, lineKind } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
 import { AnswerSheet } from '../../../components/money/answer-sheet';
 import { CategoryPicker, GroupSelect, type Picked } from '../../../components/money/category-picker';
@@ -28,6 +28,9 @@ function Sorting() {
   const today = useToday();
   const view = useApi<SortingView>(today ? `/spending/sorting?today=${today}` : null, { refreshInterval: (latest) => (latest?.working ? 2000 : 0) });
   const [skipped, setSkipped] = useState<string[]>([]);
+  /** One of the older ones they do remember, asked about like the rest. */
+  const [remembered, setRemembered] = useState<SortGroup | null>(null);
+  const top = useRef<HTMLDivElement>(null);
   const [last, setLast] = useState<{ key: string; name: string } | null>(null);
   const [choosing, setChoosing] = useState<SortGroup | null>(null);
   const [single, setSingle] = useState<SpendPayment | null>(null);
@@ -61,7 +64,9 @@ function Sorting() {
   };
 
   const asked = [...data.questions.filter((each) => !skipped.includes(each.key)), ...data.questions.filter((each) => skipped.includes(each.key))];
-  const group = asked[0];
+  // A server one version older does not send them.
+  const older = data.older ?? [];
+  const group = older.find((each) => remembered && each.key === remembered.key && each.last === remembered.last) ?? asked[0];
   const sure = new Map<string, SortGroup[]>();
   for (const each of data.sure) if (each.guess?.categoryId) sure.set(each.guess.categoryId, [...(sure.get(each.guess.categoryId) ?? []), each]);
   const byMoney = [...sure].map(([id, groups]) => ({ id, groups, cents: groups.reduce((sum, each) => sum + each.cents, 0) })).sort((a, b) => b.cents - a.cents);
@@ -120,9 +125,11 @@ function Sorting() {
           <button type="button" className="min-h-11 shrink-0 font-semibold text-accent" disabled={pending} onClick={() => void answer([{ key: last.key, clear: true }]).then((ok) => { if (ok) setLast(null); })}>Undo</button>
         </p>
       )}
+      <div ref={top} className="scroll-mt-28">
       {group ? (
-        <Ask key={group.key} group={group} left={data.questions.length} show={show} categories={data.categories} projects={data.projects} pending={pending} onProject={(picked) => forProject(group, picked)} onSay={(given) => void say(group, given)} onMove={setMoving} onOpen={setSingle} onSkip={() => setSkipped((old) => [...old.filter((key) => key !== group.key), group.key])} />
+        <Ask key={`${group.key}-${group.last}`} group={group} left={data.questions.length} show={show} categories={data.categories} projects={data.projects} pending={pending} onProject={(picked) => forProject(group, picked)} onSay={(given) => void say(group, given)} onMove={setMoving} onOpen={setSingle} old={older.includes(group)} onSkip={() => older.includes(group) ? setRemembered(null) : setSkipped((old) => [...old.filter((key) => key !== group.key), group.key])} />
       ) : !data.working && data.shops > 0 && <Card><Note>Nothing to ask. {data.sure.length > 0 ? 'Below is what the AI is sure of.' : 'Everything is sorted.'}</Note></Card>}
+      </div>
 
       {byMoney.length > 0 && (
         <Card title="The AI is sure of these" aside={`${data.sure.length}`}>
@@ -184,6 +191,19 @@ function Sorting() {
         <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => setProject('new')}>+ Add a name</button>
       </Card>
 
+      {older.length > 0 && (
+        <details className="card p-4">
+          <summary className="min-h-11 cursor-pointer text-[15px] font-semibold">Older ones, not asked about ({older.length})</summary>
+          <div className="space-y-2 pt-2">
+            <Note>Transfers and cash from more than {ASK_DAYS} days ago. They count as not explained, never as spending. Tap one if you remember it.</Note>
+            {older.map((each) => (
+              <button key={`${each.key}-${each.last}`} type="button" className="block min-h-11 w-full" onClick={() => { setRemembered(each); top.current?.scrollIntoView({ block: 'start' }); }}>
+                <Line name={each.name} sub={`${formatDay(each.last)}${each.count > 1 ? ` · ${times(each)}` : ''}`} amount={show(each.cents)} />
+              </button>
+            ))}
+          </div>
+        </details>
+      )}
       {data.answered.length > 0 && (
         <details className="card p-4">
           <summary className="min-h-11 cursor-pointer text-[15px] font-semibold">What you said ({data.answered.length})</summary>
@@ -268,7 +288,7 @@ function ProjectForm({ project, onClose }: { project?: SortingProject; onClose: 
 }
 
 /** One question: the likeliest answers as buttons, everything else one tap away. */
-function Ask({ group, left, show, categories, projects, pending, onProject, onSay, onOpen, onMove, onSkip }: { group: SortGroup; left: number; show: (cents: number) => string; categories: SortingCategory[]; projects: readonly SpendProject[]; pending: boolean; onProject: (picked: PickedProject) => void; onSay: (given: Omit<SortAnswerInput, 'key'>) => void; onOpen: (payment: SpendPayment) => void; onMove: (payment: SpendPayment) => void; onSkip: () => void }) {
+function Ask({ group, left, show, categories, projects, pending, onProject, onSay, onOpen, onMove, onSkip, old }: { old: boolean; group: SortGroup; left: number; show: (cents: number) => string; categories: SortingCategory[]; projects: readonly SpendProject[]; pending: boolean; onProject: (picked: PickedProject) => void; onSay: (given: Omit<SortAnswerInput, 'key'>) => void; onOpen: (payment: SpendPayment) => void; onMove: (payment: SpendPayment) => void; onSkip: () => void }) {
   const likely = [group.guess?.categoryId, group.guess?.otherId].flatMap((id) => categories.find((each) => each.id === id) ?? []);
   const [more, setMore] = useState(likely.length === 0);
   const [which, setWhich] = useState(false);
@@ -278,7 +298,7 @@ function Ask({ group, left, show, categories, projects, pending, onProject, onSa
   const mine = (payments.data ?? []).filter((each) => each.day >= group.first && each.day <= group.last && !each.move && !each.decision && !each.likelyPair);
   const transfer = group.kind === 'amount' || group.kind === 'person';
   return (
-    <Card title="What is this?" aside={`${left} to answer`}>
+    <Card title="What is this?" aside={old ? 'An older one' : `${left} to answer`}>
       <div>
         <p className="break-words text-2xl font-bold">{group.name}</p>
         <Note>
@@ -302,7 +322,7 @@ function Ask({ group, left, show, categories, projects, pending, onProject, onSa
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Others group={group} pending={pending} onSay={onSay} />
-        {left > 1 && <button type="button" className="btn-ghost min-h-11" disabled={pending} onClick={onSkip}>Skip</button>}
+        {(left > 1 || old) && <button type="button" className="btn-ghost min-h-11" disabled={pending} onClick={onSkip}>Skip</button>}
       </div>
       <Each group={group} categories={categories} onOpen={onOpen} />
     </Card>

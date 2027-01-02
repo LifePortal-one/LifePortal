@@ -238,6 +238,8 @@ Domain logic changes need a unit test covering the new branch. UI-only changes d
   a payment from a guess. The AI is asked about shops, never payments or transfers, and everyday spending is never
   budgeted by category. Who or what it was for (`project` in the code, one at most; the app says a name, or Me; LP-618, LP-622) and whether it is a subscription are derived the same way, and
   the AI never renames or takes apart a category without a yes. See `docs/modules/spending.md`.
+- **What friends pay back is `move.to: 'repaid'` on the money in** (spec 068); the payment's `repaid` is derived. Spending
+  figures use `spentCents()` (the person's own part), a split `chargedCents()`. Never write it on the payment.
 - **A receipt goes to the AI only on a tap, after its own yes, and without the amount paid** (spec 067): the app compares
   the two. Delete a payment or a receipt through `SpendingService`, or its photos stay behind.
 - **A phone may run an older copy of the web app than the server** (LP-594). A server response that links to a

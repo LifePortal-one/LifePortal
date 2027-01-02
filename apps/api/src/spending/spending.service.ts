@@ -35,9 +35,10 @@ import {
   SAME_PAYMENT_WINDOW_MS,
   projectReader,
   sortedOf,
-  spentCents,
+  chargedCents,
   splitBankMessages,
   toDay,
+  toDisplayCents,
   wallClockDay,
   type OldDecision,
   type ParsedMessage,
@@ -76,6 +77,13 @@ export interface SortingBook {
   rules: Map<string, ShopRule>;
   projects: SpendProject[];
 }
+
+/** LP-624: what money in pays back, by the payment it is for, each in its own currency. */
+interface PaidBack {
+  by: Map<string, { id: string; day: string; cents: number; currency: Currency }[]>;
+  fxOn: (day: string, into: Currency) => FxContext;
+}
+type PaysBack = Pick<SpendPaymentDto, 'id' | 'day' | 'currency' | 'move' | 'status'>;
 
 /** What the Money module, which imports this one, does when a movement arrives or its answer goes. */
 export interface SpendingWatcher {
@@ -506,9 +514,21 @@ export class SpendingService implements OnApplicationBootstrap {
       }
       if (status) filter['status'] = status;
       const [rows, book] = await Promise.all([this.payments.find(this.scoped(userId, filter)).select('-decidedBefore').sort({ at: -1 }).batchSize(1000).lean(), this.sortingBook(userId)]);
-      const read = reader(book);
-      return rows.map((r) => read(plainRow<SpendPaymentDto>(r, PAYMENT_DEFAULTS)));
+      const found = rows.map((r) => plainRow<SpendPaymentDto>(r, PAYMENT_DEFAULTS));
+      // With every payment here, those that pay something back are among them: no read of their own.
+      return found.map(reader(book, await this.paidBack(userId, from || to || status ? undefined : found)));
     });
+  }
+
+  private async paidBack(userId: string, every?: readonly PaysBack[]): Promise<PaidBack> {
+    const rows = every ?? (await this.payments.find({ userId, 'move.to': 'repaid' }).select('move day currency status').lean()).map((row) => plainRow<PaysBack>(row, {}));
+    const by: PaidBack['by'] = new Map();
+    for (const { id, day, currency, move, status } of rows) {
+      if (move?.to !== 'repaid' || status !== 'recorded') continue;
+      for (const { paymentId, cents } of move.for ?? []) by.set(paymentId, [...(by.get(paymentId) ?? []), { id, day, cents, currency }].sort((a, b) => a.day.localeCompare(b.day)));
+    }
+    const archive = by.size ? await this.fx.archive() : null;
+    return { by, fxOn: (day, into) => fxContext(archive, day, into) };
   }
 
   /** LP-615: the person's categories and what is known of each shop. */
@@ -588,7 +608,13 @@ export class SpendingService implements OnApplicationBootstrap {
     const unset = { ...(change.move === null ? { move: '' as const } : {}), ...(change.move ? { decision: '' as const } : {}) };
     const updated = await this.payments.findOneAndUpdate(this.scoped(userId, { _id: id }), { ...(Object.keys(set).length ? { $set: set } : {}), ...(Object.keys(unset).length ? { $unset: unset } : {}) }, { new: true });
     if (!updated) throw new NotFoundException(`Payment ${id} not found`);
+    if (change.move) await this.askAgainWhatRepaid(userId, id);
     return this.read(userId, updated);
+  }
+
+  /** LP-624: a payment that is gone, or was no spending after all, is paid back by nothing: what came in is asked about again. */
+  private async askAgainWhatRepaid(userId: string, paymentId: string): Promise<void> {
+    await this.payments.updateMany({ userId, 'move.to': 'repaid', 'move.for.paymentId': paymentId }, { $unset: { move: '' } });
   }
 
   /** Who has a payment from these days that nobody has explained. Ids only, for the evening reminder. */
@@ -662,6 +688,7 @@ export class SpendingService implements OnApplicationBootstrap {
     );
     if (!updated) throw new NotFoundException(`Payment ${id} not found`);
     if (asksAgain) await this.watcher?.undone(userId, id);
+    if (updated.direction === 'in' || updated.kind === 'own' || updated.kind === 'exchange') await this.askAgainWhatRepaid(userId, id);
     return this.read(userId, updated);
   }
 
@@ -669,6 +696,7 @@ export class SpendingService implements OnApplicationBootstrap {
     const deleted = await this.payments.findOneAndDelete(this.scoped(userId, { _id: id }));
     if (!deleted) throw new NotFoundException(`Payment ${id} not found`);
     if (deleted.move) await this.watcher?.undone(userId, id);
+    await this.askAgainWhatRepaid(userId, id);
     await this.dropReceipt(userId, id);
   }
 
@@ -704,7 +732,7 @@ export class SpendingService implements OnApplicationBootstrap {
     }
     if (!parts.length) throw new BadRequestException('Say what it was for');
     const claimed = parts.reduce((sum, part) => sum + (part.amountCents ?? 0), 0);
-    if (claimed && claimed >= spentCents(existing)) throw new BadRequestException('The parts come to more than the payment');
+    if (claimed && claimed >= chargedCents(existing)) throw new BadRequestException('The parts come to more than the payment');
 
     const updated = await this.payments.findOneAndUpdate(this.scoped(userId, { _id: id }), { $set: { decision: { kind: 'sorted', parts, decidedAt: today } }, $unset: { move: '' } }, { new: true });
     if (!updated) throw new NotFoundException(`Payment ${id} not found`);
@@ -757,7 +785,7 @@ export class SpendingService implements OnApplicationBootstrap {
   /** One row as the lists show it. */
   private async read(userId: string, row: { toJSON(): unknown }): Promise<SpendPaymentDto> {
     const { decidedBefore: _, ...payment } = row.toJSON() as SpendPaymentDto & { decidedBefore?: unknown };
-    return reader(await this.sortingBook(userId))(payment);
+    return reader(await this.sortingBook(userId), await this.paidBack(userId))(payment);
   }
 
   private assertNotOverRefunded(amountCents: number, notReallySpentCents?: number): void {
@@ -774,7 +802,11 @@ export const categoryOf = (row: { _id: unknown; name: string; groupId?: string; 
 });
 
 /** What each payment was for, and for which project, as read now. */
-function reader(book: SortingBook): (payment: SpendPaymentDto) => SpendPaymentDto {
+function reader(book: SortingBook, paid: PaidBack): (payment: SpendPaymentDto) => SpendPaymentDto {
   const forWhat = projectReader(book.rules, book);
-  return (payment) => forWhat({ ...payment, ...sortedOf(payment, book.rules, book.known) });
+  return (row) => {
+    const back = paid.by.get(row.id);
+    const payment = back ? { ...row, repaid: back.map(({ currency, ...each }) => ({ ...each, cents: currency === row.currency ? each.cents : toDisplayCents(each.cents, currency, paid.fxOn(each.day, row.currency)).cents })) } : row;
+    return forWhat({ ...payment, ...sortedOf(payment, book.rules, book.known) });
+  };
 }

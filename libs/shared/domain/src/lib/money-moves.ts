@@ -5,7 +5,7 @@
  * thing decided alone is a move of the payday plan, when exactly one open move has that amount.
  */
 import type { MoneyAccount, MoneyQuestion, PlanStep, SpendMove, SpendMoveAnswer, SpendPayment } from '@life-portal/shared-types';
-import type { Cents, FxContext } from '@life-portal/shared-types';
+import type { Cents, FxContext, SortGroup } from '@life-portal/shared-types';
 import { addDays, diffDays } from './dates';
 import { toDisplayCents } from './fx';
 
@@ -31,6 +31,12 @@ export function usedCategories(payments: readonly SpendPayment[], most = 8): { o
   const names = (list: Map<string, string>) => [...list.values()].slice(0, most);
   return { own: names(found.own), in: names(found.in) };
 }
+
+/** How far back a movement is still asked about: who remembers an older one? */
+export const ASK_DAYS = 45;
+
+/** LP-624: a transfer, or cash, last seen too long ago to ask about. A shop's name still says what it is. */
+export const tooOldToAsk = (group: Pick<SortGroup, 'kind' | 'last'>, today: string): boolean => group.kind !== 'shop' && group.last < addDays(today, -ASK_DAYS);
 
 /** A movement that says nothing of what it was: no purchase, no move, no purpose. */
 export function needsAnswer(payment: Pick<SpendPayment, 'status' | 'kind' | 'move' | 'decision' | 'likelyPair' | 'sorted' | 'notSpending'>): boolean {

@@ -4,7 +4,7 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { MoneySpending, MoneySpendingRow, SpendCategory, SpendPayment, SpendProject } from '@life-portal/shared-types';
-import { forProject, formatCents, formatDay, isSpending } from '@life-portal/shared-domain';
+import { forProject, formatCents, formatDay, isSpending, spentCents } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
 import { ME } from '../../../components/money/project-picker';
 import { CategorySheet, saidBy } from '../../../components/money/category-sheet';
@@ -121,13 +121,13 @@ function Payments({ filter, month, categoryId, today }: { filter: Filter; month:
     if (!payment) return [];
     const parts = payment.sorted?.parts.filter((each) => each.categoryId === categoryId);
     if (categoryId ? !parts?.length : payment.sorted) return [];
-    return [{ payment: whole, cents: parts?.reduce((sum, part) => sum + part.cents, 0) ?? whole.amountCents - (whole.notReallySpentCents ?? 0) }];
+    return [{ payment: whole, cents: parts?.reduce((sum, part) => sum + part.cents, 0) ?? spentCents(whole) }];
   });
   return (
     <div className="space-y-2 border-l-2 border-border pl-3">
       {rows.slice(0, most).map(({ payment, cents }) => (
           <button key={payment.id} type="button" className="block min-h-11 w-full" onClick={() => setOpen(payment)}>
-            <Line name={paymentName(payment)} sub={[formatDay(payment.day), saidBy(payment)].filter(Boolean).join(' · ')} amount={formatCents(cents, payment.currency)} />
+            <Line name={paymentName(payment)} sub={[formatDay(payment.day), saidBy(payment), payment.repaid?.length ? 'your part' : ''].filter(Boolean).join(' · ')} amount={formatCents(cents, payment.currency)} />
           </button>
       ))}
       {rows.length > most && <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => setMost(most + AT_ONCE)}>Show more</button>}

@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, HttpExcepti
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, isValidObjectId } from 'mongoose';
 import {
-  aboutTheSame, CATEGORIES_SCHEMA, CATEGORIES_SYSTEM, categoriesPrompt, categoryName, fxContext, lineKind, readCategories, readShops, shopLines, shopSplits, SHOPS_SCHEMA, SHOPS_SYSTEM, SHOPS_TOGETHER, shopsPrompt, sortGroups, spentByCategory, spentByProject, SURE_ENOUGH, isSpending,
+  aboutTheSame, CATEGORIES_SCHEMA, CATEGORIES_SYSTEM, categoriesPrompt, categoryName, fxContext, lineKind, readCategories, readShops, shopLines, shopSplits, SHOPS_SCHEMA, SHOPS_SYSTEM, SHOPS_TOGETHER, shopsPrompt, sortGroups, spentByCategory, spentByProject, SURE_ENOUGH, tooOldToAsk, isSpending,
   type ShopLine, type SortBill,
 } from '@life-portal/shared-domain';
 import type { CategoryApart, CategoryJoin, FxContext, ShopAnswer, ShopProject, SortAnswerInput, SortGroup, SortingView, SpendCategory, SpendProject, SpendSortModel } from '@life-portal/shared-types';
@@ -90,6 +90,8 @@ export class SpendSortingService implements OnApplicationBootstrap {
     const sure = (group: SortGroup) => !!group.guess?.categoryId && group.guess.confidence >= SURE_ENOUGH;
     const shops = groups.filter((group) => group.kind === 'shop');
     const problem = this.problems.get(userId);
+    // One the AI is about to look at is not asked about yet.
+    const open = groups.filter((group) => !group.answer && !sure(group) && !(working && group.kind === 'shop' && !group.guess));
     return {
       available: this.claude.available,
       allowed: !!row?.allowedAt,
@@ -105,8 +107,8 @@ export class SpendSortingService implements OnApplicationBootstrap {
       me: { count: 0, cents: 0, ...byProject.get('') },
       unplaced: payments.filter((payment) => payment.askProject && isSpending(payment)).slice(0, UNPLACED),
       splits: shopSplits(payments, book.known),
-      // One the AI is about to look at is not asked about yet.
-      questions: groups.filter((group) => !group.answer && !sure(group) && !(working && group.kind === 'shop' && !group.guess)),
+      questions: open.filter((group) => !tooOldToAsk(group, today)),
+      older: open.filter((group) => tooOldToAsk(group, today)),
       sure: groups.filter((group) => !group.answer && sure(group)),
       answered: groups.filter((group) => group.answer).sort((a, b) => b.last.localeCompare(a.last)),
     };

@@ -127,6 +127,12 @@ export class MoneyController {
     return { payday: await this.money.resetPlan(userId, today) };
   }
 
+  /** LP-624: what this money in may pay back, or what may pay this payment back. */
+  @Get('repaid/:paymentId')
+  repaid(@CurrentUser('userId') userId: string, @Param('paymentId') paymentId: string) {
+    return this.money.repaidOptions(userId, paymentId);
+  }
+
   @Put('answers/:paymentId')
   answer(@CurrentUser('userId') userId: string, @Today() today: string, @Param('paymentId') paymentId: string, @Body() dto: AnswerDto) {
     return this.money.answer(userId, today, paymentId, dto);

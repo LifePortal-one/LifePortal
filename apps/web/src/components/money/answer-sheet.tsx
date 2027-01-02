@@ -9,6 +9,7 @@ import { api } from '../../lib/api';
 import { useAction, useApi } from '../../lib/hooks';
 import { paymentName } from '../payments-panel';
 import { ErrorNote, Field, Input, Modal, Spinner } from '../ui';
+import { RepaidPicker } from './repaid';
 import { BankMessage, MONEY_FILL, moveOf, Note, refreshMoney } from './parts';
 
 export interface Answer {
@@ -20,6 +21,7 @@ export interface Answer {
   label?: string;
   accountId?: string;
   counted?: boolean;
+  forIds?: string[];
 }
 
 /** Sends an answer and reads again what it changed. */
@@ -54,6 +56,7 @@ export function AnswerSheet({ payment, overview, askAccount, onSpending, onClose
   const [forPot, setForPot] = useState<Answer | null>(null);
   /** An older payment to a debt: is it in the debt's figure already? */
   const [debtId, setDebtId] = useState<string>();
+  const [repaying, setRepaying] = useState(payment.move?.to === 'repaid');
   const [naming, setNaming] = useState(false);
   const [name, setName] = useState('');
   const [accountId, setAccountId] = useState<string>();
@@ -93,7 +96,7 @@ export function AnswerSheet({ payment, overview, askAccount, onSpending, onClose
       </div>
       <BankMessage payment={payment} />
       {(error || loans.error) && <ErrorNote message={error ?? (loans.error as Error).message} />}
-      {(askAccount || own) && from.length > 1 && !naming && (
+      {(askAccount || own) && from.length > 1 && !naming && !repaying && (
         <fieldset className="space-y-2">
           <legend className="mb-2 text-sm font-medium">{own ? 'Which card was it?' : incoming ? 'Which card did it reach?' : 'Which card did it leave?'}</legend>
           <div className="flex flex-wrap gap-2">
@@ -105,7 +108,9 @@ export function AnswerSheet({ payment, overview, askAccount, onSpending, onClose
           </div>
         </fieldset>
       )}
-      {naming ? (
+      {repaying ? (
+        <RepaidPicker payment={payment} pending={pending} onBack={() => setRepaying(false)} onPick={(forIds) => answer({ to: 'repaid', forIds })} />
+      ) : naming ? (
         <form className="space-y-3" onSubmit={(event) => { event.preventDefault(); if (name.trim()) categorise(name.trim()); }}>
           <Field label="Your category" hint={own ? 'A move between your accounts, so it is not spending.' : 'Money in that is not salary.'}>
             <Input autoFocus required maxLength={60} placeholder={own ? 'Exchange for the trip' : 'Sold something'} value={name} onChange={(event) => setName(event.target.value)} />
@@ -138,6 +143,7 @@ export function AnswerSheet({ payment, overview, askAccount, onSpending, onClose
       ) : (
         <div className="space-y-2">
           {incoming && <Choice fill={MONEY_FILL.life} disabled={pending} onClick={() => answer({ to: 'salary' })}>My salary</Choice>}
+          {incoming && <Choice fill={MONEY_FILL.life} sub="Someone’s share of a gift or a dinner you paid" disabled={pending} onClick={() => setRepaying(true)}>Paid back to me</Choice>}
           {(incoming || own) && (
             <>
               <Choice fill="bg-danger-solid" sub="Counts as overspending until payday" disabled={pending} onClick={() => savings({ to: 'savings', short: true, ...(own ? { back: true } : {}) })}>From savings: money ran out</Choice>

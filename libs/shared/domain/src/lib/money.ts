@@ -127,3 +127,15 @@ export function splitCentsEvenly(total: Cents, parts: number): Cents[] {
     (_, i) => base + (i < remainder ? 1 : 0),
   );
 }
+
+/** `cents` shared by these weights, in whole cents that add up to it; the last takes what rounding left. */
+export function shareCents(cents: number, weights: readonly number[]): number[] {
+  const total = weights.reduce((sum, each) => sum + each, 0);
+  if (total <= 0) return weights.map(() => 0);
+  let rest = cents;
+  return weights.map((weight, place) => {
+    const mine = place === weights.length - 1 ? rest : Math.round((cents * weight) / total);
+    rest -= mine;
+    return mine;
+  });
+}

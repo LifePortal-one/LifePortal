@@ -24,6 +24,7 @@ export const MOVE: Record<SpendMove, { kind: MoneyKind; label: string }> = {
   own: { kind: 'none', label: 'Between my own accounts' },
   salary: { kind: 'life', label: 'Salary' },
   income: { kind: 'none', label: 'Money in, not salary' },
+  repaid: { kind: 'life', label: 'Paid back to me' },
 };
 /** What an answer is called, and its colour: the person's own word first. */
 export function moveOf(payment: SpendPayment): { fill: string; label: string; short?: true } | null {

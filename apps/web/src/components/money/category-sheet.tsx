@@ -3,7 +3,7 @@
 import clsx from 'clsx';
 import { useState } from 'react';
 import type { Repeats, ShopSplit, SortingView, SpendCategory, SpendPayment, SpendProject, SubscriptionsView } from '@life-portal/shared-types';
-import { categoryPath, formatCents, formatDay, splitsFor, SPLIT_MAX, type ReceiptPart } from '@life-portal/shared-domain';
+import { categoryPath, formatCents, formatDay, chargedCents, splitsFor, SPLIT_MAX, type ReceiptPart } from '@life-portal/shared-domain';
 import { api } from '../../lib/api';
 import { useAction, useApi } from '../../lib/hooks';
 import { paymentName, PaymentModal, timeOf } from '../payments-panel';
@@ -11,6 +11,8 @@ import { ErrorNote, Modal, MoneyInput, Spinner } from '../ui';
 import { CategoryPicker, type Picked } from './category-picker';
 import { Receipt, receiptLabel, useReceipt } from './receipt';
 import { ME, ProjectPicker, ProjectSelect, type PickedProject } from './project-picker';
+import { sendAnswer } from './answer-sheet';
+import { RepaidPicker, repaidText } from './repaid';
 import { BankMessage, Divider, Note, refreshMoney } from './parts';
 
 /** What a payment is filed under, in words: "Groceries", "Hosting for My app", or "Groceries · Gifts" when it is split. */
@@ -50,6 +52,7 @@ export function CategorySheet({ payment: given, today, onClose }: { payment: Spe
   const [editing, setEditing] = useState(false);
   const receipt = useReceipt(payment);
   const [onReceipt, setOnReceipt] = useState(false);
+  const [onRepaid, setOnRepaid] = useState(false);
   const { run, pending, error } = useAction();
   if (editing) return <PaymentModal existing={payment} onClose={onClose} onChanged={refreshMoney} />;
 
@@ -89,6 +92,7 @@ export function CategorySheet({ payment: given, today, onClose }: { payment: Spe
       <div>
         <p className="tabular text-2xl font-bold">{formatCents(payment.amountCents, payment.currency)}</p>
         <Note>{paymentName(payment)} · {formatDay(payment.day)} {timeOf(payment.at)}{payment.notReallySpentCents ? ` · ${formatCents(payment.notReallySpentCents, payment.currency)} paid back` : ''}</Note>
+        {payment.repaid?.length ? <p className="pt-1 text-[15px] font-semibold text-success">{repaidText(payment)}</p> : null}
       </div>
       {!onReceipt && <BankMessage payment={payment} />}
       {(error || sorting.error) && <ErrorNote message={error ?? (sorting.error as Error).message} />}
@@ -102,6 +106,8 @@ export function CategorySheet({ payment: given, today, onClose }: { payment: Spe
           onUse={(parts) => save(() => decide({ kind: 'sorted', parts: asSplit(parts) }))}
           onChange={(parts) => { setOnReceipt(false); setSplitting(asSplit(parts)); }}
         />
+      ) : onRepaid ? (
+        <RepaidPicker payment={payment} pending={pending} onBack={() => setOnRepaid(false)} onPick={([id]) => void run(() => sendAnswer(id, today, { to: 'repaid', forIds: [payment.id] }), { revalidate: false }).then((ok) => ok && setOnRepaid(false))} />
       ) : splitting ? (
         <Split payment={payment} start={splitting} categories={data.categories} projects={data.projects} pending={pending} onBack={() => setSplitting(null)} onSave={(parts) => save(() => decide({ kind: 'sorted', parts }))} />
       ) : (
@@ -114,6 +120,13 @@ export function CategorySheet({ payment: given, today, onClose }: { payment: Spe
             {repeat && <p className="pt-2 text-[15px] font-semibold">{repeat.stopped ? 'Was a subscription' : 'Subscription'}, {EVERY[repeat.every]}</p>}
           </div>
           {payment.direction !== 'in' && receipt.data && <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => setOnReceipt(true)}>{receiptLabel(receipt.data)}</button>}
+          {(payment.repaid ?? []).map((each) => (
+            <div key={each.id} className="flex items-center justify-between gap-3">
+              <p className="min-w-0 text-[15px]">{formatCents(each.cents, payment.currency)} came back on {formatDay(each.day)}</p>
+              <button type="button" className="btn-ghost min-h-11 shrink-0" disabled={pending} onClick={() => void run(() => sendAnswer(each.id, today, { to: 'none' }), { revalidate: false })}>Take it off</button>
+            </div>
+          ))}
+          {payment.direction !== 'in' && <button type="button" className="btn-ghost min-h-11 w-full" onClick={() => setOnRepaid(true)}>{payment.repaid?.length ? 'Someone else paid me back' : 'Someone paid me back'}</button>}
           {many && (
             <div className="grid grid-cols-2 gap-2" role="group" aria-label="What your answer is for">
               {([[false, `All ${group?.count} ${where}`], [true, 'Only this one']] as const).map(([value, label]) => (
@@ -167,9 +180,10 @@ interface Part { categoryId?: string; newCategory?: string; groupId?: string; am
 
 /** One payment, several purposes: fuel and a coffee. The first takes what the others leave, so it always adds up. */
 function Split({ payment, start, categories, projects, pending, onBack, onSave }: { payment: SpendPayment; start: ShopSplit['parts']; categories: readonly SpendCategory[]; projects: readonly SpendProject[]; pending: boolean; onBack: () => void; onSave: (parts: Part[]) => void }) {
-  const [parts, setParts] = useState<Part[]>(() => (start.length ? start.map((part) => ({ ...part })) : payment.sorted?.parts.length ? payment.sorted.parts.map(({ categoryId, cents, projectId }, place) => ({ categoryId, ...(projectId ? { projectId } : {}), ...(place ? { amountCents: cents } : {}) })) : []));
+  const [parts, setParts] = useState<Part[]>(() => (start.length ? start.map((part) => ({ ...part })) : payment.decision && payment.sorted?.by === 'person' ? payment.decision.parts.map((part) => ({ ...part })) : (payment.sorted?.parts ?? []).map(({ categoryId, projectId }) => ({ categoryId, ...(projectId ? { projectId } : {}) }))));
   const [adding, setAdding] = useState(parts.length < 2);
-  const total = payment.amountCents - (payment.notReallySpentCents ?? 0);
+  /** All that was paid: what others paid back is taken off every part alike. */
+  const total = chargedCents(payment);
   const left = total - parts.slice(1).reduce((sum, part) => sum + (part.amountCents ?? 0), 0);
   const name = (part: Part) => part.newCategory ?? categories.find((each) => each.id === part.categoryId)?.name ?? 'Deleted';
   const twice = parts.some((part, place) => parts.some((each, at) => at < place && !!part.categoryId && each.categoryId === part.categoryId && (each.projectId ?? '') === (part.projectId ?? '')));

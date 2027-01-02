@@ -1,5 +1,5 @@
 import { PAYMENT_CURRENCIES, RECEIPT_UNITS, type Currency, type ReceiptItem, type SpendCategory, type SpendPayment, type SpendReceipt } from '@life-portal/shared-types';
-import { spentCents } from './spend-categories';
+import { chargedCents } from './spend-categories';
 
 /** LP-623: a receipt's products, checked against the payment and turned into a split. Pure. */
 
@@ -40,7 +40,7 @@ export function receiptParts(receipt: Read, payment: Pick<SpendPayment, 'amountC
     sums.set(key, part);
   }
   const whole = [...sums.values()].reduce((sum, part) => sum + part.cents, 0);
-  const total = spentCents(payment);
+  const total = chargedCents(payment);
   if (whole <= 0 || total <= 0) return undefined;
   const parts = [...sums.values()].map((part) => ({ ...part, cents: Math.round((part.cents * total) / whole) })).filter((part) => part.cents > 0).sort((a, b) => b.cents - a.cents);
   // What rounding left goes to the largest.

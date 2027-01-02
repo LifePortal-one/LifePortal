@@ -34,10 +34,10 @@ export type SpendKind = (typeof SPEND_KINDS)[number];
 
 /**
  * LP-587: where a movement went, or came from, when it was no purchase. `own` is between the
- * owner's spending accounts; `salary` and `income` are money in. Answering is not spending:
+ * owner's spending accounts; `salary` and `income` are money in; `repaid` (LP-624) is someone's share of what the owner paid. Answering is not spending:
  * a movement with a move stays out of every spending figure (spec 065, FR-006).
  */
-export const SPEND_MOVES = ['savings', 'investment', 'debt', 'own', 'salary', 'income'] as const;
+export const SPEND_MOVES = ['savings', 'investment', 'debt', 'own', 'salary', 'income', 'repaid'] as const;
 export type SpendMove = (typeof SPEND_MOVES)[number];
 
 export interface SpendMoveAnswer {
@@ -57,6 +57,8 @@ export interface SpendMoveAnswer {
   short?: true;
   /** LP-603, `own` and `income`: the person's own category. */
   label?: string;
+  /** LP-624, `repaid`: the payments it pays back, and how much of it each gets, in its own currency. */
+  for?: { paymentId: Id; cents: Cents }[];
 }
 
 /** Money in is recorded but is never spending and never reaches the ladder. */
@@ -157,6 +159,8 @@ export interface SpendPayment extends Timestamped {
   cashbackCents?: Cents;
   /** Paid back, or refunded. Counts as neither spending nor consumption. */
   notReallySpentCents?: Cents;
+  /** LP-624, derived: money in that pays some of it back, in this payment's currency. What is left is the person's own part. */
+  repaid?: { id: Id; day: IsoDate; cents: Cents }[];
   decision?: SpendDecision;
   /** LP-618: the person's answer for this payment alone. */
   projectAnswer?: ProjectAnswer;
@@ -349,6 +353,8 @@ export interface SortingView {
   splits: ShopSplit[];
   /** To ask, the most money first. */
   questions: SortGroup[];
+  /** LP-624: transfers and cash too old to be remembered: not asked about, but still here. */
+  older: SortGroup[];
   /** The AI is sure, and the person has not said. */
   sure: SortGroup[];
   /** Answered by the person, newest payment first. */
@@ -363,6 +369,16 @@ export interface SortAnswerInput extends Omit<ShopAnswer, 'through'> {
   groupId?: Id;
   /** Takes their answer back; the AI's guess stands again. */
   clear?: true;
+}
+
+/** LP-624: how much of a payment a repayment is about. */
+export const REPAID_FITS = ['all', 'half', 'third', 'quarter'] as const;
+export type RepaidFit = (typeof REPAID_FITS)[number];
+
+/** A payment that money in may pay back, or money in that may pay a payment back. */
+export interface RepaidOption {
+  payment: SpendPayment;
+  fits?: RepaidFit;
 }
 
 export const RECEIPT_UNITS = ['pcs', 'kg', 'l'] as const;

@@ -67,7 +67,7 @@ Balances, pot totals, the split and the future are derived on every read.
 
 ## Endpoints
 
-`GET /money`, `/money/questions`, `/money/savings`, `/money/spending`, `/money/payday`, `/money/future?life=&extra=` · `POST|PATCH|DELETE
+`GET /money`, `/money/questions`, `/money/repaid/:paymentId` (LP-624, `spending.md`), `/money/savings`, `/money/spending`, `/money/payday`, `/money/future?life=&extra=` · `POST|PATCH|DELETE
 /money/accounts`, `PUT /money/accounts/:id/figure` · `POST|PATCH|DELETE /money/pots`, `POST /money/pots/move` ·
 `PUT|DELETE /money/plan` · `PUT /money/life` · `PUT /money/answers/:paymentId` · `GET|POST|DELETE /money/coach`, `PUT /money/coach/consent`,
 `POST /money/coach/:messageId/cards/:cardId`. All take `?today=`.

@@ -4,10 +4,11 @@ import clsx from 'clsx';
 import Link from 'next/link';
 import { useState } from 'react';
 import type { MoneyOverview, MoneyQuestion, SpendPayment } from '@life-portal/shared-types';
-import { formatCents, formatDay, isSpending, relativeDays } from '@life-portal/shared-domain';
+import { formatCents, formatDay, isSpending, relativeDays, spentCents } from '@life-portal/shared-domain';
 import { AppShell, PageHeader } from '../../../components/app-shell';
 import { AnswerSheet } from '../../../components/money/answer-sheet';
 import { Card, Divider, Line, MONEY_FILL, MOVE, moveOf, refreshMoney, useToday } from '../../../components/money/parts';
+import { FIT, repaidText } from '../../../components/money/repaid';
 import { CategorySheet, saidBy, useFiled } from '../../../components/money/category-sheet';
 import { BankTextsModal, PairNote, PaymentModal, paymentName, UnparsedModal } from '../../../components/payments-panel';
 import { EmptyState, ErrorNote, Spinner } from '../../../components/ui';
@@ -49,11 +50,12 @@ function Payments() {
 
   const spentOn = (payments: SpendPayment[]) => {
     const sums = new Map<string, number>();
-    for (const payment of payments) if (isSpending(payment)) sums.set(payment.currency, (sums.get(payment.currency) ?? 0) + payment.amountCents - (payment.notReallySpentCents ?? 0));
+    for (const payment of payments) if (isSpending(payment)) sums.set(payment.currency, (sums.get(payment.currency) ?? 0) + spentCents(payment));
     return [...sums].map(([currency, cents]) => formatCents(cents, currency)).join(' + ');
   };
   const view = (payment: SpendPayment): { fill: string; what: string; tag?: string } => {
     const question = waiting.get(payment.id);
+    if (question?.repays) return { fill: MONEY_FILL.life, what: `${FIT[question.repays.fits]} of ${question.repays.name ?? 'what you paid'}?`, tag: 'Answer' };
     if (question) return { fill: question.guess ? MONEY_FILL[MOVE[question.guess.to].kind] : MONEY_FILL.none, what: question.guess?.why ?? 'What was it?', tag: 'Answer' };
     const answered = moveOf(payment);
     if (payment.move && answered) {
@@ -92,7 +94,7 @@ function Payments() {
                     <Line
                       fill={fill}
                       name={paymentName(payment)}
-                      sub={<>{what}<PairNote payment={payment} /></>}
+                      sub={<>{what}<PairNote payment={payment} />{payment.repaid?.length ? ` · ${repaidText(payment)}` : ''}</>}
                       amount={<span className={payment.direction === 'in' ? 'text-success' : undefined}>{payment.direction === 'in' ? '+' : ''}{formatCents(payment.amountCents, payment.currency)}</span>}
                       under={tag && <span className={clsx('mt-1 inline-block rounded-lg border px-1.5 text-xs font-semibold', tag === 'Answer' || tag === 'Who for?' ? 'border-accent text-accent' : tag === 'Overspent' ? 'border-danger text-danger' : 'border-border text-ink-muted')}>{tag}</span>}
                     />

@@ -5,7 +5,7 @@
  * here is derived on read (principle III). See `docs/modules/money.md`.
  */
 import type { Cents, Currency, Id, IsoDate, Timestamped } from './common';
-import type { SpendBank, SpendMove, SpendPayment } from './spending';
+import type { RepaidFit, SpendBank, SpendMove, SpendPayment } from './spending';
 
 export const ACCOUNT_ROLES = ['spending', 'savings', 'investment'] as const;
 export type AccountRole = (typeof ACCOUNT_ROLES)[number];
@@ -219,6 +219,8 @@ export interface FutureView {
 export interface MoneyQuestion {
   payment: SpendPayment;
   guess?: { to: SpendMove; targetId?: Id; why: string };
+  /** LP-624: money in that looks like a share of one payment made just before. */
+  repays?: { paymentId: Id; name?: string; fits: RepaidFit; cents: Cents; currency: Currency; day: IsoDate };
   /** The bank's text named no card and several accounts fit. */
   askAccount?: true;
 }

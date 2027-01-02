@@ -6,6 +6,8 @@ import type { Cents, Expense, FutureResult, FutureWhatIf, FxContext, IncomeSourc
 import { incomeOccurrences, nextIncomeDay } from './income-days';
 import { addDays, addMonths, diffDays } from './dates';
 import { canConvert, toDisplayCents } from './fx';
+import { shareCents } from './money';
+import { spentCents } from './spend-categories';
 import { isSpending } from './spend-kinds';
 
 /** Amounts a person moves by hand are whole: 417 ₾, not 416.67 ₾. */
@@ -128,14 +130,9 @@ export function startingPlan(pots: readonly PlanPot[], debts: readonly PlanDebt[
 export function usualSplit(cents: Cents, parts: readonly { potId: string; cents: Cents }[]): { potId: string; cents: Cents }[] {
   const byPot = new Map<string, Cents>();
   for (const part of parts) if (part.cents > 0) byPot.set(part.potId, (byPot.get(part.potId) ?? 0) + part.cents);
-  const total = [...byPot.values()].reduce((sum, each) => sum + each, 0);
-  if (!total || cents <= 0) return [];
-  let rest = cents;
-  return [...byPot].map(([potId, share], index, all) => {
-    const mine = index === all.length - 1 ? rest : Math.round((cents * share) / total);
-    rest -= mine;
-    return { potId, cents: mine };
-  });
+  if (!byPot.size || cents <= 0) return [];
+  const shares = shareCents(cents, [...byPot.values()]);
+  return [...byPot.keys()].map((potId, place) => ({ potId, cents: shares[place] }));
 }
 
 // ---------------------------------------------------------------- what comes in and goes out
@@ -169,7 +166,7 @@ export function averageLife(payments: readonly SpendPayment[], notLife: Readonly
   let total = 0;
   for (const payment of spent) {
     const bills = (payment.sorted?.parts ?? []).reduce((sum, part) => sum + (notLife.has(part.categoryId) ? part.cents : 0), 0);
-    const cents = payment.amountCents - (payment.notReallySpentCents ?? 0) - bills;
+    const cents = spentCents(payment) - bills;
     if (cents > 0) total += toDisplayCents(cents, payment.currency, fxOn(payment.day)).cents;
   }
   return Math.round((total / covered) * DAYS_IN_MONTH);

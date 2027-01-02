@@ -2,6 +2,13 @@
 
 User-visible changes. Newest first.
 
+## 2027-01-02: When friends pay you back
+
+- Money that came in can be **Paid back to me**: pick the payment it was for, and only your own part of that counts as
+  spending. It works from the payment too ("Someone paid me back"), for several friends, and for one transfer that covers
+  several payments. A transfer that is half, a third or a quarter of something you just paid is recognised (LP-624).
+- "Sort my payments" no longer asks about transfers and cash from more than 45 days ago. They are under "Older ones".
+
 ## 2027-01-02: Receipts
 
 - Add the receipt to a payment: a photo, or typed in. If you allow it, the AI lists the products and what each cost; the

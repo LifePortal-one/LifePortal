@@ -5482,3 +5482,10 @@ show a name or a card's last digits, which the other promises never to send.
 
 People, cars, trips and apps are all things money is for, and no one word covers them, so the app asks "Who or what is it
 for?" and shows the names. No answer means **Me**. The code and the stored rows keep `project`, so nothing was rewritten.
+
+## 2027-01-02: What friends pay back is said on the money in, not on the payment (LP-624)
+
+A transfer from a friend is one fact, so it holds the answer: which payments it is for. The payment's own part is worked
+out on reading. Writing it onto the payment (`notReallySpentCents`) would leave a wrong figure behind when the answer is
+taken back or the transfer deleted. It lowers the month the payment was in, not the month the money came, because that is
+when it was spent. The app keeps no list of who still owes what: nobody asked for one.

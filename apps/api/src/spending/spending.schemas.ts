@@ -60,6 +60,9 @@ export class SpendMoveSub {
   @Prop() short?: boolean;
 
   @Prop({ maxlength: 60 }) label?: string;
+
+  /** LP-624, `repaid`: whose payments it pays back. Absent on every other move. */
+  @Prop({ type: [{ _id: false, paymentId: String, cents: Number }], default: undefined }) for?: { paymentId: string; cents: number }[];
 }
 
 const SpendMoveSchema = SchemaFactory.createForClass(SpendMoveSub);
@@ -167,6 +170,8 @@ export const SpendPaymentSchema = SchemaFactory.createForClass(SpendPayment);
 
 // The window reads that drive every figure.
 SpendPaymentSchema.index({ userId: 1, day: 1 });
+// LP-624: read with every list of payments, so only the few that pay something back are in it.
+SpendPaymentSchema.index({ userId: 1, 'move.to': 1 }, { partialFilterExpression: { 'move.to': 'repaid' } });
 
 /**
  * LP-575: a bank's text that is no payment (a declined card, a notice), kept for later analysis.

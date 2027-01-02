@@ -262,7 +262,7 @@ test('LP-621: an old transfer shows the bank’s words and goes to a debt that h
   const loan = await call<{ id: string }>(me, 'POST', '/loans', { lender: 'A friend', principalCents: 1_000_000, currency: 'USD', startDate: '2026-06-01' });
   await call(me, 'POST', `/loans/${loan.id}/payments`, { amountCents: 330_000, date: day(40) });
   const date = (back: number) => day(back).split('-').reverse().join('/');
-  await call(me, 'POST', '/spending/import', { save: true, text: [3300, 700].map((sum, place) => `Gadaricxva:\n${sum}.00 USD\nTBC CARD\n${date(40 + place * 20)}`).join('\n\n') });
+  await call(me, 'POST', '/spending/import', { save: true, text: [3300, 700].map((sum, place) => `Gadaricxva:\n${sum}.00 USD\nTBC CARD\n${date(40 + place * 3)}`).join('\n\n') });
   await signIn(page, me);
   await page.goto('/money/sorting');
   await expect(page.getByText('Transfer of 3300.00 USD', { exact: true })).toBeVisible();
@@ -346,4 +346,53 @@ test('LP-623: a receipt is checked against its payment, makes the split, and its
   await expect(page.getByText('₾6.90 each')).toBeVisible();
   await fits(page, 'products');
   await snap(page, '43-products');
+});
+
+test('LP-624: a friend’s half of a gift is joined to it, from either side, and old transfers are not asked about', async ({ page }) => {
+  const { me } = await history();
+  const pay = (amountCents: number, back: number, over: object) => call<{ id: string }>(me, 'POST', '/spending/payments', { amountCents, currency: 'GEL', at: `${day(back)}T12:00:00+04:00`, ...over });
+  const gift = await pay(19_900, 1, { merchant: 'Toy shop' });
+  const half = await pay(10_000, 0, { direction: 'in', kind: 'transfer' });
+  await pay(70_000, 90, { kind: 'transfer' });
+  const read = () => call<{ repaid?: { cents: number }[] }>(me, 'GET', `/spending/payments/${gift.id}`);
+  await signIn(page, me);
+  await page.goto('/money/payments');
+  await expect(page.getByText('Half of Toy shop?')).toBeVisible();
+  const sheet = page.getByRole('dialog');
+  await page.getByText('Half of Toy shop?').click();
+  await page.waitForTimeout(400);
+  await snap(page, '43-repaid-answers');
+  await sheet.getByRole('button', { name: /^Paid back to me/ }).click();
+  await sheet.getByRole('button', { name: /^Toy shop/ }).click();
+  await expect(sheet.getByText('Your part: ₾99')).toBeVisible();
+  for (const scheme of ['dark', 'light'] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.waitForTimeout(400);
+    await snap(page, `43-repaid-${scheme}`);
+  }
+  await sheet.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText(/₾100 paid back, your part ₾99/)).toBeVisible();
+  expect((await read()).repaid).toMatchObject([{ cents: 10_000 }]);
+
+  // From the payment: taken off, and put back.
+  await page.getByText('Toy shop', { exact: true }).click();
+  await expect(sheet.getByText(/came back on/)).toBeVisible();
+  await page.waitForTimeout(400);
+  await snap(page, '43-repaid-payment');
+  await sheet.getByRole('button', { name: 'Take it off' }).click();
+  await expect(sheet.getByText(/came back on/)).toHaveCount(0);
+  await sheet.getByRole('button', { name: 'Someone paid me back' }).click();
+  await sheet.getByRole('button', { name: /Half of this/ }).click();
+  await expect(sheet.getByText(/came back on/)).toBeVisible();
+  expect((await call<{ move?: { to: string } }>(me, 'GET', `/spending/payments/${half.id}`)).move?.to).toBe('repaid');
+
+  await page.goto('/money/sorting');
+  await expect(page.getByText('Mystery Trade', { exact: true })).toBeVisible();
+  await page.getByText('Older ones, not asked about (1)').click();
+  await fits(page, 'older');
+  await snap(page, '43-older');
+  await page.getByRole('button', { name: /^Transfer of 700.00 GEL/ }).click();
+  await expect(page.getByText('An older one')).toBeVisible();
+  await page.getByRole('button', { name: 'Skip' }).click();
+  await expect(page.getByText('An older one')).toHaveCount(0);
 });

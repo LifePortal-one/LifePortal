@@ -3,10 +3,10 @@ import { InjectModel } from '@nestjs/mongoose';
 import { isValidObjectId, Model } from 'mongoose';
 import type {
   AccountView, Currency, Expense, FutureView, FutureWhatIf, FxContext, IncomeSource, LoanDetail, MoneyAccount as MoneyAccountDto, MoneyCard, MoneyOverview, MoneyProposal, MoneyQuestion, MoneySpending, MoneySpendingRow, PaydayView, PlanLine, PlanPart, PlanStep,
-  PotMove as PotMoveDto, PotView, SavingsOverview, SavingsPot as SavingsPotDto, SpendMove, SpendMoveAnswer, SpendCategory, SpendPayment, SpendProject, StockLot, SubscriptionsView,
+  PotMove as PotMoveDto, PotView, RepaidOption, SavingsOverview, SavingsPot as SavingsPotDto, SpendMove, SpendMoveAnswer, SpendCategory, SpendPayment, SpendProject, StockLot, SubscriptionsView,
 } from '@life-portal/shared-types';
 import {
-  accountBalances, accountOf, addDays, addMonths, averageLife, cameIn, categoryTree, canConvert, diffDays, findSubscriptions, formatCents, formatDay, forProject, fxContext, groupOf, guessMove, incomeOccurrences, isSpending, lineKind, monthlyEquivalentCents, needsAnswer, occurrencesBetween, overspentCents, payPeriod, perDay,
+  accountBalances, accountOf, ASK_DAYS, addDays, addMonths, averageLife, cameIn, categoryTree, canConvert, diffDays, findSubscriptions, formatCents, formatDay, forProject, fxContext, groupOf, guessMove, incomeOccurrences, isSpending, lineKind, monthlyEquivalentCents, needsAnswer, occurrencesBetween, overspentCents, chargedCents, repaidOptions, repaidShares, repaysGuess, payPeriod, perDay,
   potGoal, projectFuture, salaryFor, settledStep, spentByCategory, spentByProject, spentCents, splitPayday, startingPlan, STEP_MOVE, toDisplayCents, unknownCards, usedCategories, usualSplit, type FutureInput, type PlanDebt, type PlanPot, type ShopRule,
 } from '@life-portal/shared-domain';
 import { CashflowService } from '../cashflow/cashflow.service';
@@ -20,8 +20,6 @@ import { StocksService } from '../stocks/stocks.service';
 import type { AnswerDto, CreateAccountDto, FigureDto, MovePotMoneyDto, PotDto, SetPlanDto, UpdateAccountDto, UpdatePotDto } from './money.dto';
 import { MoneyAccount, PaydayPlanRow, PotMove, SavingsPot } from './money.schemas';
 
-/** How far back a movement is still asked about, and a card still called new. */
-const ASK_DAYS = 45;
 /** The Money screen shows this many; Payments shows them all (FR-006a). */
 const ASK_AT_ONCE = 3;
 /** How far the future looks for the month a pot is full or a debt is gone. */
@@ -345,7 +343,8 @@ export class MoneyService implements OnModuleInit {
       .map((payment) => {
         const salary = salaryFor(payment, book.incomes, (into) => book.fxOn(payment.day, into));
         const guess = salary ? { to: 'salary' as const, targetId: salary.id, why: `About what ${salary.label} brings, on its day` } : guessMove(payment, context);
-        return { payment, ...(guess ? { guess } : {}), ...(payment.kind !== 'own' && accountOf(payment, book.accounts).ask ? { askAccount: true as const } : {}) };
+        const repays = guess ? undefined : repaysGuess(payment, book.payments, book.fxOn);
+        return { payment, ...(guess ? { guess } : {}), ...(repays ? { repays } : {}), ...(payment.kind !== 'own' && accountOf(payment, book.accounts).ask ? { askAccount: true as const } : {}) };
       });
   }
 
@@ -508,7 +507,7 @@ export class MoneyService implements OnModuleInit {
       return this.spending.setMove(userId, paymentId, { accountId: dto.accountId });
     }
     const to = dto.to as SpendMove | 'none';
-    const allowed: string[] = payment.direction === 'in' ? ['salary', 'income', 'own', 'savings', 'investment', 'none'] : ['savings', 'investment', 'debt', 'own', 'none'];
+    const allowed: string[] = payment.direction === 'in' ? ['salary', 'income', 'repaid', 'own', 'savings', 'investment', 'none'] : ['savings', 'investment', 'debt', 'own', 'none'];
     if (!allowed.includes(to)) throw new BadRequestException('That does not fit which way the money went');
     if (payment.direction === 'out' && !payment.kind && to !== 'none') throw new BadRequestException('That was a purchase: say what it was for in Payments');
     if (payment.status !== 'recorded') throw new BadRequestException('Finish reading this message first');
@@ -525,6 +524,7 @@ export class MoneyService implements OnModuleInit {
     if (to === 'salary' && targetId && !(await this.cashflow.listIncomes(userId)).some((income) => income.id === targetId)) throw new NotFoundException('That income is not there any more');
     if (dto.pot && dto.pot.length === 24 && !(await this.pots.exists({ _id: dto.pot, userId }))) throw new NotFoundException('Pot not found');
 
+    const repaid = to === 'repaid' ? await this.repays(userId, payment, dto.forIds ?? []) : undefined;
     // The split is read before the move counts, so the plan is the one the money was moved by.
     const sign = incoming ? -1 : 1;
     const shares = to !== 'savings' || dto.pot === 'none' ? [] : dto.pot && dto.pot !== 'usual' ? [{ potId: dto.pot, cents: payment.amountCents }] : sign > 0 ? await this.split(userId, payment) : [];
@@ -532,12 +532,30 @@ export class MoneyService implements OnModuleInit {
     const debtPayment = to === 'debt' && targetId && !dto.counted ? await this.debtPayment(userId, targetId, payment) : undefined;
     await this.forgetEffects(userId, paymentId);
     const updated = await this.spending.setMove(userId, paymentId, {
-      move: to === 'none' ? null : { to, by, ...(targetId && to !== 'own' && to !== 'income' ? { targetId } : {}), ...(to === 'savings' && dto.pot === 'none' ? { noPot: true as const } : {}), ...(dto.back ? { back: true as const } : {}), ...(dto.short ? { short: true as const } : {}), ...(label ? { label } : {}) },
+      move: to === 'none' ? null : { to, by, ...(targetId && to !== 'own' && to !== 'income' && to !== 'repaid' ? { targetId } : {}), ...(repaid ? { for: repaid } : {}), ...(to === 'savings' && dto.pot === 'none' ? { noPot: true as const } : {}), ...(dto.back ? { back: true as const } : {}), ...(dto.short ? { short: true as const } : {}), ...(label ? { label } : {}) },
       ...(dto.accountId ? { accountId: dto.accountId } : {}),
     });
     if (shares.length) await this.moves.insertMany(shares.map((share) => ({ userId, potId: share.potId, amountCents: sign * share.cents, currency: payment.currency, day: payment.day, paymentId })));
     if (debtPayment) await this.loans.addPayment(userId, debtPayment.loanId, debtPayment.body, today);
     return updated;
+  }
+
+  /** LP-624: money in, and the payments it may be for; or the other way round. */
+  async repaidOptions(userId: string, paymentId: string): Promise<RepaidOption[]> {
+    const [one, payments, archive] = await Promise.all([this.spending.one(userId, paymentId), this.spending.listWithPairs(userId), this.fx.archive()]);
+    return repaidOptions(one, payments, (day, into) => fxContext(archive, day, into));
+  }
+
+  private async repays(userId: string, payment: SpendPayment, ids: readonly string[]): Promise<{ paymentId: string; cents: number }[]> {
+    const [payments, archive] = await Promise.all([this.spending.listWithPairs(userId), this.fx.archive()]);
+    const fxOn = (day: string, into: Currency) => fxContext(archive, day, into);
+    const paid = [...new Set(ids)].map((id) => payments.find((each) => each.id === id));
+    if (!paid.length) throw new BadRequestException('Which payment was it for?');
+    if (paid.some((each) => !each)) throw new NotFoundException('That payment is not there any more');
+    const found = paid as SpendPayment[];
+    if (found.some((each) => !isSpending(each))) throw new BadRequestException('Only something you spent can be paid back. Say first what that payment was for.');
+    if (found.some((each) => each.currency !== payment.currency && !canConvert(each.currency, fxOn(payment.day, payment.currency)))) throw new BadRequestException('There is no exchange rate for that day');
+    return repaidShares(payment, found, fxOn);
   }
 
   private async split(userId: string, payment: SpendPayment) {
@@ -746,7 +764,7 @@ export class MoneyService implements OnModuleInit {
     const found = book.payments.filter((payment) => payment.status === 'recorded' && payment.direction !== 'in' && payment.day >= from && payment.day <= to && !payment.move).slice(0, 80);
     const was = (payment: SpendPayment) => (payment.notSpending ? 'they said it is not spending' : !payment.sorted ? 'not sorted' : `${payment.sorted.by === 'person' ? 'they said' : `the AI guessed, ${payment.sorted.confidence}% sure,`} ${inWords(book, payment)}`);
     return [
-      `Payments:\n${found.map((payment) => `- [${payment.id}] ${payment.day} ${payment.kind ? 'a transfer or cash' : (payment.merchant ?? 'no shop named')} ${formatCents(payment.amountCents, payment.currency)}: ${was(payment)}`).join('\n') || '- none'}`,
+      `Payments:\n${found.map((payment) => `- [${payment.id}] ${payment.day} ${payment.kind ? 'a transfer or cash' : (payment.merchant ?? 'no shop named')} ${formatCents(payment.amountCents, payment.currency)}${payment.repaid?.length ? ` (their own part: ${formatCents(spentCents(payment), payment.currency)}, others paid the rest back)` : ''}: ${was(payment)}`).join('\n') || '- none'}`,
       `Their categories: ${categoryTree(book.categories).map(({ category, inside }) => `${category.name}${inside.length ? ` (a group, with ${inside.map((each) => each.name).join(', ')} in it)` : ''}`).join(', ') || 'none yet'}`,
     ].join('\n\n');
   }
@@ -771,7 +789,7 @@ export class MoneyService implements OnModuleInit {
       for (const { paymentId, parts, every } of proposal.answers) {
         const payment = book.payments.find((each) => each.id === paymentId);
         if (!payment || payment.status !== 'recorded' || payment.direction === 'in') return `${paymentId} is not a payment of theirs. Take the ids from list_payments.`;
-        if (parts.slice(1).some((part) => !part.amountCents) || parts.slice(1).reduce((sum, part) => sum + (part.amountCents ?? 0), 0) >= spentCents(payment)) return `The parts of ${paymentId} do not fit it. Each after the first needs an amount, and together they must stay below the payment.`;
+        if (parts.slice(1).some((part) => !part.amountCents) || parts.slice(1).reduce((sum, part) => sum + (part.amountCents ?? 0), 0) >= chargedCents(payment)) return `The parts of ${paymentId} do not fit it. Each after the first needs an amount, and together they must stay below the payment.`;
         if (every && (parts.length > 1 || !payment.shop)) return 'Only one category can be given to every payment at a shop.';
         const value = parts.map((part) => `${part.category}${parts.length > 1 && part.amountCents ? ` ${formatCents(part.amountCents, payment.currency)}` : ''}`).join(' + ');
         rows.push({ label: every ? `${payment.kind ? 'Every transfer like this' : `Everything at ${payment.merchant ?? 'this shop'}`}` : `${payment.kind ? 'Transfer' : (payment.merchant ?? 'Payment')}, ${formatCents(payment.amountCents, payment.currency)}`, value, ...(payment.sorted?.by === 'person' ? { was: inWords(book, payment) } : {}) });
